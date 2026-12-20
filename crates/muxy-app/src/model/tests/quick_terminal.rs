@@ -1,5 +1,78 @@
 use super::*;
-use crate::model::quick_terminal::QuickClose;
+use crate::model::quick_terminal::{QuickClose, panel_shortcut, stored_shortcut};
+
+#[test]
+fn keypad_enter_keeps_its_physical_code_and_conflicts_with_the_native_binding_after_reload() {
+    use muxy_app_core::settings::{Keymap, QuickTerminalSettings, Settings};
+    use muxy_core::shortcuts::ShortcutId;
+    use muxy_ui::drop_down_panel::{
+        DropDownPanelShortcut,
+        keys::{COMMAND, KeyCombo, OPTION, SHIFT},
+        platform,
+    };
+
+    let captured = DropDownPanelShortcut::KeyCombo {
+        key_combo: KeyCombo::new("return", COMMAND | OPTION | SHIFT),
+        virtual_key_code: 76,
+    };
+    let directory = tempfile::tempdir().expect("settings directory");
+    let path = directory.path().join("settings.toml");
+    QuickTerminalSettings {
+        enabled: true,
+        shortcut: stored_shortcut(captured.clone()),
+        ..QuickTerminalSettings::default()
+    }
+    .save(&path)
+    .expect("save");
+    let quick = Settings::load(&path).expect("load").quick_terminal;
+    assert_eq!(
+        platform::canonicalize(&panel_shortcut(&quick.shortcut)),
+        Some(captured)
+    );
+    let native = if cfg!(target_os = "macos") {
+        "cmd-alt-shift-enter"
+    } else {
+        "ctrl-alt-shift-enter"
+    };
+    let keymap = Keymap::default()
+        .with_binding(
+            ShortcutId::NewTab.name(),
+            Some(native.parse().expect("chord")),
+        )
+        .expect("bind");
+    assert!(AppModel::quick_keymap_conflict(&keymap, &quick).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_recordings_preserve_the_virtual_key_codes_used_by_imported_shortcuts() {
+    use muxy_core::quick_terminal::{QuickTerminalShortcut, keys};
+    use muxy_ui::drop_down_panel::{ShortcutRecordingEvent, start_shortcut_recording};
+
+    let (recorder, events) = start_shortcut_recording().expect("recorder");
+    for key in (0..=127).filter_map(keys::legacy_key_for_virtual_key_code) {
+        let combo = keys::KeyCombo::new(key, keys::CONTROL | keys::OPTION);
+        recorder.record(&Keystroke {
+            key: key.into(),
+            key_char: None,
+            modifiers: Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::default()
+            },
+        });
+        let ShortcutRecordingEvent::Captured(captured) = events.try_recv().expect("event") else {
+            panic!("failed to record {key}");
+        };
+        assert_eq!(
+            stored_shortcut(captured),
+            QuickTerminalShortcut::KeyCombo {
+                key_combo: combo,
+                virtual_key_code: keys::legacy_virtual_key_code(key).expect("key code"),
+            }
+        );
+    }
+}
 
 #[cfg(target_os = "macos")]
 #[gpui::test]

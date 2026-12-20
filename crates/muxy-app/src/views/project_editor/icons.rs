@@ -1,6 +1,6 @@
 use crate::l10n::{tr, tr_key, translate};
 use crate::{
-    model::AppModel,
+    model::{AppModel, project_icons},
     views::{
         form,
         overlays::{Mark, Overlay, OverlayView, clamp},
@@ -82,7 +82,7 @@ impl AppModel {
         };
         let project = picker.project;
         if self.edit_project(
-            |state| state.set_project_icon(project, icon.map(Icon::project_value)),
+            |state| state.set_project_icon(project, icon.map(project_icons::value)),
             cx,
         ) {
             self.dismiss_overlay(cx);
@@ -224,7 +224,7 @@ fn icon_button(
     let theme = &model.theme;
     let icon = entry.icon;
     let name = entry.name;
-    let active = selected.and_then(Icon::from_project) == Some(icon);
+    let active = selected.and_then(project_icons::from_value) == Some(icon);
     let id = SharedString::from(format!("project-symbol-{name}"));
     h_flex()
         .id(id.clone())

@@ -47,6 +47,7 @@
 "%@ returned an empty response: %@" = "%@ returned an empty response: %@";
 "%@ returned invalid UTF-8" = "%@ returned invalid UTF-8";
 "%@ runs an older Muxy that lists only folders inside %@. Update it there to browse others, or type a full path." = "%@ runs an older Muxy that lists only folders inside %@. Update it there to browse others, or type a full path.";
+"%@ shortcut conflicts with %@" = "%@ shortcut conflicts with %@";
 "%@ unit" = "%@ unit";
 "%@ updates available" = "%@ updates available";
 "%@ wants to delete a project." = "%@ wants to delete a project.";
@@ -709,7 +710,7 @@
 "Could not read this folder" = "Could not read this folder";
 "Could not reconnect to the updated server." = "Could not reconnect to the updated server.";
 "Could not refresh projects: %@" = "Could not refresh projects: %@";
-"Could not register Quick Terminal shortcut; it may already be in use: %@" = "Could not register Quick Terminal shortcut; it may already be in use: %@";
+"Could not register %@ shortcut; it may already be in use: %@" = "Could not register %@ shortcut; it may already be in use: %@";
 "Could not register open terminals: %@" = "Could not register open terminals: %@";
 "Could not reload configuration: %@" = "Could not reload configuration: %@";
 "Could not remove the pairing: %@" = "Could not remove the pairing: %@";
@@ -719,9 +720,9 @@
 "Could not restore backup: %@. Your previous configuration was kept. Cancel or replace the pending import in Settings → Backup & Restore, or reopen Muxy to retry." = "Could not restore backup: %@. Your previous configuration was kept. Cancel or replace the pending import in Settings → Backup & Restore, or reopen Muxy to retry.";
 "Could not restore terminal output: %@" = "Could not restore terminal output: %@";
 "Could not restore the pending update: %@. Check for updates to retry." = "Could not restore the pending update: %@. Check for updates to retry.";
+"Could not save %@ shortcut: %@" = "Could not save %@ shortcut: %@";
 "Could not save AI settings: %@" = "Could not save AI settings: %@";
 "Could not save Quick Terminal session" = "Could not save Quick Terminal session";
-"Could not save Quick Terminal shortcut: %@" = "Could not save Quick Terminal shortcut: %@";
 "Could not save appearance: %@" = "Could not save appearance: %@";
 "Could not save close confirmation preference: %@" = "Could not save close confirmation preference: %@";
 "Could not save composer: %@" = "Could not save composer: %@";
@@ -1160,8 +1161,8 @@
 "Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets." = "Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.";
 "Interface" = "Interface";
 "Interface size" = "Interface size";
+"Invalid %@ shortcut" = "Invalid %@ shortcut";
 "Invalid Mobile port" = "Invalid Mobile port";
-"Invalid Quick Terminal shortcut" = "Invalid Quick Terminal shortcut";
 "Invalid attachment path" = "Invalid attachment path";
 "Invalid configuration path" = "Invalid configuration path";
 "Invalid image path" = "Invalid image path";
@@ -1704,7 +1705,6 @@
 "Quick Terminal requires an X11 desktop session. Wayland dropdown placement, hiding and activation are not supported by the window backend yet." = "Quick Terminal requires an X11 desktop session. Wayland dropdown placement, hiding and activation are not supported by the window backend yet.";
 "Quick Terminal requires an X11 display." = "Quick Terminal requires an X11 display.";
 "Quick Terminal shortcut" = "Quick Terminal shortcut";
-"Quick Terminal shortcut conflicts with %@" = "Quick Terminal shortcut conflicts with %@";
 "Quick Terminal status" = "Quick Terminal status";
 "Quit %@" = "Quit %@";
 "Quit whenever you like" = "Quit whenever you like";
@@ -2592,8 +2592,8 @@
 "extension is already installed; uninstall it before installing this version" = "extension is already installed; uninstall it before installing this version";
 "extension is not installed" = "extension is not installed";
 "extension script is too large" = "extension script is too large";
+"failed to install %@ shortcut recorder" = "failed to install %@ shortcut recorder";
 "failed to install Carbon event handler (%lld)" = "failed to install Carbon event handler (%lld)";
-"failed to install Quick Terminal shortcut recorder" = "failed to install Quick Terminal shortcut recorder";
 "failed to register Carbon hotkey (%lld)" = "failed to register Carbon hotkey (%lld)";
 "find" = "find";
 "find next" = "find next";
@@ -2650,7 +2650,7 @@
 "next project" = "next project";
 "next prompt" = "next prompt";
 "next tab" = "next tab";
-"no display is available for Quick Terminal" = "no display is available for Quick Terminal";
+"no display is available for %@" = "no display is available for %@";
 "open configuration" = "open configuration";
 "open keyboard shortcuts" = "open keyboard shortcuts";
 "open project in default app" = "open project in default app";
@@ -2710,7 +2710,7 @@
 "select tab7" = "select tab7";
 "select tab8" = "select tab8";
 "select tab9" = "select tab9";
-"selected Quick Terminal display disappeared" = "selected Quick Terminal display disappeared";
+"selected %@ display disappeared" = "selected %@ display disappeared";
 "settings close" = "settings close";
 "settings focus navbar" = "settings focus navbar";
 "settings next control" = "settings next control";

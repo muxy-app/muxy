@@ -18,10 +18,10 @@ use x11rb::{
 
 use super::PanelFailure;
 use crate::ServiceError;
-use crate::quick_terminal::panel::QuickTerminalConfiguration;
+use crate::drop_down_panel::DropDownPanelConfiguration;
 
 #[derive(Debug)]
-pub(in crate::quick_terminal::platform) struct PanelAdapter {
+pub(in crate::drop_down_panel::platform) struct PanelAdapter {
     connection: Arc<RustConnection>,
     window: u32,
     root: u32,
@@ -33,7 +33,7 @@ pub(in crate::quick_terminal::platform) struct PanelAdapter {
 
 #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
 impl PanelAdapter {
-    pub(in crate::quick_terminal::platform) fn configure(
+    pub(in crate::drop_down_panel::platform) fn configure(
         window: &Window,
     ) -> Result<Self, ServiceError<PanelFailure>> {
         super::capability(window)?;
@@ -129,12 +129,11 @@ impl PanelAdapter {
         clippy::cast_precision_loss,
         reason = "Panel dimensions are bounded and converted between device and logical pixels"
     )]
-    pub(in crate::quick_terminal::platform) fn prepare(
+    pub(in crate::drop_down_panel::platform) fn prepare(
         &mut self,
-        configuration: QuickTerminalConfiguration,
+        configuration: DropDownPanelConfiguration,
         window: &mut Window,
     ) -> Result<(), String> {
-        let configuration = configuration.normalized();
         let geometry = self
             .connection
             .get_geometry(self.root)
@@ -194,10 +193,10 @@ impl PanelAdapter {
             }
         }
         let scale = window.scale_factor();
-        let width = ((configuration.width as f32 * scale) as u32)
+        let width = ((f32::from(configuration.width) * scale) as u32)
             .min(area.2)
             .max(1);
-        let height = ((configuration.height as f32 * scale) as u32)
+        let height = ((f32::from(configuration.height) * scale) as u32)
             .min(area.3)
             .max(1);
         window.resize(size(px(width as f32 / scale), px(height as f32 / scale)));
@@ -216,9 +215,9 @@ impl PanelAdapter {
         Ok(())
     }
 
-    pub(in crate::quick_terminal::platform) fn sync_bounds(&self, _visible: bool) {}
+    pub(in crate::drop_down_panel::platform) fn sync_bounds(&self, _visible: bool) {}
 
-    pub(in crate::quick_terminal::platform) fn is_active(&self, active: bool) -> bool {
+    pub(in crate::drop_down_panel::platform) fn is_active(&self, active: bool) -> bool {
         active || self.is_key()
     }
 
@@ -230,7 +229,7 @@ impl PanelAdapter {
             .is_some_and(|reply| reply.focus == self.window)
     }
 
-    pub(in crate::quick_terminal::platform) fn show(&mut self, _duration: Duration) {
+    pub(in crate::drop_down_panel::platform) fn show(&mut self, _duration: Duration) {
         if !self.visible {
             self.previous = property(&self.connection, self.root, b"_NET_ACTIVE_WINDOW")
                 .first()
@@ -283,9 +282,9 @@ impl PanelAdapter {
         );
     }
 
-    pub(in crate::quick_terminal::platform) fn begin_hide(&mut self, _duration: Duration) {}
+    pub(in crate::drop_down_panel::platform) fn begin_hide(&mut self, _duration: Duration) {}
 
-    pub(in crate::quick_terminal::platform) fn finish_hide(&mut self, restores_focus: bool) {
+    pub(in crate::drop_down_panel::platform) fn finish_hide(&mut self, restores_focus: bool) {
         let is_key = self.is_key();
         self.focus_on_map.cancel();
         let _ = self.connection.unmap_window(self.window);
@@ -296,9 +295,9 @@ impl PanelAdapter {
         let _ = self.connection.flush();
     }
 
-    pub(in crate::quick_terminal::platform) fn set_pinned(&self, _pinned: bool) {}
+    pub(in crate::drop_down_panel::platform) fn set_pinned(&self, _pinned: bool) {}
 
-    pub(in crate::quick_terminal::platform) fn forget_previous_focus(&mut self) {
+    pub(in crate::drop_down_panel::platform) fn forget_previous_focus(&mut self) {
         self.previous = None;
     }
 
@@ -360,7 +359,7 @@ impl FocusOnMap {
         let listener = connection.clone();
         let requested = pending.clone();
         std::thread::Builder::new()
-            .name(crate::identity::current().quick_panel_id.clone())
+            .name(crate::identity::current().drop_down_panel_id.clone())
             .spawn(move || {
                 while let Ok(event) = listener.wait_for_event() {
                     match event {

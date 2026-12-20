@@ -1,15 +1,15 @@
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "macos")]
-pub mod macos;
+mod macos;
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 mod unsupported;
 
 mod panel;
-pub use panel::PanelAdapter;
+pub use panel::DropDownPanel;
 
-use super::ShortcutRecordingEvent;
 use super::shortcut_service::ShortcutBackendFactory;
+use super::{DropDownPanelShortcut, ShortcutRecordingEvent};
 use crate::{ServiceError, Support};
 use async_channel::Sender;
 
@@ -72,9 +72,7 @@ pub fn factory(_cx: &gpui::App) -> Box<dyn ShortcutBackendFactory> {
     Box::new(unsupported::UnsupportedShortcutBackendFactory)
 }
 
-pub fn canonicalize(
-    shortcut: &muxy_core::quick_terminal::QuickTerminalShortcut,
-) -> Option<muxy_core::quick_terminal::QuickTerminalShortcut> {
+pub fn canonicalize(shortcut: &DropDownPanelShortcut) -> Option<DropDownPanelShortcut> {
     #[cfg(target_os = "macos")]
     {
         shortcut.canonicalized(macos::resolve_key)
@@ -93,7 +91,7 @@ pub fn start_shortcut_recorder(
 
 #[cfg(target_os = "macos")]
 pub fn observe_system_mutations(sender: Sender<SystemMutation>) -> Result<SystemObservers, String> {
-    macos::SystemObservers::start(sender)
+    Ok(macos::SystemObservers::start(sender))
 }
 
 #[cfg(target_os = "linux")]
@@ -135,13 +133,13 @@ pub(super) fn record(recorder: &ShortcutRecorder, keystroke: &gpui::Keystroke) -
     }
 }
 
-pub fn accessibility_preferences() -> super::panel::AccessibilityPreferences {
+pub fn accessibility_preferences() -> super::AccessibilityPreferences {
     #[cfg(target_os = "macos")]
     {
         macos::accessibility_preferences()
     }
     #[cfg(not(target_os = "macos"))]
     {
-        super::panel::AccessibilityPreferences::default()
+        super::AccessibilityPreferences::default()
     }
 }

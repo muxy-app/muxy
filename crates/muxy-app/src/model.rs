@@ -30,10 +30,10 @@ pub(crate) use pairing::PairingForm;
 mod pane_runtime;
 pub(crate) mod preferences;
 pub(crate) mod project_apps;
-mod project_icons;
+pub(crate) mod project_icons;
 pub(crate) mod project_layouts;
 pub(crate) mod proxy;
-mod quick_terminal;
+pub(crate) mod quick_terminal;
 mod reconnect;
 pub(crate) mod remote_files;
 mod remote_servers;
@@ -726,7 +726,7 @@ impl AppModel {
         #[cfg(not(test))]
         capabilities.set(
             muxy_core::capability::Feature::QuickTerminal,
-            capabilities::from_ui(muxy_ui::quick_terminal::platform::capability(window)),
+            capabilities::from_ui(muxy_ui::drop_down_panel::platform::capability(window)),
         );
         capabilities.set(
             muxy_core::capability::Feature::Notifications,

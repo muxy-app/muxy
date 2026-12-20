@@ -5,10 +5,6 @@ use std::sync::{
 };
 
 use gpui::{ForegroundExecutor, Task};
-use muxy_core::quick_terminal::{
-    QuickTerminalShortcut,
-    keys::{CONTROL, OPTION, SHIFT},
-};
 use x11rb::{
     connection::Connection,
     protocol::{
@@ -18,17 +14,22 @@ use x11rb::{
     rust_connection::RustConnection,
 };
 
-use crate::quick_terminal::shortcut_service::{
+use crate::drop_down_panel::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
+};
+use crate::drop_down_panel::{
+    DropDownPanelShortcut,
+    keys::{CONTROL, KeyCombo, OPTION, SHIFT},
+    panel_name,
 };
 use crate::tr;
 
-pub(in crate::quick_terminal::platform) struct LinuxShortcutBackendFactory {
+pub(in crate::drop_down_panel::platform) struct LinuxShortcutBackendFactory {
     executor: ForegroundExecutor,
 }
 
 impl LinuxShortcutBackendFactory {
-    pub(in crate::quick_terminal::platform) fn new(executor: ForegroundExecutor) -> Self {
+    pub(in crate::drop_down_panel::platform) fn new(executor: ForegroundExecutor) -> Self {
         Self { executor }
     }
 }
@@ -36,17 +37,14 @@ impl LinuxShortcutBackendFactory {
 impl ShortcutBackendFactory for LinuxShortcutBackendFactory {
     fn same_registration(
         &self,
-        left: &QuickTerminalShortcut,
-        right: &QuickTerminalShortcut,
+        left: &DropDownPanelShortcut,
+        right: &DropDownPanelShortcut,
     ) -> bool {
-        left.key_combo()
-            .and_then(muxy_core::quick_terminal::keys::KeyCombo::keystroke)
-            == right
-                .key_combo()
-                .and_then(muxy_core::quick_terminal::keys::KeyCombo::keystroke)
+        left.key_combo().and_then(KeyCombo::keystroke)
+            == right.key_combo().and_then(KeyCombo::keystroke)
     }
 
-    fn create(&mut self, shortcut: &QuickTerminalShortcut) -> Option<Box<dyn ShortcutBackend>> {
+    fn create(&mut self, shortcut: &DropDownPanelShortcut) -> Option<Box<dyn ShortcutBackend>> {
         shortcut.key_combo().map(|combo| {
             Box::new(Backend {
                 combo: combo.clone(),
@@ -59,7 +57,7 @@ impl ShortcutBackendFactory for LinuxShortcutBackendFactory {
 }
 
 struct Backend {
-    combo: muxy_core::quick_terminal::keys::KeyCombo,
+    combo: KeyCombo,
     executor: ForegroundExecutor,
     registration: Option<Registration>,
     listener: Option<Task<()>>,
@@ -112,12 +110,9 @@ struct Registration {
 }
 
 impl Registration {
-    fn start(
-        combo: &muxy_core::quick_terminal::keys::KeyCombo,
-        sender: async_channel::Sender<()>,
-    ) -> Result<Self, String> {
+    fn start(combo: &KeyCombo, sender: async_channel::Sender<()>) -> Result<Self, String> {
         if !combo.is_supported_shortcut() {
-            return Err(tr!("Invalid Quick Terminal shortcut").to_string());
+            return Err(tr!("Invalid %@ shortcut", panel_name()).to_string());
         }
         let (connection, screen) = x11rb::connect(None).map_err(|error| error.to_string())?;
         let connection = Arc::new(connection);
@@ -158,7 +153,7 @@ impl Registration {
         let alive = registration.alive.clone();
         let registered = registration.registered.clone();
         std::thread::Builder::new()
-            .name(crate::identity::current().quick_shortcut_id.clone())
+            .name(crate::identity::current().drop_down_shortcut_id.clone())
             .spawn(move || {
                 let mut pressed = false;
                 let mut released_at = None;
@@ -260,10 +255,7 @@ fn symbol_modifiers(symbols: &[u32], symbol: u32, modifiers: u16) -> Option<u16>
     None
 }
 
-fn registrations(
-    connection: &RustConnection,
-    combo: &muxy_core::quick_terminal::keys::KeyCombo,
-) -> Result<Vec<(u8, u16)>, String> {
+fn registrations(connection: &RustConnection, combo: &KeyCombo) -> Result<Vec<(u8, u16)>, String> {
     let symbol = keysym(&combo.key).ok_or_else(|| tr!("Unsupported physical key").to_string())?;
     let setup = connection.setup();
     let mapping = connection
@@ -351,7 +343,8 @@ fn grab(connection: &RustConnection, root: u32, grabs: &[(u8, u16)]) -> Result<(
             .check()
             .map_err(|error| {
                 tr!(
-                    "Could not register Quick Terminal shortcut; it may already be in use: %@",
+                    "Could not register %@ shortcut; it may already be in use: %@",
+                    panel_name(),
                     error.to_string()
                 )
                 .to_string()

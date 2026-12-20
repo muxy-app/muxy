@@ -60,7 +60,7 @@ pub mod window_drag;
 mod worker;
 
 #[allow(unsafe_code)]
-pub mod quick_terminal;
+pub mod drop_down_panel;
 
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Writing the app's per-user registry keys")]

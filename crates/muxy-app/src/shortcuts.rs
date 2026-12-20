@@ -10,6 +10,7 @@ pub(crate) const QUICK_TERMINAL: &str = "QuickTerminal";
 pub(crate) const QUICK_TERMINAL_CONFIRMATION: &str = "QuickTerminalConfirmation";
 pub(crate) const TERMINAL_PANE: &str = "TerminalPane";
 pub(crate) const TERMINAL_FIND_OPEN: &str = "TerminalFindOpen";
+pub(crate) const TERMINAL_SEARCH_INPUT: &str = "TerminalSearchInput";
 pub(crate) const SETTINGS_TAB: &str = "SettingsTab";
 
 const UI_ACTIONS: &[(ShortcutId, &dyn Action)] = &[

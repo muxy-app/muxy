@@ -53,11 +53,13 @@ impl PresentationState {
     }
 }
 
-pub fn should_capture_focus(has_snapshot: bool, panel_is_key: bool) -> bool {
+#[cfg(target_os = "macos")]
+pub(super) fn should_capture_focus(has_snapshot: bool, panel_is_key: bool) -> bool {
     !has_snapshot || !panel_is_key
 }
 
-pub fn should_restore_focus(requested: bool, panel_is_key: bool) -> bool {
+#[cfg(target_os = "macos")]
+pub(super) fn should_restore_focus(requested: bool, panel_is_key: bool) -> bool {
     requested && panel_is_key
 }
 
@@ -67,7 +69,7 @@ mod tests {
     use super::{PresentationPhase, PresentationState};
 
     #[test]
-    fn quick_terminal_presentation_generations_ignore_stale_completions() {
+    fn presentation_generations_ignore_stale_completions() {
         let mut state = PresentationState::default();
         let show = state.request_visibility(true).unwrap();
         assert_eq!(state.phase, PresentationPhase::Showing);

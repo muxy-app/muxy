@@ -3,6 +3,7 @@ use super::{Category, SettingsEvent, SettingsView, fields};
 use crate::l10n::{tr, translate};
 use crate::model::capabilities::service_error;
 use crate::model::preferences::Change;
+use crate::model::quick_terminal::stored_shortcut;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
@@ -267,7 +268,7 @@ impl SettingsView {
             return;
         }
         self.focus.focus(window, cx);
-        match muxy_ui::quick_terminal::start_shortcut_recording() {
+        match muxy_ui::drop_down_panel::start_shortcut_recording() {
             Ok((recorder, receiver)) => {
                 self.recording = None;
                 cx.emit(SettingsEvent::QuickRecording(true));
@@ -276,16 +277,13 @@ impl SettingsView {
                     async move { receiver.recv().await },
                     move |view, result, cx| {
                         if let Ok(event) = result {
-                            use muxy_ui::quick_terminal::ShortcutRecordingEvent;
+                            use muxy_ui::drop_down_panel::ShortcutRecordingEvent;
                             view.cancel_quick_recording(cx);
                             match event {
                                 ShortcutRecordingEvent::Captured(capture) => {
                                     let mut settings =
                                         view.snapshot.settings.quick_terminal.clone();
-                                    settings.shortcut = QuickTerminalShortcut::KeyCombo {
-                                        key_combo: capture.combo,
-                                        virtual_key_code: capture.virtual_key_code,
-                                    };
+                                    settings.shortcut = stored_shortcut(capture);
                                     cx.emit(SettingsEvent::Change(Change::QuickTerminal(settings)));
                                 }
                                 ShortcutRecordingEvent::Rejected(error) => {

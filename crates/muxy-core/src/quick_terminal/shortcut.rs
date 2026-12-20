@@ -1,4 +1,4 @@
-use super::keys::{KeyCombo, canonical_key, legacy_virtual_key_code};
+use super::keys::{KeyCombo, legacy_virtual_key_code};
 use serde::{Deserialize, Deserializer, Serialize};
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -58,33 +58,7 @@ pub struct RegistrationIdentity {
     pub virtual_key_code: u16,
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ConflictCandidate {
-    pub label: String,
-    pub combo: KeyCombo,
-}
-
 impl QuickTerminalShortcut {
-    pub fn canonicalized(
-        &self,
-        mut key_resolver: impl FnMut(u16) -> Option<String>,
-    ) -> Option<Self> {
-        match self {
-            Self::Unassigned => Some(Self::Unassigned),
-            Self::KeyCombo {
-                virtual_key_code, ..
-            } => {
-                let identity = self.registration_identity()?;
-                let key = canonical_key(&key_resolver(*virtual_key_code)?);
-                let key_combo = KeyCombo::new(&key, identity.modifiers);
-                key_combo.is_supported_shortcut().then_some(Self::KeyCombo {
-                    key_combo,
-                    virtual_key_code: *virtual_key_code,
-                })
-            }
-        }
-    }
-
     pub fn registration_identity(&self) -> Option<RegistrationIdentity> {
         let Self::KeyCombo {
             key_combo,

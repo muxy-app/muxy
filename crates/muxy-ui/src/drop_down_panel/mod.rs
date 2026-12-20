@@ -1,17 +1,30 @@
-pub mod panel;
+#[cfg(target_os = "macos")]
+mod geometry;
+pub mod keys;
+mod panel;
 pub mod platform;
+mod presentation;
+mod shortcut;
 pub mod shortcut_service;
+
 use async_channel::Receiver;
-use muxy_core::quick_terminal::keys::KeyCombo;
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ShortcutCapture {
-    pub combo: KeyCombo,
-    pub virtual_key_code: u16,
+
+pub use panel::{
+    AccessibilityPreferences, DropDownPanelConfiguration, EffectiveAppearance,
+    effective_appearance, transition_duration,
+};
+pub use platform::DropDownPanel;
+pub use presentation::{PresentationPhase, PresentationState, PresentationTransition};
+pub use shortcut::{ConflictCandidate, DropDownPanelShortcut};
+pub use shortcut_service::DropDownPanelShortcutService;
+
+fn panel_name() -> &'static str {
+    &crate::identity::current().drop_down_panel_name
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ShortcutRecordingEvent {
-    Captured(ShortcutCapture),
+    Captured(DropDownPanelShortcut),
     Cancelled,
     Rejected(String),
 }

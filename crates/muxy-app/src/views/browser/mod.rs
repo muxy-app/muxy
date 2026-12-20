@@ -23,7 +23,7 @@ use muxy_ui::browser::polybrowser::{
 };
 use muxy_ui::browser::{Event, NativeBrowser, Options};
 use muxy_ui::task::{each, then};
-use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
+use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
 const SUGGESTIONS: u32 = 8;
@@ -619,7 +619,7 @@ impl BrowserView {
             TextInput::new(InputStyle::compact(theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Find on page"))
                 .with_accessibility_id("browser-find-input")
-                .with_key_context(SEARCH_CONTEXT)
+                .with_key_context(crate::shortcuts::TERMINAL_SEARCH_INPUT)
         });
         let subscription = find_subscription(&input, window, cx);
         input.focus_handle(cx).focus(window, cx);

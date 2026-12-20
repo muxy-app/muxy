@@ -1,17 +1,20 @@
-use crate::quick_terminal::panel::{AccessibilityPreferences, QuickTerminalConfiguration};
-use crate::quick_terminal::platform::{PanelFailure, SystemMutation};
-use crate::quick_terminal::shortcut_service::{
+use crate::drop_down_panel::geometry::{
+    Point, Rect, collapsed_rect, cutout_rect, panel_frame, preferred_screen_index,
+};
+use crate::drop_down_panel::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT, canonical_key};
+use crate::drop_down_panel::platform::{PanelFailure, SystemMutation};
+use crate::drop_down_panel::presentation::{should_capture_focus, should_restore_focus};
+use crate::drop_down_panel::shortcut::RegistrationIdentity;
+use crate::drop_down_panel::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
 };
-use crate::quick_terminal::{ShortcutCapture, ShortcutRecordingEvent};
+use crate::drop_down_panel::{
+    AccessibilityPreferences, DropDownPanelConfiguration, DropDownPanelShortcut,
+    ShortcutRecordingEvent, panel_name,
+};
 use crate::{ServiceError, Support, tr};
 use block2::RcBlock;
 use gpui::{Window, px, size};
-use muxy_core::quick_terminal::QuickTerminalShortcut;
-use muxy_core::quick_terminal::geometry::{
-    Point, Rect, collapsed_rect, cutout_rect, panel_frame, preferred_screen_index,
-};
-use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT};
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{
@@ -54,7 +57,7 @@ pub struct SystemObservers {
 }
 
 impl SystemObservers {
-    pub fn start(sender: async_channel::Sender<SystemMutation>) -> Result<Self, String> {
+    pub(super) fn start(sender: async_channel::Sender<SystemMutation>) -> Self {
         let default_center = NSNotificationCenter::defaultCenter();
         let workspace_center = NSWorkspace::sharedWorkspace().notificationCenter();
         let observers = unsafe {
@@ -79,9 +82,9 @@ impl SystemObservers {
                 ),
             ]
         };
-        Ok(Self {
+        Self {
             _observers: observers,
-        })
+        }
     }
 }
 
@@ -102,7 +105,7 @@ fn system_observer(
 }
 
 #[derive(Debug)]
-pub struct MacShortcutBackendFactory {
+pub(super) struct MacShortcutBackendFactory {
     next_identifier: u32,
 }
 
@@ -113,7 +116,7 @@ impl Default for MacShortcutBackendFactory {
 }
 
 impl MacShortcutBackendFactory {
-    pub fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self { next_identifier: 1 }
     }
 
@@ -125,10 +128,10 @@ impl MacShortcutBackendFactory {
 }
 
 impl ShortcutBackendFactory for MacShortcutBackendFactory {
-    fn create(&mut self, shortcut: &QuickTerminalShortcut) -> Option<Box<dyn ShortcutBackend>> {
+    fn create(&mut self, shortcut: &DropDownPanelShortcut) -> Option<Box<dyn ShortcutBackend>> {
         match shortcut {
-            QuickTerminalShortcut::Unassigned => None,
-            QuickTerminalShortcut::KeyCombo { .. } => {
+            DropDownPanelShortcut::Unassigned => None,
+            DropDownPanelShortcut::KeyCombo { .. } => {
                 shortcut.registration_identity().map(|identity| {
                     Box::new(CarbonHotKeyBackend::new(identity, self.take_identifier())) as Box<_>
                 })
@@ -137,7 +140,7 @@ impl ShortcutBackendFactory for MacShortcutBackendFactory {
     }
 }
 
-pub fn resolve_key(virtual_key_code: u16) -> Option<String> {
+pub(super) fn resolve_key(virtual_key_code: u16) -> Option<String> {
     if virtual_key_code > 127 {
         return None;
     }
@@ -147,7 +150,7 @@ pub fn resolve_key(virtual_key_code: u16) -> Option<String> {
     let event = CGEvent::new_keyboard_event(None, virtual_key_code, true)?;
     let event = NSEvent::eventWithCGEvent(&event)?;
     let key = event.charactersIgnoringModifiers()?.to_string();
-    let key = muxy_core::quick_terminal::keys::canonical_key(&key);
+    let key = canonical_key(&key);
     (!key.is_empty()).then_some(key)
 }
 
@@ -196,16 +199,18 @@ impl ShortcutRecorder {
                 ));
                 return std::ptr::null_mut();
             }
-            let _ = sender.try_send(ShortcutRecordingEvent::Captured(ShortcutCapture {
-                combo,
-                virtual_key_code,
-            }));
+            let _ = sender.try_send(ShortcutRecordingEvent::Captured(
+                DropDownPanelShortcut::KeyCombo {
+                    key_combo: combo,
+                    virtual_key_code,
+                },
+            ));
             std::ptr::null_mut()
         });
         let monitor = unsafe {
             NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::KeyDown, &block)
         }
-        .ok_or_else(|| tr!("failed to install Quick Terminal shortcut recorder").to_string())?;
+        .ok_or_else(|| tr!("failed to install %@ shortcut recorder", panel_name()).to_string())?;
         Ok(Self {
             monitor: Some(monitor),
         })
@@ -240,7 +245,7 @@ struct FocusSnapshot {
 }
 
 #[derive(Debug)]
-pub struct PanelAdapter {
+pub(super) struct PanelAdapter {
     window: Retained<NSWindow>,
     mask_host: Retained<NSView>,
     reveal_mask: Retained<CALayer>,
@@ -251,20 +256,20 @@ pub struct PanelAdapter {
 }
 
 impl PanelAdapter {
-    pub fn configure(window: &Window) -> Result<Self, ServiceError<PanelFailure>> {
-        MainThreadMarker::new().ok_or_else(|| {
-            "Quick Terminal panel must be configured on the main thread".to_owned()
-        })?;
+    pub(super) fn configure(window: &Window) -> Result<Self, ServiceError<PanelFailure>> {
+        let name = panel_name();
+        MainThreadMarker::new()
+            .ok_or_else(|| format!("{name} panel must be configured on the main thread"))?;
         let view = crate::appkit::gpui_view(window).map_err(|error| match error.as_str() {
             "expected AppKit window" => {
-                "GPUI Quick Terminal window is not backed by AppKit".to_owned()
+                format!("GPUI {name} window is not backed by AppKit")
             }
-            "missing native view" => "GPUI Quick Terminal view is unavailable".to_owned(),
+            "missing native view" => format!("GPUI {name} view is unavailable"),
             _ => format!("GPUI did not provide a native panel handle: {error}"),
         })?;
         let native_window = view
             .window()
-            .ok_or_else(|| "GPUI Quick Terminal view is detached".to_owned())?;
+            .ok_or_else(|| format!("GPUI {name} view is detached"))?;
         native_window.setStyleMask(NSWindowStyleMask::NonactivatingPanel);
         native_window.setCollectionBehavior(collection_behavior(false));
         native_window.setHidesOnDeactivate(false);
@@ -277,11 +282,11 @@ impl PanelAdapter {
         native_window.setLevel(NSStatusWindowLevel);
         native_window.makeFirstResponder(Some(&view));
         let mask_host = unsafe { view.superview() }
-            .ok_or_else(|| "GPUI Quick Terminal content view is detached".to_owned())?;
+            .ok_or_else(|| format!("GPUI {name} content view is detached"))?;
         mask_host.setWantsLayer(true);
-        let layer = mask_host.layer().ok_or_else(|| {
-            "GPUI Quick Terminal content view has no Core Animation layer".to_owned()
-        })?;
+        let layer = mask_host
+            .layer()
+            .ok_or_else(|| format!("GPUI {name} content view has no Core Animation layer"))?;
         let reveal_mask = CALayer::layer();
         reveal_mask.setBackgroundColor(Some(&NSColor::whiteColor().CGColor()));
         reveal_mask.setCornerCurve(unsafe { kCACornerCurveContinuous });
@@ -311,13 +316,13 @@ impl PanelAdapter {
         clippy::cast_possible_truncation,
         reason = "Native screen coordinates convert to GPUI pixels after screen clamping"
     )]
-    pub fn prepare(
+    pub(super) fn prepare(
         &mut self,
-        configuration: QuickTerminalConfiguration,
+        configuration: DropDownPanelConfiguration,
         window: &mut Window,
     ) -> Result<(), String> {
         let mtm = MainThreadMarker::new()
-            .ok_or_else(|| "Quick Terminal geometry requires the main thread".to_owned())?;
+            .ok_or_else(|| format!("{} geometry requires the main thread", panel_name()))?;
         let screens = NSScreen::screens(mtm);
         let frames = screens
             .iter()
@@ -345,9 +350,9 @@ impl PanelAdapter {
             main_window,
             main_screen,
         )
-        .ok_or_else(|| tr!("no display is available for Quick Terminal").to_string())?;
+        .ok_or_else(|| tr!("no display is available for %@", panel_name()).to_string())?;
         if selected_index >= screens.len() {
-            return Err(tr!("selected Quick Terminal display disappeared").to_string());
+            return Err(tr!("selected %@ display disappeared", panel_name()).to_string());
         }
         let selected = screens.objectAtIndex(selected_index);
         let screen = frames[selected_index];
@@ -408,7 +413,7 @@ impl PanelAdapter {
         Ok(())
     }
 
-    pub fn sync_bounds(&self, revealed: bool) {
+    pub(super) fn sync_bounds(&self, revealed: bool) {
         self.apply_target_origin();
         if sync_reveal_mask(&self.reveal_mask, self.mask_host.bounds(), revealed) {
             self.window.invalidateShadow();
@@ -421,11 +426,8 @@ impl PanelAdapter {
         }
     }
 
-    pub fn show(&mut self, duration: std::time::Duration) {
-        if crate::quick_terminal::panel::capture_focus(
-            self.focus_snapshot.is_some(),
-            self.window.isKeyWindow(),
-        ) {
+    pub(super) fn show(&mut self, duration: std::time::Duration) {
+        if should_capture_focus(self.focus_snapshot.is_some(), self.window.isKeyWindow()) {
             self.focus_snapshot = FocusSnapshot::capture(&self.window);
         }
         if !self.window.isVisible()
@@ -458,7 +460,7 @@ impl PanelAdapter {
         }
     }
 
-    pub fn begin_hide(&self, duration: std::time::Duration) {
+    pub(super) fn begin_hide(&self, duration: std::time::Duration) {
         if let Some(frame) = self.collapsed_mask_frame {
             set_mask_frame(
                 &self.reveal_mask,
@@ -470,9 +472,8 @@ impl PanelAdapter {
         }
     }
 
-    pub fn finish_hide(&mut self, restores_focus: bool) {
-        let should_restore =
-            crate::quick_terminal::panel::restore_focus(restores_focus, self.window.isKeyWindow());
+    pub(super) fn finish_hide(&mut self, restores_focus: bool) {
+        let should_restore = should_restore_focus(restores_focus, self.window.isKeyWindow());
         self.window.orderOut(None);
         self.reveal_mask.setMaskedCorners(all_mask_corners());
         if should_restore {
@@ -484,17 +485,17 @@ impl PanelAdapter {
         }
     }
 
-    pub fn forget_previous_focus(&mut self) {
+    pub(super) fn forget_previous_focus(&mut self) {
         self.focus_snapshot = None;
     }
 
-    pub fn set_pinned(&self, pinned: bool) {
+    pub(super) fn set_pinned(&self, pinned: bool) {
         self.window
             .setCollectionBehavior(collection_behavior(pinned));
     }
 
     #[allow(clippy::unused_self, reason = "Shared panel backend interface")]
-    pub fn is_active(&self, active: bool) -> bool {
+    pub(super) fn is_active(&self, active: bool) -> bool {
         active
     }
 }
@@ -529,7 +530,7 @@ impl FocusSnapshot {
     }
 }
 
-pub fn accessibility_preferences() -> AccessibilityPreferences {
+pub(super) fn accessibility_preferences() -> AccessibilityPreferences {
     let workspace = NSWorkspace::sharedWorkspace();
     AccessibilityPreferences {
         reduce_motion: workspace.accessibilityDisplayShouldReduceMotion(),
@@ -604,7 +605,7 @@ fn set_mask_frame(
 }
 
 struct CarbonHotKeyBackend {
-    identity: muxy_core::quick_terminal::RegistrationIdentity,
+    identity: RegistrationIdentity,
     identifier: u32,
     event_handler: EventHandlerRef,
     hot_key: EventHotKeyRef,
@@ -612,7 +613,7 @@ struct CarbonHotKeyBackend {
 }
 
 impl CarbonHotKeyBackend {
-    fn new(identity: muxy_core::quick_terminal::RegistrationIdentity, identifier: u32) -> Self {
+    fn new(identity: RegistrationIdentity, identifier: u32) -> Self {
         Self {
             identity,
             identifier,

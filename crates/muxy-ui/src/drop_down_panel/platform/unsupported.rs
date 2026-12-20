@@ -1,10 +1,9 @@
 use super::PanelFailure;
-use crate::quick_terminal::ShortcutRecordingEvent;
-use crate::quick_terminal::shortcut_service::{
+use crate::drop_down_panel::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
 };
+use crate::drop_down_panel::{DropDownPanelShortcut, ShortcutRecordingEvent};
 use crate::{ServiceError, Support};
-use muxy_core::quick_terminal::QuickTerminalShortcut;
 use std::rc::Rc;
 
 pub const CAPABILITY: Support<PanelFailure> = Err(ServiceError::Unsupported);
@@ -26,8 +25,8 @@ impl ShortcutRecorder {
 pub(super) struct UnsupportedShortcutBackendFactory;
 
 impl ShortcutBackendFactory for UnsupportedShortcutBackendFactory {
-    fn create(&mut self, shortcut: &QuickTerminalShortcut) -> Option<Box<dyn ShortcutBackend>> {
-        (!matches!(shortcut, QuickTerminalShortcut::Unassigned))
+    fn create(&mut self, shortcut: &DropDownPanelShortcut) -> Option<Box<dyn ShortcutBackend>> {
+        (!matches!(shortcut, DropDownPanelShortcut::Unassigned))
             .then(|| Box::new(UnsupportedShortcutBackend) as Box<dyn ShortcutBackend>)
     }
 }
@@ -56,7 +55,7 @@ impl PanelAdapter {
     }
     pub(super) fn prepare(
         &mut self,
-        _configuration: crate::quick_terminal::panel::QuickTerminalConfiguration,
+        _configuration: crate::drop_down_panel::DropDownPanelConfiguration,
         _window: &mut gpui::Window,
     ) -> Result<(), String> {
         match *self {}

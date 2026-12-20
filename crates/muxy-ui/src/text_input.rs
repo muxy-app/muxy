@@ -62,7 +62,6 @@ actions!(
 pub const DEFAULT_CONTEXT: &str = "TextInput";
 pub const BARE_CONTEXT: &str = "BareInput";
 pub const MULTILINE_CONTEXT: &str = "MultilineInput";
-pub const SEARCH_CONTEXT: &str = "TerminalSearchInput";
 
 pub fn growing_input(input: &Entity<TextInput>) -> impl IntoElement {
     div().flex_grow(1.).min_w(px(0.0)).child(input.clone())

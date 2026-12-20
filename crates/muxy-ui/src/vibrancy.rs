@@ -68,12 +68,12 @@ impl Drop for EffectView {
 }
 
 #[derive(Debug)]
-pub struct TerminalVibrancy {
+pub struct WindowVibrancy {
     effect: EffectView,
     offset: f32,
 }
 
-impl TerminalVibrancy {
+impl WindowVibrancy {
     pub fn new(window: &Window, offset: f32, width: f32, background: Hsla) -> Option<Self> {
         let effect = EffectView::new(window, width, background)?;
         effect.view.setState(NSVisualEffectState::Active);

@@ -5,9 +5,7 @@ mod probe {
         AppContext, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Render,
         Styled, Window, WindowKind, WindowOptions, div, px,
     };
-    use muxy_ui::quick_terminal::{
-        panel::QuickTerminalConfiguration, platform::macos::PanelAdapter,
-    };
+    use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration};
     use muxy_ui::text_input::{InputStyle, TextInput};
     use objc2::rc::Retained;
     use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType, NSView, NSWindow};
@@ -20,7 +18,7 @@ mod probe {
     struct Probe {
         input: gpui::Entity<TextInput>,
         controls: Rc<Cell<usize>>,
-        panel: PanelAdapter,
+        panel: DropDownPanel,
     }
 
     impl Render for Probe {
@@ -66,10 +64,14 @@ mod probe {
                         unsafe { Retained::retain(handle.ns_view.as_ptr().cast::<NSView>()) }
                             .expect("view");
                     let native = native_view.window().expect("window");
-                    let mut panel = PanelAdapter::configure(window).expect("configure");
-                    panel
-                        .prepare(QuickTerminalConfiguration::default(), window)
-                        .expect("prepare");
+                    let mut panel = DropDownPanel::configure(window).expect("configure");
+                    let configuration = DropDownPanelConfiguration {
+                        width: 640,
+                        height: 360,
+                        transparency: 0,
+                        blur: 0,
+                    };
+                    panel.prepare(configuration, window).expect("prepare");
                     let color = gpui::rgb(0x00ff_ffff).into();
                     let input = cx.new(|cx| {
                         TextInput::new(

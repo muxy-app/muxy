@@ -35,7 +35,7 @@ use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph, h_flex, v_f
 use muxy_ui::icon::Icon;
 use muxy_ui::theme::{contrasting_foreground, parse_hex};
 
-use crate::model::AppModel;
+use crate::model::{AppModel, project_icons};
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
@@ -1571,7 +1571,7 @@ pub(crate) fn project_tile(
         .as_ref()
         .filter(|icon| draws_project_icon(icon))
     {
-        if let Some(glyph) = Icon::from_project(icon) {
+        if let Some(glyph) = project_icons::from_value(icon) {
             IconGlyph::new(glyph, m.font_title_large() * scale, foreground).into_any_element()
         } else if let Some(symbol) = icon.strip_prefix("sf:") {
             SymbolGlyph::new(symbol.to_owned(), m.font_title_large() * scale, foreground)

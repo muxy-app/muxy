@@ -1,7 +1,7 @@
 use gpui::Context;
 use muxy_core::capability::{Capabilities, Capability, Feature};
+use muxy_ui::drop_down_panel::platform::PanelFailure;
 use muxy_ui::notifications::Failure as NotificationFailure;
-use muxy_ui::quick_terminal::platform::PanelFailure;
 use muxy_ui::webview::Failure as WebviewFailure;
 use muxy_ui::{ServiceError, Support};
 
@@ -92,7 +92,7 @@ fn backend(feature: Feature) -> Capability {
     match feature {
         Feature::ExtensionScripts => muxy_desktop_core::javascript::CAPABILITY,
         Feature::ExtensionWebviews => from_ui(muxy_ui::webview::CAPABILITY),
-        Feature::QuickTerminal => from_ui(muxy_ui::quick_terminal::platform::CAPABILITY),
+        Feature::QuickTerminal => from_ui(muxy_ui::drop_down_panel::platform::CAPABILITY),
         Feature::Notifications => from_ui(muxy_ui::notifications::CAPABILITY),
         Feature::ClipboardImages => from_ui(muxy_ui::pasteboard::IMAGE_SUBMISSION),
         Feature::CommandLineTool => crate::cli_install::CAPABILITY,

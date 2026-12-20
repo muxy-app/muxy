@@ -140,7 +140,7 @@ mod tests {
                 .view
                 .update(cx, |view, cx| {
                     let (recorder, _receiver) =
-                        muxy_ui::quick_terminal::start_shortcut_recording().expect("recorder");
+                        muxy_ui::drop_down_panel::start_shortcut_recording().expect("recorder");
                     let task = cx.spawn(async |_, _| std::future::pending::<()>().await);
                     view.quick_recording = Some((recorder, task));
                     view.recording = Some("open_settings".into());

@@ -13,7 +13,7 @@ use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
-use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
+use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
@@ -213,7 +213,7 @@ impl TerminalPane {
             TextInput::new(InputStyle::compact(theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Find in terminal…"))
                 .with_accessible_label(tr_key!("Find in terminal…"))
-                .with_key_context(SEARCH_CONTEXT)
+                .with_key_context(crate::shortcuts::TERMINAL_SEARCH_INPUT)
         });
         let subscription =
             cx.subscribe_in(

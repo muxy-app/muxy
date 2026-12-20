@@ -1,30 +1,30 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Point {
-    pub x: f64,
-    pub y: f64,
+pub(super) struct Point {
+    pub(super) x: f64,
+    pub(super) y: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Size {
-    pub width: f64,
-    pub height: f64,
+pub(super) struct Size {
+    pub(super) width: f64,
+    pub(super) height: f64,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Rect {
-    pub origin: Point,
-    pub size: Size,
+pub(super) struct Rect {
+    pub(super) origin: Point,
+    pub(super) size: Size,
 }
 
 impl Rect {
-    pub const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
+    pub(super) const fn new(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             origin: Point { x, y },
             size: Size { width, height },
         }
     }
 
-    pub fn contains(&self, point: Point) -> bool {
+    fn contains(&self, point: Point) -> bool {
         point.x >= self.origin.x
             && point.x < self.origin.x + self.size.width
             && point.y >= self.origin.y
@@ -32,7 +32,7 @@ impl Rect {
     }
 }
 
-pub fn panel_frame(screen: Rect, visible: Rect, preferred: Size) -> Rect {
+pub(super) fn panel_frame(screen: Rect, visible: Rect, preferred: Size) -> Rect {
     if screen.size.width <= 0.0
         || screen.size.height <= 0.0
         || visible.size.width <= 0.0
@@ -57,7 +57,7 @@ pub fn panel_frame(screen: Rect, visible: Rect, preferred: Size) -> Rect {
     )
 }
 
-pub fn preferred_screen_index(
+pub(super) fn preferred_screen_index(
     mouse: Point,
     screens: &[Rect],
     key_window: Option<usize>,
@@ -76,7 +76,7 @@ pub fn preferred_screen_index(
         .or_else(|| (!screens.is_empty()).then_some(0))
 }
 
-pub fn cutout_rect(
+pub(super) fn cutout_rect(
     screen: Rect,
     safe_area_top: f64,
     left_auxiliary_width: Option<f64>,
@@ -98,7 +98,7 @@ pub fn cutout_rect(
     })
 }
 
-pub fn collapsed_rect(cutout: Rect, panel: Rect) -> Rect {
+pub(super) fn collapsed_rect(cutout: Rect, panel: Rect) -> Rect {
     Rect::new(
         cutout.origin.x - panel.origin.x,
         panel.size.height - cutout.size.height,

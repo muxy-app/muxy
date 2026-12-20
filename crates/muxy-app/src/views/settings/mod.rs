@@ -165,7 +165,7 @@ pub(crate) struct SettingsView {
     pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     navigation_view: Entity<super::cached::CachedView<Self>>,
     content_view: Entity<super::cached::CachedView<Self>>,
-    quick_recording: Option<(muxy_ui::quick_terminal::ShortcutRecording, gpui::Task<()>)>,
+    quick_recording: Option<(muxy_ui::drop_down_panel::ShortcutRecording, gpui::Task<()>)>,
     slider: Option<slider::Drag>,
     codepoint_editor: Option<terminal_lists::CodepointEditor>,
     binding_editor: Option<terminal_lists::BindingEditor>,

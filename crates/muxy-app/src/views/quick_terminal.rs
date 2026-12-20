@@ -10,11 +10,10 @@ use gpui::{
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, h_flex, v_flex};
+use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, EffectiveAppearance};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
-use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
-use muxy_ui::quick_terminal::platform::PanelAdapter;
 use muxy_ui::theme::{Metrics, Theme};
 use std::time::Duration;
 
@@ -26,7 +25,7 @@ pub(crate) enum BridgeAction {
 }
 
 pub(crate) struct QuickTerminalViewModel {
-    pub configuration: QuickTerminalConfiguration,
+    pub configuration: DropDownPanelConfiguration,
     pub appearance: EffectiveAppearance,
     pub theme: Theme,
     pub metrics: Metrics,
@@ -44,7 +43,7 @@ enum MenuAction {
 }
 
 pub(crate) struct QuickTerminalView {
-    panel: Result<PanelAdapter, String>,
+    panel: Result<DropDownPanel, String>,
     owner: WeakEntity<AppModel>,
     terminal: Option<Entity<TerminalPane>>,
     model: QuickTerminalViewModel,
@@ -91,7 +90,7 @@ impl QuickTerminalView {
                 panel.forget_previous_focus();
             }
         });
-        let panel = PanelAdapter::configure(window)
+        let panel = DropDownPanel::configure(window)
             .map_err(|error| service_error(Feature::QuickTerminal, error));
         let bounds_subscription = cx.observe_window_bounds(window, |view, _, _| {
             if let Ok(panel) = &view.panel {

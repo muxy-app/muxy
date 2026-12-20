@@ -4,18 +4,15 @@ use gpui::{
 };
 use muxy_app_core::{PaneId, ServerId};
 use muxy_core::capability::Feature;
-use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT};
-use muxy_core::quick_terminal::presentation::PresentationState;
-use muxy_core::quick_terminal::{ConflictCandidate, QuickTerminalShortcut};
+use muxy_core::quick_terminal::{QuickTerminalShortcut, keys::KeyCombo as StoredKeyCombo};
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_protocol::{SessionId, TerminalColors};
-use muxy_ui::quick_terminal::{
-    panel::{
-        AccessibilityPreferences, QuickTerminalConfiguration, effective_appearance,
-        transition_duration,
-    },
+use muxy_ui::drop_down_panel::{
+    AccessibilityPreferences, ConflictCandidate, DropDownPanelConfiguration, DropDownPanelShortcut,
+    DropDownPanelShortcutService, PresentationState, effective_appearance,
+    keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT},
     platform::{self, SystemMutation},
-    shortcut_service::QuickTerminalShortcutService,
+    transition_duration,
 };
 use muxy_ui::task::{after, each};
 
@@ -32,7 +29,7 @@ pub(crate) struct QuickTerminalRuntime {
     pub(crate) visible: bool,
     pub(super) opening: Option<bool>,
     recording: bool,
-    shortcuts: QuickTerminalShortcutService,
+    shortcuts: DropDownPanelShortcutService,
     accessibility: AccessibilityPreferences,
     presentation: PresentationState,
     transition: Option<Task<()>>,
@@ -69,8 +66,8 @@ impl QuickTerminalRuntime {
         settings: &muxy_app_core::settings::QuickTerminalSettings,
         cx: &mut Context<AppModel>,
     ) -> Self {
-        let mut shortcuts = QuickTerminalShortcutService::new(
-            settings.shortcut.clone(),
+        let mut shortcuts = DropDownPanelShortcutService::new(
+            panel_shortcut(&settings.shortcut),
             settings.enabled,
             platform::factory(cx),
             Box::new(|_| Ok(())),
@@ -99,7 +96,7 @@ impl QuickTerminalRuntime {
                     if let Some(shortcut) = platform::canonicalize(model.quick.shortcuts.shortcut())
                     {
                         let mut settings = model.settings.quick_terminal.clone();
-                        settings.shortcut = shortcut;
+                        settings.shortcut = stored_shortcut(shortcut);
                         if let Err(error) = model.apply_quick_settings(settings, cx) {
                             model.fail(error, cx);
                         }
@@ -159,14 +156,13 @@ impl AppModel {
         panes
     }
 
-    fn quick_configuration(&self) -> QuickTerminalConfiguration {
+    fn quick_configuration(&self) -> DropDownPanelConfiguration {
         let settings = &self.settings.quick_terminal;
-        QuickTerminalConfiguration {
-            enabled: settings.enabled,
-            width: i64::from(settings.width),
-            height: i64::from(settings.height),
-            transparency: i64::from(settings.transparency),
-            blur: i64::from(settings.blur),
+        DropDownPanelConfiguration {
+            width: settings.width,
+            height: settings.height,
+            transparency: settings.transparency,
+            blur: settings.blur,
         }
     }
 
@@ -195,14 +191,14 @@ impl AppModel {
     }
 
     pub(crate) fn quick_shortcut_label(&self) -> String {
-        match self.quick.shortcuts.shortcut() {
+        match stored_shortcut(self.quick.shortcuts.shortcut().clone()) {
             QuickTerminalShortcut::Unassigned => tr!("Unassigned").to_string(),
             QuickTerminalShortcut::KeyCombo { key_combo, .. } => key_combo.display(),
         }
     }
 
     pub(crate) fn quick_shortcut_status(&self) -> String {
-        use muxy_ui::quick_terminal::shortcut_service::ShortcutState;
+        use muxy_ui::drop_down_panel::shortcut_service::ShortcutState;
         self.quick.shortcuts.error_message().map_or_else(
             || {
                 match self.quick.shortcuts.state() {
@@ -627,7 +623,11 @@ impl AppModel {
         let prepared = self
             .quick
             .shortcuts
-            .prepare_shortcut_for_enabled(settings.shortcut.clone(), &conflicts, settings.enabled)
+            .prepare_shortcut_for_enabled(
+                panel_shortcut(&settings.shortcut),
+                &conflicts,
+                settings.enabled,
+            )
             .map_err(|error| error.to_string())?;
         if save && let Err(error) = settings.save(&self.path.with_file_name("settings.toml")) {
             self.quick.shortcuts.cancel_prepared(prepared);
@@ -648,7 +648,8 @@ impl AppModel {
         keymap: &muxy_app_core::settings::Keymap,
         quick: &muxy_app_core::settings::QuickTerminalSettings,
     ) -> Result<(), String> {
-        let Some(shortcut) = quick.shortcut.key_combo().filter(|_| quick.enabled) else {
+        let shortcut = panel_shortcut(&quick.shortcut);
+        let Some(shortcut) = shortcut.key_combo().filter(|_| quick.enabled) else {
             return Ok(());
         };
         match shortcut_conflicts(keymap)
@@ -679,6 +680,35 @@ impl AppModel {
             return Err(tr!("Shortcut conflicts with Quick Terminal").to_string());
         }
         Ok(())
+    }
+}
+
+pub(super) fn panel_shortcut(shortcut: &QuickTerminalShortcut) -> DropDownPanelShortcut {
+    match shortcut {
+        QuickTerminalShortcut::Unassigned => DropDownPanelShortcut::Unassigned,
+        QuickTerminalShortcut::KeyCombo {
+            key_combo,
+            virtual_key_code,
+        } => DropDownPanelShortcut::KeyCombo {
+            key_combo: KeyCombo::new(&key_combo.key, key_combo.modifiers),
+            virtual_key_code: *virtual_key_code,
+        },
+    }
+}
+
+pub(crate) fn stored_shortcut(shortcut: DropDownPanelShortcut) -> QuickTerminalShortcut {
+    match shortcut {
+        DropDownPanelShortcut::Unassigned => QuickTerminalShortcut::Unassigned,
+        DropDownPanelShortcut::KeyCombo {
+            key_combo,
+            virtual_key_code,
+        } => QuickTerminalShortcut::KeyCombo {
+            key_combo: StoredKeyCombo {
+                key: key_combo.key,
+                modifiers: key_combo.modifiers,
+            },
+            virtual_key_code,
+        },
     }
 }
 

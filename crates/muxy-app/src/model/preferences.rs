@@ -153,7 +153,7 @@ pub(super) struct TerminalPreview {
 pub(super) struct TerminalBackground {
     pub(super) available: bool,
     #[cfg(all(target_os = "macos", not(test)))]
-    native: Option<muxy_ui::vibrancy::TerminalVibrancy>,
+    native: Option<muxy_ui::vibrancy::WindowVibrancy>,
 }
 
 impl AppModel {
@@ -1122,7 +1122,7 @@ impl AppModel {
             effect.update(offset, width, background);
         } else {
             self.terminal_background.native =
-                muxy_ui::vibrancy::TerminalVibrancy::new(window, offset, width, background);
+                muxy_ui::vibrancy::WindowVibrancy::new(window, offset, width, background);
         }
         self.set_terminal_vibrancy_available(self.terminal_background.native.is_some(), cx);
     }

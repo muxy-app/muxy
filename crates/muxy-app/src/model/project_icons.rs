@@ -6,9 +6,21 @@ use std::time::{Duration, Instant};
 use gpui::{Context, RenderImage, Task};
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
 use muxy_desktop_core::project_icon::{self, Source};
+use muxy_ui::icon::Icon;
 use muxy_ui::task::then;
 
 use super::AppModel;
+
+pub(crate) fn from_value(value: &str) -> Option<Icon> {
+    match muxy_core::project_icon::orbit_name(value) {
+        Some(name) => Icon::named(&name),
+        None => value.strip_prefix("sf:").and_then(Icon::from_sf_symbol),
+    }
+}
+
+pub(crate) fn value(icon: Icon) -> String {
+    muxy_core::project_icon::orbit(icon.name())
+}
 
 #[derive(Default)]
 pub(crate) struct ProjectIcons {
@@ -211,6 +223,18 @@ mod tests {
     use super::*;
     use gpui::TestAppContext;
     use muxy_app_core::AppState;
+
+    #[test]
+    fn project_icons_distinguish_orbit_values_from_legacy_sf_symbols() {
+        assert_eq!(
+            from_value("sf:orbit.layout.split.2x2"),
+            Some(Icon::LayoutSplit2x2)
+        );
+        assert_eq!(from_value("sf:folder.fill"), Some(Icon::Folder));
+        assert_eq!(from_value("sf:orbit.no.such.icon"), None);
+        assert_eq!(from_value("sf:rocket"), None);
+        assert_eq!(from_value("rocket"), None);
+    }
 
     #[test]
     fn project_icon_connection_attempts_back_off_per_server_and_reset_on_reconnect() {

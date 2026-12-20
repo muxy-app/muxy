@@ -5,11 +5,11 @@ pub(super) use shortcut::LinuxShortcutBackendFactory;
 
 use async_channel::Sender;
 use gpui::{Keystroke, Window};
-use muxy_core::quick_terminal::keys::{CONTROL, KeyCombo, OPTION, SHIFT, legacy_virtual_key_code};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-use super::super::{ShortcutCapture, ShortcutRecordingEvent};
 use super::PanelFailure;
+use crate::drop_down_panel::keys::{CONTROL, KeyCombo, OPTION, SHIFT};
+use crate::drop_down_panel::{DropDownPanelShortcut, ShortcutRecordingEvent};
 use crate::{ServiceError, Support, tr};
 
 pub const CAPABILITY: Support<PanelFailure> = Ok(());
@@ -73,15 +73,77 @@ fn recording_event(keystroke: &Keystroke) -> ShortcutRecordingEvent {
         | (u64::from(keystroke.modifiers.shift) * SHIFT);
     let combo = KeyCombo::new(&keystroke.key, modifiers).canonicalized();
     let Some(virtual_key_code) =
-        legacy_virtual_key_code(&combo.key).filter(|_| combo.is_supported_shortcut())
+        virtual_key_code(&combo.key).filter(|_| combo.is_supported_shortcut())
     else {
         return ShortcutRecordingEvent::Rejected(
             tr!("Use Control or Alt with a supported key.").to_string(),
         );
     };
-    ShortcutRecordingEvent::Captured(ShortcutCapture {
-        combo,
+    ShortcutRecordingEvent::Captured(DropDownPanelShortcut::KeyCombo {
+        key_combo: combo,
         virtual_key_code,
+    })
+}
+
+fn virtual_key_code(key: &str) -> Option<u16> {
+    Some(match key {
+        "a" => 0,
+        "s" => 1,
+        "d" => 2,
+        "f" => 3,
+        "h" => 4,
+        "g" => 5,
+        "z" => 6,
+        "x" => 7,
+        "c" => 8,
+        "v" => 9,
+        "b" => 11,
+        "q" => 12,
+        "w" => 13,
+        "e" => 14,
+        "r" => 15,
+        "y" => 16,
+        "t" => 17,
+        "1" => 18,
+        "2" => 19,
+        "3" => 20,
+        "4" => 21,
+        "6" => 22,
+        "5" => 23,
+        "=" => 24,
+        "9" => 25,
+        "7" => 26,
+        "-" => 27,
+        "8" => 28,
+        "0" => 29,
+        "]" => 30,
+        "o" => 31,
+        "u" => 32,
+        "[" => 33,
+        "i" => 34,
+        "p" => 35,
+        "return" => 36,
+        "l" => 37,
+        "j" => 38,
+        "'" => 39,
+        "k" => 40,
+        ";" => 41,
+        "\\" => 42,
+        "," => 43,
+        "/" => 44,
+        "n" => 45,
+        "m" => 46,
+        "." => 47,
+        "tab" => 48,
+        "space" => 49,
+        "`" => 50,
+        "*" => 67,
+        "+" => 69,
+        "leftarrow" => 123,
+        "rightarrow" => 124,
+        "downarrow" => 125,
+        "uparrow" => 126,
+        _ => return None,
     })
 }
 
@@ -92,7 +154,7 @@ mod tests {
 
     #[test]
     fn imported_shortcuts_keep_their_key_name_and_macos_key_code() {
-        let saved = muxy_core::quick_terminal::QuickTerminalShortcut::KeyCombo {
+        let saved = DropDownPanelShortcut::KeyCombo {
             key_combo: KeyCombo::new("q", CONTROL | OPTION),
             virtual_key_code: 0,
         };
@@ -118,13 +180,15 @@ mod tests {
                 ShortcutRecordingEvent::Rejected(_)
             ));
         }
-        let ShortcutRecordingEvent::Captured(capture) =
-            recording_event(&Keystroke::parse("ctrl-alt-space").unwrap())
+        let ShortcutRecordingEvent::Captured(DropDownPanelShortcut::KeyCombo {
+            key_combo,
+            virtual_key_code,
+        }) = recording_event(&Keystroke::parse("ctrl-alt-space").unwrap())
         else {
             panic!("capture");
         };
-        assert_eq!(capture.virtual_key_code, 49);
-        assert_eq!(capture.combo.modifiers, CONTROL | OPTION);
+        assert_eq!(virtual_key_code, 49);
+        assert_eq!(key_combo.modifiers, CONTROL | OPTION);
         assert_eq!(
             recording_event(&Keystroke::parse("escape").unwrap()),
             ShortcutRecordingEvent::Cancelled

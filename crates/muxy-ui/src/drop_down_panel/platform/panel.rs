@@ -1,6 +1,6 @@
 use super::PanelFailure;
 use crate::ServiceError;
-use crate::quick_terminal::panel::QuickTerminalConfiguration;
+use crate::drop_down_panel::DropDownPanelConfiguration;
 use gpui::Window;
 use std::time::Duration;
 
@@ -12,16 +12,16 @@ use super::macos as backend;
 use super::unsupported as backend;
 
 #[derive(Debug)]
-pub struct PanelAdapter(backend::PanelAdapter);
+pub struct DropDownPanel(backend::PanelAdapter);
 
-impl PanelAdapter {
+impl DropDownPanel {
     pub fn configure(window: &Window) -> Result<Self, ServiceError<PanelFailure>> {
         backend::PanelAdapter::configure(window).map(Self)
     }
 
     pub fn prepare(
         &mut self,
-        configuration: QuickTerminalConfiguration,
+        configuration: DropDownPanelConfiguration,
         window: &mut Window,
     ) -> Result<(), String> {
         self.0.prepare(configuration, window)

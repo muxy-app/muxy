@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::project_icons;
 use muxy_protocol::ErrorCode;
 
 #[gpui::test]
@@ -906,12 +907,12 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
 #[test]
 fn every_orbit_icon_can_be_saved_as_a_project_icon() {
     for entry in &muxy_ui::icon::ICONS {
-        let value = entry.icon.project_value();
+        let value = project_icons::value(entry.icon);
         assert_eq!(
             muxy_protocol::ProjectPatch::Icon(Some(value.clone())).validate(),
             Ok(()),
             "{value}"
         );
-        assert_eq!(muxy_ui::icon::Icon::from_project(&value), Some(entry.icon));
+        assert_eq!(project_icons::from_value(&value), Some(entry.icon));
     }
 }

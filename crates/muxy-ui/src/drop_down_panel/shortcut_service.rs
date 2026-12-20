@@ -1,5 +1,5 @@
+use super::{ConflictCandidate, DropDownPanelShortcut, panel_name};
 use async_channel::{Receiver, Sender};
-use muxy_core::quick_terminal::{ConflictCandidate, QuickTerminalShortcut};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -19,20 +19,20 @@ pub trait ShortcutBackend {
 }
 
 pub trait ShortcutBackendFactory {
-    fn create(&mut self, shortcut: &QuickTerminalShortcut) -> Option<Box<dyn ShortcutBackend>>;
+    fn create(&mut self, shortcut: &DropDownPanelShortcut) -> Option<Box<dyn ShortcutBackend>>;
 
     fn same_registration(
         &self,
-        left: &QuickTerminalShortcut,
-        right: &QuickTerminalShortcut,
+        left: &DropDownPanelShortcut,
+        right: &DropDownPanelShortcut,
     ) -> bool {
         same_registration(left, right)
     }
 }
 
-pub type ShortcutCanonicalizer = dyn FnMut(&QuickTerminalShortcut) -> Option<QuickTerminalShortcut>;
+pub type ShortcutCanonicalizer = dyn FnMut(&DropDownPanelShortcut) -> Option<DropDownPanelShortcut>;
 
-pub type ShortcutPersistence = dyn FnMut(&QuickTerminalShortcut) -> std::io::Result<()>;
+pub type ShortcutPersistence = dyn FnMut(&DropDownPanelShortcut) -> std::io::Result<()>;
 
 enum PreparedBackend {
     Keep,
@@ -43,7 +43,7 @@ enum PreparedBackend {
 }
 
 pub struct PreparedShortcutUpdate {
-    shortcut: QuickTerminalShortcut,
+    shortcut: DropDownPanelShortcut,
     enabled: bool,
     persist: bool,
     backend: PreparedBackend,
@@ -57,8 +57,8 @@ pub enum ShortcutServiceError {
     Persistence(std::io::Error),
 }
 
-pub struct QuickTerminalShortcutService {
-    shortcut: QuickTerminalShortcut,
+pub struct DropDownPanelShortcutService {
+    shortcut: DropDownPanelShortcut,
     enabled: bool,
     started: bool,
     state: ShortcutState,
@@ -73,9 +73,9 @@ pub struct QuickTerminalShortcutService {
     canonicalizer: Box<ShortcutCanonicalizer>,
 }
 
-impl QuickTerminalShortcutService {
+impl DropDownPanelShortcutService {
     pub fn new(
-        shortcut: QuickTerminalShortcut,
+        shortcut: DropDownPanelShortcut,
         enabled: bool,
         factory: Box<dyn ShortcutBackendFactory>,
         persist: Box<ShortcutPersistence>,
@@ -132,7 +132,7 @@ impl QuickTerminalShortcutService {
 
     pub fn update_shortcut(
         &mut self,
-        shortcut: QuickTerminalShortcut,
+        shortcut: DropDownPanelShortcut,
         conflicts: &[ConflictCandidate],
     ) -> Result<(), ShortcutServiceError> {
         let prepared = self.prepare_shortcut(shortcut, conflicts)?;
@@ -148,7 +148,7 @@ impl QuickTerminalShortcutService {
 
     pub fn prepare_shortcut(
         &mut self,
-        shortcut: QuickTerminalShortcut,
+        shortcut: DropDownPanelShortcut,
         conflicts: &[ConflictCandidate],
     ) -> Result<PreparedShortcutUpdate, ShortcutServiceError> {
         self.prepare_shortcut_for_enabled(shortcut, conflicts, self.enabled)
@@ -160,7 +160,7 @@ impl QuickTerminalShortcutService {
     )]
     pub fn prepare_shortcut_for_enabled(
         &mut self,
-        shortcut: QuickTerminalShortcut,
+        shortcut: DropDownPanelShortcut,
         conflicts: &[ConflictCandidate],
         enabled: bool,
     ) -> Result<PreparedShortcutUpdate, ShortcutServiceError> {
@@ -288,7 +288,7 @@ impl QuickTerminalShortcutService {
         Ok(())
     }
 
-    pub fn shortcut(&self) -> &QuickTerminalShortcut {
+    pub fn shortcut(&self) -> &DropDownPanelShortcut {
         &self.shortcut
     }
 
@@ -311,7 +311,7 @@ impl QuickTerminalShortcutService {
         self.trigger_receiver.clone()
     }
 
-    fn canonicalize(&mut self, shortcut: &QuickTerminalShortcut) -> Option<QuickTerminalShortcut> {
+    fn canonicalize(&mut self, shortcut: &DropDownPanelShortcut) -> Option<DropDownPanelShortcut> {
         (self.canonicalizer)(shortcut)
     }
 
@@ -346,17 +346,17 @@ impl QuickTerminalShortcutService {
     }
 }
 
-fn same_registration(left: &QuickTerminalShortcut, right: &QuickTerminalShortcut) -> bool {
+fn same_registration(left: &DropDownPanelShortcut, right: &DropDownPanelShortcut) -> bool {
     match (left, right) {
-        (QuickTerminalShortcut::Unassigned, QuickTerminalShortcut::Unassigned) => true,
-        (QuickTerminalShortcut::KeyCombo { .. }, QuickTerminalShortcut::KeyCombo { .. }) => {
+        (DropDownPanelShortcut::Unassigned, DropDownPanelShortcut::Unassigned) => true,
+        (DropDownPanelShortcut::KeyCombo { .. }, DropDownPanelShortcut::KeyCombo { .. }) => {
             left.registration_identity() == right.registration_identity()
         }
         _ => false,
     }
 }
 
-impl Drop for QuickTerminalShortcutService {
+impl Drop for DropDownPanelShortcutService {
     fn drop(&mut self) {
         self.stop();
     }
@@ -365,13 +365,14 @@ impl Drop for QuickTerminalShortcutService {
 impl std::fmt::Display for ShortcutServiceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::InvalidShortcut => f.write_str(&tr!("Invalid Quick Terminal shortcut")),
+            Self::InvalidShortcut => f.write_str(&tr!("Invalid %@ shortcut", panel_name())),
             Self::Conflict(label) => {
-                f.write_str(&tr!("Quick Terminal shortcut conflicts with %@", label))
+                f.write_str(&tr!("%@ shortcut conflicts with %@", panel_name(), label))
             }
             Self::Backend(error) => f.write_str(error),
             Self::Persistence(error) => f.write_str(&tr!(
-                "Could not save Quick Terminal shortcut: %@",
+                "Could not save %@ shortcut: %@",
+                panel_name(),
                 error.to_string()
             )),
         }
@@ -386,9 +387,9 @@ impl std::fmt::Debug for PreparedShortcutUpdate {
             .finish_non_exhaustive()
     }
 }
-impl std::fmt::Debug for QuickTerminalShortcutService {
+impl std::fmt::Debug for DropDownPanelShortcutService {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("QuickTerminalShortcutService")
+        f.debug_struct("DropDownPanelShortcutService")
             .field("shortcut", &self.shortcut)
             .field("state", &self.state)
             .finish_non_exhaustive()
@@ -399,11 +400,11 @@ impl std::fmt::Debug for QuickTerminalShortcutService {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::{
-        QuickTerminalShortcutService, ShortcutBackend, ShortcutBackendFactory,
+        DropDownPanelShortcutService, ShortcutBackend, ShortcutBackendFactory,
         ShortcutServiceError, ShortcutState,
     };
-    use muxy_core::quick_terminal::QuickTerminalShortcut;
-    use muxy_core::quick_terminal::keys::{COMMAND, CONTROL, KeyCombo};
+    use crate::drop_down_panel::DropDownPanelShortcut;
+    use crate::drop_down_panel::keys::{COMMAND, CONTROL, KeyCombo};
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::io;
@@ -450,10 +451,10 @@ mod tests {
     }
 
     impl ShortcutBackendFactory for TestFactory {
-        fn create(&mut self, shortcut: &QuickTerminalShortcut) -> Option<Box<dyn ShortcutBackend>> {
+        fn create(&mut self, shortcut: &DropDownPanelShortcut) -> Option<Box<dyn ShortcutBackend>> {
             match shortcut {
-                QuickTerminalShortcut::Unassigned => None,
-                QuickTerminalShortcut::KeyCombo { .. } => self
+                DropDownPanelShortcut::Unassigned => None,
+                DropDownPanelShortcut::KeyCombo { .. } => self
                     .backends
                     .pop_front()
                     .map(|backend| Box::new(backend) as Box<dyn ShortcutBackend>),
@@ -473,27 +474,27 @@ mod tests {
         )
     }
 
-    fn key_combo() -> QuickTerminalShortcut {
-        QuickTerminalShortcut::KeyCombo {
+    fn key_combo() -> DropDownPanelShortcut {
+        DropDownPanelShortcut::KeyCombo {
             key_combo: KeyCombo::new("space", COMMAND),
             virtual_key_code: 49,
         }
     }
 
-    fn other_key_combo() -> QuickTerminalShortcut {
-        QuickTerminalShortcut::KeyCombo {
+    fn other_key_combo() -> DropDownPanelShortcut {
+        DropDownPanelShortcut::KeyCombo {
             key_combo: KeyCombo::new("space", CONTROL),
             virtual_key_code: 49,
         }
     }
 
     fn service(
-        shortcut: QuickTerminalShortcut,
+        shortcut: DropDownPanelShortcut,
         enabled: bool,
         backends: Vec<TestBackend>,
-        persist: impl FnMut(&QuickTerminalShortcut) -> io::Result<()> + 'static,
-    ) -> QuickTerminalShortcutService {
-        QuickTerminalShortcutService::new(
+        persist: impl FnMut(&DropDownPanelShortcut) -> io::Result<()> + 'static,
+    ) -> DropDownPanelShortcutService {
+        DropDownPanelShortcutService::new(
             shortcut,
             enabled,
             Box::new(TestFactory {
@@ -511,7 +512,7 @@ mod tests {
     }
 
     #[test]
-    fn quick_terminal_shortcut_registration_failure_keeps_previous() {
+    fn shortcut_registration_failure_keeps_previous() {
         let (first, first_record) = backend(None);
         let (second, second_record) = backend(Some("registration failed"));
         let saves = Rc::new(Cell::new(0));
@@ -533,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn quick_terminal_shortcut_persistence_failure_rolls_back_candidate() {
+    fn shortcut_persistence_failure_rolls_back_candidate() {
         let (first, first_record) = backend(None);
         let (second, second_record) = backend(None);
         let mut service = service(other_key_combo(), true, vec![first, second], |_| {
