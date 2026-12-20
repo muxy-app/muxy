@@ -9,7 +9,6 @@ use std::thread;
 
 use async_channel::{Receiver, Sender};
 use muxy_core::capability::Capability;
-use muxy_core::sync::lock;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::UI::Notifications::{
     NotificationSetting, ToastNotification, ToastNotificationManager, ToastNotifier,
@@ -28,6 +27,7 @@ use windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
 use windows::core::{BOOL, GUID, HSTRING, IUnknown, Interface, PCWSTR, Ref, implement};
 
 use super::Event;
+use crate::sync::lock;
 use crate::{AppIdentity, tr};
 
 pub const CAPABILITY: Capability = Capability::Supported;

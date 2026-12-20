@@ -12,13 +12,13 @@ use async_channel::Receiver;
 #[cfg(any(test, feature = "test-support"))]
 use async_channel::Sender;
 use muxy_core::capability::Capability;
-#[cfg(any(test, feature = "test-support"))]
-use muxy_core::sync::Unpoison;
 
 #[cfg(windows)]
 use self::windows::Service;
 #[cfg(windows)]
 pub use self::windows::{ACTIVATION_ARGUMENT, CAPABILITY, identify_process, registration};
+#[cfg(any(test, feature = "test-support"))]
+use crate::sync::Unpoison;
 #[cfg(target_os = "linux")]
 pub use linux::CAPABILITY;
 #[cfg(target_os = "linux")]

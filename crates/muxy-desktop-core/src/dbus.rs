@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use muxy_core::sync::Unpoison;
-use zbus::blocking::{Connection, connection::Builder, fdo::DBusProxy};
+use zbus::blocking::{Connection, connection::Builder};
 
 pub fn session() -> zbus::Result<Connection> {
     static SESSION: Mutex<Option<Connection>> = Mutex::new(None);
@@ -15,18 +15,4 @@ pub fn session() -> zbus::Result<Connection> {
         .build()?;
     *session = Some(connection.clone());
     Ok(connection)
-}
-
-pub fn offers(connection: &Connection, name: &str) -> bool {
-    let Ok(bus) = DBusProxy::new(connection) else {
-        return false;
-    };
-    let owned = zbus::names::BusName::try_from(name)
-        .ok()
-        .and_then(|name| bus.name_has_owner(name).ok())
-        .unwrap_or(false);
-    owned
-        || bus
-            .list_activatable_names()
-            .is_ok_and(|names| names.iter().any(|activatable| activatable.as_str() == name))
 }

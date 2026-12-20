@@ -6,12 +6,11 @@ use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
-use muxy_core::sync::Unpoison;
-pub use muxy_desktop_core::opener::linux::installed_browsers;
 use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
 use crate::browser::{Event, Options};
+use crate::sync::Unpoison;
 use crate::webview::Pointer;
 
 pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;

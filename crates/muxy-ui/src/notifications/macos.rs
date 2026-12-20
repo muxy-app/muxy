@@ -5,7 +5,6 @@ use std::sync::{Arc, Mutex};
 use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
 use muxy_core::capability::Capability;
-use muxy_core::sync::Unpoison;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
@@ -18,6 +17,7 @@ use objc2_user_notifications::{
 };
 
 use super::Event;
+use crate::sync::Unpoison;
 
 define_class!(
     #[unsafe(super(NSObject))]

@@ -12,7 +12,7 @@ pub mod command_palette;
 pub mod components;
 pub mod controls;
 #[cfg(target_os = "linux")]
-use muxy_desktop_core::dbus;
+mod dbus;
 #[cfg_attr(not(target_os = "macos"), path = "dialog/portable.rs")]
 pub mod dialog;
 #[path = "dialog/types.rs"]
@@ -22,6 +22,8 @@ pub mod field;
 pub mod floating;
 pub mod font;
 pub mod form;
+#[cfg(target_os = "linux")]
+mod hex;
 pub mod icon;
 pub mod identity;
 #[cfg(target_os = "macos")]
@@ -43,6 +45,7 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+mod sync;
 pub mod task;
 pub mod text_input;
 pub mod theme;
@@ -53,6 +56,8 @@ pub mod vibrancy;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod window_drag;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod worker;
 
 #[allow(unsafe_code)]
 pub mod quick_terminal;

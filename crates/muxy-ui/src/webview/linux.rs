@@ -11,11 +11,11 @@ use std::sync::{Arc, Mutex, mpsc};
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
 use muxy_core::capability::Capability;
-use muxy_core::sync::Unpoison;
 use raw_window_handle::HasWindowHandle;
 
 use self::page::{Key, Runtime, Setup};
 use super::{AssetResult, Event, Pointer, assets::Source};
+use crate::sync::Unpoison;
 
 pub const CAPABILITY: Capability = Capability::Supported;
 pub(super) const DRAWN_BY_APP: bool = true;

@@ -10,7 +10,6 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use gpui::{Bounds, CursorStyle, Modifiers, MouseButton, Pixels, Point, Rgba, point, px, size};
-use muxy_core::worker::WorkerPool;
 
 use super::ffi::{
     self, Api, Callback, FALSE, GError, GType, GValue, GdkEventAny, GdkEventButton,
@@ -22,6 +21,7 @@ use crate::tr;
 use crate::webview::{
     AssetResult, Event, MenuOption, OptionMenu, Pointer, Snapshot, assets, assets::Source, rules,
 };
+use crate::worker::WorkerPool;
 
 macro_rules! callback {
     ($handler:ident($($argument:ty),*) $(-> $result:ty)?) => {{
@@ -1204,7 +1204,7 @@ fn token() -> String {
     if random.is_err() {
         return String::new();
     }
-    muxy_core::hex::encode(&bytes)
+    crate::hex::encode(&bytes)
 }
 
 pub(super) fn quoted(text: &str) -> String {

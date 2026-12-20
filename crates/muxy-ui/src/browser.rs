@@ -5,14 +5,18 @@ use polybrowser::{BrowserEvent, Engine, Profile};
 pub const ENGINE: Engine = Engine::WebKit;
 #[cfg(windows)]
 pub const ENGINE: Engine = Engine::WebView2;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]
 mod unsupported;
 #[cfg(target_os = "linux")]
 pub use crate::webview::linux::browser::{
-    NativeBrowser, clear_site_data, close_profile, import_cookies, installed_browsers,
+    NativeBrowser, clear_site_data, close_profile, import_cookies,
 };
+#[cfg(target_os = "linux")]
+pub use linux::installed_browsers;
 #[cfg(target_os = "macos")]
 pub use macos::{NativeBrowser, installed_browsers};
 #[cfg(not(target_os = "linux"))]

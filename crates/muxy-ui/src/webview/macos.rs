@@ -6,7 +6,6 @@ use std::rc::Rc;
 use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
 use gpui::{Bounds, CursorStyle, Pixels, Rgba, Window};
-use muxy_core::worker::WorkerPool;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{
@@ -28,6 +27,7 @@ use objc2_web_kit::{
 use super::host::{Host, Signal};
 use super::{AssetResult, Event, Pointer, assets, assets::Source, rules};
 use crate::tr;
+use crate::worker::WorkerPool;
 use muxy_core::capability::Capability;
 use std::path::Path;
 

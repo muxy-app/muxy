@@ -4,11 +4,11 @@ use std::thread;
 
 use async_channel::{Receiver, Sender};
 use muxy_core::capability::Capability;
-use muxy_core::sync::lock;
 use zbus::blocking::{Connection, Proxy, proxy::SignalIterator};
 use zbus::zvariant::Value;
 
 use super::Event;
+use crate::sync::lock;
 use crate::tr;
 
 pub const CAPABILITY: Capability = Capability::Supported;
