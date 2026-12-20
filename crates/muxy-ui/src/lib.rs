@@ -8,6 +8,7 @@ pub mod assets;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod bitmap;
+pub mod color;
 pub mod command_palette;
 pub mod components;
 pub mod controls;
@@ -39,6 +40,7 @@ pub mod navigation;
 pub mod panel;
 pub mod picker;
 pub mod popover;
+pub mod runtime;
 pub mod screen;
 pub mod scrollbar;
 pub mod shortcuts;
@@ -85,6 +87,7 @@ pub mod webview;
 pub mod browser;
 
 pub use identity::AppIdentity;
+pub use runtime::Color;
 
 pub type Support<E = String> = Result<(), ServiceError<E>>;
 
