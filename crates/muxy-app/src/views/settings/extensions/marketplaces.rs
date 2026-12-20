@@ -124,7 +124,7 @@ impl ExtensionsView {
                 .gap(self.metrics.spacing4())
                 .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
                     controls::text_field(
-                        self.style(),
+                        &self.style(),
                         "extension-marketplace-input",
                         &self.marketplace_input,
                         None,
@@ -144,7 +144,7 @@ impl ExtensionsView {
             .when(!self.unavailable.is_empty(), |content| {
                 let names: Vec<String> = self.unavailable.iter().map(ToString::to_string).collect();
                 content.child(form::note(
-                    self.style(),
+                    &self.style(),
                     &tr!("Couldn't load %@. Showing the other marketplaces.", names.join(", ")),
                     false,
                 ))

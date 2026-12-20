@@ -49,7 +49,7 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
         .map(|engine| Choice::new(engine_id(*engine), engine.name()))
         .collect();
     controls::segmented(
-        view.style(),
+        &view.style(),
         "browser-search-engine",
         &tr!("Search engine"),
         &choices,
@@ -95,7 +95,7 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
             .pt(view.layout_metrics.scaled(4.0))
             .child(view.field("browser-profile-name"))
             .child(controls::button(
-                view.style(),
+                &view.style(),
                 "browser-add-profile",
                 controls::Button::secondary(&tr!("Add Profile")),
                 cx.listener(move |view, _, _, cx| {
@@ -129,7 +129,7 @@ fn profile_row(
     if !profile.default {
         let chosen = id.clone();
         buttons = buttons.child(controls::button(
-            view.style(),
+            &view.style(),
             &format!("browser-default-{id}"),
             controls::Button::secondary(&tr!("Make Default"))
                 .named(&tr!("Make %@ Default", &profile.name)),
@@ -142,7 +142,7 @@ fn profile_row(
     }
     let (renamed, new_name) = (id.clone(), name.to_owned());
     buttons = buttons.child(controls::button(
-        view.style(),
+        &view.style(),
         &format!("browser-rename-{id}"),
         controls::Button::secondary(&tr!("Rename to Name Below"))
             .named(&tr!("Rename %@ to Name Below", &profile.name))
@@ -156,7 +156,7 @@ fn profile_row(
     ));
     let (cleared, label) = (id.clone(), profile.name.clone());
     buttons = buttons.child(controls::button(
-        view.style(),
+        &view.style(),
         &format!("browser-clear-{id}"),
         controls::Button::secondary(&tr!("Clear Data"))
             .named(&tr!("Clear Data for %@", &profile.name)),
@@ -175,7 +175,7 @@ fn profile_row(
     if !profile.default {
         let (deleted, label) = (id.clone(), profile.name.clone());
         buttons = buttons.child(controls::button(
-            view.style(),
+            &view.style(),
             &format!("browser-delete-{id}"),
             controls::Button::secondary(&tr!("Delete")).named(&tr!("Delete %@", &profile.name)),
             cx.listener(move |settings, _, window, cx| {
@@ -202,7 +202,7 @@ fn profile_row(
 
 fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
     let theme = &view.theme;
-    let metrics = view.style().metrics;
+    let metrics = view.metrics;
     let id = &profile.id;
     h_flex()
         .gap(view.layout_metrics.scaled(6.0))
@@ -228,7 +228,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
 }
 
 pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    let metrics = view.style().metrics;
+    let metrics = view.metrics;
     let mut list = v_flex().gap(view.layout_metrics.scaled(6.0)).w_full();
     if view.snapshot.browser_sources.is_empty() {
         return list
@@ -249,7 +249,7 @@ pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> An
             .filter(|(cookies, _)| !cookies || *has_cookies)
         {
             buttons = buttons.child(controls::button(
-                view.style(),
+                &view.style(),
                 &format!("browser-import-{index}-{cookies}"),
                 controls::Button::secondary(&label).named(&tr!(
                     "Import %@ from %@",
@@ -294,7 +294,7 @@ fn confirm(
     title: &str,
     message: &str,
     label: &str,
-    style: Style<'_>,
+    style: Style,
     window: &mut Window,
     cx: &mut Context<SettingsView>,
 ) {

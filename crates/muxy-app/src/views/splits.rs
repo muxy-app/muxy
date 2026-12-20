@@ -697,7 +697,7 @@ fn offline_notice(
                 div()
                     .debug_selector(move || format!("pane-connect-{id}"))
                     .child(muxy_ui::controls::button(
-                        muxy_ui::controls::Style { theme, metrics: &m },
+                        &model.style(),
                         &format!("pane-connect-{id}"),
                         muxy_ui::controls::Button::secondary(&tr!("Connect")),
                         cx.listener(move |model, _, _, cx| {

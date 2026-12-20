@@ -99,7 +99,7 @@ impl SettingsView {
             controls::CONTROL_WIDTH
         };
         muxy_ui::field::picker(
-            self.style(),
+            &self.style(),
             kind.id(),
             name,
             value,

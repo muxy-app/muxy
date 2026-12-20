@@ -55,7 +55,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             };
             let label = translate(field.setting.label);
             let button = controls::button(
-                view.style(),
+                &view.style(),
                 id,
                 controls::Button::secondary(&value)
                     .named(&tr!("%@: %@", &label, &value))
@@ -114,7 +114,7 @@ pub(super) fn shortcut(
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
     buttons = buttons.child(
         controls::button(
-            view.style(),
+            &view.style(),
             "quick-unassigned",
             controls::Button::secondary(&tr!("No Shortcut")),
             cx.listener(move |_: &mut SettingsView, _, _, cx| {
@@ -131,7 +131,7 @@ pub(super) fn shortcut(
     );
     buttons = buttons.child(
         controls::button(
-            view.style(),
+            &view.style(),
             "quick-record",
             controls::Button::secondary(&if view.quick_recording.is_some() {
                 tr!("Cancel Recording")
@@ -209,7 +209,7 @@ pub(super) fn size(
                 ))
         }))
         .child(div().flex().child(controls::button(
-            view.style(),
+            &view.style(),
             "quick-size-reset",
             controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", label)),
             cx.listener(move |_: &mut SettingsView, _, _, cx| {
@@ -238,7 +238,7 @@ pub(super) fn blur(
         .gap(view.layout_metrics.scaled(8.0))
         .child(slider)
         .child(controls::button(
-            view.style(),
+            &view.style(),
             "quick-appearance-reset",
             controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", &tr!("Appearance"))),
             cx.listener(move |_, _, _, cx| {

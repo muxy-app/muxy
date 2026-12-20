@@ -4,6 +4,7 @@ use muxy_ui::runtime::{
     Render, SharedString, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
     WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
+use std::rc::Rc;
 
 use crate::model::AppModel;
 use muxy_ui::components::{IconGlyph, h_flex};
@@ -20,7 +21,7 @@ pub(super) const WIDTH: f32 = 260.0;
 pub(super) struct Chip {
     pub(super) model: WeakEntity<AppModel>,
     pub(super) moving: super::Moving,
-    pub(super) theme: Theme,
+    pub(super) theme: Rc<Theme>,
     pub(super) metrics: Metrics,
 }
 

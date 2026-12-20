@@ -15,6 +15,7 @@ use muxy_ui::runtime::{
     px, size,
 };
 use muxy_ui::task::{after, each};
+use std::rc::Rc;
 
 use super::close_check::CloseCheck;
 use super::{AppModel, ConnectionState, Quitting};
@@ -166,13 +167,13 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn quick_theme(&self) -> Option<(Theme, Palette)> {
+    pub(crate) fn quick_theme(&self) -> Option<(Rc<Theme>, Palette)> {
         let name = self.settings.quick_terminal.theme(self.dark)?;
         let (theme, palette) = self.themes.resolve(name, self.dark);
         Some((theme, palette.with_options(&self.terminal.options)))
     }
 
-    fn quick_view_model(&self, theme: Theme) -> QuickTerminalViewModel {
+    fn quick_view_model(&self, theme: Rc<Theme>) -> QuickTerminalViewModel {
         let configuration = self.quick_configuration();
         QuickTerminalViewModel {
             configuration,

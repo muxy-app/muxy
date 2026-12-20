@@ -58,7 +58,7 @@ pub(super) fn server_controls(
     let enabled = !pane.snapshot.server_busy;
     if !pane.snapshot.connected {
         return controls::button(
-            pane.style(),
+            &pane.style(),
             "server-connect",
             controls::Button::secondary(&tr!("Connect")).enabled(enabled),
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Connect)),
@@ -67,7 +67,7 @@ pub(super) fn server_controls(
     }
     let control = |label: &'static str, restart: bool, cx: &mut Context<SettingsView>| {
         controls::button(
-            pane.style(),
+            &pane.style(),
             label,
             controls::Button::secondary(&translate(label)).enabled(enabled),
             cx.listener(move |_, _, _, cx| {
@@ -78,7 +78,7 @@ pub(super) fn server_controls(
     div()
         .flex()
         .flex_wrap()
-        .gap(pane.style().metrics.spacing3())
+        .gap(pane.metrics.spacing3())
         .child(control(tr_key!("Restart Server…"), true, cx))
         .child(control(tr_key!("Stop Server…"), false, cx))
         .into_any_element()
@@ -91,7 +91,7 @@ pub(super) fn background_activity(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     controls::button(
-        pane.style(),
+        &pane.style(),
         id,
         controls::Button::secondary(&translate(crate::views::confirm::OPEN_LOGIN_ITEMS)),
         cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)),

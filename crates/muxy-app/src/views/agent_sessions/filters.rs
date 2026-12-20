@@ -1,7 +1,7 @@
 use gpui::{Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
-use muxy_ui::controls::{Style, button as text_button};
+use muxy_ui::controls::button as text_button;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, MouseButton, Role,
@@ -93,7 +93,7 @@ impl OverlayView for ProvidersMenu {
 fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let mut menu = popover::surface(theme, m)
         .id("session-providers")
         .role(Role::Menu)

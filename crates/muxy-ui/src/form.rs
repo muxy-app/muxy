@@ -34,7 +34,7 @@ pub fn advance_focus_within(
     }
 }
 
-pub fn labeled(style: Style, label: &str, control: AnyElement) -> Div {
+pub fn labeled(style: &Style, label: &str, control: AnyElement) -> Div {
     let Style { theme, metrics } = style;
     v_flex()
         .gap(metrics.spacing3())
@@ -48,7 +48,7 @@ pub fn labeled(style: Style, label: &str, control: AnyElement) -> Div {
 }
 
 pub fn message(
-    style: Style,
+    style: &Style,
     id: &'static str,
     text: impl Into<SharedString>,
     color: Hsla,
@@ -70,7 +70,7 @@ pub fn message(
 }
 
 pub fn labeled_toggle(
-    style: Style,
+    style: &Style,
     id: &str,
     label: &str,
     value: bool,
@@ -87,7 +87,7 @@ pub fn labeled_toggle(
 }
 
 pub fn row(
-    style: Style,
+    style: &Style,
     label: &str,
     description: Option<&str>,
     control: AnyElement,
@@ -130,7 +130,7 @@ pub fn row(
 }
 
 pub fn list_row(
-    style: Style,
+    style: &Style,
     label: &str,
     description: Option<&str>,
     action: AnyElement,
@@ -150,7 +150,7 @@ pub fn list_row(
         })
 }
 
-pub fn section_heading(style: Style, id: impl Into<gpui::ElementId>, title: &str) -> Div {
+pub fn section_heading(style: &Style, id: impl Into<gpui::ElementId>, title: &str) -> Div {
     let Style { theme, metrics } = style;
     div()
         .pt(metrics.spacing8())
@@ -163,7 +163,7 @@ pub fn section_heading(style: Style, id: impl Into<gpui::ElementId>, title: &str
         .child(crate::accessibility::label(id, title.to_owned()))
 }
 
-pub fn note(style: Style, text: &str, error: bool) -> Div {
+pub fn note(style: &Style, text: &str, error: bool) -> Div {
     let Style { theme, metrics } = style;
     div()
         .py(metrics.spacing7())

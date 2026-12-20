@@ -117,7 +117,7 @@ pub(crate) struct BrowserView {
     page_origin: Rc<Cell<Point<Pixels>>>,
     cursor: runtime::CursorStyle,
     menu: Option<muxy_ui::webview::OptionMenu>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     focus_address: bool,
     editing: bool,
@@ -139,7 +139,7 @@ pub(crate) struct Setup<'a> {
 impl BrowserView {
     pub(crate) fn create(
         setup: Setup<'_>,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         window: &mut Window,
         cx: &mut runtime::App,
@@ -701,7 +701,7 @@ impl BrowserView {
 
     pub(crate) fn refresh_theme(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -916,13 +916,13 @@ impl Render for BrowserView {
         let cursor = self.cursor;
         let drawn = NativeBrowser::DRAWN_BY_APP;
         let shown = self.presentation.visible && !self.presentation.blocked && self.shows_page();
-        let (theme, metrics) = (self.theme.clone(), self.metrics);
+        let style = muxy_ui::Style::new(self.theme.clone(), self.metrics);
         let content = div()
             .relative()
             .flex_1()
             .min_h(px(0.0))
             .overflow_hidden()
-            .bg(theme.bg)
+            .bg(style.theme.bg)
             .children(
                 self.snapshot
                     .clone()
@@ -930,13 +930,13 @@ impl Render for BrowserView {
                     .map(|image| img(image).absolute().size_full()),
             )
             .when(self.is_blank() && self.page.error.is_none(), |content| {
-                content.child(pages::start(self.engine, &theme, metrics, cx))
+                content.child(pages::start(self.engine, &style.theme, style.metrics, cx))
             })
             .children(
                 self.page
                     .error
                     .clone()
-                    .map(|error| pages::error(&error, &theme, metrics, cx)),
+                    .map(|error| pages::error(&error, &style, cx)),
             )
             .child(
                 canvas(
@@ -1002,7 +1002,7 @@ impl Render for BrowserView {
             .size_full()
             .min_w(px(0.0))
             .min_h(px(0.0))
-            .bg(theme.bg)
+            .bg(style.theme.bg)
             .on_mouse_down(
                 runtime::MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(BrowserViewEvent::Focus)),

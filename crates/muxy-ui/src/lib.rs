@@ -47,6 +47,7 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+mod style;
 mod sync;
 pub mod task;
 pub mod text_input;
@@ -87,7 +88,9 @@ pub mod webview;
 pub mod browser;
 
 pub use identity::AppIdentity;
-pub use runtime::Color;
+pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
+pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
+pub use theme::Elevation;
 
 pub type Support<E = String> = Result<(), ServiceError<E>>;
 

@@ -793,7 +793,7 @@ impl MatchedField {
         self.frame(
             pane,
             muxy_ui::form::row(
-                pane.layout_style(),
+                &pane.layout_style(),
                 label,
                 Some(&description),
                 control,
@@ -829,7 +829,7 @@ impl MatchedField {
                     .map(|&(key, label)| Choice::new(key, translate(label)))
                     .collect();
                 controls::segmented(
-                    pane.style(),
+                    &pane.style(),
                     id,
                     name.map(translate).as_deref().unwrap_or(label),
                     &choices,
@@ -870,7 +870,7 @@ impl MatchedField {
                 return self.frame(
                     pane,
                     muxy_ui::form::list_row(
-                        pane.layout_style(),
+                        &pane.layout_style(),
                         label,
                         Some(&translate(self.setting.description)),
                         action,

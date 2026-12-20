@@ -1,7 +1,7 @@
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, h_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::popover;
 use muxy_ui::runtime::{
     AnyElement, Color, Context, FontWeight, IntoElement, MouseButton, Role, SharedString, Window,
@@ -188,7 +188,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .justify_between()
                 .child(tr!("Server"))
                 .child(controls::button(
-                    Style { theme, metrics: &m },
+                    &model.style(),
                     "close-server-status",
                     controls::Button::secondary(&tr!("Close")),
                     cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
@@ -199,17 +199,16 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
 }
 
 fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let status = model.server_status();
-    let mut actions = popover::footer(theme, m);
+    let mut actions = popover::footer(&style.theme, style.metrics);
     if matches!(
         status,
         ServerStatus::Disconnected | ServerStatus::Connecting
     ) {
         actions = actions.child(
             controls::button(
-                Style { theme, metrics: &m },
+                style,
                 "connect-server",
                 controls::Button::secondary(&tr!("Connect"))
                     .enabled(model.server_connect_enabled()),
@@ -231,7 +230,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
         if updatable {
             actions = actions.child(
                 controls::button(
-                    Style { theme, metrics: &m },
+                    style,
                     "update-project-server",
                     controls::Button::secondary(&tr!("Update Muxy…")),
                     cx.listener(|model, _, window, cx| {
@@ -255,7 +254,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
         {
             actions = actions.child(
                 controls::button(
-                    Style { theme, metrics: &m },
+                    style,
                     id,
                     controls::Button::secondary(&label).enabled(model.server_control_enabled()),
                     cx.listener(move |model, _, window, cx| {

@@ -1,5 +1,5 @@
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::popover;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px,
@@ -66,7 +66,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .justify_between()
                 .child(tr!("Muxy updates"))
                 .child(controls::button(
-                    Style { theme, metrics: &m },
+                    &model.style(),
                     "close-updates",
                     controls::Button::secondary(&tr!("Close")),
                     cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
@@ -138,10 +138,7 @@ fn action_button(
         _ => "update-action",
     };
     controls::button(
-        Style {
-            theme: &model.theme,
-            metrics: &model.metrics,
-        },
+        &model.style(),
         id,
         controls::Button::secondary(&translate(label)).enabled(model.update_action_enabled(action)),
         cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)),

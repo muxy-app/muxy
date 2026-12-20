@@ -115,13 +115,13 @@ fn editor_buttons(
         .flex()
         .gap(pane.layout_metrics.scaled(6.0))
         .child(controls::button(
-            pane.style(),
+            &pane.style(),
             &format!("{field}-save"),
             controls::Button::secondary(&tr!("Save")),
             cx.listener(move |pane, _, _, cx| pane.save_terminal_editor(field, cx)),
         ))
         .child(controls::button(
-            pane.style(),
+            &pane.style(),
             &format!("{field}-cancel"),
             controls::Button::secondary(&tr!("Cancel")),
             cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx)),
@@ -230,7 +230,7 @@ pub(super) fn codepoint_maps(
                 row.clone(),
                 [
                     controls::button(
-                        pane.style(),
+                        &pane.style(),
                         &format!("codepoint-edit-{index}"),
                         controls::Button::secondary(&tr!("Edit"))
                             .named(&tr!("Edit %@", &row))
@@ -257,7 +257,7 @@ pub(super) fn codepoint_maps(
         })
         .collect();
     let add = controls::button(
-        pane.style(),
+        &pane.style(),
         "codepoint-add",
         controls::Button::secondary(&tr!("Add Map")).enabled(!editing),
         cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)),
@@ -279,14 +279,14 @@ fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui
     let label = tr!("Font");
     v_flex()
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &tr!("Range"),
             Some(tr!("A Unicode range, such as U+E000-U+F8FF.").as_ref()),
             pane.field(CODEPOINT_RANGE),
             pane.compact,
         ))
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &label,
             None,
             pane.picker(
@@ -325,7 +325,7 @@ pub(super) fn bindings(
                 row.clone(),
                 [
                     controls::button(
-                        pane.style(),
+                        &pane.style(),
                         &format!("keybind-edit-{index}"),
                         controls::Button::secondary(&tr!("Edit"))
                             .named(&tr!("Edit %@", &row))
@@ -352,7 +352,7 @@ pub(super) fn bindings(
         })
         .collect();
     let add = controls::button(
-        pane.style(),
+        &pane.style(),
         "keybind-add",
         controls::Button::secondary(&tr!("Add Binding")).enabled(!editing),
         cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)),
@@ -394,11 +394,11 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
     let label = tr!("Action");
     v_flex()
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &tr!("Key"),
             None,
             controls::button(
-                pane.style(),
+                &pane.style(),
                 BINDING_CHORD,
                 controls::Button::secondary(&key).named(&tr!("Key: %@", &key)),
                 cx.listener(|pane, _, window, cx| pane.begin_recording(BINDING_CHORD, window, cx)),
@@ -407,7 +407,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
             pane.compact,
         ))
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &label,
             None,
             pane.picker(
@@ -420,7 +420,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
         ))
         .when(takes_parameter(editor.action), |body| {
             body.child(form::row(
-                pane.layout_style(),
+                &pane.layout_style(),
                 &tr!("Value"),
                 Some(hint.as_ref()),
                 pane.field(BINDING_PARAMETER),

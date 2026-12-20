@@ -246,11 +246,8 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .into_any_element()
 }
 
-pub(super) fn style(model: &AppModel) -> Style<'_> {
-    Style {
-        theme: &model.theme,
-        metrics: &model.servers_page.metrics,
-    }
+pub(super) fn style(model: &AppModel) -> Style {
+    Style::new(model.theme.clone(), model.servers_page.metrics)
 }
 
 fn icon_button(
@@ -324,7 +321,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .pt(m.spacing4())
         .children(model.servers_page.search_input().map(|input| {
             div().flex_1().min_w(m.scaled(200.0)).child(
-                controls::search_field(style(model), "servers-search", input)
+                controls::search_field(&style(model), "servers-search", input)
                     .debug_selector(|| "servers-search".into()),
             )
         }))
@@ -334,7 +331,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 .gap(m.spacing3())
                 .child(
                     controls::button(
-                        style(model),
+                        &style(model),
                         "servers-pair",
                         controls::Button::secondary(&tr!("Pair with Link…")),
                         cx.listener(|model, _, _, cx| model.open_pair_form(None, cx)),
@@ -343,7 +340,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 )
                 .child(
                     controls::button(
-                        style(model),
+                        &style(model),
                         "servers-add",
                         controls::Button::secondary(&tr!("Add Server…")),
                         cx.listener(|model, _, _, cx| model.open_server_form(None, cx)),
@@ -393,7 +390,7 @@ fn select_bar(
         .any(|server| model.can_disconnect_remote(server.entry.id));
     let button = |id: &'static str, label: SharedString, enabled: bool, action: Action| {
         controls::button(
-            style(model),
+            &style(model),
             id,
             controls::Button::secondary(&label).enabled(enabled),
             cx.listener(move |model, _, window, cx| {
@@ -419,7 +416,7 @@ fn select_bar(
             theme.surface
         })
         .child(controls::checkbox(
-            style(model),
+            &style(model),
             "servers-select-all",
             &tr!("Select all"),
             all,
@@ -461,7 +458,7 @@ fn select_bar(
             ))
             .child(
                 controls::button(
-                    style(model),
+                    &style(model),
                     "servers-move",
                     controls::Button::secondary(&tr!("Move to Group…")),
                     cx.listener(|model, _, window, cx| {
@@ -519,7 +516,7 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         )
         .when(none, |empty| {
             empty.child(controls::button(
-                style(model),
+                &style(model),
                 "servers-empty-add",
                 controls::Button::secondary(&tr!("Add Server…")),
                 cx.listener(|model, _, _, cx| model.open_server_form(None, cx)),
@@ -616,7 +613,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                 .gap(m.spacing2())
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(controls::button(
-                    style(model),
+                    &style(model),
                     &format!("servers-group-connect-{key}"),
                     controls::Button::secondary(&connect)
                         .named(&connect_name)
@@ -682,7 +679,7 @@ fn row(
                 .h(m.control_small())
                 .gap(m.spacing5())
                 .child(controls::checkbox(
-                    style(model),
+                    &style(model),
                     &format!("server-{id}"),
                     &tr!("Select %@", server.entry.name.as_str()),
                     selected,

@@ -18,6 +18,7 @@ use muxy_ui::{
     text_input::{InputEvent, InputStyle, TextInput},
     theme::{Metrics, Theme},
 };
+use std::rc::Rc;
 
 actions!(composer, [Submit, Insert, Close]);
 pub(crate) const PANEL: &str = "builtin:composer";
@@ -48,7 +49,7 @@ pub(crate) struct Composer {
     pub(crate) sending: bool,
     pub(crate) enhancing: bool,
     pub(crate) enhanced_preview: Option<(DraftId, String)>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     resize: PanelResizeState,
     header_focus: [FocusHandle; 6],
@@ -57,7 +58,7 @@ pub(crate) struct Composer {
     pub(crate) context_label: String,
     floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
-    pub(crate) menu_anchor: std::rc::Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
+    pub(crate) menu_anchor: Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
     pub(crate) visibility: muxy_ui::motion::VisibilityMotion,
     input_style: InputStyle,
     floating_resize: Option<(
@@ -73,7 +74,7 @@ impl Composer {
     pub(crate) fn new(
         draft: ComposerDraft,
         settings: ComposerSettings,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -134,7 +135,7 @@ impl Composer {
             floating_resize: None,
             floating_dimensions: None,
             size_motion: None,
-            menu_anchor: std::rc::Rc::default(),
+            menu_anchor: Rc::default(),
             visibility: muxy_ui::motion::VisibilityMotion::showing(
                 TRANSITION,
                 cx.background_executor().clone(),
@@ -195,7 +196,12 @@ impl Composer {
         )
     }
 
-    pub(crate) fn appearance(&mut self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub(crate) fn appearance(
+        &mut self,
+        theme: Rc<Theme>,
+        metrics: Metrics,
+        cx: &mut Context<Self>,
+    ) {
         self.theme = theme;
         self.metrics = metrics;
         self.refresh_style(cx);

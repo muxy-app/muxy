@@ -7,7 +7,7 @@ use muxy_protocol::{
     GitAction, ProjectId, WorktreeHook, WorktreeIntent, WorktreeOptions, WorktreeRemoval,
 };
 use muxy_ui::accessibility;
-use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::controls::{self, Choice};
 #[cfg(test)]
 use muxy_ui::runtime::Focusable;
 use muxy_ui::runtime::{self, AnyElement, App, Context, Entity, FluentBuilder, IntoElement};
@@ -227,10 +227,7 @@ pub(super) fn location(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let style = Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
+    let style = &model.style();
     let mut content = v_flex()
         .gap(model.metrics.spacing3())
         .child(controls::segmented(
@@ -323,10 +320,7 @@ pub(super) fn location(
 }
 
 pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let style = Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
+    let style = &model.style();
     let mut content = v_flex()
         .gap(model.metrics.spacing3())
         .text_size(model.metrics.font_footnote());

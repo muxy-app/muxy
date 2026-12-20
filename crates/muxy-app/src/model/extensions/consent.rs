@@ -373,10 +373,7 @@ impl AppModel {
             &tr!("Allow %@?", &call.owner),
             &message,
             &block_label(request.gate),
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &self.style(),
             move |response| {
                 let _ = sender.try_send(response);
             },
@@ -413,22 +410,13 @@ impl AppModel {
             style: "critical".into(),
             ..muxy_ui::dialog::DialogOptions::default()
         };
-        let sheet = muxy_ui::dialog::present(
-            window,
-            cx,
-            options,
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-            move |label| {
-                let _ = sender.try_send(if label.as_deref() == Some(allow.as_ref()) {
-                    ConsentResponse::Trust
-                } else {
-                    ConsentResponse::Cancel
-                });
-            },
-        );
+        let sheet = muxy_ui::dialog::present(window, cx, options, &self.style(), move |label| {
+            let _ = sender.try_send(if label.as_deref() == Some(allow.as_ref()) {
+                ConsentResponse::Trust
+            } else {
+                ConsentResponse::Cancel
+            });
+        });
         match sheet {
             Ok(sheet) => {
                 self.extensions.sheet = Some(Sheet::new(id, &call.owner, false, Box::new(sheet)));
@@ -608,10 +596,7 @@ impl AppModel {
             dialog_options(&call.verb, &call.args).map_or_else(
                 |error| Err(std::io::Error::other(error)),
                 |options| {
-                    let style = muxy_ui::controls::Style {
-                        theme: &self.theme,
-                        metrics: &self.metrics,
-                    };
+                    let style = &self.style();
                     muxy_ui::dialog::present(window, cx, options, style, move |value| {
                         let _ = sender.try_send(Ok(value));
                     })

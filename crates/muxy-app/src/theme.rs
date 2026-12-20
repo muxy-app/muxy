@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 
 use muxy_app_core::settings::Appearance;
 use muxy_ui::assets::theme_name;
@@ -113,12 +114,12 @@ impl Catalog {
             .map_or_else(String::new, |entry| entry.name.clone())
     }
 
-    pub(crate) fn resolve(&self, name: &str, dark: bool) -> (Theme, Palette) {
+    pub(crate) fn resolve(&self, name: &str, dark: bool) -> (Rc<Theme>, Palette) {
         let scheme = self
             .selected(name, dark)
             .map_or_else(ColorScheme::default, |entry| entry.scheme.clone());
         (
-            Theme::from_scheme(&scheme),
+            Rc::new(Theme::from_scheme(&scheme)),
             Palette::from_scheme(&scheme, dark),
         )
     }

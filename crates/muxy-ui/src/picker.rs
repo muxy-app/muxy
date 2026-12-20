@@ -15,6 +15,7 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Toggled, Window, actions, div, px, relative,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 
 pub const KEY_CONTEXT: &str = "Picker";
 
@@ -718,7 +719,7 @@ pub struct Picker {
     input: Entity<TextInput>,
     focus_handle: FocusHandle,
     scroll: ListState,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     focused: bool,
     can_navigate_back: bool,
@@ -737,7 +738,7 @@ impl Focusable for Picker {
 impl Picker {
     pub fn new(
         config: PickerConfig,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -868,7 +869,7 @@ impl Picker {
         Ok(())
     }
 
-    pub fn set_appearance(&mut self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub fn set_appearance(&mut self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
         let style = InputStyle::compact(&theme, &metrics);
         self.theme = theme;
         self.metrics = metrics;
@@ -1552,10 +1553,7 @@ impl Picker {
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
         controls::button(
-            Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &Style::new(self.theme.clone(), self.metrics),
             &id,
             controls::Button::secondary(if action.icon_only || action.shortcut.is_some() {
                 ""
@@ -2059,7 +2057,7 @@ mod gpui_regression_tests {
                         completion_on_tab,
                         confirm_on_click: false,
                     },
-                    Theme::from_scheme(&ColorScheme::default()),
+                    Rc::new(Theme::from_scheme(&ColorScheme::default())),
                     Metrics::new(1.0),
                     cx,
                 )

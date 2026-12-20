@@ -9,7 +9,7 @@ use crate::controls::Style;
 use crate::icon::Icon;
 
 pub fn item(
-    style: Style,
+    style: &Style,
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     selected: bool,
@@ -37,7 +37,7 @@ pub fn item(
 }
 
 pub fn subitem(
-    style: Style,
+    style: &Style,
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     selected: bool,
@@ -57,7 +57,7 @@ pub fn subitem(
 }
 
 pub fn disclosure(
-    style: Style,
+    style: &Style,
     id: impl Into<ElementId>,
     expanded: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -92,10 +92,7 @@ mod tests {
     fn a_subitem_publishes_its_own_selection_though_it_never_draws_as_an_item() {
         let theme = Theme::from_scheme(&ColorScheme::default());
         let metrics = Metrics::new(1.0);
-        let style = Style {
-            theme: &theme,
-            metrics: &metrics,
-        };
+        let style = &Style::new(theme.into(), metrics);
         let row = subitem(style, "settings-subcategory", "Fonts", true, |_, _, _| {});
         let mut node = Node::new(Role::Unknown);
         row.write_a11y_info(&mut node);

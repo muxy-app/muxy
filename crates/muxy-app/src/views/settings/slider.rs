@@ -114,7 +114,7 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
-        let field = controls::text_field(self.style(), spec.id, &self.fields[spec.id], Some(72.0));
+        let field = controls::text_field(&self.style(), spec.id, &self.fields[spec.id], Some(72.0));
         self.slider_with(spec, name, value, field, cx)
     }
 
@@ -133,7 +133,7 @@ impl SettingsView {
         };
         let id = spec.id;
         let control = controls::slider(
-            self.style(),
+            &self.style(),
             id,
             name,
             value,

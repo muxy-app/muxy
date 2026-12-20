@@ -116,7 +116,7 @@ impl ExtensionsView {
                     .unwrap_or(false);
                 let (owner, key) = (extension.name.clone(), setting.key.clone());
                 controls::toggle(
-                    self.style(),
+                    &self.style(),
                     &id,
                     &setting.title,
                     on,
@@ -129,12 +129,12 @@ impl ExtensionsView {
                 .setting_inputs
                 .get(&(extension.name.clone(), setting.key.clone()))
             {
-                controls::text_field(self.style(), &id, input, Some(controls::CONTROL_WIDTH))
+                controls::text_field(&self.style(), &id, input, Some(controls::CONTROL_WIDTH))
             } else {
                 continue;
             };
             rows = rows.child(form::row(
-                self.style(),
+                &self.style(),
                 &setting.title,
                 setting.description.as_deref(),
                 control,

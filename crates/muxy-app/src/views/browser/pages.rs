@@ -65,10 +65,10 @@ pub(super) fn start(
 
 pub(super) fn error(
     error: &LoadError,
-    theme: &Theme,
-    metrics: Metrics,
+    style: &muxy_ui::Style,
     cx: &mut Context<BrowserView>,
 ) -> AnyElement {
+    let (theme, metrics) = (&style.theme, style.metrics);
     let title = tr!("This page can't be opened");
     accessibility::announced(
         centered(metrics)
@@ -108,10 +108,7 @@ pub(super) fn error(
     )
     .child(
         muxy_ui::controls::button(
-            muxy_ui::controls::Style {
-                theme,
-                metrics: &metrics,
-            },
+            style,
             "browser-try-again",
             muxy_ui::controls::Button::primary(&tr!("Try Again")),
             cx.listener(|view, _, _, cx| view.reload(cx)),

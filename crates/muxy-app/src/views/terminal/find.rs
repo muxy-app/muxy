@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -185,7 +186,7 @@ impl Results {
 pub(crate) struct Find {
     pub(crate) input: Entity<TextInput>,
     pub(crate) results: Results,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     reveal_first: bool,
     _subscription: Subscription,
@@ -194,7 +195,7 @@ pub(crate) struct Find {
 impl TerminalPane {
     pub(crate) fn open_find(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -237,7 +238,7 @@ impl TerminalPane {
                 ignore_case: true,
                 ..Results::default()
             },
-            theme: theme.clone(),
+            theme: Rc::clone(theme),
             metrics,
             reveal_first: false,
             _subscription: subscription,
@@ -254,12 +255,12 @@ impl TerminalPane {
 
     pub(crate) fn update_find_appearance(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
         if let Some(find) = &mut self.find {
-            find.theme = theme.clone();
+            find.theme = Rc::clone(theme);
             find.metrics = metrics;
             find.input.update(cx, |input, cx| {
                 input.set_style(InputStyle::compact(theme, &metrics), cx);

@@ -314,7 +314,7 @@ const MERGE_METHODS: [(GitMergeMethod, &str, &str); 3] = [
 
 fn merge_selector(
     popover: &PullRequestPopover,
-    style: Style<'_>,
+    style: &Style,
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -387,7 +387,7 @@ fn merge_selector(
 
 fn merge_removal(
     popover: &PullRequestPopover,
-    style: Style<'_>,
+    style: &Style,
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -452,7 +452,7 @@ fn header(
     pr: &GitPullRequest,
     project: ProjectId,
     busy: bool,
-    style: Style<'_>,
+    style: &Style,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let Style { theme, metrics: m } = style;
@@ -512,7 +512,7 @@ fn header(
         .into_any_element()
 }
 
-fn details(pr: &GitPullRequest, has_local_changes: bool, style: Style<'_>) -> AnyElement {
+fn details(pr: &GitPullRequest, has_local_changes: bool, style: &Style) -> AnyElement {
     let Style { theme, metrics: m } = style;
     let mut details = v_flex().flex_none().gap(m.spacing3()).child(detail_row(
         *m,
@@ -589,7 +589,7 @@ fn render_pr(
 ) -> AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let repository = model.git.projects.get(&popover.project);
     let pr = repository
         .and_then(|repo| repo.pull_request.as_ref())

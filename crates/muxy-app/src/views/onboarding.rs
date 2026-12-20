@@ -10,7 +10,7 @@ use gpui::{
 use muxy_ui::accessibility;
 use muxy_ui::color::hsla;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, Pixels, Size, Window, px,
 };
@@ -260,10 +260,7 @@ fn header(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Sta
 
 fn footer(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     let m = model.metrics;
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
+    let style = &model.style();
     let next_label = match step {
         Step::Welcome => tr!("Start Tour"),
         Step::Shortcuts => tr!("Get Started"),

@@ -55,7 +55,7 @@ pub(super) fn prompt(
     let input = &view.fields[id];
     let edited = input.read(cx).text().trim() != default_prompt;
     let restore = controls::button(
-        view.style(),
+        &view.style(),
         &format!("{id}-restore"),
         controls::Button::secondary(&tr!("Restore Default"))
             .named(&tr!("Restore Default %@", label))
@@ -74,7 +74,7 @@ pub(super) fn prompt(
         .child(
             div()
                 .w_full()
-                .child(controls::text_area(view.style(), id, input, Some(88.0))),
+                .child(controls::text_area(&view.style(), id, input, Some(88.0))),
         )
         .child(restore)
         .into_any_element()

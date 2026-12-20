@@ -500,7 +500,7 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         .when(reset, |body| {
             body.child(
                 muxy_ui::controls::button(
-                    muxy_ui::controls::Style { theme, metrics: &m },
+                    &model.style(),
                     "reset-session-filters",
                     muxy_ui::controls::Button::secondary(&tr!("Reset filters")),
                     cx.listener(|model, _, window, cx| {

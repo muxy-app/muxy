@@ -344,10 +344,7 @@ impl Composer {
         let m = self.metrics;
         let append_key = key.clone();
         let replace_key = key.clone();
-        let style = Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        };
+        let style = &Style::new(self.theme.clone(), self.metrics);
         h_flex()
             .flex_none()
             .justify_end()

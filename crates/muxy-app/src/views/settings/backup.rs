@@ -63,7 +63,7 @@ pub(super) fn actions(
         let selector = format!("{id}-{index}");
         control = control.child(
             controls::button(
-                view.style(),
+                &view.style(),
                 &selector,
                 controls::Button::secondary(label)
                     .named(&tr!("%@: %@", row, label))
@@ -75,14 +75,14 @@ pub(super) fn actions(
     }
     if id == "backup-restore" {
         control = control.child(controls::button(
-            view.style(),
+            &view.style(),
             "backup-confirm",
             controls::Button::secondary(&tr!("Restore on next launch"))
                 .enabled(!view.backup_busy && view.backup_import.is_some()),
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Confirm))),
         ));
         control = control.child(controls::button(
-            view.style(),
+            &view.style(),
             "backup-cancel",
             controls::Button::secondary(&tr!("Cancel import")).enabled(!view.backup_busy),
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Backup(Action::Cancel))),
@@ -100,7 +100,7 @@ pub(super) fn files(
     let mut control = div().flex().flex_wrap().gap(view.metrics.spacing2());
     for name in ["settings.toml", "terminal.toml", "server.toml"] {
         control = control.child(controls::button(
-            view.style(),
+            &view.style(),
             &format!("backup-edit-{name}"),
             controls::Button::secondary(name),
             cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::OpenConfiguration(name))),

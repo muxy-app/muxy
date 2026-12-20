@@ -65,7 +65,7 @@ pub fn consent(
     title: &str,
     message: &str,
     block_label: &str,
-    _style: Style<'_>,
+    _style: &Style,
     on_complete: impl FnOnce(ConsentResponse) + 'static,
 ) -> io::Result<Confirmation> {
     let main_thread = MainThreadMarker::new()
@@ -134,7 +134,7 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
-    _style: Style<'_>,
+    _style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
     let cancel = tr!("Cancel");
@@ -160,7 +160,7 @@ pub fn confirm_with_checkbox(
     message: &str,
     [confirm_label, decline_label]: [&str; 2],
     checkbox_label: &str,
-    _style: Style<'_>,
+    _style: &Style,
     on_complete: impl FnOnce(Option<bool>) + 'static,
 ) -> io::Result<Confirmation> {
     two_button_alert(
@@ -358,7 +358,7 @@ pub fn present(
     window: &mut gpui::Window,
     _cx: &mut gpui::App,
     options: DialogOptions,
-    _style: Style<'_>,
+    _style: &Style,
     on_complete: impl FnOnce(Option<String>) + 'static,
 ) -> io::Result<Confirmation> {
     let main_thread = MainThreadMarker::new()

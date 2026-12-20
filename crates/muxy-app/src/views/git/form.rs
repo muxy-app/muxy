@@ -1,7 +1,7 @@
 use crate::l10n::tr;
 use crate::views::form::{modal, traversal};
 use gpui::{Anchor, InteractiveElement, ParentElement, Styled, anchored, deferred, div};
-use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::{labeled, message};
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString, Window, point, px};
 
@@ -16,7 +16,7 @@ pub(crate) fn render(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let repository = model.git.projects.get(&form.project);
     let busy = repository.is_some_and(Repository::busy);
     let ready = model.session_listing_ready();
@@ -160,10 +160,7 @@ fn branch_picker(
     } else {
         None
     };
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
+    let style = &model.style();
     let label = if base {
         tr!("Base branch")
     } else {

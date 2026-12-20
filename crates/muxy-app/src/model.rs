@@ -195,7 +195,7 @@ pub(crate) struct AppModel {
     pane_runtime: HashMap<PaneId, pane_runtime::PaneRuntime>,
     terminal_preview: Option<preferences::TerminalPreview>,
     terminal_background: preferences::TerminalBackground,
-    pub(crate) theme: Theme,
+    pub(crate) theme: Rc<Theme>,
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
     #[cfg(target_os = "macos")]
@@ -272,17 +272,15 @@ impl AppModel {
         self.grids.get(id)
     }
 
+    pub(crate) fn style(&self) -> muxy_ui::Style {
+        muxy_ui::Style::new(self.theme.clone(), self.metrics)
+    }
+
     pub(crate) fn dialog_parent(
         &self,
         window: runtime::AnyWindowHandle,
     ) -> muxy_ui::dialog::Parent {
-        muxy_ui::dialog::Parent::new(
-            window,
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-        )
+        muxy_ui::dialog::Parent::new(window, self.style())
     }
 
     pub(crate) fn refresh_theme(&mut self, cx: &mut Context<Self>) {

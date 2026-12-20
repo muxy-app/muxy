@@ -338,7 +338,7 @@ impl SettingsView {
                 ) {
                     vec![
                         muxy_ui::controls::button(
-                            self.style(),
+                            &self.style(),
                             "manage-extensions",
                             muxy_ui::controls::Button::secondary(&tr!("Manage Extensions")),
                             cx.listener(|view, _, _, cx| view.show_extensions(cx)),
@@ -391,7 +391,7 @@ impl SettingsView {
         }
         vec![
             muxy_ui::controls::button(
-                self.style(),
+                &self.style(),
                 id,
                 muxy_ui::controls::Button::secondary(&translate(label)),
                 cx.listener(move |view, _, _, cx| view.show_page(category, cx)),
@@ -402,7 +402,7 @@ impl SettingsView {
     }
 
     fn section_heading(&self, category: Category, first: bool) -> AnyElement {
-        let metrics = self.layout_style().metrics;
+        let metrics = self.layout_metrics;
         div()
             .pt(if first {
                 metrics.spacing2()
@@ -423,7 +423,7 @@ impl SettingsView {
         section: &'static str,
     ) -> AnyElement {
         muxy_ui::form::section_heading(
-            self.layout_style(),
+            &self.layout_style(),
             runtime::SharedString::from(format!("settings-heading-{}-{section}", category.label())),
             &translate(section),
         )
@@ -463,7 +463,7 @@ impl SettingsView {
             Item::ExtensionHeading(index) => {
                 let extension = self.snapshot.extension_shortcuts[index].extension.clone();
                 muxy_ui::form::section_heading(
-                    self.layout_style(),
+                    &self.layout_style(),
                     runtime::SharedString::from(format!("settings-heading-extension-{extension}")),
                     &extension,
                 )

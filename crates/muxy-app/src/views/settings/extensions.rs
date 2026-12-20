@@ -133,7 +133,7 @@ enum Loading {
 
 pub(crate) struct ExtensionsView {
     model: WeakEntity<AppModel>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     tab: Tab,
     search: Entity<TextInput>,
@@ -171,7 +171,7 @@ pub(crate) struct ExtensionsView {
 impl ExtensionsView {
     pub(crate) fn new(
         model: WeakEntity<AppModel>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -252,7 +252,7 @@ impl ExtensionsView {
 
     pub(crate) fn sync_appearance(
         &mut self,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -852,10 +852,7 @@ impl ExtensionsView {
             controls::Button::secondary(&text)
         };
         controls::button(
-            Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &self.style(),
             &id,
             kind.enabled(!self.busy(cx)),
             cx.listener(move |view, _, window, cx| {
@@ -927,7 +924,7 @@ impl Render for ExtensionsView {
         if let Some(error) = &self.error {
             children.push(
                 accessibility::announced(
-                    form::note(self.style(), error, true).id("extension-error"),
+                    form::note(&self.style(), error, true).id("extension-error"),
                     error.clone(),
                     true,
                 )
@@ -937,7 +934,7 @@ impl Render for ExtensionsView {
         if let Some(status) = &status {
             children.push(
                 accessibility::announced(
-                    form::note(self.style(), status, false).id("extension-status"),
+                    form::note(&self.style(), status, false).id("extension-status"),
                     status.clone(),
                     false,
                 )
@@ -946,7 +943,7 @@ impl Render for ExtensionsView {
         }
         children.extend(errors.iter().enumerate().map(|(index, error)| {
             accessibility::announced(
-                form::note(self.style(), error, true).id(("extension-registry-error", index)),
+                form::note(&self.style(), error, true).id(("extension-registry-error", index)),
                 error.clone(),
                 true,
             )
@@ -955,7 +952,7 @@ impl Render for ExtensionsView {
         children.extend(
             unavailable
                 .iter()
-                .map(|reason| form::note(self.style(), reason, false).into_any_element()),
+                .map(|reason| form::note(&self.style(), reason, false).into_any_element()),
         );
         let mut sections = Vec::new();
         if let Some(details) = &self.selected {
@@ -1038,11 +1035,8 @@ impl Render for ExtensionsView {
 }
 
 impl ExtensionsView {
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
     }
 
     pub(crate) fn open_listing(&mut self, name: String, cx: &mut Context<Self>) {
@@ -1168,7 +1162,7 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            self.style(),
+            &self.style(),
             "extensions",
             &tr!("Extensions"),
             &choices,
@@ -1248,7 +1242,7 @@ impl ExtensionsView {
             translate(self.button_label(id, label, cx))
         };
         controls::button(
-            self.style(),
+            &self.style(),
             id,
             if danger {
                 controls::Button::danger("")

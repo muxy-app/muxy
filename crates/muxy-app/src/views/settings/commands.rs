@@ -31,7 +31,7 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
         .child(
             div().flex().child(
                 controls::button(
-                    pane.style(),
+                    &pane.style(),
                     "add-command",
                     controls::Button::secondary(&tr!("Add Command"))
                         .enabled(pane.command_editor.is_none()),
@@ -53,14 +53,14 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     v_flex()
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &tr!("Name"),
             None,
             pane.field("command-name"),
             pane.compact,
         ))
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &tr!("Command"),
             Some(tr!("A single-line shell command, such as cargo test or npm run dev.").as_str()),
             pane.field("command-text"),
@@ -72,7 +72,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 .gap(pane.layout_metrics.scaled(6.0))
                 .child(
                     controls::button(
-                        pane.style(),
+                        &pane.style(),
                         "save-command",
                         controls::Button::secondary(&tr!("Save")),
                         cx.listener(|pane, _, _, cx| pane.save_command(cx)),
@@ -81,7 +81,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 )
                 .child(
                     controls::button(
-                        pane.style(),
+                        &pane.style(),
                         "cancel-command",
                         controls::Button::secondary(&tr!("Cancel")),
                         cx.listener(|pane, _, _, cx| pane.cancel_command(cx)),
@@ -118,7 +118,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         .gap(pane.layout_metrics.scaled(6.0))
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &id,
                 controls::Button::secondary(&label)
                     .named(&tr!("%@: %@", &command.name, &label))
@@ -133,7 +133,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("unassign-{id}"),
                 controls::Button::secondary(&tr!("Unassign"))
                     .named(&tr!("Unassign %@", &command.name))
@@ -150,7 +150,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("edit-{id}"),
                 controls::Button::secondary(&tr!("Edit"))
                     .named(&tr!("Edit %@", &command.name))
@@ -167,7 +167,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("delete-{id}"),
                 controls::Button::secondary(&tr!("Delete"))
                     .named(&tr!("Delete %@", &command.name))

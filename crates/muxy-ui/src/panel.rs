@@ -281,17 +281,7 @@ impl PanelSizing {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct PanelStyle {
-    pub theme: Theme,
-    pub metrics: Metrics,
-}
-
-impl PanelStyle {
-    pub fn new(theme: Theme, metrics: Metrics) -> Self {
-        Self { theme, metrics }
-    }
-}
+pub use crate::Style as PanelStyle;
 
 type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -403,7 +393,7 @@ pub struct PanelChrome {
     close_action: Option<PanelAction>,
     trailing_actions: Vec<PanelAction>,
     tooltip_cover: Option<crate::components::TooltipCover>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
@@ -608,7 +598,7 @@ pub struct PanelFrame {
     content: AnyElement,
     grip: Option<AnyElement>,
     on_resize: PanelResizeHandler,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 

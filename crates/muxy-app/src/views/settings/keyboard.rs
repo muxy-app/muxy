@@ -48,7 +48,7 @@ pub(super) fn extension_row(
         .gap(pane.layout_metrics.scaled(6.0))
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &id,
                 controls::Button::secondary(&label).named(&tr!("%@: %@", &shortcut.title, &label)),
                 cx.listener(move |pane, _, window, cx| {
@@ -59,7 +59,7 @@ pub(super) fn extension_row(
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("reset-{id}"),
                 controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", &shortcut.title)),
                 cx.listener(move |pane, _, _, cx| {
@@ -71,7 +71,7 @@ pub(super) fn extension_row(
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("unassign-{id}"),
                 controls::Button::secondary(&tr!("Unassign"))
                     .named(&tr!("Unassign %@", &shortcut.title)),
@@ -116,7 +116,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         .gap(pane.layout_metrics.scaled(6.0))
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 id,
                 controls::Button::secondary(&label).named(&tr!("%@: %@", name, &label)),
                 cx.listener(move |pane, _, window, cx| {
@@ -127,7 +127,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::button(
-                pane.style(),
+                &pane.style(),
                 &format!("reset-{id}"),
                 controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", name)),
                 cx.listener(move |pane, _, _, cx| {

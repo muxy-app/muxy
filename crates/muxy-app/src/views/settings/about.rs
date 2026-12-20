@@ -45,7 +45,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
         }
         rows.push(
             form::row(
-                view.layout_style(),
+                &view.layout_style(),
                 &translate(label),
                 None,
                 accessibility::label(id, value),
@@ -65,7 +65,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 .py(view.layout_metrics.spacing7())
                 .child(
                     controls::button(
-                        view.style(),
+                        &view.style(),
                         "about-check-for-updates",
                         controls::Button::secondary(&tr!("Check for Updates…")),
                         cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CheckForUpdates)),

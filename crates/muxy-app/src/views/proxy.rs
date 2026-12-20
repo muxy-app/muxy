@@ -2,7 +2,7 @@ use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled
 use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
-use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover;
@@ -146,7 +146,7 @@ fn render(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let width = m
         .scaled(380.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -184,8 +184,7 @@ fn render(
 
 fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
     let m = model.metrics;
-    let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     popover::body(m)
         .gap(m.spacing6())
@@ -256,7 +255,7 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpu
 fn notes(form: &ProxyForm, model: &AppModel) -> Vec<AnyElement> {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let mut notes = vec![
         div()
             .text_size(m.font_footnote())
@@ -296,7 +295,7 @@ fn notes(form: &ProxyForm, model: &AppModel) -> Vec<AnyElement> {
 fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     popover::footer(theme, m)
         .when(model.proxy.settings.is_some(), |footer| {
             footer.child(

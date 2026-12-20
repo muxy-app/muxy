@@ -150,7 +150,7 @@ impl ExtensionsView {
                     .flex_wrap()
                     .gap(self.metrics.spacing4())
                     .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
-                        controls::search_field(self.style(), "extension-search", &self.search),
+                        controls::search_field(&self.style(), "extension-search", &self.search),
                     ))
                     .when(browsing, |row| row.child(self.sort_control(cx)))
                     .child(self.layout_toggle(cx)),
@@ -170,7 +170,7 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            self.style(),
+            &self.style(),
             "extension-sort",
             &tr!("Sort extensions"),
             &choices,

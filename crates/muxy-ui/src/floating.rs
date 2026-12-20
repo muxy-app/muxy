@@ -318,7 +318,7 @@ pub struct FloatingCard {
     on_drag: Option<DragHandler>,
     on_press: Option<PressHandler>,
     grip: Option<GripFactory>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
@@ -326,7 +326,7 @@ impl FloatingCard {
     pub fn new(
         id: impl Into<ElementId>,
         frame: FloatingFrame,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
     ) -> Self {
         Self {

@@ -1,7 +1,7 @@
 use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::ServerId;
 use muxy_ui::components::h_flex;
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::form::{labeled, message};
 use muxy_ui::runtime::{
     self, AnyElement, Context, Entity, Focusable, IntoElement, Subscription, Window,
@@ -140,7 +140,7 @@ fn render(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     let editing = form.server.is_some();
     let pairing = model.pairing_running();

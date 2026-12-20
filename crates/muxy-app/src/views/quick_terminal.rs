@@ -15,6 +15,7 @@ use muxy_ui::runtime::{
     Role, Subscription, WeakEntity, Window, px,
 };
 use muxy_ui::theme::{Metrics, Theme};
+use std::rc::Rc;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]
@@ -27,7 +28,7 @@ pub(crate) enum BridgeAction {
 pub(crate) struct QuickTerminalViewModel {
     pub configuration: DropDownPanelConfiguration,
     pub appearance: EffectiveAppearance,
-    pub theme: Theme,
+    pub theme: Rc<Theme>,
     pub metrics: Metrics,
     pub status: String,
     pub shortcut: String,
@@ -465,8 +466,7 @@ impl Render for QuickTerminalView {
                 panel.child(confirmation_dialog(
                     &self.owner,
                     &self.confirmation_focus,
-                    &theme,
-                    metrics,
+                    &muxy_ui::Style::new(theme, metrics),
                     window,
                 ))
             })
@@ -543,14 +543,10 @@ fn accessibility_nodes(status: &str) -> impl Iterator<Item = gpui::Stateful<gpui
 fn confirmation_dialog(
     owner: &WeakEntity<AppModel>,
     focus: &runtime::FocusHandle,
-    theme: &Theme,
-    metrics: Metrics,
+    style: &muxy_ui::Style,
     window: &Window,
 ) -> AnyElement {
-    let style = muxy_ui::controls::Style {
-        theme,
-        metrics: &metrics,
-    };
+    let (theme, metrics) = (&style.theme, style.metrics);
     let cancel_owner = owner.clone();
     let confirm_owner = owner.clone();
     let cancel_click = owner.clone();

@@ -9,6 +9,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::task::after;
 use muxy_ui::theme::{Metrics, Theme};
+use std::rc::Rc;
 
 pub(crate) struct NativeModal {
     state: ModalState,
@@ -23,7 +24,7 @@ pub(crate) struct NativeModal {
 impl NativeModal {
     pub(crate) fn new(
         options: ModalOptions,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> (

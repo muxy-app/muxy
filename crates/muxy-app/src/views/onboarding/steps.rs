@@ -7,7 +7,7 @@ use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, SharedString, Window, px,
@@ -148,10 +148,7 @@ fn action(
     model: &AppModel,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut runtime::App) + 'static,
 ) -> impl IntoElement {
-    let style = Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
+    let style = &model.style();
     div()
         .flex_none()
         .debug_selector(move || id.into())
@@ -446,10 +443,7 @@ fn offer_control(
         OfferState::Installing => tr!("Installing…"),
         OfferState::Enabling => tr!("Enabling…"),
         _ => {
-            let style = Style {
-                theme: &model.theme,
-                metrics: &m,
-            };
+            let style = &model.style();
             return controls::checkbox(
                 style,
                 &format!("onboarding-offer-{name}"),

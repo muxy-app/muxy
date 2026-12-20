@@ -6,7 +6,7 @@ use gpui::{
 };
 
 pub fn picker(
-    style: Style,
+    style: &Style,
     id: &'static str,
     name: &str,
     value: &str,

@@ -210,7 +210,7 @@ impl PromptTarget {
         message: &str,
         confirm_label: &str,
         choices: &PromptChoices,
-        style: Style<'_>,
+        style: &Style,
         main_thread: MainThreadMarker,
     ) -> Retained<Self> {
         let Style { theme, metrics } = style;
@@ -401,7 +401,7 @@ pub fn confirm_with_prompt(
     message: &str,
     confirm_label: &str,
     choices: &PromptChoices,
-    style: Style<'_>,
+    style: &Style,
     on_complete: impl FnOnce(Option<PromptResponse>) + 'static,
 ) -> io::Result<PromptConfirmation> {
     let main_thread = MainThreadMarker::new()
@@ -599,7 +599,7 @@ fn resized_frame(old: NSRect, size: NSSize) -> NSRect {
     )
 }
 
-fn content_view(style: Style<'_>, main_thread: MainThreadMarker) -> Retained<NSView> {
+fn content_view(style: &Style, main_thread: MainThreadMarker) -> Retained<NSView> {
     let content = NSView::initWithFrame(NSView::alloc(main_thread), NSRect::ZERO);
     content.setWantsLayer(true);
     if let Some(layer) = content.layer() {
@@ -632,7 +632,7 @@ fn label(
     label
 }
 
-fn prompt_count(style: Style<'_>, main_thread: MainThreadMarker) -> Retained<NSTextField> {
+fn prompt_count(style: &Style, main_thread: MainThreadMarker) -> Retained<NSTextField> {
     let Style { theme, metrics } = style;
     let count = NSTextField::labelWithString(
         &NSString::from_str(&format!(
@@ -652,7 +652,7 @@ fn prompt_count(style: Style<'_>, main_thread: MainThreadMarker) -> Retained<NST
 }
 
 fn prompt_input(
-    style: Style<'_>,
+    style: &Style,
     width: f64,
     main_thread: MainThreadMarker,
 ) -> (Retained<NSScrollView>, Retained<NSTextView>) {
@@ -712,7 +712,7 @@ fn prompt_input(
 
 fn prompt_picker(
     picker: &PromptPicker,
-    style: Style<'_>,
+    style: &Style,
     main_thread: MainThreadMarker,
 ) -> (Retained<NSTextField>, Retained<NSPopUpButton>) {
     let Style { theme, metrics } = style;

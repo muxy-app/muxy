@@ -1,6 +1,6 @@
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
 
@@ -83,17 +83,16 @@ fn heading(model: &AppModel) -> gpui::Div {
 }
 
 fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     div()
         .flex()
         .flex_wrap()
         .justify_end()
-        .gap(m.spacing3())
+        .gap(style.metrics.spacing3())
         .child(
             div().debug_selector(|| "tip-turn-off".into()).child(
                 controls::button(
-                    Style { theme, metrics: &m },
+                    style,
                     "tip-turn-off",
                     controls::Button::secondary(&tr!("Don't Show Tips")),
                     cx.listener(|model, _, _, cx| model.turn_off_tips(cx)),
@@ -104,7 +103,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
         .child(
             div().debug_selector(|| "tip-got-it".into()).child(
                 controls::button(
-                    Style { theme, metrics: &m },
+                    style,
                     "tip-got-it",
                     controls::Button::primary(&tr!("Got It")),
                     cx.listener(|model, _, _, cx| model.hide_tip(cx)),

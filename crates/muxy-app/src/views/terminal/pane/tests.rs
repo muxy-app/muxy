@@ -391,8 +391,9 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     grid.history_total = grid.history.len() as u64;
     pane.grid = Some(Screen::Detached(grid));
     pane.state = PaneState::Live;
+    let theme = muxy_ui::theme::Theme::from_scheme(&muxy_ui::theme::ColorScheme::default());
     pane.open_find(
-        &muxy_ui::theme::Theme::from_scheme(&muxy_ui::theme::ColorScheme::default()),
+        &Rc::new(theme),
         muxy_ui::theme::Metrics::new(1.0),
         window,
         cx,

@@ -62,7 +62,7 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                     "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
                 )),
                 controls::toggle(
-                    style(model),
+                    &style(model),
                     "clients-access",
                     &tr!("Allow clients"),
                     state.settings.enabled,
@@ -80,7 +80,7 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 Some(tr!("From 1024 to 65535. Press Return to save.")),
                 model.servers_page.port_input().map_or_else(
                     || div().into_any_element(),
-                    |input| controls::text_field(style(model), "clients-port", input, Some(96.0)),
+                    |input| controls::text_field(&style(model), "clients-port", input, Some(96.0)),
                 ),
                 false,
                 model,
@@ -142,7 +142,7 @@ fn push_row(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>)
         tr!("Push notifications"),
         Some(push_description(state, now())),
         controls::toggle(
-            style(model),
+            &style(model),
             "clients-push",
             &tr!("Push notifications"),
             on,
@@ -174,7 +174,7 @@ pub(crate) fn push_description(state: &RemoteAccessState, now: u64) -> SharedStr
 }
 
 fn note(text: &str, error: bool, model: &AppModel) -> AnyElement {
-    let note = muxy_ui::form::note(style(model), text, error);
+    let note = muxy_ui::form::note(&style(model), text, error);
     if error {
         accessibility::announced(note.id("clients-error"), text.to_owned(), true).into_any_element()
     } else {
@@ -282,7 +282,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         return div()
             .flex()
             .child(controls::button(
-                style(model),
+                &style(model),
                 "clients-show-code",
                 controls::Button::secondary(&tr!("Show Pairing Code"))
                     .enabled(state.status == ListenerStatus::Listening && !access.busy),
@@ -305,13 +305,13 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                 .flex()
                 .gap(model.servers_page.metrics.scaled(8.0))
                 .child(controls::button(
-                    style(model),
+                    &style(model),
                     "clients-copy-link",
                     controls::Button::secondary(&tr!("Copy Link")),
                     cx.listener(|model, _, _, cx| model.copy_pairing_link(cx)),
                 ))
                 .child(controls::button(
-                    style(model),
+                    &style(model),
                     "clients-cancel-code",
                     controls::Button::secondary(&tr!("Cancel")),
                     cx.listener(|model, _, _, cx| model.cancel_pairing(cx)),
@@ -431,7 +431,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                             device.push.is_some() && model.push_notifications_available(),
                             |buttons| {
                                 buttons.child(controls::button(
-                                    style(model),
+                                    &style(model),
                                     &format!("clients-reset-push-{id}"),
                                     controls::Button::secondary(&tr!("Reset Notifications"))
                                         .named(&tr!(
@@ -446,7 +446,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                             },
                         )
                         .child(controls::button(
-                            style(model),
+                            &style(model),
                             &format!("clients-revoke-{id}"),
                             controls::Button::secondary(&tr!("Revoke"))
                                 .named(&tr!("Revoke %@", device.name.as_str()))

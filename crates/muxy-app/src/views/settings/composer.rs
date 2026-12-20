@@ -36,7 +36,7 @@ pub(super) fn images(
 ) -> AnyElement {
     let settings = &view.snapshot.settings.composer;
     controls::segmented(
-        view.style(),
+        &view.style(),
         id,
         label,
         &[

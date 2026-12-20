@@ -55,7 +55,7 @@ impl SettingsView {
 
     fn disclosure(&self, category: Category, cx: &mut Context<Self>) -> AnyElement {
         navigation::disclosure(
-            self.layout_style(),
+            &self.layout_style(),
             SharedString::from(format!("settings-disclosure-{}", category.label())),
             self.expanded.contains(&category),
             cx.listener(move |view, _, _, cx| view.toggle_sections(category, cx)),
@@ -90,7 +90,7 @@ impl SettingsView {
             let expanded = self.expanded.contains(&category);
             categories = categories.child(
                 navigation::item(
-                    self.layout_style(),
+                    &self.layout_style(),
                     SharedString::from(format!("settings-category-{}", category.label())),
                     translate(category.label()),
                     selected,
@@ -128,7 +128,7 @@ impl SettingsView {
                     }
                     categories = categories.child(
                         navigation::subitem(
-                            self.layout_style(),
+                            &self.layout_style(),
                             SharedString::from(format!(
                                 "settings-subcategory-{}-{section}",
                                 category.label()
@@ -185,7 +185,7 @@ impl SettingsView {
                     .gap(self.layout_metrics.spacing6())
                     .child(
                         controls::search_field(
-                            self.layout_style(),
+                            &self.layout_style(),
                             "settings-search",
                             &self.search,
                         )

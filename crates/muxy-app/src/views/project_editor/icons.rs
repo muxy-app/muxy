@@ -151,7 +151,7 @@ fn render(
                 .flex_1()
                 .min_h(px(0.0))
                 .child(muxy_ui::controls::text_field(
-                    muxy_ui::controls::Style { theme, metrics: &m },
+                    &model.style(),
                     "project-symbol-search",
                     &picker.input,
                     None,

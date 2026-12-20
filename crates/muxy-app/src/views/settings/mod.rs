@@ -25,6 +25,7 @@ pub(crate) use fields::terminal_field;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::settings::{Settings, TerminalSettings};
@@ -173,7 +174,7 @@ pub(crate) struct SettingsView {
     binding_editor: Option<terminal_lists::BindingEditor>,
     pub(crate) focus: FocusHandle,
     snapshot: Snapshot,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     layout_metrics: Metrics,
     search: Entity<TextInput>,
@@ -231,7 +232,7 @@ fn layout_metrics(content: Metrics) -> Metrics {
 impl SettingsView {
     pub(crate) fn new(
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -398,7 +399,7 @@ impl SettingsView {
     pub(crate) fn sync(
         &mut self,
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -616,18 +617,12 @@ impl SettingsView {
         }
     }
 
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
     }
 
-    fn layout_style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.layout_metrics,
-        }
+    fn layout_style(&self) -> Style {
+        Style::new(self.theme.clone(), self.layout_metrics)
     }
 
     fn text_row(
@@ -641,7 +636,7 @@ impl SettingsView {
         self.framed_row(
             id,
             None,
-            form::row(self.layout_style(), label, description, control, stacked),
+            form::row(&self.layout_style(), label, description, control, stacked),
         )
     }
 
@@ -709,7 +704,7 @@ impl SettingsView {
     }
 
     fn note(&self, text: &str, error: bool) -> gpui::Div {
-        form::note(self.style(), text, error)
+        form::note(&self.style(), text, error)
     }
 
     fn readable_note(&self, id: &'static str, text: &str) -> AnyElement {
@@ -726,7 +721,7 @@ impl SettingsView {
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
         controls::text_field(
-            self.style(),
+            &self.style(),
             id,
             &self.fields[id],
             (!self.compact).then_some(width),
@@ -742,7 +737,7 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         controls::toggle(
-            self.style(),
+            &self.style(),
             id,
             label,
             value,

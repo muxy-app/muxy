@@ -37,7 +37,7 @@ pub(super) fn body(
 ) -> gpui::Div {
     let action = if rules {
         controls::button(
-            pane.style(),
+            &pane.style(),
             "add-file-rule",
             controls::Button::secondary(&tr!("Add Rule")).enabled(pane.file_rule_editor.is_none()),
             cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)),
@@ -48,7 +48,7 @@ pub(super) fn body(
         div().into_any_element()
     };
     let body = v_flex().child(form::row(
-        pane.layout_style(),
+        &pane.layout_style(),
         label,
         description,
         action,
@@ -67,7 +67,7 @@ pub(super) fn body(
                 handler.patterns.join(", ")
             };
             form::row(
-                pane.layout_style(),
+                &pane.layout_style(),
                 &handler.title,
                 Some(&patterns),
                 div().into_any_element(),
@@ -87,14 +87,14 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let label = tr!("Open with");
     v_flex()
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &tr!("File pattern"),
             Some(&tr!("Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt.")),
             pane.field("file-pattern"),
             pane.compact,
         ))
         .child(form::row(
-            pane.layout_style(),
+            &pane.layout_style(),
             &label,
             None,
             pane.picker(
@@ -111,7 +111,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 .gap(pane.layout_metrics.scaled(6.0))
                 .child(
                     controls::button(
-                        pane.style(),
+                        &pane.style(),
                         "save-file-rule",
                         controls::Button::secondary(&tr!("Save")),
                         cx.listener(|pane, _, _, cx| pane.save_file_rule(cx)),
@@ -119,7 +119,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                     .debug_selector(|| "settings-save-file-rule".into()),
                 )
                 .child(controls::button(
-                    pane.style(),
+                    &pane.style(),
                     "cancel-file-rule",
                     controls::Button::secondary(&tr!("Cancel")),
                     cx.listener(|pane, _, _, cx| pane.cancel_file_rule(cx)),
@@ -160,7 +160,7 @@ fn rule_row(
         ),
     ] {
         buttons = buttons.child(controls::button(
-            pane.style(),
+            &pane.style(),
             &format!("file-rule-{action}-{index}"),
             controls::Button::secondary(&label)
                 .named(&tr!("%@: %@", &rule.pattern, &label))
@@ -170,7 +170,7 @@ fn rule_row(
     }
     let edit = rule.clone();
     buttons = buttons.child(controls::button(
-        pane.style(),
+        &pane.style(),
         &format!("edit-file-rule-{index}"),
         controls::Button::secondary(&tr!("Edit"))
             .named(&tr!("Edit %@", &rule.pattern))
@@ -178,7 +178,7 @@ fn rule_row(
         cx.listener(move |pane, _, window, cx| pane.edit_file_rule(Some(edit.clone()), window, cx)),
     ));
     form::row(
-        pane.layout_style(),
+        &pane.layout_style(),
         &rule.pattern,
         Some(&opener_label(&pane.snapshot, &rule.opener)),
         buttons.into_any_element(),

@@ -1,3 +1,4 @@
+use crate::{Length, Radius, Space, TextStyle};
 use gpui::{Pixels, Window, px};
 
 macro_rules! metrics {
@@ -6,7 +7,66 @@ macro_rules! metrics {
     };
 }
 
+macro_rules! scale {
+    ($visibility:vis $token:ident { $($step:ident => $name:ident = $value:expr;)* }) => {
+        impl $token {
+            $($visibility const $step: Self = Self::scaled($value);)*
+        }
+
+        impl Metrics {
+            metrics! { $($name = $value;)* }
+        }
+    };
+}
+
 const ROOT_TEXT_SIZE: f32 = 16.0;
+
+scale! {
+    pub TextStyle {
+        MICRO => font_micro = 8.0;
+        XS => font_xs = 9.0;
+        CAPTION => font_caption = 10.0;
+        FOOTNOTE => font_footnote = 11.0;
+        BODY => font_body = 12.0;
+        EMPHASIS => font_emphasis = 13.0;
+        HEADLINE => font_headline = 14.0;
+        TITLE => font_title = 15.0;
+        TITLE_LARGE => font_title_large = 16.0;
+        DISPLAY => font_display = 20.0;
+        HERO => font_hero = 24.0;
+    }
+}
+
+scale! {
+    pub(crate) Length {
+        LINE_HEIGHT_FIELD => line_height_field = 18.0;
+        LINE_HEIGHT_COMPACT => line_height_compact = 16.0;
+    }
+}
+
+scale! {
+    pub Space {
+        S1 => spacing1 = 2.0;
+        S2 => spacing2 = 4.0;
+        S3 => spacing3 = 6.0;
+        S4 => spacing4 = 8.0;
+        S5 => spacing5 = 10.0;
+        S6 => spacing6 = 12.0;
+        S7 => spacing7 = 16.0;
+        S8 => spacing8 = 20.0;
+        S9 => spacing9 = 24.0;
+        S10 => spacing10 = 32.0;
+    }
+}
+
+scale! {
+    pub Radius {
+        SM => radius_sm = 4.0;
+        MD => radius_md = 6.0;
+        LG => radius_lg = 8.0;
+        XL => radius_xl = 10.0;
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Metrics {
@@ -23,7 +83,11 @@ impl Metrics {
     }
 
     pub fn apply_to_window(&self, window: &mut Window) {
-        window.set_rem_size(self.scaled(ROOT_TEXT_SIZE));
+        window.set_rem_size(self.rem_size());
+    }
+
+    pub(crate) fn rem_size(self) -> Pixels {
+        self.scaled(ROOT_TEXT_SIZE)
     }
 
     pub const fn multiplier(&self) -> f32 {
@@ -40,32 +104,6 @@ impl Metrics {
     }
 
     metrics! {
-        font_micro = 8.0;
-        font_xs = 9.0;
-        font_caption = 10.0;
-        font_footnote = 11.0;
-        font_body = 12.0;
-        font_emphasis = 13.0;
-        font_headline = 14.0;
-        font_title = 15.0;
-        font_title_large = 16.0;
-        font_display = 20.0;
-        font_hero = 24.0;
-
-        line_height_field = 18.0;
-        line_height_compact = 16.0;
-
-        spacing1 = 2.0;
-        spacing2 = 4.0;
-        spacing3 = 6.0;
-        spacing4 = 8.0;
-        spacing5 = 10.0;
-        spacing6 = 12.0;
-        spacing7 = 16.0;
-        spacing8 = 20.0;
-        spacing9 = 24.0;
-        spacing10 = 32.0;
-
         icon_xs = 10.0;
         icon_sm = 12.0;
         icon_md = 14.0;
@@ -76,11 +114,6 @@ impl Metrics {
         control_medium = 24.0;
         control_large = 32.0;
         resize_handle_hit_area = 10.0;
-
-        radius_sm = 4.0;
-        radius_md = 6.0;
-        radius_lg = 8.0;
-        radius_xl = 10.0;
 
         sidebar_collapsed_width = 44.0;
         sidebar_expanded_width = 270.0;

@@ -1,7 +1,8 @@
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Metrics, Theme, contrast_ratio};
+use crate::theme::{Theme, contrast_ratio};
+use crate::{BorderWidth, Radius, Space, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight, Hsla,
@@ -14,11 +15,7 @@ use std::rc::Rc;
 pub const CONTROL_WIDTH: f32 = 210.0;
 pub const SLIDER_WIDTH: f32 = 220.0;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Style<'a> {
-    pub theme: &'a Theme,
-    pub metrics: &'a Metrics,
-}
+pub use crate::Style;
 
 #[derive(Clone, Debug)]
 pub struct Choice {
@@ -63,7 +60,7 @@ fn choice_focus(
 }
 
 pub fn toggle(
-    style: Style,
+    style: &Style,
     id: &str,
     name: &str,
     value: bool,
@@ -111,7 +108,7 @@ fn toggled(on: bool) -> Toggled {
 }
 
 pub fn checkbox(
-    style: Style,
+    style: &Style,
     id: &str,
     name: &str,
     checked: bool,
@@ -228,7 +225,7 @@ impl<'a> Button<'a> {
 }
 
 pub fn button(
-    style: Style,
+    style: &Style,
     id: &str,
     button: Button,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -244,6 +241,9 @@ pub fn button(
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
     };
+    let text = TextStyle::FOOTNOTE
+        .weight(FontWeight::MEDIUM)
+        .paint(foreground);
     h_flex()
         .id(SharedString::from(format!("settings-button-{id}")))
         .role(Role::Button)
@@ -252,17 +252,15 @@ pub fn button(
         .aria_disabled(!button.enabled)
         .flex_none()
         .justify_center()
-        .gap(metrics.spacing3())
+        .gap(style.space(Space::S3))
         .min_w(px(0.0))
         .h(metrics.control_medium())
-        .px(metrics.spacing5())
-        .rounded(metrics.radius_sm())
+        .px(style.space(Space::S5))
+        .rounded(style.radius(Radius::SM))
         .bg(background)
-        .border_1()
+        .border(style.border_width(BorderWidth::Hairline))
         .border_color(border)
-        .text_size(metrics.font_footnote())
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(foreground)
+        .map(|element| style.apply_text(element, text))
         .when(!button.enabled, |element| element.opacity(0.4))
         .when(button.enabled, |element| {
             element
@@ -290,7 +288,7 @@ pub fn button(
 }
 
 pub fn picker_trigger(
-    style: Style,
+    style: &Style,
     id: &str,
     name: &str,
     label: &str,
@@ -349,7 +347,7 @@ pub fn picker_trigger(
 }
 
 pub fn segmented(
-    style: Style,
+    style: &Style,
     id: &str,
     name: &str,
     choices: &[Choice],
@@ -445,7 +443,7 @@ pub fn fraction_at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
 const SLIDER_STEP: f32 = 0.05;
 
 pub fn slider(
-    style: Style,
+    style: &Style,
     id: &str,
     name: &str,
     value: f32,
@@ -540,7 +538,7 @@ pub fn slider(
         .into_any_element()
 }
 
-fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
+fn input_focus(style: &Style, input: &Entity<TextInput>) -> impl IntoElement {
     let input = input.clone();
     let color = style.theme.accent;
     let radius = style.metrics.radius_sm();
@@ -560,7 +558,7 @@ fn input_focus(style: Style, input: &Entity<TextInput>) -> impl IntoElement {
 }
 
 pub fn text_area(
-    style: Style,
+    style: &Style,
     id: &str,
     input: &Entity<TextInput>,
     content_height: Option<f32>,
@@ -586,7 +584,7 @@ pub fn text_area(
 }
 
 pub fn text_field(
-    style: Style,
+    style: &Style,
     id: &str,
     input: &Entity<TextInput>,
     width: Option<f32>,
@@ -628,7 +626,7 @@ pub fn text_field(
 }
 
 pub fn search_field(
-    style: Style,
+    style: &Style,
     id: impl Into<gpui::ElementId>,
     input: &Entity<TextInput>,
 ) -> gpui::Stateful<gpui::Div> {
@@ -656,12 +654,12 @@ pub fn search_field(
 mod tests {
     use super::*;
     use crate::components::ActivateButton;
-    use crate::theme::ColorScheme;
+    use crate::theme::{ColorScheme, Metrics};
     use gpui::{Context, Render, TestAppContext};
     use std::cell::RefCell;
 
     struct Buttons {
-        theme: Theme,
+        theme: Rc<Theme>,
         enabled: bool,
         pressed: Rc<RefCell<Vec<ButtonKind>>>,
     }
@@ -669,10 +667,7 @@ mod tests {
     impl Render for Buttons {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let metrics = Metrics::new(1.0);
-            let style = Style {
-                theme: &self.theme,
-                metrics: &metrics,
-            };
+            let style = &Style::new(self.theme.clone(), metrics);
             let kinds = [
                 Button::primary("Save"),
                 Button::secondary("Cancel"),
@@ -693,7 +688,7 @@ mod tests {
         let pressed = Rc::new(RefCell::new(Vec::new()));
         let buttons = pressed.clone();
         let (_, cx) = cx.add_window_view(move |_, _| Buttons {
-            theme: Theme::from_scheme(&ColorScheme::default()),
+            theme: Theme::from_scheme(&ColorScheme::default()).into(),
             enabled,
             pressed: buttons,
         });
@@ -716,10 +711,7 @@ mod tests {
         cx.update(|_| {
             let theme = Theme::from_scheme(&ColorScheme::default());
             let metrics = Metrics::new(1.0);
-            let style = Style {
-                theme: &theme,
-                metrics: &metrics,
-            };
+            let style = &Style::new(Rc::new(theme), metrics);
             let labelled = button(style, "save", Button::primary("Save"), |_, _, _| {});
             let (role, node) = node_of(&labelled);
             assert_eq!(role, Some(Role::Button));
@@ -744,10 +736,7 @@ mod tests {
         cx.update(|_| {
             let theme = Theme::from_scheme(&ColorScheme::default());
             let metrics = Metrics::new(1.0);
-            let style = Style {
-                theme: &theme,
-                metrics: &metrics,
-            };
+            let style = &Style::new(Rc::new(theme), metrics);
             for enabled in [false, true] {
                 for checked in [false, true] {
                     let control = toggle(style, "choice", "Use worktree", checked, |_, _, _| {})

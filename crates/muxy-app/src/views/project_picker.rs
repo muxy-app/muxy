@@ -24,6 +24,7 @@ use muxy_ui::runtime::{
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -89,7 +90,7 @@ impl ProjectPicker {
         search: SearchService,
         search_root: &str,
         project_paths: Vec<String>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -108,7 +109,7 @@ impl ProjectPicker {
         purpose: Purpose,
         folders: RemoteFolders,
         project_paths: Vec<String>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -129,7 +130,7 @@ impl ProjectPicker {
         session: Session,
         search: SearchService,
         remote: Option<RemoteFolders>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {

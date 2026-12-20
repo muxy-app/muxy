@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,7 +53,7 @@ enum Listing {
 impl TerminalPane {
     pub(crate) fn open_insert_path(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -74,7 +75,7 @@ impl TerminalPane {
                 completion_on_tab: true,
                 ..PickerConfig::popover("insert-path", "")
             };
-            let mut picker = Picker::new(config, theme.clone(), metrics, cx);
+            let mut picker = Picker::new(config, Rc::clone(theme), metrics, cx);
             picker.set_status(PickerStatus::Loading(tr!("Loading…")), cx);
             picker
         });
@@ -126,13 +127,13 @@ impl TerminalPane {
 
     pub(crate) fn update_insert_path_appearance(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
         if let Some(open) = &self.insert_path {
             open.picker.update(cx, |picker, cx| {
-                picker.set_appearance(theme.clone(), metrics, cx);
+                picker.set_appearance(Rc::clone(theme), metrics, cx);
             });
         }
     }

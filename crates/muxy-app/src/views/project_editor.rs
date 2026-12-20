@@ -5,7 +5,7 @@ use super::form;
 use crate::l10n::{tr, tr_key, translate};
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled};
 use muxy_app_core::{ProjectId, ProjectStatus, TabId, WorkspaceId};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::form::message;
 use muxy_ui::runtime::{
     self, AnyElement, Context, Entity, Focusable, IntoElement, Pixels, Point, Window, px, size,
@@ -240,7 +240,7 @@ fn render(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let heading = translate(title(editor.target));
     let origin = clamp(
         editor.position,

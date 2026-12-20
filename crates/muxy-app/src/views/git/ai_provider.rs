@@ -1,7 +1,7 @@
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
 use muxy_protocol::ProjectId;
 use muxy_ui::components::{IconGlyph, v_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
@@ -213,7 +213,7 @@ fn render_provider_menu(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let project_name = model
         .state
         .project(menu.project)

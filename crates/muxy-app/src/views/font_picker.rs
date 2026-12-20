@@ -5,6 +5,7 @@ use muxy_ui::runtime::{
     Render, Subscription,
 };
 use muxy_ui::theme::{Metrics, Theme};
+use std::rc::Rc;
 
 pub(crate) enum FontEvent {
     Selected(String),
@@ -29,7 +30,7 @@ impl Focusable for FontPicker {
 impl FontPicker {
     pub(crate) fn new(
         active: String,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -70,7 +71,12 @@ impl FontPicker {
         browser
     }
 
-    pub(crate) fn set_appearance(&self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub(crate) fn set_appearance(
+        &self,
+        theme: Rc<Theme>,
+        metrics: Metrics,
+        cx: &mut Context<Self>,
+    ) {
         self.picker
             .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
     }

@@ -385,7 +385,7 @@ fn render(
         .scaled(240.0)
         .min((width - m.spacing8() * 2.0).max(px(1.0)))
         .min((window.viewport_size().height - m.scaled(180.0)).max(px(1.0)));
-    let style = muxy_ui::controls::Style { theme, metrics: &m };
+    let style = &model.style();
     muxy_ui::popover::modal(
         theme,
         m,
@@ -530,10 +530,7 @@ fn crop_surface(
 }
 
 fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let style = muxy_ui::controls::Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
+    let style = &model.style();
     div()
         .flex()
         .justify_between()
@@ -551,10 +548,7 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
 
 fn apply_button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     muxy_ui::controls::button(
-        muxy_ui::controls::Style {
-            theme: &model.theme,
-            metrics: &model.metrics,
-        },
+        &model.style(),
         "logo-apply",
         muxy_ui::controls::Button::primary(&tr!("Apply")),
         cx.listener(|model, _, _, cx| model.apply_project_logo(cx)),

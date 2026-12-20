@@ -5,7 +5,7 @@ use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, h_flex, v_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls;
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
@@ -1159,9 +1159,8 @@ pub(crate) fn render_form(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let submitted = form.submitted(cx);
     let destination = submitted.probe_key();
     let probe = model.server_probe(&destination);
@@ -1240,10 +1239,7 @@ pub(crate) fn render_form(
 
 fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     controls::button(
-        Style {
-            theme: &model.theme,
-            metrics: &model.metrics,
-        },
+        &model.style(),
         "server-install",
         controls::Button::secondary(&tr!("Install muxy-server & Test Connection")),
         cx.listener(|model, _, window, cx| model.confirm_install_server_form(window, cx)),
@@ -1254,10 +1250,7 @@ fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 
 fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
     let m = model.metrics;
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     v_flex()
         .gap(m.scaled(14.0))
@@ -1288,7 +1281,7 @@ fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppMo
 fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     v_flex()
         .gap(m.scaled(14.0))
@@ -1361,10 +1354,7 @@ fn form_actions(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
+    let style = &model.style();
     h_flex()
         .gap(m.spacing3())
         .pt(m.spacing3())
@@ -1425,7 +1415,7 @@ pub(crate) fn render_password(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let server = model
         .remote_servers()
         .into_iter()

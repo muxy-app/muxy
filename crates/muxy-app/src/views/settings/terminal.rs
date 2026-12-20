@@ -86,7 +86,7 @@ pub(super) fn change_button(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     controls::button(
-        pane.style(),
+        &pane.style(),
         id,
         controls::Button::secondary(label)
             .named(name)
@@ -146,7 +146,7 @@ pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>
                             palette.get(&index).copied().map(TerminalColor::Rgb),
                         ))
                         .child(controls::text_field(
-                            pane.style(),
+                            &pane.style(),
                             id,
                             &pane.fields[id],
                             Some(84.0),
@@ -330,7 +330,7 @@ pub(super) fn reset(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyE
     let terminal = &pane.snapshot.terminal;
     let id = "terminal-reset";
     controls::button(
-        pane.style(),
+        &pane.style(),
         id,
         controls::Button::secondary(&tr!("Reset"))
             .named(&super::control_name(id))
