@@ -1,11 +1,12 @@
 use super::*;
+use muxy_ui::runtime;
 
-fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTestContext) {
+fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut runtime::VisualTestContext) {
     let pane = cx.new(|cx| scrollback_pane(10, cx));
     (pane, cx.add_empty_window())
 }
 
-fn wait(cx: &mut gpui::VisualTestContext, time: Duration) {
+fn wait(cx: &mut runtime::VisualTestContext, time: Duration) {
     cx.run_until_parked();
     cx.executor().advance_clock(time);
     cx.run_until_parked();
@@ -124,10 +125,10 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
         pane.update(cx, |pane, cx| {
             assert!(pane.scroll.view.is_some());
             pane.mouse_up(
-                &gpui::MouseUpEvent {
+                &runtime::MouseUpEvent {
                     position: point(px(30.0), px(30.0)),
                     click_count: 1,
-                    ..gpui::MouseUpEvent::default()
+                    ..runtime::MouseUpEvent::default()
                 },
                 window,
                 cx,

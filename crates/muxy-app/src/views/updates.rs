@@ -1,9 +1,9 @@
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::popover;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px,
+};
 
 use super::overlays::{Mark, OverlayView, Placement};
 use crate::l10n::{tr, tr_key, translate};
@@ -150,7 +150,11 @@ fn action_button(
     .into_any_element()
 }
 
-fn version_row(label: gpui::SharedString, version: String, model: &AppModel) -> impl IntoElement {
+fn version_row(
+    label: runtime::SharedString,
+    version: String,
+    model: &AppModel,
+) -> impl IntoElement {
     let m = model.metrics;
     div()
         .flex()

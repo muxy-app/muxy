@@ -1,7 +1,9 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
+use gpui::{ParentElement, Styled, div};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
 use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window, px,
+};
 use muxy_ui::{controls, form};
 
 use super::pickers::FontSlot;
@@ -60,7 +62,7 @@ fn takes_parameter(action: &str) -> bool {
     )
 }
 
-fn action_label(action: &str) -> gpui::SharedString {
+fn action_label(action: &str) -> runtime::SharedString {
     super::fields::choice_label(&ACTIONS, action).unwrap_or_else(|| action.to_owned().into())
 }
 

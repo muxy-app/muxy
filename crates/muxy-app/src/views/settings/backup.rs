@@ -1,5 +1,6 @@
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::controls;
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
 use muxy_ui::task::then;
 
 use super::{Category, SettingsEvent, SettingsView, fields, tab::SettingsTab};
@@ -169,7 +170,7 @@ impl SettingsTab {
                 .detach();
             }
             Action::Choose => {
-                let prompt = cx.prompt_for_paths(gpui::PathPromptOptions {
+                let prompt = cx.prompt_for_paths(runtime::PathPromptOptions {
                     files: true,
                     directories: false,
                     multiple: false,

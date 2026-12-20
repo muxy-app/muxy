@@ -1,15 +1,14 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas,
-    div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::extensions::Side;
 use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
+    MouseButton, Role, SharedString, px,
+};
 
 use super::git::Kind;
 use super::menu::{Command, Item};
@@ -617,7 +616,7 @@ fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> Any
 fn repository_chip(
     kind: Kind,
     label: String,
-    color: Hsla,
+    color: Color,
     enabled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,

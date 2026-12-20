@@ -1,16 +1,18 @@
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, AppContext, AvailableSpace, Context, Entity, Focusable,
-    InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Role,
-    SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, img, point, px,
-    relative, size,
+    AvailableSpace, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas,
+    div, img,
 };
 use muxy_ui::accessibility;
 use muxy_ui::browser::NativeBrowser;
 use muxy_ui::components::{IconButton, IconGlyph, Tooltip, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AccessibleAction, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable,
+    IntoElement, MouseButton, Pixels, Point, Render, Role, SharedString, Window, point, px,
+    relative, size,
+};
 use muxy_ui::shortcuts::key_for;
 
 use super::{BrowserView, BrowserViewEvent, Menu};
@@ -225,7 +227,7 @@ fn address(
                 .absolute()
                 .inset_0()
         })
-        .capture_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
+        .capture_key_down(cx.listener(|view, event: &runtime::KeyDownEvent, _, cx| {
             let keystroke = &event.keystroke;
             if keystroke.modifiers.number_of_modifiers() == 0
                 && matches!(keystroke.key.as_str(), "up" | "down")
@@ -406,7 +408,8 @@ fn below_address(view: &BrowserView, menu: gpui::Stateful<gpui::Div>) -> AnyElem
                 cx,
             );
             menu.prepaint_at(origin, window, cx);
-            let bounds = gpui::Bounds::new(origin, size).intersect(&window.content_mask().bounds);
+            let bounds =
+                runtime::Bounds::new(origin, size).intersect(&window.content_mask().bounds);
             (menu, bounds)
         },
         move |_, (mut menu, bounds), window, cx| {

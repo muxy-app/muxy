@@ -4,19 +4,17 @@ use crate::l10n::{tr, translate};
 use crate::model::capabilities::service_error;
 use crate::model::preferences::Change;
 use crate::model::quick_terminal::stored_shortcut;
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
 use muxy_ui::task::then;
 
-pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> gpui::SharedString {
+pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> runtime::SharedString {
     settings
         .theme(dark)
         .map_or_else(|| tr!("Same as App"), |name| name.to_owned().into())

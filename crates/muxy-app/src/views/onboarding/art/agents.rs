@@ -1,9 +1,9 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div,
-};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, FluentBuilder, FontWeight, IntoElement, SharedString,
+};
 
 use super::kit::{
     AMBER, CYAN, Frame, GREEN, TEXT, W, card, dim, line, muted, paint_marks, place, solid, spinner,
@@ -178,7 +178,7 @@ fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Div {
         .child(
             v_flex()
                 .flex_1()
-                .min_w(gpui::px(0.0))
+                .min_w(runtime::px(0.0))
                 .child(text(frame, 11.5, tint(TEXT, 0.96), agent.task))
                 .child(text(
                     frame,
@@ -191,7 +191,7 @@ fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Div {
 }
 
 fn state_label(frame: &Frame, state: State, attention: f32) -> AnyElement {
-    let (label, color): (SharedString, Hsla) = match state {
+    let (label, color): (SharedString, Color) = match state {
         State::Working => (tr!("Working"), solid(CYAN)),
         State::Waiting => (tr!("Waiting"), solid(AMBER)),
         State::Done => (tr!("Done"), solid(GREEN)),
@@ -244,7 +244,7 @@ fn notification(frame: &Frame, local: f32) -> Div {
         .child(
             v_flex()
                 .flex_1()
-                .min_w(gpui::px(0.0))
+                .min_w(runtime::px(0.0))
                 .child(
                     text(frame, 11.0, tint(TEXT, 0.97), tr!("Claude Code needs you"))
                         .font_weight(FontWeight::SEMIBOLD),

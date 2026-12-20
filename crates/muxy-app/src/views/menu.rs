@@ -1,12 +1,12 @@
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement, backdrop, place};
 use crate::l10n::translate;
 use crate::model::AppModel;
-use gpui::{
-    AnyElement, App, Context, FocusHandle, IntoElement, ParentElement, Pixels, Point, Styled,
-    Window, div,
-};
+use gpui::{ParentElement, Styled, div};
 use muxy_app_core::PROJECT_COLORS;
 use muxy_ui::menu::{self, Popup};
+use muxy_ui::runtime::{
+    self, AnyElement, App, Context, FocusHandle, IntoElement, Pixels, Point, Window,
+};
 
 mod shortcuts;
 
@@ -61,7 +61,7 @@ pub(crate) enum Command {
     RemoteServers(super::server_menu::Servers, super::server_menu::Action),
     OpenRemoteCopy,
     CopyRemotePath,
-    Composer(gpui::EntityId, super::composer::menu::Command),
+    Composer(runtime::EntityId, super::composer::menu::Command),
     OpenInBrowser(muxy_app_core::PaneId, Option<usize>),
     BrowserProfile(muxy_app_core::PaneId, usize),
     BrowserInspect(muxy_app_core::PaneId),

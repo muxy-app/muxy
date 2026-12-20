@@ -12,13 +12,15 @@ use super::form::{bind, input};
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, git::Repository};
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
 use muxy_protocol::{
     GitAction, OperationId, ProjectId, ServerPath, WorktreeAction, WorktreeIntent,
 };
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
     PickerStatus,
+};
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window,
 };
 use muxy_ui::text_input::TextInput;
 
@@ -47,7 +49,7 @@ impl Kind {
     }
 }
 pub(crate) struct GitPicker {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) kind: Kind,
     pub(crate) picker: Entity<Picker>,
@@ -58,7 +60,7 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
-    chooser: Option<(Entity<Picker>, gpui::Subscription)>,
+    chooser: Option<(Entity<Picker>, runtime::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
     existing_branch: Entity<TextInput>,
@@ -69,7 +71,7 @@ pub(crate) struct Form {
     run_setup: bool,
     directory: Entity<TextInput>,
     base: Entity<TextInput>,
-    _subscriptions: [gpui::Subscription; 6],
+    _subscriptions: [runtime::Subscription; 6],
     error: Option<String>,
     suggested_branch: String,
 }
@@ -564,7 +566,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &mut gpui::App) {
+    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &mut runtime::App) {
         if let Some(Overlay::GitForm(form)) = &self.overlay {
             let input = if form.worktree {
                 &form.name

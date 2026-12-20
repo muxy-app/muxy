@@ -1,13 +1,12 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FocusHandle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    WeakEntity, Window, div, px, relative,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, FluentBuilder, FocusHandle, FontWeight, IntoElement,
+    MouseButton, Render, Role, SharedString, Subscription, WeakEntity, Window, px, relative,
+};
 
 use super::overlays::Overlay;
 use super::{move_drag, overlays, splits, titlebar};
@@ -277,7 +276,7 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
         .color
         .as_ref()
         .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
-        .map(gpui::Hsla::from);
+        .map(Color::from);
     h_flex()
         .gap(m.spacing3())
         .min_w(px(0.0))
@@ -315,7 +314,7 @@ pub(crate) fn button(
     label: &SharedString,
     shortcut: Option<ShortcutId>,
     model: &AppModel,
-    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut runtime::App) + 'static,
 ) -> AnyElement {
     let m = model.metrics;
     let hover = model.theme.fg.opacity(0.08);

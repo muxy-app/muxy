@@ -3,10 +3,6 @@ mod targets;
 use super::overlays::Overlay;
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, PendingRemote, RemoteIntent};
-use gpui::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription,
-};
 use muxy_app_core::extension_link::ExtensionLink;
 use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{ProjectStatus, ServerId, settings::Keymap};
@@ -20,6 +16,10 @@ use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent as ListEvent, PickerFooterStyle, PickerItem,
     PickerLeading, PickerRow, PickerStatus,
+};
+use muxy_ui::runtime::{
+    self, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    Render, Subscription,
 };
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
@@ -669,7 +669,7 @@ impl ProjectPicker {
 }
 
 impl Render for ProjectPicker {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut runtime::Window, _: &mut Context<Self>) -> impl IntoElement {
         self.picker.clone()
     }
 }
@@ -683,7 +683,7 @@ impl Drop for ProjectPicker {
 impl AppModel {
     pub(crate) fn open_project_picker(
         &mut self,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         self.toggle_project_picker(self.status_server(), Purpose::AddProject, window, cx);
@@ -692,7 +692,7 @@ impl AppModel {
     pub(crate) fn open_project_picker_on(
         &mut self,
         server: ServerId,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         self.toggle_project_picker(server, Purpose::AddProject, window, cx);
@@ -700,7 +700,7 @@ impl AppModel {
 
     pub(crate) fn open_new_tab_picker(
         &mut self,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         self.toggle_project_picker(self.status_server(), Purpose::NewTab, window, cx);
@@ -710,7 +710,7 @@ impl AppModel {
         &mut self,
         server: ServerId,
         purpose: Purpose,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         if self.dialogs.is_open() {
@@ -965,7 +965,7 @@ impl AppModel {
                     .background_executor()
                     .spawn(async move { checking.check(&checked_path, job).map(Some) })
                     .await;
-                let current = |cx: &gpui::AsyncApp| {
+                let current = |cx: &runtime::AsyncApp| {
                     model
                         .read_with(cx, |model, cx| {
                             current_picker(model, &picker, generation, cx)
@@ -1293,7 +1293,7 @@ fn folder_from_url(url: &str) -> Option<PathBuf> {
 async fn create_prompt(
     parent: &muxy_ui::dialog::Parent,
     message: String,
-    cx: &mut gpui::AsyncApp,
+    cx: &mut runtime::AsyncApp,
 ) -> Result<bool, String> {
     let question = muxy_ui::dialog::Question::Confirm {
         title: &tr!("Create Project Folder?"),
@@ -1310,7 +1310,7 @@ async fn create_prompt(
 #[cfg(not(test))]
 async fn folder_prompt(
     directory: PathBuf,
-    cx: &mut gpui::AsyncApp,
+    cx: &mut runtime::AsyncApp,
 ) -> Result<Option<PathBuf>, String> {
     let (sender, receiver) = async_channel::bounded(1);
     let _dialog = cx
@@ -1342,7 +1342,7 @@ thread_local! {
 #[cfg(test)]
 async fn folder_prompt(
     directory: PathBuf,
-    _: &mut gpui::AsyncApp,
+    _: &mut runtime::AsyncApp,
 ) -> Result<Option<PathBuf>, String> {
     ASKED_FOLDER.set(Some(directory));
     std::future::ready(Ok(CHOSEN_FOLDER.take())).await
@@ -1407,7 +1407,7 @@ mod tests {
         };
         let displayed = |key| {
             Some(
-                gpui::Keystroke::parse_with_os(key, crate::OS)
+                runtime::Keystroke::parse_with_os(key, crate::OS)
                     .expect("keystroke")
                     .display(crate::OS)
                     .to_string(),

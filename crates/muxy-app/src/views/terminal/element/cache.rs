@@ -1,4 +1,5 @@
 use super::{Palette, Pixels, Point, Rc, RowPainting, RowRenderer, Run};
+use muxy_ui::runtime;
 
 #[derive(Default)]
 pub(crate) struct Rows {
@@ -8,7 +9,7 @@ pub(crate) struct Rows {
 
 struct Configuration {
     settings: muxy_app_core::settings::FontOptions,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     palette: Palette,
     font: gpui::Font,
     font_size: Pixels,

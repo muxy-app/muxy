@@ -1,9 +1,7 @@
 use crate::model::AppModel;
 use crate::views::overlays::{Dismissal, Mark, OverlayView, Placement};
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
-    Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, MouseButton, Window, px};
 
 pub(crate) struct WebviewModal;
 
@@ -85,8 +83,8 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
 fn dimensions(
     options: &muxy_app_core::webview::ModalOptions,
     metrics: muxy_ui::theme::Metrics,
-    viewport: gpui::Size<gpui::Pixels>,
-) -> (gpui::Pixels, gpui::Pixels, gpui::Pixels) {
+    viewport: runtime::Size<runtime::Pixels>,
+) -> (runtime::Pixels, runtime::Pixels, runtime::Pixels) {
     let margin = metrics.scaled(20.0);
     let top = metrics.scaled(60.0).min(viewport.height / 4.0);
     #[allow(clippy::cast_possible_truncation)]

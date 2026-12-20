@@ -1,6 +1,6 @@
-use gpui::{
+use gpui::div;
+use muxy_ui::runtime::{
     AnyElement, AppContext, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window,
-    div,
 };
 
 pub(crate) struct CachedView<T> {

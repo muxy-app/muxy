@@ -1,5 +1,6 @@
-use gpui::{Bounds, Hsla, Pixels, point, px, rgb, size};
 use muxy_protocol::{Run, Size};
+use muxy_ui::color::rgb;
+use muxy_ui::runtime::{self, Bounds, Color, Pixels, point, px, size};
 
 use super::{Palette, TerminalPane, push_quad, viewport_size};
 
@@ -9,14 +10,14 @@ pub(super) struct Frame {
     pub(super) content: Bounds<Pixels>,
     pub(super) grid: Bounds<Pixels>,
     pub(super) viewport: Size,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     color: muxy_app_core::settings::PaddingColor,
 }
 
 impl Frame {
     pub(super) fn configured(
         outer: Bounds<Pixels>,
-        cell: gpui::Size<Pixels>,
+        cell: runtime::Size<Pixels>,
         options: &muxy_app_core::settings::TerminalOptions,
         scale: f32,
     ) -> Self {
@@ -57,7 +58,7 @@ impl Frame {
         self,
         view: &TerminalPane,
         palette: &Palette,
-    ) -> Vec<(Bounds<Pixels>, Hsla)> {
+    ) -> Vec<(Bounds<Pixels>, Color)> {
         let mut quads = Vec::new();
         if self.color == muxy_app_core::settings::PaddingColor::Background {
             return quads;
@@ -81,7 +82,7 @@ impl Frame {
         row: u16,
         remainder: f32,
         palette: &Palette,
-        quads: &mut Vec<(Bounds<Pixels>, Hsla)>,
+        quads: &mut Vec<(Bounds<Pixels>, Color)>,
     ) {
         let top = self.grid.top() + self.cell.height * f32::from(row) + px(remainder);
         let bottom = top + self.cell.height;
@@ -143,7 +144,7 @@ impl Frame {
                 ] {
                     let bounds = bounds.intersect(&self.outer);
                     if bounds.size.width > px(0.0) && bounds.size.height > px(0.0) {
-                        push_quad(quads, bounds, rgb(color).into());
+                        push_quad(quads, bounds, rgb(color));
                     }
                 }
             }

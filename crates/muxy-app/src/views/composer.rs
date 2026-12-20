@@ -2,13 +2,14 @@ mod layout;
 pub(crate) mod menu;
 
 use crate::l10n::tr_key;
-use gpui::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription, Window, actions, px,
-};
+use gpui::actions;
 use muxy_app_core::{
     composer::{ComposerDraft, DraftId},
     settings::{ComposerPosition, ComposerSettings},
+};
+use muxy_ui::runtime::{
+    self, AppContext, Color, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    Render, Subscription, Window, px,
 };
 use muxy_ui::{
     panel::{
@@ -54,14 +55,14 @@ pub(crate) struct Composer {
     _input_subscription: Subscription,
     pub(crate) workspace_inset: f32,
     pub(crate) context_label: String,
-    floating_dimensions: Option<gpui::Size<gpui::Pixels>>,
+    floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
-    pub(crate) menu_anchor: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    pub(crate) menu_anchor: std::rc::Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
     pub(crate) visibility: muxy_ui::motion::VisibilityMotion,
     input_style: InputStyle,
     floating_resize: Option<(
-        gpui::Point<gpui::Pixels>,
-        gpui::Size<gpui::Pixels>,
+        runtime::Point<runtime::Pixels>,
+        runtime::Size<runtime::Pixels>,
         layout::ResizeEdge,
     )>,
 }
@@ -219,7 +220,7 @@ impl Composer {
             + px(f32::from(cx.text_system().descent(id, style.font_size)).abs());
         style.line_height = px((f32::from(height) * self.settings.line_height).ceil());
         style.cursor = self.theme.fg;
-        style.placeholder = gpui::Hsla {
+        style.placeholder = Color {
             a: self.theme.fg_muted.a * 0.55,
             ..self.theme.fg_muted
         };
@@ -259,7 +260,7 @@ impl Composer {
 }
 
 impl Focusable for Composer {
-    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &runtime::App) -> FocusHandle {
         self.input.focus_handle(cx)
     }
 }

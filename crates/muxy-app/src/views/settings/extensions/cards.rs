@@ -1,12 +1,9 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    Context, FontWeight, InteractiveElement, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Context, FluentBuilder, FontWeight, Pixels, SharedString, px};
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -96,7 +93,7 @@ pub(super) fn grouped(count: u64) -> String {
 }
 
 impl ExtensionsView {
-    pub(super) fn layout(&self, cx: &gpui::App) -> ExtensionsLayout {
+    pub(super) fn layout(&self, cx: &runtime::App) -> ExtensionsLayout {
         self.model
             .upgrade()
             .map_or(ExtensionsLayout::List, |model| {
@@ -161,7 +158,7 @@ impl ExtensionsView {
             .when(browsing, |toolbar| toolbar.child(self.category_chips(cx)))
     }
 
-    fn sort_control(&self, cx: &Context<Self>) -> gpui::AnyElement {
+    fn sort_control(&self, cx: &Context<Self>) -> runtime::AnyElement {
         let enabled = !self.mutating(cx);
         let choices = [
             Choice::new("popular", tr!("Popular")),
@@ -199,14 +196,14 @@ impl ExtensionsView {
             let selected = layout == current;
             h_flex()
                 .id(id)
-                .role(gpui::Role::RadioButton)
+                .role(runtime::Role::RadioButton)
                 .accessibility_id(id)
                 .debug_selector(move || id.into())
                 .aria_label(name)
                 .aria_toggled(if selected {
-                    gpui::Toggled::True
+                    runtime::Toggled::True
                 } else {
-                    gpui::Toggled::False
+                    runtime::Toggled::False
                 })
                 .justify_center()
                 .size(self.metrics.control_medium() - px(4.0))
@@ -232,7 +229,7 @@ impl ExtensionsView {
         };
         h_flex()
             .id("extension-layout")
-            .role(gpui::Role::RadioGroup)
+            .role(runtime::Role::RadioGroup)
             .aria_label(tr!("Layout"))
             .flex_none()
             .gap(px(1.0))
@@ -259,7 +256,7 @@ impl ExtensionsView {
         let enabled = !self.mutating(cx);
         let mut chips = div()
             .id("extension-categories")
-            .role(gpui::Role::RadioGroup)
+            .role(runtime::Role::RadioGroup)
             .aria_label(tr!("Categories"))
             .flex()
             .flex_wrap()
@@ -272,14 +269,14 @@ impl ExtensionsView {
             chips = chips.child(
                 h_flex()
                     .id(id.clone())
-                    .role(gpui::Role::RadioButton)
+                    .role(runtime::Role::RadioButton)
                     .accessibility_id(id)
                     .debug_selector(move || selector.to_string())
                     .aria_label(translate(label))
                     .aria_toggled(if selected {
-                        gpui::Toggled::True
+                        runtime::Toggled::True
                     } else {
-                        gpui::Toggled::False
+                        runtime::Toggled::False
                     })
                     .h(self.metrics.control_small())
                     .px(self.metrics.spacing5())
@@ -533,7 +530,7 @@ impl ExtensionsView {
         let description = entry.description.clone();
         div()
             .id(SharedString::from(id.clone()))
-            .role(gpui::Role::Button)
+            .role(runtime::Role::Button)
             .accessibility_id(id.clone())
             .debug_selector(move || id.clone())
             .aria_label(entry.name.clone())
@@ -745,7 +742,7 @@ impl ExtensionsView {
             .children(agent.map(|button| {
                 button
                     .flex_none()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                    .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation();
                     })
             }))

@@ -1,12 +1,12 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, CursorStyle, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
 use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    AnyElement, App, Color, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Role,
+    SharedString, Window, px,
+};
 
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -39,7 +39,7 @@ struct Action {
     perform: Perform,
 }
 
-pub(super) fn colors(pane: PaneId, model: &AppModel, cx: &App) -> (Hsla, Hsla) {
+pub(super) fn colors(pane: PaneId, model: &AppModel, cx: &App) -> (Color, Color) {
     model.terminal(&pane).map_or_else(
         || (model.theme.bg, model.theme.fg),
         |terminal| terminal.view.read(cx).header_colors(),
@@ -171,7 +171,7 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
-    foreground: Hsla,
+    foreground: Color,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
@@ -276,7 +276,7 @@ fn title(pane: &Pane, model: &AppModel, cx: &App) -> String {
         .unwrap_or_else(|| model.pane_title(pane, cx).to_owned())
 }
 
-fn glyph(pane: &Pane, bell: bool, foreground: Hsla, model: &AppModel, cx: &App) -> AnyElement {
+fn glyph(pane: &Pane, bell: bool, foreground: Color, model: &AppModel, cx: &App) -> AnyElement {
     let size = model.metrics.scaled(13.0);
     if let Some(page) = model.page_glyph(pane, size, foreground, cx) {
         return page;
@@ -412,7 +412,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
 fn button(
     id: PaneId,
     action: Action,
-    foreground: Hsla,
+    foreground: Color,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {

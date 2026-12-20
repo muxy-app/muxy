@@ -1,7 +1,7 @@
-use gpui::{
-    AnyElement, App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, div,
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
+use muxy_ui::runtime::{
+    AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, MouseButton, Render,
+    SharedString, Subscription, WeakEntity, Window,
 };
 use muxy_ui::task::then;
 

@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use gpui::{Context, Task};
 use muxy_app_core::opener::Target;
 use muxy_protocol::{LinkSpan, Run};
+use muxy_ui::runtime::{self, Context, Task};
 use muxy_ui::task::then;
 
 use super::{
@@ -294,7 +294,7 @@ fn trim(text: &str) -> &str {
 }
 
 impl TerminalPane {
-    pub(crate) fn link_at(&self, position: gpui::Point<gpui::Pixels>) -> Option<Candidate> {
+    pub(crate) fn link_at(&self, position: runtime::Point<runtime::Pixels>) -> Option<Candidate> {
         if !self.native_visible || !self.geometry?.0.contains(&position) {
             return None;
         }
@@ -319,7 +319,7 @@ impl TerminalPane {
 
     pub(crate) fn hover_link(
         &mut self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         command: bool,
         cx: &mut Context<Self>,
     ) {

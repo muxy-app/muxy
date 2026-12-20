@@ -2,8 +2,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{Bounds, ContentMask, Pixels, Point, RenderImage, Window, point, px, size};
+use gpui::ContentMask;
 use muxy_protocol::{GraphicImage, Graphics, ImageFrame, Playback, PlaybackState};
+use muxy_ui::runtime::{self, Bounds, Pixels, Point, RenderImage, Window, point, px, size};
 
 type FrameKey = (u32, u64);
 
@@ -253,7 +254,7 @@ impl Textures {
         graphics: &Graphics,
         shown: &BTreeMap<u32, (&GraphicImage, Arc<RenderImage>)>,
         origin: Point<Pixels>,
-        cell: gpui::Size<Pixels>,
+        cell: runtime::Size<Pixels>,
     ) -> Vec<Placement> {
         let waiting = graphics.placements.iter().any(|placement| {
             !shown.contains_key(&placement.image)
@@ -291,7 +292,7 @@ impl Textures {
         graphics: &Graphics,
         also: Option<&Graphics>,
         origin: Point<Pixels>,
-        cell: gpui::Size<Pixels>,
+        cell: runtime::Size<Pixels>,
         now: Instant,
         fetch: bool,
     ) -> Prepared {
@@ -442,7 +443,7 @@ impl Player {
 fn place(
     graphics: &Graphics,
     shown: &BTreeMap<u32, (&GraphicImage, Arc<RenderImage>)>,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
 ) -> Vec<Placement> {
     let mut placements = Vec::new();
     for p in &graphics.placements {
@@ -492,7 +493,7 @@ pub(super) fn paint(placements: &[Placement], z: std::ops::Range<i64>, window: &
                 let _ = window.paint_image(
                     placement.bounds,
                     placement.bounds,
-                    gpui::Corners::all(px(0.0)),
+                    runtime::Corners::all(px(0.0)),
                     placement.image.clone(),
                     0,
                     false,
@@ -508,7 +509,7 @@ mod tests {
 
     use super::*;
 
-    const CELL: gpui::Size<Pixels> = gpui::Size {
+    const CELL: runtime::Size<Pixels> = runtime::Size {
         width: px(8.0),
         height: px(16.0),
     };

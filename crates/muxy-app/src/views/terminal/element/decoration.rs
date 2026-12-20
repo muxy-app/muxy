@@ -1,13 +1,14 @@
-use gpui::{Bounds, Hsla, Pixels, point, px, rgb, size};
 use muxy_protocol::{Style, Underline};
+use muxy_ui::color::rgb;
+use muxy_ui::runtime::{Bounds, Color, Pixels, point, px, size};
 
 use crate::views::terminal::colors::Palette;
 
 pub(super) fn prepare(
-    quads: &mut Vec<(Bounds<Pixels>, Hsla)>,
+    quads: &mut Vec<(Bounds<Pixels>, Color)>,
     style: Style,
     bounds: Bounds<Pixels>,
-    foreground: Hsla,
+    foreground: Color,
     palette: &Palette,
     scale: f32,
 ) {
@@ -28,10 +29,10 @@ pub(super) fn prepare(
     if style.overline {
         line(snap(bounds.top()), foreground);
     }
-    let mut color: Hsla = if style.underline_color == muxy_protocol::Color::Default {
+    let mut color: Color = if style.underline_color == muxy_protocol::Color::Default {
         foreground
     } else {
-        rgb(palette.resolve(style.underline_color, palette.foreground)).into()
+        rgb(palette.resolve(style.underline_color, palette.foreground))
     };
     color.a = foreground.a;
     match style.underline {

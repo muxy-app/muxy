@@ -1,11 +1,12 @@
-use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, h_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::popover;
+use muxy_ui::runtime::{
+    AnyElement, Color, Context, FontWeight, IntoElement, MouseButton, Role, SharedString, Window,
+    px,
+};
 
 use super::overlays::{Mark, OverlayView, Placement};
 use crate::l10n::{tr, translate};
@@ -33,7 +34,7 @@ impl OverlayView for ServerPopover {
     }
 }
 
-fn status_color(status: ServerStatus, model: &AppModel) -> Hsla {
+fn status_color(status: ServerStatus, model: &AppModel) -> Color {
     super::remote_servers::status_tone(
         status,
         model.server_error(model.status_server()).is_some(),

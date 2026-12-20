@@ -13,12 +13,14 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use gpui::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, StatefulInteractiveElement, Styled, Task, Window, canvas,
-    div, img, prelude::FluentBuilder, px,
+    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div, img,
 };
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
 use muxy_core::capability::Feature;
+use muxy_ui::runtime::{
+    self, AppContext, Color, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
+    IntoElement, MouseButton, Render, Task, Window, px,
+};
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
@@ -35,12 +37,12 @@ pub(crate) enum SurfaceEvent {
     Request(Request),
     Navigated,
     Escape,
-    Shortcut(gpui::Keystroke),
+    Shortcut(runtime::Keystroke),
 }
 
 pub(crate) enum PageIcon {
     Symbol(String),
-    Svg(Arc<gpui::Image>),
+    Svg(Arc<runtime::Image>),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -115,12 +117,12 @@ pub(crate) struct Webview {
     pass_through: bool,
     panel_instance: Option<String>,
     presentation: Presentation,
-    snapshot: Option<Arc<gpui::RenderImage>>,
+    snapshot: Option<Arc<runtime::RenderImage>>,
     error: Option<String>,
     radius: f64,
     palette: Theme,
     metrics: Metrics,
-    cursor: gpui::CursorStyle,
+    cursor: runtime::CursorStyle,
     pointer: Rc<input::PointerState>,
     menu: Option<OptionMenu>,
     closes: CloseRequests,
@@ -138,7 +140,7 @@ impl Webview {
         theme: &Theme,
         metrics: Metrics,
         window: &Window,
-        cx: &mut gpui::App,
+        cx: &mut runtime::App,
     ) -> Result<Entity<Self>, String> {
         let Page {
             source,
@@ -186,7 +188,7 @@ impl Webview {
                 radius: 0.0,
                 palette: theme.clone(),
                 metrics,
-                cursor: gpui::CursorStyle::Arrow,
+                cursor: runtime::CursorStyle::Arrow,
                 pointer: Rc::default(),
                 menu: None,
                 closes: CloseRequests::default(),
@@ -300,7 +302,7 @@ impl Webview {
             Event::Shortcut(key) => cx.emit(SurfaceEvent::Shortcut(key)),
             Event::Cursor(cursor) => self.cursor = cursor,
             Event::Copied(text) => {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                cx.write_to_clipboard(runtime::ClipboardItem::new_string(text));
                 return;
             }
             Event::Menu(menu) => self.menu = menu,
@@ -377,7 +379,7 @@ impl Webview {
         self.panel_instance.as_deref()
     }
 
-    fn clear_snapshot(&mut self, cx: &mut gpui::App) {
+    fn clear_snapshot(&mut self, cx: &mut runtime::App) {
         if let Some(image) = self.snapshot.take() {
             cx.defer(move |cx| cx.drop_image(image, None));
         }
@@ -529,7 +531,7 @@ impl Webview {
         receiver
     }
 
-    fn key(&mut self, keystroke: &gpui::Keystroke, pressed: bool, cx: &mut Context<Self>) {
+    fn key(&mut self, keystroke: &runtime::Keystroke, pressed: bool, cx: &mut Context<Self>) {
         self.native.key(keystroke, pressed, || {
             cx.read_from_clipboard().and_then(|item| item.text())
         });
@@ -560,10 +562,12 @@ impl Webview {
                 option.enabled,
                 option.selected,
             )
-            .role(gpui::Role::MenuItem)
+            .role(runtime::Role::MenuItem)
             .aria_label(option.label.clone())
             .aria_disabled(!option.enabled)
-            .when(option.selected, |row| row.aria_toggled(gpui::Toggled::True))
+            .when(option.selected, |row| {
+                row.aria_toggled(runtime::Toggled::True)
+            })
             .child(option.label.clone())
             .when(option.enabled, |row| {
                 row.on_click(cx.listener(move |view, _, _, cx| view.choose(Some(index), cx)))
@@ -586,7 +590,7 @@ impl Webview {
                 self.metrics.scaled(240.0),
                 muxy_ui::popover::surface(&self.palette, self.metrics)
                     .id("page-options")
-                    .role(gpui::Role::Menu)
+                    .role(runtime::Role::Menu)
                     .overflow_y_scroll()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .children(rows),
@@ -613,11 +617,11 @@ impl Webview {
     }
 }
 
-fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<gpui::RenderImage> {
+fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<runtime::RenderImage> {
     let mut bgra = snapshot.bgra;
     unpremultiply(&mut bgra);
     let pixels = image::RgbaImage::from_raw(snapshot.width, snapshot.height, bgra)?;
-    Some(gpui::RenderImage::new([image::Frame::new(pixels)]))
+    Some(runtime::RenderImage::new([image::Frame::new(pixels)]))
 }
 
 pub(crate) fn unpremultiply(pixels: &mut [u8]) {
@@ -666,11 +670,11 @@ impl Render for Webview {
                 page.child(div().absolute().size_0().track_focus(&self.focus))
             })
             .when(drawn, |page| {
-                page.on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
+                page.on_key_down(cx.listener(|view, event: &runtime::KeyDownEvent, _, cx| {
                     view.key(&event.keystroke, true, cx);
                 }))
                 .on_key_up(cx.listener(
-                    |view, event: &gpui::KeyUpEvent, _, cx| {
+                    |view, event: &runtime::KeyUpEvent, _, cx| {
                         view.key(&event.keystroke, false, cx);
                     },
                 ))
@@ -758,7 +762,7 @@ fn bridge_script(
 }
 
 fn theme_snapshot(theme: &Theme, metrics: Metrics) -> Value {
-    let color = |color: gpui::Hsla| -> String {
+    let color = |color: Color| -> String {
         let rgba: gpui::Rgba = color.into();
         let hex = u32::from(rgba);
         if rgba.a >= 0.999 {
@@ -782,7 +786,7 @@ pub(crate) fn placeholder(
     kind: &str,
     theme: &Theme,
     metrics: Metrics,
-) -> gpui::AnyElement {
+) -> runtime::AnyElement {
     v_flex()
         .size_full()
         .items_center()

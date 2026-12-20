@@ -1,10 +1,8 @@
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Role,
-    StatefulInteractiveElement, Styled, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, MouseButton, Role, px};
 
 use super::titlebar::with_tooltip;
 use crate::l10n::tr;

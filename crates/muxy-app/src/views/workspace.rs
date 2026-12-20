@@ -1,12 +1,11 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    App, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Render, Role,
-    StatefulInteractiveElement, Styled, Window, actions, div, px, relative,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, actions, div};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Role, Window, px, relative,
+};
 use muxy_ui::shortcuts::{self, Binding};
 
 use super::{overlays, sidebar, status_bar, tab_strip, titlebar};
@@ -301,11 +300,11 @@ impl AppModel {
 pub(crate) fn action_handlers(cx: &mut Context<AppModel>) -> gpui::Div {
     commands::action_handlers(cx)
         .key_context(crate::shortcuts::WORKSPACE)
-        .on_modifiers_changed(
-            cx.listener(|model, event: &gpui::ModifiersChangedEvent, _, cx| {
+        .on_modifiers_changed(cx.listener(
+            |model, event: &runtime::ModifiersChangedEvent, _, cx| {
                 model.update_shortcut_hints(event.modifiers, cx);
-            }),
-        )
+            },
+        ))
         .on_action(cx.listener(
             |model, action: &crate::model::extensions::RunCommand, window, cx| {
                 model.run_extension_command(&action.owner, &action.command, window, cx);
@@ -317,11 +316,11 @@ pub(crate) fn action_handlers(cx: &mut Context<AppModel>) -> gpui::Div {
             },
         ))
         .on_mouse_down(
-            gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
+            runtime::MouseButton::Navigate(runtime::NavigationDirection::Back),
             cx.listener(|model, _, _, cx| model.navigate(false, cx)),
         )
         .on_mouse_down(
-            gpui::MouseButton::Navigate(gpui::NavigationDirection::Forward),
+            runtime::MouseButton::Navigate(runtime::NavigationDirection::Forward),
             cx.listener(|model, _, _, cx| model.navigate(true, cx)),
         )
         .on_action(cx.listener(|model, action: &SelectProject, _, cx| {
@@ -458,7 +457,7 @@ impl AppModel {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> runtime::AnyElement {
         let _span = crate::profiler::span(crate::profiler::Metric::WorkspaceRender);
         self.metrics.apply_to_window(window);
         #[cfg(target_os = "macos")]
@@ -600,7 +599,7 @@ fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> gpui::Div {
         .bg(model.theme.border)
 }
 
-fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: gpui::Div) -> gpui::AnyElement {
+fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: gpui::Div) -> runtime::AnyElement {
     let project = model.state.current_project();
     titlebar::background("project-titlebar")
         .flex()
@@ -625,7 +624,7 @@ fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: gpui::Div) -> g
         .into_any_element()
 }
 
-fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
+fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
     let (title, detail, actions) = match model.state.current_project() {
@@ -702,12 +701,12 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::AnyElement {
 
 fn empty_button(
     id: &'static str,
-    label: gpui::SharedString,
+    label: runtime::SharedString,
     shortcut: ShortcutId,
     primary: bool,
     model: &AppModel,
     on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
-) -> gpui::AnyElement {
+) -> runtime::AnyElement {
     let theme = &model.theme;
     let m = model.metrics;
     let button = h_flex()
@@ -724,8 +723,8 @@ fn empty_button(
         .cursor_pointer();
     let button = if primary {
         button
-            .bg(gpui::rgb(0x0a_7c_ff))
-            .text_color(gpui::white())
+            .bg(muxy_ui::color::rgb(0x0a_7c_ff))
+            .text_color(muxy_ui::color::white())
             .hover(|style| style.opacity(0.85))
     } else {
         button

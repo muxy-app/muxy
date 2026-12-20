@@ -1,8 +1,8 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
+use gpui::{ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
 use muxy_desktop_core::extensions::logs::log_file;
 use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{AppContext, Context, FluentBuilder, IntoElement};
 use muxy_ui::task::then;
 use muxy_ui::{
     controls, form,

@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime::{self, Color};
 
 fn painted(cols: u16, background: muxy_protocol::Color) -> Vec<Run> {
     vec![Run {
@@ -11,7 +12,7 @@ fn painted(cols: u16, background: muxy_protocol::Color) -> Vec<Run> {
     }]
 }
 
-fn header_background(pane: &Entity<TerminalPane>, cx: &mut gpui::VisualTestContext) -> gpui::Hsla {
+fn header_background(pane: &Entity<TerminalPane>, cx: &mut runtime::VisualTestContext) -> Color {
     pane.read_with(cx, |pane, _| pane.header_colors().0)
 }
 
@@ -22,7 +23,7 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
         matches!(event, PaneEvent::HeaderBackground).then_some(())
     });
     cx.run_until_parked();
-    let terminal: gpui::Hsla = gpui::rgb(Palette::new(true).background).into();
+    let terminal: Color = muxy_ui::color::rgb(Palette::new(true).background);
     assert_eq!(header_background(&pane, cx), terminal);
     assert_eq!(changes.borrow().len(), 0);
 
@@ -35,7 +36,10 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
         cx.notify();
     });
     cx.run_until_parked();
-    assert_eq!(header_background(&pane, cx), gpui::rgb(0x30_40_50).into());
+    assert_eq!(
+        header_background(&pane, cx),
+        muxy_ui::color::rgb(0x30_40_50)
+    );
     assert_eq!(changes.borrow().len(), 1);
 
     pane.update(cx, |pane, cx| {
@@ -60,10 +64,10 @@ fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut Tes
             pane.header_background = Some(background);
             let text = pane.header_colors().1;
             let [first, second] = [pane.palette.foreground, pane.palette.background];
-            let (chosen, other) = if text == gpui::rgb(first).into() {
+            let (chosen, other) = if text == muxy_ui::color::rgb(first) {
                 (first, second)
             } else {
-                assert_eq!(text, gpui::rgb(second).into());
+                assert_eq!(text, muxy_ui::color::rgb(second));
                 (second, first)
             };
             assert!(contrast(chosen, background) > contrast(other, background));

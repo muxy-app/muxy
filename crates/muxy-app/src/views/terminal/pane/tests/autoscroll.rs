@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn start(pane: &mut TerminalPane, clicks: usize, cx: &mut Context<TerminalPane>) {
     let point = Point { row: 1, column: 3 };
@@ -17,10 +18,10 @@ fn start(pane: &mut TerminalPane, clicks: usize, cx: &mut Context<TerminalPane>)
 
 fn drag(pane: &mut TerminalPane, y: f32, cx: &mut Context<TerminalPane>) {
     pane.mouse_move(
-        &gpui::MouseMoveEvent {
+        &runtime::MouseMoveEvent {
             position: point(px(30.0), px(y)),
             pressed_button: Some(MouseButton::Left),
-            ..gpui::MouseMoveEvent::default()
+            ..runtime::MouseMoveEvent::default()
         },
         cx,
     );
@@ -120,7 +121,7 @@ fn selection_autoscroll_cancels_with_drag_lifecycle(cx: &mut TestAppContext) {
                 1 => pane.focus_changed(false, cx),
                 2 => pane.set_state(PaneState::Disconnected, cx),
                 3 => pane.native_visible = false,
-                4 => pane.mouse_move(&gpui::MouseMoveEvent::default(), cx),
+                4 => pane.mouse_move(&runtime::MouseMoveEvent::default(), cx),
                 _ => {
                     pane.state = PaneState::Exited {
                         reason: None,

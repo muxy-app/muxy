@@ -1,8 +1,8 @@
 use std::ops::Range;
 
-use gpui::{
-    App, Bounds, Context, Entity, EntityInputHandler, Pixels, Point, TextRun, UTF16Selection,
-    Window, fill, font, point, px, rgb, size,
+use gpui::{EntityInputHandler, TextRun, UTF16Selection, fill, font, rgb};
+use muxy_ui::runtime::{
+    self, App, Bounds, Context, Entity, Pixels, Point, Window, point, px, size,
 };
 
 use super::pane::{PaneState, TerminalPane};
@@ -179,7 +179,7 @@ impl TerminalPane {
                 &[TextRun {
                     len: text.len(),
                     font: base_font,
-                    color: rgb(self.palette.foreground).into(),
+                    color: muxy_ui::color::rgb(self.palette.foreground),
                     background_color: None,
                     underline: None,
                     strikethrough: None,
@@ -251,7 +251,7 @@ pub(super) fn paint(view: &Entity<TerminalPane>, window: &mut Window, cx: &mut A
     let _ = line.paint(
         bounds.origin,
         bounds.size.height,
-        gpui::TextAlign::Left,
+        runtime::TextAlign::Left,
         None,
         window,
         cx,

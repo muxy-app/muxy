@@ -1,9 +1,9 @@
-use gpui::AsyncApp;
 use muxy_app_core::settings::CommitChoices;
 use muxy_protocol::ProjectId;
 use muxy_ui::dialog::{
     Parent, PromptCheckbox, PromptChoices, PromptPicker, PromptResponse, Question, ask,
 };
+use muxy_ui::runtime::AsyncApp;
 
 use crate::ai::Provider;
 use crate::l10n::{tr, translate};

@@ -1,13 +1,14 @@
-use gpui::{Bounds, Hsla, PathBuilder, Pixels, point, px};
+use gpui::PathBuilder;
+use muxy_ui::runtime::{Bounds, Color, Pixels, point, px};
 
 use super::{box_drawing::STROKES, dots, layers::Paths};
 
 pub(super) fn prepare(
     text: &str,
     bounds: Bounds<Pixels>,
-    color: Hsla,
+    color: Color,
     scale: f32,
-    quads: &mut Vec<(Bounds<Pixels>, Hsla)>,
+    quads: &mut Vec<(Bounds<Pixels>, Color)>,
     paths: &mut Paths,
 ) -> bool {
     let mut chars = text.chars();
@@ -60,7 +61,7 @@ pub(super) fn prepare(
     true
 }
 
-fn powerline(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mut Paths) {
+fn powerline(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Color, paths: &mut Paths) {
     let center = bounds.center();
     let right = matches!(cp, 0xe0b0 | 0xe0b1 | 0xe0b4 | 0xe0b5);
     let (edge, tip) = if right {
@@ -104,7 +105,7 @@ fn powerline(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths:
     }
 }
 
-fn slant(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mut Paths) {
+fn slant(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Color, paths: &mut Paths) {
     let filled = cp.is_multiple_of(2);
     let backslash = matches!(cp, 0xe0b8 | 0xe0b9 | 0xe0be | 0xe0bf);
     let (start, end) = if backslash {
@@ -136,7 +137,7 @@ fn slant(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mu
     }
 }
 
-fn rounded(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Hsla, paths: &mut Paths) {
+fn rounded(cp: u32, bounds: Bounds<Pixels>, pixel: Pixels, color: Color, paths: &mut Paths) {
     let center = bounds.center();
     let right = cp == 0x256d || cp == 0x2570;
     let down = cp == 0x256d || cp == 0x256e;
@@ -169,8 +170,8 @@ fn strokes(
     cp: u32,
     bounds: Bounds<Pixels>,
     scale: f32,
-    quads: &mut Vec<(Bounds<Pixels>, Hsla)>,
-    color: Hsla,
+    quads: &mut Vec<(Bounds<Pixels>, Color)>,
+    color: Color,
 ) {
     let snap = |v: Pixels| px((f32::from(v) * scale).round() / scale);
     let center = bounds.center().map(snap);
@@ -240,7 +241,8 @@ fn strokes(
 
 #[cfg(test)]
 mod tests {
-    use gpui::{Bounds, hsla, point, px, size};
+    use muxy_ui::color::hsla;
+    use muxy_ui::runtime::{Bounds, point, px, size};
 
     use super::{Paths, prepare};
 

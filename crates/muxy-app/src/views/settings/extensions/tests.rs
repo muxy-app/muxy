@@ -3,9 +3,9 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_app_core::extensions::Extension;
+use muxy_ui::runtime::{self, AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_ui::text_input::{InputStyle, TextInput};
 
 use super::cards::{self, Entry};
@@ -532,12 +532,12 @@ fn listing(name: &str, official: bool) -> MarketplaceItem {
 
 #[test]
 fn the_grid_fits_as_many_columns_as_the_page_allows() {
-    let (card, gap) = (gpui::px(220.0), gpui::px(12.0));
-    assert_eq!(cards::columns(gpui::px(0.0), card, gap), 2);
-    assert_eq!(cards::columns(gpui::px(300.0), card, gap), 1);
-    assert_eq!(cards::columns(gpui::px(452.0), card, gap), 2);
-    assert_eq!(cards::columns(gpui::px(700.0), card, gap), 3);
-    assert_eq!(cards::columns(gpui::px(4000.0), card, gap), 4);
+    let (card, gap) = (runtime::px(220.0), runtime::px(12.0));
+    assert_eq!(cards::columns(runtime::px(0.0), card, gap), 2);
+    assert_eq!(cards::columns(runtime::px(300.0), card, gap), 1);
+    assert_eq!(cards::columns(runtime::px(452.0), card, gap), 2);
+    assert_eq!(cards::columns(runtime::px(700.0), card, gap), 3);
+    assert_eq!(cards::columns(runtime::px(4000.0), card, gap), 4);
 }
 
 #[test]

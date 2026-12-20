@@ -1,13 +1,12 @@
 use super::{Close, Composer, ComposerEvent, Insert, Submit};
 use crate::l10n::{tr, tr_key, translate};
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, FontWeight, MouseButton, Pixels, Point, Size, size};
-use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement,
-    Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::settings::{ComposerPosition, ComposerPresentation};
 use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    self, AnyElement, FluentBuilder, FontWeight, MouseButton, Pixels, Point, Size, size,
+};
+use muxy_ui::runtime::{Context, IntoElement, Role, Window, px};
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -633,7 +632,7 @@ impl Composer {
             .on_action(cx.listener(
                 |view, _: &crate::views::workspace::DecreaseFontSize, _, cx| view.zoom(-1.0, cx),
             ))
-            .on_drop(cx.listener(|_, paths: &gpui::ExternalPaths, _, cx| {
+            .on_drop(cx.listener(|_, paths: &runtime::ExternalPaths, _, cx| {
                 cx.emit(ComposerEvent::Files(paths.paths().to_vec()));
             }))
             .when(

@@ -1,6 +1,7 @@
-use gpui::{Context, ParentElement, Styled};
+use gpui::{ParentElement, Styled};
 use muxy_protocol::ExitReason;
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::Context;
 
 use super::terminal::pane::PaneState;
 use crate::l10n::tr;

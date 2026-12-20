@@ -3,13 +3,12 @@ pub(super) mod drag;
 
 pub(crate) use drag::{TabDragState, TabDrop};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, px, relative,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
+    MouseButton, Role, SharedString, Window, px, relative,
+};
 
 use super::sidebar::{client_button, client_press};
 use super::titlebar;
@@ -420,7 +419,7 @@ fn tab_cell(
         .color
         .as_ref()
         .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
-        .map(gpui::Hsla::from);
+        .map(Color::from);
     let settings = pane.is_some_and(|pane| pane.content == muxy_app_core::PaneContent::Settings);
     let shows_title = width >= f32::from(model.metrics.scaled(80.0));
     let id = tab.id;
@@ -596,7 +595,7 @@ enum Glyph {
     Terminal,
 }
 
-fn tab_glyph(glyph: Glyph, foreground: gpui::Hsla, model: &AppModel) -> AnyElement {
+fn tab_glyph(glyph: Glyph, foreground: Color, model: &AppModel) -> AnyElement {
     let (icon, selector) = match glyph {
         Glyph::Bell => (Icon::Bell, "tab-bell"),
         Glyph::Pin => (Icon::Pin, "tab-pin"),

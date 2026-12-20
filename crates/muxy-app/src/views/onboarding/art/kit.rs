@@ -1,8 +1,8 @@
-use gpui::{
-    AnyElement, BoxShadow, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point,
-    SharedString, Styled, canvas, div, point, px, size,
-};
+use gpui::{BoxShadow, Div, ParentElement, PathBuilder, Styled, canvas, div};
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, IntoElement, Pixels, Point, SharedString, point, px, size,
+};
 use muxy_ui::theme::Metrics;
 
 use super::timeline::wave;
@@ -27,25 +27,25 @@ pub(super) const PANEL: u32 = 0x16_15_1d;
 pub(super) const RAISED: u32 = 0x20_1e_29;
 pub(super) const TEXT: u32 = 0xf2_f0_f7;
 
-pub(super) fn tint(hex: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = gpui::rgb(hex).into();
+pub(super) fn tint(hex: u32, alpha: f32) -> Color {
+    let mut color: Color = muxy_ui::color::rgb(hex);
     color.a = alpha;
     color
 }
 
-pub(super) fn solid(hex: u32) -> Hsla {
-    gpui::rgb(hex).into()
+pub(super) fn solid(hex: u32) -> Color {
+    muxy_ui::color::rgb(hex)
 }
 
-pub(super) fn muted() -> Hsla {
+pub(super) fn muted() -> Color {
     tint(WHITE, 0.62)
 }
 
-pub(super) fn dim() -> Hsla {
+pub(super) fn dim() -> Color {
     tint(WHITE, 0.38)
 }
 
-pub(super) fn line() -> Hsla {
+pub(super) fn line() -> Color {
     tint(WHITE, 0.1)
 }
 
@@ -77,7 +77,7 @@ pub(super) fn place(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> D
 pub(super) fn text(
     frame: &Frame,
     points: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
 ) -> Div {
     div()
@@ -92,7 +92,7 @@ pub(super) fn text(
 pub(super) fn mono(
     frame: &Frame,
     points: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
 ) -> Div {
     text(frame, points, color, content).font_family(muxy_ui::font::monospace())
@@ -144,7 +144,7 @@ fn traffic_lights(frame: &Frame, x: f32, y: f32) -> Div {
         .child(light(22.0, 0x28_c8_40))
 }
 
-pub(super) fn letter_icon(frame: &Frame, side: f32, color: Hsla, letter: &str) -> Div {
+pub(super) fn letter_icon(frame: &Frame, side: f32, color: Color, letter: &str) -> Div {
     h_flex()
         .flex_none()
         .justify_center()
@@ -160,7 +160,7 @@ pub(super) fn caption(
     frame: &Frame,
     y: f32,
     opacity: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
 ) -> Div {
     place(frame, 0.0, y, W, 28.0)
@@ -218,14 +218,14 @@ pub(super) enum Mark {
     Line {
         points: Vec<(f32, f32)>,
         width: f32,
-        color: Hsla,
+        color: Color,
         dash: Option<f32>,
     },
     Dot {
         x: f32,
         y: f32,
         r: f32,
-        color: Hsla,
+        color: Color,
     },
 }
 
@@ -298,7 +298,10 @@ pub(super) fn paint_marks(frame: &Frame, marks: Vec<Mark>) -> AnyElement {
                         let side = radius * 2.0;
                         window.paint_quad(
                             gpui::fill(
-                                gpui::Bounds::new(center - point(radius, radius), size(side, side)),
+                                runtime::Bounds::new(
+                                    center - point(radius, radius),
+                                    size(side, side),
+                                ),
                                 color,
                             )
                             .corner_radii(radius),
@@ -331,7 +334,7 @@ pub(super) fn packet(marks: &mut Vec<Mark>, curve: Curve, x: f32, r: f32, hex: u
     });
 }
 
-pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Hsla) -> Mark {
+pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Color) -> Mark {
     const SEGMENTS: usize = 18;
     let start = t * std::f32::consts::TAU * 1.1;
     let sweep = std::f32::consts::TAU * 0.72;
@@ -349,7 +352,7 @@ pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Hsla) -> Mark {
     }
 }
 
-pub(super) fn cursor(frame: &Frame, points: f32, color: Hsla) -> Div {
+pub(super) fn cursor(frame: &Frame, points: f32, color: Color) -> Div {
     let blink = if wave(frame.t, 1.1) > 0.5 { 1.0 } else { 0.25 };
     div()
         .flex_none()

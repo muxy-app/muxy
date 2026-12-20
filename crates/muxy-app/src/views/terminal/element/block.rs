@@ -1,11 +1,11 @@
-use gpui::{Bounds, Hsla, Pixels, point, px};
+use muxy_ui::runtime::{Bounds, Color, Pixels, point, px};
 
 pub(super) fn quads(
     text: &str,
     bounds: Bounds<Pixels>,
-    color: Hsla,
+    color: Color,
     scale: f32,
-) -> Option<impl Iterator<Item = (Bounds<Pixels>, Hsla)>> {
+) -> Option<impl Iterator<Item = (Bounds<Pixels>, Color)>> {
     let eighths: &[[u8; 4]] = match text {
         "▀" => &[[0, 0, 8, 4]],
         "▁" => &[[0, 7, 8, 8]],

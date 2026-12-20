@@ -1,10 +1,10 @@
-use gpui::{
-    AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Point, Render, Styled, Subscription, Window,
-    div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::runtime::{
+    self, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
+    MouseButton, Pixels, Point, Render, Subscription, Window,
+};
 
 use super::menu::{Item, Menu};
 use crate::model::AppModel;
@@ -168,7 +168,7 @@ impl Mark {
         model.webview_occlusion()
     }
 
-    pub(crate) fn of_except(self, model: &AppModel, owner: gpui::EntityId) -> AnyElement {
+    pub(crate) fn of_except(self, model: &AppModel, owner: runtime::EntityId) -> AnyElement {
         model.webview_occlusion_except(Some(owner))
     }
 }

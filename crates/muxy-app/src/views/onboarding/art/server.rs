@@ -1,6 +1,7 @@
-use gpui::{Div, FontWeight, ParentElement, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, FontWeight};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, ORCHID, PINK, TEXT, VIOLET, caption, card, dim,
@@ -160,7 +161,7 @@ fn rings(frame: &Frame) -> impl Iterator<Item = Div> + use<> {
     })
 }
 
-fn client_card(frame: &Frame, client: &Client, label: gpui::SharedString, quiet: f32) -> Div {
+fn client_card(frame: &Frame, client: &Client, label: runtime::SharedString, quiet: f32) -> Div {
     card(frame, client.x, client.y, CLIENT_WIDTH, CLIENT_HEIGHT)
         .opacity(lerp(1.0, 0.45, quiet))
         .flex()
@@ -207,7 +208,7 @@ fn hub(frame: &Frame) -> Div {
         .gap(frame.px(7.0))
         .p(frame.px(11.0))
         .child(mono(frame, 11.5, solid(TEXT), "muxy-server").font_weight(FontWeight::SEMIBOLD))
-        .child(div().h(gpui::px(1.0)).bg(line()))
+        .child(div().h(runtime::px(1.0)).bg(line()))
         .children(sessions.map(|(name, period, phase)| {
             let level = wave(frame.t + phase, period);
             h_flex()

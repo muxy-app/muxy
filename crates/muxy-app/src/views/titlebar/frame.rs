@@ -1,8 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Bounds, BoxShadow, CursorStyle, Decorations, Div, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, ResizeEdge, Size, Styled, Tiling, Window, div,
-    point, px, size,
+use gpui::{BoxShadow, Div, InteractiveElement, ParentElement, Styled, div};
+use muxy_ui::runtime::{
+    self, AnyElement, Bounds, Color, CursorStyle, Decorations, FluentBuilder, IntoElement,
+    MouseButton, Pixels, ResizeEdge, Size, Tiling, Window, point, px, size,
 };
 use muxy_ui::theme::Theme;
 
@@ -32,7 +31,7 @@ fn content_bounds(size: Size<Pixels>, tiling: Tiling) -> Bounds<Pixels> {
     let bottom = px(if tiling.bottom { 0.0 } else { rim });
     Bounds::new(
         point(left, top),
-        gpui::size(
+        runtime::size(
             (size.width - left - right).max(px(0.0)),
             (size.height - top - bottom).max(px(0.0)),
         ),
@@ -80,7 +79,7 @@ pub(super) fn overlay(element: impl IntoElement, window: &Window) -> AnyElement 
 pub(crate) fn render(
     element: impl IntoElement,
     theme: &Theme,
-    sidebar: Option<(Pixels, Hsla)>,
+    sidebar: Option<(Pixels, Color)>,
     dim: Option<f32>,
     window: &mut Window,
 ) -> AnyElement {
@@ -95,7 +94,9 @@ pub(crate) fn render(
         .size_full()
         .bg(theme.bg)
         .border_color(dim.map_or(theme.border, |alpha| {
-            theme.border.blend(gpui::hsla(0.0, 0.0, 0.0, alpha))
+            theme
+                .border
+                .blend(muxy_ui::color::hsla(0.0, 0.0, 0.0, alpha))
         }))
         .when(!tiling.top, |surface| surface.border_t(px(BORDER)))
         .when(!tiling.bottom, |surface| surface.border_b(px(BORDER)))
@@ -119,7 +120,7 @@ pub(crate) fn render(
         .when(!tiling.is_tiled(), |surface| {
             surface.shadow(vec![BoxShadow {
                 inset: false,
-                color: gpui::black().opacity(0.35),
+                color: muxy_ui::color::black().opacity(0.35),
                 offset: point(px(0.0), px(2.0)),
                 blur_radius: px(INSET / 2.0),
                 spread_radius: px(0.0),
@@ -177,7 +178,7 @@ fn dimmed_rim(alpha: f32, tiling: Tiling) -> Div {
     div()
         .absolute()
         .inset_0()
-        .border_color(gpui::hsla(0.0, 0.0, 0.0, alpha))
+        .border_color(muxy_ui::color::hsla(0.0, 0.0, 0.0, alpha))
         .when(!tiling.bottom, |rim| rim.border_b(padding))
         .when(!tiling.left, |rim| rim.border_l(padding))
         .when(!tiling.right, |rim| rim.border_r(padding))
@@ -191,7 +192,7 @@ fn dimmed_rim(alpha: f32, tiling: Tiling) -> Div {
         })
 }
 
-fn sidebar_background(width: Pixels, color: Hsla, tiling: Tiling) -> Div {
+fn sidebar_background(width: Pixels, color: Color, tiling: Tiling) -> Div {
     let padding = if tiling.left { 0.0 } else { CONTENT_PADDING };
     div()
         .absolute()

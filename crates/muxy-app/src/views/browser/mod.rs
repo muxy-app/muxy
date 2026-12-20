@@ -10,11 +10,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, Render, StatefulInteractiveElement, Styled,
-    Subscription, Task, Window, canvas, div, img, px,
+    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div, img,
 };
 use muxy_app_core::browser::{self, SearchEngine};
 use muxy_core::capability::Feature;
@@ -22,6 +19,10 @@ use muxy_ui::browser::polybrowser::{
     BrowserEvent, FindOptions, History, HistoryOrder, HistoryQuery, Profile,
 };
 use muxy_ui::browser::{Event, NativeBrowser, Options};
+use muxy_ui::runtime::{
+    self, AppContext, Color, Context, Entity, EventEmitter, FluentBuilder, FocusHandle, Focusable,
+    IntoElement, Pixels, Point, Render, Subscription, Task, Window, px,
+};
 use muxy_ui::task::{each, then};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
@@ -30,7 +31,7 @@ const SUGGESTIONS: u32 = 8;
 const EXTERNAL_LINK_CLICK: std::time::Duration = std::time::Duration::from_secs(2);
 
 pub(crate) enum BrowserViewEvent {
-    Shortcut(gpui::Keystroke),
+    Shortcut(runtime::Keystroke),
     Escape,
     Navigated(Option<String>),
     HistoryChanged,
@@ -102,19 +103,19 @@ pub(crate) struct BrowserView {
     pub(crate) focus: FocusHandle,
     pub(crate) profile: Profile,
     pub(crate) page: Page,
-    pub(crate) favicon: Option<Arc<gpui::RenderImage>>,
+    pub(crate) favicon: Option<Arc<runtime::RenderImage>>,
     pub(crate) zoom: f64,
     pub(crate) engine: SearchEngine,
     address: Entity<TextInput>,
-    address_bounds: Rc<Cell<gpui::Bounds<Pixels>>>,
+    address_bounds: Rc<Cell<runtime::Bounds<Pixels>>>,
     history: Option<History>,
     suggestions: Suggestions,
     find: Option<FindBar>,
     presentation: Presentation,
-    snapshot: Option<Arc<gpui::RenderImage>>,
+    snapshot: Option<Arc<runtime::RenderImage>>,
     pointer: Rc<super::webview::input::PointerState>,
     page_origin: Rc<Cell<Point<Pixels>>>,
-    cursor: gpui::CursorStyle,
+    cursor: runtime::CursorStyle,
     menu: Option<muxy_ui::webview::OptionMenu>,
     theme: Theme,
     metrics: Metrics,
@@ -141,7 +142,7 @@ impl BrowserView {
         theme: &Theme,
         metrics: Metrics,
         window: &mut Window,
-        cx: &mut gpui::App,
+        cx: &mut runtime::App,
     ) -> Result<Entity<Self>, String> {
         let (native, events) = NativeBrowser::new(
             window,
@@ -189,7 +190,7 @@ impl BrowserView {
                 snapshot: None,
                 pointer: Rc::default(),
                 page_origin: Rc::default(),
-                cursor: gpui::CursorStyle::Arrow,
+                cursor: runtime::CursorStyle::Arrow,
                 menu: None,
                 theme: theme.clone(),
                 metrics,
@@ -251,7 +252,7 @@ impl BrowserView {
                 }
                 muxy_ui::webview::Event::Cursor(cursor) => self.cursor = cursor,
                 muxy_ui::webview::Event::Copied(text) => {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                    cx.write_to_clipboard(runtime::ClipboardItem::new_string(text));
                 }
                 muxy_ui::webview::Event::Menu(menu) => self.menu = menu,
                 muxy_ui::webview::Event::Failed(message) => {
@@ -468,7 +469,7 @@ impl BrowserView {
                     });
                 match copied {
                     Ok(Some(text)) => {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                        cx.write_to_clipboard(runtime::ClipboardItem::new_string(text));
                         cx.emit(BrowserViewEvent::Copied);
                     }
                     Ok(None) => (),
@@ -691,7 +692,7 @@ impl BrowserView {
 
     pub(crate) fn set_favicon(
         &mut self,
-        image: Option<Arc<gpui::RenderImage>>,
+        image: Option<Arc<runtime::RenderImage>>,
         cx: &mut Context<Self>,
     ) {
         self.favicon = image;
@@ -785,10 +786,12 @@ impl BrowserView {
                 option.enabled,
                 option.selected,
             )
-            .role(gpui::Role::MenuItem)
+            .role(runtime::Role::MenuItem)
             .aria_label(option.label.clone())
             .aria_disabled(!option.enabled)
-            .when(option.selected, |row| row.aria_toggled(gpui::Toggled::True))
+            .when(option.selected, |row| {
+                row.aria_toggled(runtime::Toggled::True)
+            })
             .child(option.label.clone())
             .when(option.enabled, |row| {
                 row.on_click(cx.listener(move |view, _, _, cx| view.choose(Some(index), cx)))
@@ -800,7 +803,7 @@ impl BrowserView {
             .inset_0()
             .occlude()
             .on_mouse_down(
-                gpui::MouseButton::Left,
+                runtime::MouseButton::Left,
                 cx.listener(|view, _, _, cx| {
                     view.choose(None, cx);
                     cx.stop_propagation();
@@ -811,14 +814,14 @@ impl BrowserView {
                 self.metrics.scaled(240.0),
                 muxy_ui::popover::surface(&self.theme, self.metrics)
                     .id("page-options")
-                    .role(gpui::Role::Menu)
+                    .role(runtime::Role::Menu)
                     .overflow_y_scroll()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .children(rows),
             ))
     }
 
-    fn inputs_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+    fn inputs_focused(&self, window: &Window, cx: &runtime::App) -> bool {
         self.address.focus_handle(cx).is_focused(window)
             || self
                 .find
@@ -830,7 +833,7 @@ impl BrowserView {
         self.page.error.is_none() && !self.is_blank()
     }
 
-    fn clear_snapshot(&mut self, cx: &mut gpui::App) {
+    fn clear_snapshot(&mut self, cx: &mut runtime::App) {
         if let Some(image) = self.snapshot.take() {
             cx.defer(move |cx| cx.drop_image(image, None));
         }
@@ -838,12 +841,12 @@ impl BrowserView {
 }
 
 impl Focusable for BrowserView {
-    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, _: &runtime::App) -> FocusHandle {
         self.focus.clone()
     }
 }
 
-fn accent_hex(color: gpui::Hsla) -> String {
+fn accent_hex(color: Color) -> String {
     let rgba: gpui::Rgba = color.into();
     format!(
         "#{:02x}{:02x}{:02x}",
@@ -901,9 +904,9 @@ fn display_address(url: &str) -> String {
     }
 }
 
-fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<gpui::RenderImage> {
+fn render_snapshot(snapshot: muxy_ui::webview::Snapshot) -> Option<runtime::RenderImage> {
     let pixels = image::RgbaImage::from_raw(snapshot.width, snapshot.height, snapshot.bgra)?;
-    Some(gpui::RenderImage::new([image::Frame::new(pixels)]))
+    Some(runtime::RenderImage::new([image::Frame::new(pixels)]))
 }
 
 impl Render for BrowserView {
@@ -977,16 +980,18 @@ impl Render for BrowserView {
             .track_focus(&self.focus)
             .key_context(crate::shortcuts::BROWSER)
             .when(drawn, |page| {
-                page.on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, window, cx| {
-                    if !view.inputs_focused(window, cx) {
-                        view.native.key(&event.keystroke, true, || {
-                            cx.read_from_clipboard().and_then(|item| item.text())
-                        });
-                        cx.stop_propagation();
-                    }
-                }))
+                page.on_key_down(
+                    cx.listener(|view, event: &runtime::KeyDownEvent, window, cx| {
+                        if !view.inputs_focused(window, cx) {
+                            view.native.key(&event.keystroke, true, || {
+                                cx.read_from_clipboard().and_then(|item| item.text())
+                            });
+                            cx.stop_propagation();
+                        }
+                    }),
+                )
                 .on_key_up(cx.listener(
-                    |view, event: &gpui::KeyUpEvent, window, cx| {
+                    |view, event: &runtime::KeyUpEvent, window, cx| {
                         if !view.inputs_focused(window, cx) {
                             view.native.key(&event.keystroke, false, || None);
                             cx.stop_propagation();
@@ -999,7 +1004,7 @@ impl Render for BrowserView {
             .min_h(px(0.0))
             .bg(theme.bg)
             .on_mouse_down(
-                gpui::MouseButton::Left,
+                runtime::MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(BrowserViewEvent::Focus)),
             )
             .child(toolbar::render(self, window, cx))
@@ -1014,7 +1019,7 @@ pub(crate) fn placeholder(
     disabled: bool,
     theme: &Theme,
     metrics: Metrics,
-) -> gpui::AnyElement {
+) -> runtime::AnyElement {
     v_flex()
         .size_full()
         .items_center()

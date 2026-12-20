@@ -1,7 +1,8 @@
 use super::*;
+use muxy_ui::runtime;
 use muxy_ui::scrollbar::REVEAL_DURATION;
 
-fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTestContext) {
+fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut runtime::VisualTestContext) {
     let pane = cx.new(|cx| {
         let mut pane = scrollback_pane(27, cx);
         pane.scrollbar.place(Bounds::new(
@@ -13,25 +14,25 @@ fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTest
     (pane, cx.add_empty_window())
 }
 
-fn thumb_top(pane: &TerminalPane, cx: &gpui::App) -> Option<f32> {
+fn thumb_top(pane: &TerminalPane, cx: &runtime::App) -> Option<f32> {
     pane.scrollbar_thumb(cx.background_executor().now())
         .map(|thumb| f32::from(thumb.top()))
 }
 
-fn pointer(y: f32, pressed: bool) -> gpui::MouseMoveEvent {
-    gpui::MouseMoveEvent {
+fn pointer(y: f32, pressed: bool) -> runtime::MouseMoveEvent {
+    runtime::MouseMoveEvent {
         position: point(px(195.0), px(y)),
         pressed_button: pressed.then_some(MouseButton::Left),
-        ..gpui::MouseMoveEvent::default()
+        ..runtime::MouseMoveEvent::default()
     }
 }
 
 fn press(pane: &mut TerminalPane, y: f32, window: &mut Window, cx: &mut Context<TerminalPane>) {
     pane.mouse_down(
-        &gpui::MouseDownEvent {
+        &runtime::MouseDownEvent {
             position: point(px(195.0), px(y)),
             click_count: 1,
-            ..gpui::MouseDownEvent::default()
+            ..runtime::MouseDownEvent::default()
         },
         window,
         cx,
@@ -75,9 +76,9 @@ fn dragging_the_thumb_scrolls_history_without_selecting_text(cx: &mut TestAppCon
             assert!(pane.selecting.is_none() && pane.selection.is_none());
 
             pane.mouse_up(
-                &gpui::MouseUpEvent {
+                &runtime::MouseUpEvent {
                     position: point(px(195.0), px(500.0)),
-                    ..gpui::MouseUpEvent::default()
+                    ..runtime::MouseUpEvent::default()
                 },
                 window,
                 cx,

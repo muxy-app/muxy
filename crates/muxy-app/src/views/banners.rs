@@ -1,10 +1,9 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Role,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Role, Window, px,
+};
 
 use crate::l10n::tr;
 use crate::model::{AppModel, banners::Toast};

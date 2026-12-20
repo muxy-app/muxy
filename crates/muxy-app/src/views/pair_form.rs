@@ -1,11 +1,11 @@
-use gpui::{
-    AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Window, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::ServerId;
 use muxy_ui::components::h_flex;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, message};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, Entity, Focusable, IntoElement, Subscription, Window,
+};
 use muxy_ui::text_input::TextInput;
 
 use super::form;
@@ -23,7 +23,7 @@ pub(crate) struct PairForm {
 }
 
 impl PairForm {
-    fn submitted(&self, cx: &gpui::App) -> PairingForm {
+    fn submitted(&self, cx: &runtime::App) -> PairingForm {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         PairingForm {
             link: text(&self.link),

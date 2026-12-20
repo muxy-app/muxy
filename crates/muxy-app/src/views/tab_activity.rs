@@ -1,14 +1,13 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Bounds, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, canvas, div, point, px, svg,
-};
+use gpui::{ParentElement, PathBuilder, StatefulInteractiveElement, Styled, canvas, div, svg};
 use muxy_app_core::{
     Pane, ProjectId, ServerId, Tab,
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::{
+    self, AnyElement, Bounds, Color, FluentBuilder, IntoElement, Pixels, SharedString, point, px,
+};
 #[cfg(target_os = "macos")]
 use muxy_ui::spinner::{MotionObserver, NativeSpinner};
 use std::cell::{Cell, RefCell};
@@ -301,7 +300,7 @@ struct Registry {
 struct Native {
     spinner: Option<NativeSpinner>,
     bounds: Cell<Option<Bounds<Pixels>>>,
-    owner: Cell<Option<gpui::EntityId>>,
+    owner: Cell<Option<runtime::EntityId>>,
     in_bounds: Cell<bool>,
     visible: Cell<bool>,
 }
@@ -323,7 +322,7 @@ impl Spinners {
         }
     }
 
-    pub(crate) fn present(&self, covers: &[(Option<gpui::EntityId>, muxy_ui::webview::Cover)]) {
+    pub(crate) fn present(&self, covers: &[(Option<runtime::EntityId>, muxy_ui::webview::Cover)]) {
         let mut registry = self.0.borrow_mut();
         let blocked = registry.blocked;
         registry.natives.retain(|native| {
@@ -348,7 +347,7 @@ impl Spinners {
         });
     }
 
-    fn glyph(&self, id: String, size: Pixels, color: Hsla) -> AnyElement {
+    fn glyph(&self, id: String, size: Pixels, color: Color) -> AnyElement {
         self.glyph_in(id, size, color, None)
     }
 
@@ -356,8 +355,8 @@ impl Spinners {
         &self,
         id: String,
         size: Pixels,
-        color: Hsla,
-        owner: Option<gpui::EntityId>,
+        color: Color,
+        owner: Option<runtime::EntityId>,
     ) -> AnyElement {
         let registry = self.0.clone();
         canvas(
@@ -418,7 +417,7 @@ impl Spinners {
 #[cfg(not(target_os = "macos"))]
 #[derive(Clone, Default)]
 pub(crate) struct Spinners(
-    Rc<RefCell<std::collections::HashMap<gpui::WindowId, Weak<Cell<bool>>>>>,
+    Rc<RefCell<std::collections::HashMap<runtime::WindowId, Weak<Cell<bool>>>>>,
 );
 
 #[cfg(not(target_os = "macos"))]
@@ -432,19 +431,20 @@ impl Spinners {
         clippy::unused_self,
         reason = "GPUI clips its own overlays; only AppKit needs this hook"
     )]
-    pub(crate) fn present(&self, _covers: &[(Option<gpui::EntityId>, muxy_ui::webview::Cover)]) {}
+    pub(crate) fn present(&self, _covers: &[(Option<runtime::EntityId>, muxy_ui::webview::Cover)]) {
+    }
 
     pub(super) fn glyph_in(
         &self,
         id: String,
         size: Pixels,
-        color: Hsla,
-        _owner: Option<gpui::EntityId>,
+        color: Color,
+        _owner: Option<runtime::EntityId>,
     ) -> AnyElement {
         self.glyph(id, size, color)
     }
 
-    fn glyph(&self, id: String, size: Pixels, color: Hsla) -> AnyElement {
+    fn glyph(&self, id: String, size: Pixels, color: Color) -> AnyElement {
         let registry = self.0.clone();
         canvas(
             |_, _, _| (),
@@ -525,7 +525,7 @@ pub(super) fn spinner(id: impl Into<String>, size: Pixels, model: &AppModel) -> 
 pub(super) fn spinner_in(
     id: impl Into<String>,
     size: Pixels,
-    owner: gpui::EntityId,
+    owner: runtime::EntityId,
     model: &AppModel,
 ) -> AnyElement {
     model
@@ -546,7 +546,7 @@ pub(super) fn status_glyph_in(
     id: String,
     status: Status,
     size: Pixels,
-    owner: Option<gpui::EntityId>,
+    owner: Option<runtime::EntityId>,
     model: &AppModel,
 ) -> AnyElement {
     let theme = &model.theme;
@@ -632,7 +632,7 @@ fn progress_circle(
     id: &str,
     progress: TerminalProgress,
     size: Pixels,
-    owner: Option<gpui::EntityId>,
+    owner: Option<runtime::EntityId>,
     model: &AppModel,
 ) -> AnyElement {
     let theme = &model.theme;
@@ -653,7 +653,7 @@ fn progress_circle(
     )
 }
 
-fn progress_ring(size: Pixels, fraction: f32, color: Hsla) -> AnyElement {
+fn progress_ring(size: Pixels, fraction: f32, color: Color) -> AnyElement {
     let line_width = px((f32::from(size) / 8.0).max(1.0));
     canvas(
         move |bounds, _, _| {

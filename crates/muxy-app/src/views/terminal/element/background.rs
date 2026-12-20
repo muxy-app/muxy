@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use gpui::{Bounds, Pixels, point, px, size};
+use muxy_ui::runtime::{Bounds, Pixels, point, px, size};
 
 pub(super) fn uncovered(
     outer: Bounds<Pixels>,

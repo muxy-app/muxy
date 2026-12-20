@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
-use gpui::Context;
 use muxy_ui::command_palette::{Command, Registry};
+use muxy_ui::runtime::Context;
 
 use super::command_palette::Handler;
 use super::workspace::commands;

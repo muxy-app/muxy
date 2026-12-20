@@ -1,8 +1,4 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility::{self, OnPress};
@@ -11,6 +7,10 @@ use muxy_ui::drag::{Pointer, drag_tracker};
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, MouseButton, Role,
+    SharedString, Window, px,
+};
 use muxy_ui::theme::contrasting_foreground;
 
 use crate::l10n::tr;
@@ -27,7 +27,7 @@ const POPUP_MAX_HEIGHT: f32 = 380.0;
 const RESIZE_GRIP: f32 = 18.0;
 const RESIZE_EDGE: f32 = 6.0;
 
-fn status_color(status: AgentStatus, model: &AppModel) -> Hsla {
+fn status_color(status: AgentStatus, model: &AppModel) -> Color {
     match status {
         AgentStatus::Blocked => model.theme.warning,
         AgentStatus::Working | AgentStatus::Completed => model.theme.accent,
@@ -37,7 +37,7 @@ fn status_color(status: AgentStatus, model: &AppModel) -> Hsla {
 
 fn status_glyph(
     agent: &RunningAgent,
-    owner: gpui::EntityId,
+    owner: runtime::EntityId,
     model: &AppModel,
 ) -> Option<AnyElement> {
     let m = model.metrics;
@@ -197,7 +197,7 @@ fn details(entry: &Entry, title: &str, background: bool, model: &AppModel) -> Op
     )
 }
 
-fn trailing(entry: &Entry, owner: gpui::EntityId, model: &AppModel) -> AnyElement {
+fn trailing(entry: &Entry, owner: runtime::EntityId, model: &AppModel) -> AnyElement {
     let m = model.metrics;
     match entry {
         Entry::Agent(agent) => h_flex()
@@ -291,7 +291,7 @@ fn project_stripe(entry: &Entry, model: &AppModel) -> Option<AnyElement> {
     )
 }
 
-fn icon_size(model: &AppModel) -> gpui::Pixels {
+fn icon_size(model: &AppModel) -> runtime::Pixels {
     if compact(model) {
         model.metrics.icon_sm()
     } else {
@@ -430,7 +430,7 @@ fn entry_row(
 
 fn rows(
     entries: &[Entry],
-    inset: gpui::Pixels,
+    inset: runtime::Pixels,
     model: &AppModel,
     cx: &mut Context<AppModel>,
     window: &Window,
@@ -603,7 +603,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
     })
 }
 
-fn inset(placement: Placement, model: &AppModel) -> gpui::Pixels {
+fn inset(placement: Placement, model: &AppModel) -> runtime::Pixels {
     if placement == Placement::Docked {
         px(0.0)
     } else {
@@ -645,7 +645,7 @@ fn header(
         .pr(inset(placement, model))
         .h(m.control_large())
         .when(detached, |header| {
-            header.cursor(gpui::CursorStyle::OpenHand).on_mouse_down(
+            header.cursor(runtime::CursorStyle::OpenHand).on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|model, event: &gpui::MouseDownEvent, window, cx| {
                     model.begin_agents_panel_drag(None, event.position, window, cx);
@@ -779,7 +779,7 @@ pub(crate) fn right_panel_content(
         },
         PanelStyle::new(model.theme.clone(), m),
     )
-    .grip(model.webview_grip(None, gpui::CursorStyle::ResizeLeftRight));
+    .grip(model.webview_grip(None, runtime::CursorStyle::ResizeLeftRight));
     div()
         .debug_selector(|| "agents-panel-right".into())
         .flex()
@@ -816,7 +816,7 @@ pub(crate) fn docked(
     let measured = model.agents_panel.docked_height.clone();
     let start = measured.clone();
     let background = model.sidebar_background();
-    let separator = Hsla::from(contrasting_foreground(background.into())).opacity(0.08);
+    let separator = Color::from(contrasting_foreground(background.into())).opacity(0.08);
     let panel = v_flex()
         .relative()
         .flex_none()
@@ -844,7 +844,7 @@ pub(crate) fn docked(
                 .left(-m.spacing3())
                 .right(-m.spacing3())
                 .h(m.scaled(RESIZE_EDGE))
-                .cursor(gpui::CursorStyle::ResizeUpDown)
+                .cursor(runtime::CursorStyle::ResizeUpDown)
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
@@ -871,7 +871,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let color = model.theme.fg_dim.opacity(0.5);
     let handle = model.agents_panel.scroll.clone();
     let press = handle.clone();
-    let thumb = |handle: &gpui::ScrollHandle, track: gpui::Pixels| {
+    let thumb = |handle: &gpui::ScrollHandle, track: runtime::Pixels| {
         let visible = f64::from(f32::from(handle.bounds().size.height));
         let max = f64::from(f32::from(handle.max_offset().y));
         ThumbGeometry::from_lengths(
@@ -910,7 +910,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                 if y < origin || y > origin + length {
                     let target =
                         ((y - length / 2.0) * ratio).clamp(0.0, f32::from(press.max_offset().y));
-                    press.set_offset(gpui::point(press.offset().x, -px(target)));
+                    press.set_offset(runtime::point(press.offset().x, -px(target)));
                 }
                 model.begin_agents_panel_scroll_drag(event.position.y, ratio, cx);
             }),
@@ -929,9 +929,9 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                     let (origin, length) = (geometry.origin as f32, geometry.length as f32);
                     window.paint_quad(
                         gpui::fill(
-                            gpui::Bounds::new(
-                                gpui::point(bounds.left(), bounds.top() + px(origin)),
-                                gpui::size(bounds.size.width, px(length)),
+                            runtime::Bounds::new(
+                                runtime::point(bounds.left(), bounds.top() + px(origin)),
+                                runtime::size(bounds.size.width, px(length)),
                             ),
                             color,
                         )
@@ -1076,18 +1076,18 @@ fn resize_handle(
                 .bottom(m.scaled(RESIZE_GRIP))
                 .right_0()
                 .w(m.scaled(RESIZE_EDGE))
-                .cursor(gpui::CursorStyle::ResizeLeftRight),
+                .cursor(runtime::CursorStyle::ResizeLeftRight),
             [false, true] => handle
                 .left_0()
                 .right(m.scaled(RESIZE_GRIP))
                 .bottom_0()
                 .h(m.scaled(RESIZE_EDGE))
-                .cursor(gpui::CursorStyle::ResizeUpDown),
+                .cursor(runtime::CursorStyle::ResizeUpDown),
             _ => handle
                 .right_0()
                 .bottom_0()
                 .size(m.scaled(RESIZE_GRIP))
-                .cursor(gpui::CursorStyle::ResizeUpLeftDownRight),
+                .cursor(runtime::CursorStyle::ResizeUpLeftDownRight),
         })
         .on_mouse_down(
             MouseButton::Left,

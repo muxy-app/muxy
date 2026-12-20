@@ -6,14 +6,13 @@ use crate::{
         overlays::{Mark, Overlay, OverlayView, clamp},
     },
 };
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, px, size,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::ProjectId;
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Pixels,
+    Point, Role, SharedString, Window, px, size,
+};
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -22,7 +21,7 @@ use muxy_ui::{
 };
 
 pub(crate) struct Icons {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     project: ProjectId,
     input: Entity<TextInput>,
     position: Point<Pixels>,
@@ -139,12 +138,12 @@ fn render(
         .top(origin.y)
         .w(width)
         .h(height)
-        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
+        .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 model.dismiss_overlay(cx);
             }
         }))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .children(mark.map(|mark| mark.of(model)))
         .child(muxy_ui::popover::header(theme, m).child(tr!("Icon")))
         .child(

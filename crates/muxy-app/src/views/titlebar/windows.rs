@@ -1,9 +1,7 @@
-use gpui::{
-    Div, InteractiveElement, IntoElement, ParentElement, Rgba, Stateful, Styled, Window,
-    WindowControlArea, div, px, rgb, svg,
-};
+use gpui::{Div, InteractiveElement, ParentElement, Rgba, Stateful, Styled, div, rgb, svg};
 use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{IntoElement, Window, WindowControlArea, px};
 use muxy_ui::theme::Theme;
 
 const BUTTON_WIDTH: f32 = 46.0;
@@ -58,7 +56,7 @@ fn button(
 ) -> impl IntoElement {
     let foreground = theme.fg;
     let hover_foreground = if area == WindowControlArea::Close {
-        gpui::white()
+        muxy_ui::color::white()
     } else {
         foreground
     };

@@ -1,9 +1,4 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Entity, Focusable, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
@@ -11,6 +6,10 @@ use muxy_ui::controls::{self, Choice, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, Entity, FluentBuilder, Focusable, FontWeight, IntoElement,
+    MouseButton, Role, SharedString, Subscription, Window, px,
+};
 use muxy_ui::text_input::TextInput;
 
 use super::form;
@@ -31,7 +30,7 @@ pub(crate) struct ProxyForm {
 }
 
 impl ProxyForm {
-    fn submitted(&self, cx: &gpui::App) -> Result<ProxySettings, String> {
+    fn submitted(&self, cx: &runtime::App) -> Result<ProxySettings, String> {
         let text = |input: &Entity<TextInput>| input.read(cx).text().trim().to_owned();
         let port = text(&self.port);
         let settings = ProxySettings {

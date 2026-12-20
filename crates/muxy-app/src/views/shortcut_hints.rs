@@ -1,11 +1,12 @@
 use muxy_ui::components::h_flex;
 use std::time::Duration;
 
-use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, Modifiers, ParentElement, Pixels, Styled, Task,
-};
+use gpui::{ParentElement, Styled};
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FontWeight, IntoElement, Modifiers, Pixels, Task,
+};
 
 use crate::model::AppModel;
 
@@ -27,7 +28,7 @@ impl ShortcutHints {
             return None;
         }
         let chord = keymap.chord(id)?;
-        let key = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS).ok()?;
+        let key = runtime::Keystroke::parse_with_os(chord.as_str(), crate::OS).ok()?;
         if self.modifiers == Modifiers::default() || key.modifiers != self.modifiers {
             return None;
         }
@@ -59,9 +60,9 @@ pub(crate) fn key_glyph(key: &str) -> String {
 impl AppModel {
     pub(crate) fn tooltip(
         &self,
-        name: impl Into<gpui::SharedString>,
+        name: impl Into<runtime::SharedString>,
         id: ShortcutId,
-    ) -> gpui::SharedString {
+    ) -> runtime::SharedString {
         let name = name.into();
         match self.shortcut_label(id) {
             Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
@@ -69,7 +70,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<gpui::SharedString> {
+    pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<runtime::SharedString> {
         let chord = self.settings.keymap.chord(id)?;
         Some(super::command_palette::chord_label(chord.as_str()).into())
     }

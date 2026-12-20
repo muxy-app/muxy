@@ -1,9 +1,8 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Div, Focusable, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div,
-};
+use gpui::{Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, Focusable, FontWeight, IntoElement, Role, SharedString,
+};
 
 use super::{AppModel, provider_icon};
 use crate::l10n::tr;

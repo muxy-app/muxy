@@ -1,7 +1,8 @@
 use crate::model::AppModel;
 use crate::model::extensions::Placement;
 use crate::views::overlays::{Mark, OverlayView};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{ParentElement, Styled, div};
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Window};
 
 pub(crate) struct ExtensionPopover;
 
@@ -46,7 +47,7 @@ fn render(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             let _ = weak.update(cx, AppModel::close_extension_popover);
         });
     }
-    let lost = move |_: &mut Window, cx: &mut gpui::App| {
+    let lost = move |_: &mut Window, cx: &mut runtime::App| {
         let _ = weak.update(cx, AppModel::close_extension_popover);
     };
     let anchor = popover.anchor.clone();

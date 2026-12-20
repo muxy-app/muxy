@@ -1,4 +1,4 @@
-use gpui::{Bounds, Hsla, Pixels, point, size};
+use muxy_ui::runtime::{Bounds, Color, Pixels, point, size};
 
 use super::layers::Paths;
 
@@ -6,7 +6,7 @@ pub(super) fn prepare(
     mask: u32,
     bounds: Bounds<Pixels>,
     pixel: Pixels,
-    color: Hsla,
+    color: Color,
     paths: &mut Paths,
 ) {
     let radius = (bounds.size.width / 8.0).max(pixel / 2.0);

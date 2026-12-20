@@ -1,8 +1,8 @@
-use gpui::{
-    AppContext, Context, Div, Entity, FontWeight, InteractiveElement, ParentElement, SharedString,
-    Stateful, Styled, Subscription, Window, div,
-};
+use gpui::{Div, InteractiveElement, ParentElement, Stateful, Styled, div};
 use muxy_ui::form::{NextControl, PreviousControl, advance_focus_within};
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FontWeight, SharedString, Subscription, Window,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 
 use crate::model::AppModel;
@@ -35,8 +35,8 @@ pub(super) fn bind(
     })
 }
 
-pub(super) fn menu_context() -> gpui::KeyContext {
-    let mut context = gpui::KeyContext::default();
+pub(super) fn menu_context() -> runtime::KeyContext {
+    let mut context = runtime::KeyContext::default();
     context.add(muxy_ui::menu::KEY_CONTEXT);
     context.add(muxy_ui::form::KEY_CONTEXT);
     context
@@ -49,7 +49,7 @@ pub(super) fn traversal<E: InteractiveElement>(
 ) -> E {
     track_focus(element, model, cx)
         .key_context(muxy_ui::form::KEY_CONTEXT)
-        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
+        .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                 cx.stop_propagation();
                 model.dismiss_overlay(cx);

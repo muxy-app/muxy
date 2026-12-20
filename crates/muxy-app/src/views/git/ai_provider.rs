@@ -1,15 +1,14 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Role, StatefulInteractiveElement, Styled, Subscription, Window,
-    div, px, svg,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, svg};
 use muxy_protocol::ProjectId;
 use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, FontWeight,
+    IntoElement, Role, Subscription, Window, px,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 
 use crate::ai::{PROVIDERS, Provider};
@@ -113,7 +112,7 @@ impl AppModel {
                 action,
                 project: self.ai_prompt_project(project),
                 prompt: None,
-                choices: Box::new(FlatMenu::new(items, gpui::Point::default())),
+                choices: Box::new(FlatMenu::new(items, runtime::Point::default())),
                 subscription: None,
             }),
             cx,
@@ -284,7 +283,7 @@ fn render_provider_menu(
         .track_focus(&model.overlay_focus)
         .max_h((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
         .overflow_y_scroll()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_action(cx.listener(|model, _: &menu::DismissMenu, window, cx| {
             model.cancel_project_pr_prompt(window, cx);
         }))

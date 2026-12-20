@@ -1,11 +1,9 @@
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    StatefulInteractiveElement, Styled, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::browser::SearchEngine;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, Role, px};
 use muxy_ui::theme::{Metrics, Theme};
 
 use super::{BrowserView, LoadError};

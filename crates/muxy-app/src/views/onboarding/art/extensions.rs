@@ -1,7 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, Hsla, ParentElement, SharedString, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Color, FluentBuilder, FontWeight, SharedString};
 
 use super::kit::{
     AMBER, CYAN, Frame, GREEN, INDIGO, PINK, RAISED, TEXT, VIOLET, app_window, card, cursor, dim,
@@ -207,7 +207,7 @@ fn source_control(frame: &Frame) -> Div {
                 .gap(frame.px(5.0))
                 .h(frame.px(19.0))
                 .child(mono(frame, 9.5, solid(AMBER), "M"))
-                .child(div().flex_1().min_w(gpui::px(0.0)).child(text(
+                .child(div().flex_1().min_w(runtime::px(0.0)).child(text(
                     frame,
                     9.5,
                     tint(TEXT, 0.88),
@@ -220,13 +220,13 @@ fn source_control(frame: &Frame) -> Div {
 
 struct Status {
     label: SharedString,
-    color: Hsla,
+    color: Color,
     busy: bool,
     done: bool,
 }
 
 fn status(frame: &Frame, name: &str) -> Status {
-    let plain = |label: SharedString, color: Hsla, busy: bool, done: bool| Status {
+    let plain = |label: SharedString, color: Color, busy: bool, done: bool| Status {
         label,
         color,
         busy,

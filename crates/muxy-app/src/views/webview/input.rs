@@ -1,10 +1,8 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use gpui::{
-    Bounds, CursorStyle, DispatchPhase, Hitbox, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, ScrollEvent, Window,
-};
+use gpui::{DispatchPhase, Hitbox, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent};
+use muxy_ui::runtime::{Bounds, CursorStyle, MouseButton, Pixels, Window};
 use muxy_ui::webview::Pointer;
 
 #[derive(Default)]

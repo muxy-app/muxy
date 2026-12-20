@@ -5,11 +5,11 @@ use super::terminal_lists::{self, BINDING_ACTION};
 use super::{Category, PickerKind, SettingsEvent, SettingsView, catalog};
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls;
+use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, px};
 
 const PERCENT_RANGE: (f32, f32) = (-50.0, 200.0);
 const PIXEL_RANGE: (f32, f32) = (-5.0, 20.0);
@@ -71,7 +71,7 @@ fn swatch(pane: &SettingsView, color: Option<TerminalColor>) -> AnyElement {
                 TerminalColor::Rgb(rgb) => Some(rgb),
                 _ => None,
             }),
-            |swatch, rgb| swatch.bg(gpui::rgb(rgb)),
+            |swatch, rgb| swatch.bg(muxy_ui::color::rgb(rgb)),
         )
         .into_any_element()
 }

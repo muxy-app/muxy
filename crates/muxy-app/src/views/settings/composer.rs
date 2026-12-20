@@ -1,10 +1,10 @@
 use super::{Category, SettingsEvent, SettingsView, fields};
 use crate::l10n::tr;
 use crate::model::preferences::{Change, ComposerToggle};
-use gpui::{AnyElement, Context, IntoElement};
 use muxy_app_core::composer::submission::ImageSubmissionStrategy;
 use muxy_core::capability::Feature;
 use muxy_ui::controls::{self, Choice};
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
 
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
     let mut rows = Vec::new();
@@ -54,7 +54,7 @@ pub(super) fn images(
         } else {
             "path"
         },
-        cx.listener(|_, selected: &gpui::SharedString, _, cx| {
+        cx.listener(|_, selected: &runtime::SharedString, _, cx| {
             cx.emit(SettingsEvent::Change(Change::Composer(
                 ComposerToggle::Images,
                 selected.as_ref() == "clipboard",

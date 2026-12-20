@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use gpui::{AppContext, Context, Entity, Focusable, Window};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Focusable, Window};
 
 use super::overlays::Overlay;
 use crate::model::AppModel;
@@ -10,7 +10,7 @@ use crate::model::AppModel;
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
 
 pub(crate) struct Palette {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) picker: Entity<CommandPalette<Handler>>,
     pub(crate) dark: bool,
 }
@@ -27,7 +27,7 @@ pub(crate) fn with_shortcut(
 }
 
 pub(crate) fn chord_label(chord: &str) -> String {
-    gpui::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
+    runtime::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
         |_| chord.to_string(),
         |key| key.display(crate::OS).to_string(),
     )

@@ -1,7 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::{FluentBuilder, FontWeight, SharedString};
 
 use super::key_caps;
 use super::kit::{

@@ -1,7 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, Hsla, IntoElement, ParentElement, SharedString, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Color, FluentBuilder, FontWeight, IntoElement, SharedString};
 
 use super::kit::{
     BLUE, CYAN, Frame, GREEN, INDIGO, ORCHID, PINK, RAISED, TEXT, VIOLET, app_window, caption,
@@ -61,7 +61,7 @@ pub(super) fn scene(frame: &Frame) -> Div {
         ))
 }
 
-fn blend(from: u32, to: u32, x: f32) -> Hsla {
+fn blend(from: u32, to: u32, x: f32) -> Color {
     let channels = |hex: u32| {
         [
             units(usize::try_from((hex >> 16) & 0xff).unwrap_or(0)),
@@ -79,7 +79,7 @@ fn blend(from: u32, to: u32, x: f32) -> Hsla {
     .into()
 }
 
-fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Hsla) -> Div {
+fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> Div {
     let t = frame.t;
     let added = frame
         .model
@@ -166,7 +166,7 @@ fn project_row(
     frame: &Frame,
     y: f32,
     slide: f32,
-    icon: gpui::AnyElement,
+    icon: runtime::AnyElement,
     name: &str,
     selected: bool,
 ) -> Div {
@@ -187,7 +187,7 @@ fn project_row(
     .child(icon)
     .child(
         div()
-            .min_w(gpui::px(0.0))
+            .min_w(runtime::px(0.0))
             .truncate()
             .text_size(frame.px(10.5))
             .text_color(tint(TEXT, 0.9))

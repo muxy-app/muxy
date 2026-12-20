@@ -1,7 +1,8 @@
-use gpui::{
-    AnyElement, App, AppContext, Bounds, Context, FontWeight, IntoElement, ParentElement, Pixels,
-    Point, Render, SharedString, Styled, WeakEntity, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowHandle, WindowKind, WindowOptions, div, point, px, size,
+use gpui::{ParentElement, Styled, div};
+use muxy_ui::runtime::{
+    self, AnyElement, App, AppContext, Bounds, Context, FontWeight, IntoElement, Pixels, Point,
+    Render, SharedString, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowHandle, WindowKind, WindowOptions, point, px, size,
 };
 
 use crate::model::AppModel;
@@ -55,7 +56,7 @@ impl Render for Ghost {
     }
 }
 
-pub(super) async fn open(chip: Chip, cx: &mut gpui::AsyncApp) -> Option<WindowHandle<Ghost>> {
+pub(super) async fn open(chip: Chip, cx: &mut runtime::AsyncApp) -> Option<WindowHandle<Ghost>> {
     let cursor = super::cursor()?;
     let height = f32::from(chip.metrics.control_large());
     let options = WindowOptions {

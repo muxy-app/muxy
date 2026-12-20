@@ -1,6 +1,7 @@
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, StatefulInteractiveElement};
+use gpui::{InteractiveElement, StatefulInteractiveElement};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement};
 
 use crate::l10n::tr;
 use crate::model::AppModel;

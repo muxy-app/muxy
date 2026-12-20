@@ -1,10 +1,9 @@
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, Keystroke, ParentElement, Styled, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::controls;
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Keystroke};
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.shortcut_names
@@ -163,7 +162,7 @@ impl SettingsView {
     pub(crate) fn begin_recording(
         &mut self,
         id: &str,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         self.cancel_quick_recording(cx);

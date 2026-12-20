@@ -15,11 +15,15 @@ use std::{rc::Rc, sync::Arc};
 pub(crate) use cache::Rows;
 
 use gpui::{
-    App, Bounds, Entity, FontFeatures, FontStyle, FontWeight, Hsla, IntoElement, LineLayout,
-    Pixels, Point, Styled, TextRun, Window, WrappedLine, WrappedLineLayout, canvas, fill, font,
-    point, px, rgb, size,
+    FontFeatures, FontStyle, LineLayout, Styled, TextRun, WrappedLine, WrappedLineLayout, canvas,
+    fill, font,
 };
 use muxy_protocol::{MAX_COLS, MAX_ROWS, Run, Size, Style};
+use muxy_ui::color::rgb;
+use muxy_ui::runtime::{
+    self, App, Bounds, Color, Entity, FontWeight, IntoElement, Pixels, Point, Window, point, px,
+    size,
+};
 
 use super::{colors::Palette, pane::TerminalPane};
 
@@ -28,11 +32,11 @@ struct RowPainting {
     lines: Vec<(Point<Pixels>, WrappedLine)>,
     glyphs: Vec<PaintGlyph>,
     shades: Vec<shade::Shade>,
-    backgrounds: Vec<(Bounds<Pixels>, Hsla)>,
-    blocks: Vec<(Bounds<Pixels>, Hsla)>,
+    backgrounds: Vec<(Bounds<Pixels>, Color)>,
+    blocks: Vec<(Bounds<Pixels>, Color)>,
     block_layers: layers::QuadLayers,
     paths: layers::Paths,
-    decorations: Vec<(Bounds<Pixels>, Hsla)>,
+    decorations: Vec<(Bounds<Pixels>, Color)>,
 }
 
 #[derive(Default)]
@@ -41,16 +45,16 @@ struct Painting {
     thicken: f32,
     shade_sprites: Vec<shade::Sprite>,
     images: Vec<images::Placement>,
-    selections: Vec<(Bounds<Pixels>, Hsla)>,
+    selections: Vec<(Bounds<Pixels>, Color)>,
     matches: Vec<(Bounds<Pixels>, bool)>,
-    decorations: Vec<(Bounds<Pixels>, Hsla)>,
+    decorations: Vec<(Bounds<Pixels>, Color)>,
     cursor: Option<Bounds<Pixels>>,
     cursor_shape: muxy_protocol::CursorShape,
     cursor_thickness: muxy_app_core::settings::CellHeight,
-    cursor_color: Hsla,
-    cursor_text: Hsla,
+    cursor_color: Color,
+    cursor_text: Color,
     background_opacity: f32,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
 }
 
 struct PaintGlyph {
@@ -59,7 +63,7 @@ struct PaintGlyph {
     font: gpui::FontId,
     id: gpui::GlyphId,
     size: Pixels,
-    color: Hsla,
+    color: Color,
     emoji: bool,
 }
 
@@ -229,7 +233,7 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
                     .flat_map(|row| &row.backgrounds)
                     .map(|(bounds, _)| bounds.intersect(&clip))
                     .chain(padding.iter().map(|(bounds, _)| *bounds));
-                let mut color: Hsla = rgb(palette.background).into();
+                let mut color: Color = rgb(palette.background);
                 color.a = painting.background_opacity;
                 for bounds in background::uncovered(bounds, colored) {
                     window.paint_quad(fill(bounds, color));
@@ -249,7 +253,7 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
                 },
             );
             if let Some(thumb) = scrollbar {
-                let mut color: Hsla = rgb(palette.foreground).into();
+                let mut color: Color = rgb(palette.foreground);
                 color.a = 0.4;
                 window.paint_quad(fill(thumb, color).corner_radii(thumb.size.width / 2.0));
             }
@@ -259,7 +263,7 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn viewport_size(bounds: gpui::Size<Pixels>, cell: gpui::Size<Pixels>) -> Size {
+fn viewport_size(bounds: runtime::Size<Pixels>, cell: runtime::Size<Pixels>) -> Size {
     Size {
         cols: (bounds.width / cell.width)
             .floor()
@@ -274,7 +278,7 @@ fn typography(
     terminal: &muxy_app_core::settings::TerminalSettings,
     palette: &Palette,
     window: &Window,
-) -> (gpui::Font, Pixels, gpui::Size<Pixels>) {
+) -> (gpui::Font, Pixels, runtime::Size<Pixels>) {
     let font_size = px(terminal.font_size);
     let mut base_font = font(
         terminal
@@ -320,7 +324,7 @@ fn baseline(cell_height: Pixels, ascent: Pixels, descent: Pixels, scale: f32) ->
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn physical_cell(cell: gpui::Size<Pixels>, scale: f32) -> muxy_protocol::CellSize {
+fn physical_cell(cell: runtime::Size<Pixels>, scale: f32) -> muxy_protocol::CellSize {
     muxy_protocol::CellSize {
         width: (f32::from(cell.width) * scale).round().clamp(1.0, 4096.0) as u16,
         height: (f32::from(cell.height) * scale).round().clamp(1.0, 4096.0) as u16,
@@ -329,7 +333,7 @@ fn physical_cell(cell: gpui::Size<Pixels>, scale: f32) -> muxy_protocol::CellSiz
 
 struct RowRenderer<'a> {
     settings: &'a muxy_app_core::settings::FontOptions,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     palette: &'a Palette,
     base_font: &'a gpui::Font,
     font_size: Pixels,
@@ -344,7 +348,7 @@ struct RowRenderer<'a> {
 fn prepare(
     view: &TerminalPane,
     origin: Point<Pixels>,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     palette: &Palette,
     base_font: &gpui::Font,
     font_size: Pixels,
@@ -423,12 +427,11 @@ fn prepare(
         search_highlights(view, start + index, position, cell, &mut painting);
         link_highlight(view, start + index, position, cell, palette, &mut painting);
         if let Some(bounds) = selection_bounds(view, start + index, position, cell) {
-            let mut color: Hsla = rgb(palette
+            let mut color: Color = rgb(palette
                 .selection_background
                 .map_or(palette.indexed(4), |color| {
                     color.resolve(palette.foreground, palette.background)
-                }))
-            .into();
+                }));
             if palette.selection_background.is_none() {
                 color.a = 0.35;
             }
@@ -445,7 +448,7 @@ fn prepare(
                         let (fg, bg) = palette.style(run.style);
                         painting
                             .selections
-                            .push((selected, rgb(color.resolve(fg, bg)).into()));
+                            .push((selected, rgb(color.resolve(fg, bg))));
                     }
                     column += run.width;
                 }
@@ -489,13 +492,11 @@ fn prepare(
         let (foreground, background) = palette.style(cursor_style);
         painting.cursor_color = rgb(palette.cursor_color.map_or(palette.cursor, |color| {
             color.resolve(foreground, background)
-        }))
-        .into();
+        }));
         painting.cursor_color.a = palette.cursor_opacity;
         painting.cursor_text = rgb(palette.cursor_text.map_or(palette.background, |color| {
             color.resolve(foreground, background)
-        }))
-        .into();
+        }));
         painting.cursor = Some(Bounds::new(
             origin
                 + point(
@@ -609,9 +610,9 @@ impl RowRenderer<'_> {
                 || run.style.bg != muxy_protocol::Color::Default
                 || run.style.inverse
             {
-                push_quad(&mut painting.backgrounds, bounds, rgb(background).into());
+                push_quad(&mut painting.backgrounds, bounds, rgb(background));
             }
-            let mut foreground: Hsla = rgb(foreground_color).into();
+            let mut foreground: Color = rgb(foreground_color);
             if run.style.faint {
                 foreground.a = 0.5;
             }
@@ -723,7 +724,7 @@ impl RowRenderer<'_> {
                             end += style.len;
                             (glyph.index < end).then_some(style.color)
                         })
-                        .unwrap_or_else(|| rgb(self.palette.foreground).into());
+                        .unwrap_or_else(|| rgb(self.palette.foreground));
                     painting.glyphs.push(PaintGlyph {
                         origin: baseline + glyph.position,
                         row_top: position.y,
@@ -744,7 +745,7 @@ fn search_highlights(
     view: &TerminalPane,
     index: usize,
     position: Point<Pixels>,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     painting: &mut Painting,
 ) {
     let Some(grid) = view.displayed_grid() else {
@@ -767,7 +768,7 @@ fn selection_bounds(
     view: &TerminalPane,
     index: usize,
     position: Point<Pixels>,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
 ) -> Option<Bounds<Pixels>> {
     let selection = view.selection?;
     let grid = view.displayed_grid()?;
@@ -934,7 +935,7 @@ fn text_run(len: usize, style: Style, color: u32, base_font: &gpui::Font) -> Tex
     } else {
         FontStyle::Normal
     };
-    let mut color: Hsla = rgb(color).into();
+    let mut color: Color = rgb(color);
     if style.faint {
         color.a = 0.5;
     }
@@ -948,7 +949,7 @@ fn text_run(len: usize, style: Style, color: u32, base_font: &gpui::Font) -> Tex
     }
 }
 
-fn push_quad(quads: &mut Vec<(Bounds<Pixels>, Hsla)>, bounds: Bounds<Pixels>, color: Hsla) {
+fn push_quad(quads: &mut Vec<(Bounds<Pixels>, Color)>, bounds: Bounds<Pixels>, color: Color) {
     if let Some((previous, previous_color)) = quads.last_mut()
         && *previous_color == color
         && previous.origin.y == bounds.origin.y
@@ -978,7 +979,7 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
     }
     images::paint(&painting.images, i64::from(i32::MIN / 2)..0, window);
     for (bounds, current) in painting.matches {
-        let mut color: Hsla = rgb(palette.indexed(3)).into();
+        let mut color: Color = rgb(palette.indexed(3));
         color.a = if current { 0.65 } else { 0.25 };
         window.paint_quad(fill(bounds, color));
     }
@@ -1024,7 +1025,7 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
         if let Err(error) = line.paint(
             *origin,
             painting.cell.height,
-            gpui::TextAlign::Left,
+            runtime::TextAlign::Left,
             None,
             window,
             cx,
@@ -1063,7 +1064,7 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
             )),
             muxy_protocol::CursorShape::Hollow => {
                 let mut quad = gpui::outline(cursor, color, gpui::BorderStyle::Solid);
-                quad.border_widths = gpui::Edges::all(thickness);
+                quad.border_widths = runtime::Edges::all(thickness);
                 window.paint_quad(quad);
             }
             muxy_protocol::CursorShape::Block | muxy_protocol::CursorShape::Unrecognized(_) => {
@@ -1109,7 +1110,7 @@ fn link_highlight(
     view: &TerminalPane,
     index: usize,
     position: Point<Pixels>,
-    cell: gpui::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
     palette: &Palette,
     painting: &mut Painting,
 ) {
@@ -1131,7 +1132,7 @@ fn link_highlight(
                     position + point(cell.width * f32::from(columns.start), cell.height - px(2.0)),
                     size(cell.width * f32::from(columns.end - columns.start), px(1.0)),
                 ),
-                rgb(palette.foreground).into(),
+                rgb(palette.foreground),
             ));
         }
     }

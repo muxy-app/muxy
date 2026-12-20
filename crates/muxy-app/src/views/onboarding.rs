@@ -3,15 +3,17 @@ mod steps;
 
 use std::time::Duration;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, Div, FontWeight, InteractiveElement,
-    IntoElement, MouseDownEvent, ParentElement, Pixels, Size, StatefulInteractiveElement, Styled,
-    Window, div, ease_out_quint, hsla, px,
+    Animation, AnimationExt as _, Div, InteractiveElement, MouseDownEvent, ParentElement,
+    StatefulInteractiveElement, Styled, div, ease_out_quint,
 };
 use muxy_ui::accessibility;
+use muxy_ui::color::hsla;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, Pixels, Size, Window, px,
+};
 use muxy_ui::theme::Metrics;
 
 use super::menu::{CloseSubmenu, ConfirmHighlighted, DismissMenu, OpenSubmenu};
@@ -236,7 +238,7 @@ fn header(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Sta
                     .id("onboarding-skip")
                     .debug_selector(|| "onboarding-skip".into())
                     .accessibility_id("onboarding-skip")
-                    .role(gpui::Role::Button)
+                    .role(runtime::Role::Button)
                     .aria_label(tr!("Skip Tour"))
                     .px(m.spacing4())
                     .py(m.spacing2())
@@ -246,7 +248,7 @@ fn header(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Sta
                     .text_color(theme.fg_muted)
                     .hover(|style| style.bg(theme.hover).text_color(theme.fg))
                     .focus(|style| style.bg(theme.hover).text_color(theme.fg))
-                    .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
+                    .on_mouse_down(runtime::MouseButton::Left, |_, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
@@ -328,7 +330,7 @@ fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 .id(("onboarding-dot", target.index()))
                 .debug_selector(move || format!("onboarding-dot-{}", target.index()))
                 .accessibility_id(format!("onboarding-dot-{}", target.index()))
-                .role(gpui::Role::Button)
+                .role(runtime::Role::Button)
                 .aria_label(tr!(
                     "Go to step %lld of %lld",
                     target.index() + 1,
@@ -354,7 +356,7 @@ fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::size;
+    use muxy_ui::runtime::size;
 
     #[test]
     fn a_roomy_window_shows_the_card_at_full_size_with_art() {

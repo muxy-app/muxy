@@ -1,9 +1,9 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
+use gpui::{ParentElement, Styled, div};
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
 
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
 use crate::l10n::tr;
@@ -54,7 +54,7 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
         &tr!("Search engine"),
         &choices,
         engine_id(settings.search_engine),
-        cx.listener(|_, selected: &gpui::SharedString, _, cx| {
+        cx.listener(|_, selected: &runtime::SharedString, _, cx| {
             if let Some(engine) = SearchEngine::ALL
                 .into_iter()
                 .find(|engine| engine_id(*engine) == selected.as_ref())
@@ -208,7 +208,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
         .gap(view.layout_metrics.scaled(6.0))
         .text_size(metrics.font_body())
         .child(muxy_ui::accessibility::label(
-            gpui::SharedString::from(format!("browser-profile-{id}")),
+            runtime::SharedString::from(format!("browser-profile-{id}")),
             profile.name.clone(),
         ))
         .when(profile.default, |row| {
@@ -220,7 +220,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
                     .text_size(metrics.font_caption())
                     .text_color(theme.fg)
                     .child(muxy_ui::accessibility::label(
-                        gpui::SharedString::from(format!("browser-profile-default-{id}")),
+                        runtime::SharedString::from(format!("browser-profile-default-{id}")),
                         tr!("Default"),
                     )),
             )

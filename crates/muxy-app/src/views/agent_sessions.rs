@@ -4,11 +4,9 @@ mod rows;
 pub(crate) use filters::ProvidersMenu;
 pub(crate) use rows::age_label;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, Div, Focusable, Hsla, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, canvas, div, px,
+    Div, InteractiveElement, MouseDownEvent, ParentElement, Stateful, StatefulInteractiveElement,
+    Styled, canvas, div,
 };
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::accessibility;
@@ -20,6 +18,10 @@ use muxy_ui::panel::{
     PanelPosition, PanelSizeBounds, PanelSizing, PanelStyle,
 };
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, TabPressed};
+use muxy_ui::runtime::{
+    AnyElement, Color, Context, FluentBuilder, Focusable, IntoElement, MouseButton, Role,
+    SharedString, Window, px,
+};
 
 use super::tab_activity::provider_icon;
 use crate::l10n::tr;
@@ -180,7 +182,7 @@ fn icon_button(
     id: &'static str,
     icon: Icon,
     tooltip: SharedString,
-    color: Hsla,
+    color: Color,
     model: &AppModel,
 ) -> IconButton {
     let m = model.metrics;

@@ -1,11 +1,11 @@
-use gpui::Hsla;
+use muxy_ui::runtime::Color;
 
 use crate::model::AppModel;
 
 impl AppModel {
-    pub(crate) fn sidebar_background(&self) -> Hsla {
+    pub(crate) fn sidebar_background(&self) -> Color {
         if self.sidebar_peeking() {
-            gpui::transparent_black()
+            muxy_ui::color::transparent_black()
         } else if self.appearance.sidebar_expanded {
             self.theme.sidebar()
         } else {

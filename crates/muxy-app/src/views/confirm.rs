@@ -1,5 +1,5 @@
-use gpui::{AsyncApp, Context};
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask, choose};
+use muxy_ui::runtime::{self, AsyncApp, Context};
 
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
@@ -226,7 +226,7 @@ pub(crate) async fn prompt_background_activity(
         "macOS ended your terminals when Muxy quit, because Muxy isn't allowed to run in the background. To keep them running, allow Muxy to run in the background in Login Items settings."
     );
     let labels = [translate(OPEN_LOGIN_ITEMS), tr!("Not Now")];
-    let labels = labels.each_ref().map(gpui::SharedString::as_str);
+    let labels = labels.each_ref().map(runtime::SharedString::as_str);
     let title = translate(BACKGROUND_TITLE);
     let answer = choose(parent, &title, &message, &labels, cx)
         .await
@@ -279,7 +279,7 @@ pub(crate) async fn prompt_update(
             tr!("Not Now"),
         ]
     };
-    let labels = labels.each_ref().map(gpui::SharedString::as_str);
+    let labels = labels.each_ref().map(runtime::SharedString::as_str);
     let answer = choose(parent, &tr!("Muxy Update"), &message, &labels, cx)
         .await
         .map_err(|error| error.to_string())?;

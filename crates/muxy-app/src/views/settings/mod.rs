@@ -26,18 +26,17 @@ pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_core::l10n::searchable;
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, Window, px,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -47,7 +46,7 @@ use crate::model::preferences::Change;
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
     model: &crate::model::AppModel,
-    cx: &gpui::App,
+    cx: &runtime::App,
 ) {
     super::workspace::commands::register_placed(
         registry,
@@ -165,7 +164,10 @@ pub(crate) struct SettingsView {
     pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     navigation_view: Entity<super::cached::CachedView<Self>>,
     content_view: Entity<super::cached::CachedView<Self>>,
-    quick_recording: Option<(muxy_ui::drop_down_panel::ShortcutRecording, gpui::Task<()>)>,
+    quick_recording: Option<(
+        muxy_ui::drop_down_panel::ShortcutRecording,
+        runtime::Task<()>,
+    )>,
     slider: Option<slider::Drag>,
     codepoint_editor: Option<terminal_lists::CodepointEditor>,
     binding_editor: Option<terminal_lists::BindingEditor>,
@@ -713,7 +715,7 @@ impl SettingsView {
     fn readable_note(&self, id: &'static str, text: &str) -> AnyElement {
         self.note(text, false)
             .id(id)
-            .role(gpui::Role::Label)
+            .role(runtime::Role::Label)
             .aria_value(text.to_owned())
             .into_any_element()
     }
@@ -754,7 +756,7 @@ impl SettingsView {
 
 fn announced_error(note: gpui::Div, id: &str, error: &str) -> accessibility::LiveRegion {
     accessibility::announced(
-        note.id(gpui::SharedString::from(format!("settings-error-{id}"))),
+        note.id(runtime::SharedString::from(format!("settings-error-{id}"))),
         error.to_owned(),
         true,
     )
@@ -779,7 +781,7 @@ fn palette_index(id: &str) -> Option<&str> {
     id.strip_prefix("palette-")
 }
 
-fn control_name(id: &str) -> gpui::SharedString {
+fn control_name(id: &str) -> runtime::SharedString {
     catalog::control_label(id).map_or_else(Default::default, translate)
 }
 
@@ -799,18 +801,18 @@ impl Render for SettingsView {
                 view.move_slider(event.position, cx);
             }))
             .on_mouse_up(
-                gpui::MouseButton::Left,
+                runtime::MouseButton::Left,
                 cx.listener(|view, _, _, cx| view.finish_slider(cx)),
             )
             .on_mouse_up_out(
-                gpui::MouseButton::Left,
+                runtime::MouseButton::Left,
                 cx.listener(|view, _, _, cx| view.finish_slider(cx)),
             )
             .debug_selector(|| "settings-view".into())
             .track_focus(&self.focus)
             .tab_group()
             .font_family(".SystemUIFont")
-            .line_height(gpui::relative(1.3))
+            .line_height(runtime::relative(1.3))
             .on_action(cx.listener(|view, _: &SearchSettings, window, cx| {
                 view.search.focus_handle(cx).focus(window, cx);
             }))
@@ -878,8 +880,8 @@ mod tests {
     use super::*;
 
     use crate::model::tests::{accessibility_id, accessibility_tree, launch, stub_boot};
-    use gpui::{TestAppContext, VisualTestContext};
     use muxy_core::capability::Feature;
+    use muxy_ui::runtime::{TestAppContext, VisualTestContext};
 
     fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
@@ -923,7 +925,7 @@ mod tests {
     fn every_picker_and_slider_has_a_name(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         cx.simulate_accessibility_activation();
-        cx.simulate_resize(gpui::size(px(1600.0), px(20000.0)));
+        cx.simulate_resize(runtime::size(px(1600.0), px(20000.0)));
         for category in Category::ALL {
             let feature = match category {
                 Category::QuickTerminal => Some(Feature::QuickTerminal),

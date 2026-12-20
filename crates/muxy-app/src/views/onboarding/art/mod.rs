@@ -13,11 +13,14 @@ mod welcome;
 use std::time::Instant;
 
 use gpui::{
-    AnyElement, BackgroundExecutor, Context, Div, InteractiveElement, IntoElement, ParentElement,
-    PathBuilder, Render, Role, StatefulInteractiveElement as _, Styled, WeakEntity, Window, canvas,
-    div, linear_color_stop, linear_gradient, point,
+    Div, InteractiveElement, ParentElement, PathBuilder, StatefulInteractiveElement as _, Styled,
+    canvas, div, linear_color_stop, linear_gradient,
 };
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime::{
+    self, AnyElement, BackgroundExecutor, Context, IntoElement, Render, Role, WeakEntity, Window,
+    point,
+};
 
 use self::kit::{BACKDROP, CYAN, Frame, H, INDIGO, PINK, VIOLET, W, solid};
 use self::timeline::progress;
@@ -157,7 +160,7 @@ fn still_time(step: Step) -> f32 {
     }
 }
 
-fn description(step: Step) -> gpui::SharedString {
+fn description(step: Step) -> runtime::SharedString {
     match step {
         Step::Welcome => tr!("Muxy's logo above terminals running side by side."),
         Step::Server => {
@@ -221,8 +224,8 @@ fn logo(frame: &Frame, x: f32, y: f32, side: f32, reveals: [f32; 2]) -> AnyEleme
                 if let Ok(path) = builder.build() {
                     let fill = linear_gradient(
                         angle,
-                        linear_color_stop(gpui::rgb(from), 0.0),
-                        linear_color_stop(gpui::rgb(to), 1.0),
+                        linear_color_stop(muxy_ui::color::rgb(from), 0.0),
+                        linear_color_stop(muxy_ui::color::rgb(to), 1.0),
                     );
                     window.paint_path(path, fill.opacity(reveal));
                 }
@@ -244,13 +247,13 @@ pub(crate) fn key_caps(id: ShortcutId, model: &AppModel) -> Vec<String> {
         .map_or_default(|chord| caps(chord.as_str()))
 }
 
-pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> gpui::SharedString {
+pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> runtime::SharedString {
     let separator = if cfg!(target_os = "macos") { "" } else { "+" };
     key_caps(id, model).join(separator).into()
 }
 
 fn caps(chord: &str) -> Vec<String> {
-    let Ok(key) = gpui::Keystroke::parse_with_os(chord, crate::OS) else {
+    let Ok(key) = runtime::Keystroke::parse_with_os(chord, crate::OS) else {
         return vec![chord.to_owned()];
     };
     let modifiers = key.modifiers;

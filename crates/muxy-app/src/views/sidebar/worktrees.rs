@@ -1,10 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
 use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, MouseButton,
+    Role, SharedString, px,
+};
 use muxy_ui::{
     accessibility::OnPress,
     components::{IconButton, IconGlyph},

@@ -1,9 +1,7 @@
 use super::{Category, SettingsView, fields, keyboard, server};
 use crate::l10n::{tr, tr_key, translate};
-use gpui::{
-    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ListAlignment, ListState,
-    ParentElement, Pixels, Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ListAlignment, ListState, ParentElement, Styled, div};
+use muxy_ui::runtime::{self, AnyElement, Context, FocusHandle, IntoElement, Pixels, Window, px};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 pub(super) struct Results {
@@ -373,7 +371,7 @@ impl SettingsView {
     fn page_rows(
         &self,
         category: Category,
-        page: Option<&gpui::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
+        page: Option<&runtime::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
         keywords: &'static str,
         (id, label): (&'static str, &'static str),
         cx: &mut Context<Self>,
@@ -413,7 +411,7 @@ impl SettingsView {
             })
             .text_size(metrics.font_display())
             .child(muxy_ui::accessibility::label(
-                gpui::SharedString::from(format!("settings-heading-{}", category.label())),
+                runtime::SharedString::from(format!("settings-heading-{}", category.label())),
                 translate(category.label()),
             ))
             .into_any_element()
@@ -426,7 +424,7 @@ impl SettingsView {
     ) -> AnyElement {
         muxy_ui::form::section_heading(
             self.layout_style(),
-            gpui::SharedString::from(format!("settings-heading-{}-{section}", category.label())),
+            runtime::SharedString::from(format!("settings-heading-{}-{section}", category.label())),
             &translate(section),
         )
         .debug_selector(move || format!("settings-heading-{section}"))
@@ -466,7 +464,7 @@ impl SettingsView {
                 let extension = self.snapshot.extension_shortcuts[index].extension.clone();
                 muxy_ui::form::section_heading(
                     self.layout_style(),
-                    gpui::SharedString::from(format!("settings-heading-extension-{extension}")),
+                    runtime::SharedString::from(format!("settings-heading-extension-{extension}")),
                     &extension,
                 )
                     .debug_selector(move || format!("settings-heading-extension-{extension}"))

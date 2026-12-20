@@ -1,8 +1,7 @@
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::components::v_flex;
 use muxy_ui::controls;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
 
 use super::{SettingsEvent, SettingsView, Snapshot};
 use crate::l10n::tr;

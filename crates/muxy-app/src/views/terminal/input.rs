@@ -1,6 +1,6 @@
-use gpui::{Keystroke, Modifiers};
 use muxy_client::input;
 use muxy_protocol::{KeyAction, KeyEvent, KeyModifiers, Modes};
+use muxy_ui::runtime::{Keystroke, Modifiers};
 
 #[derive(Default)]
 pub(super) struct Keyboard {

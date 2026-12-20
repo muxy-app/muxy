@@ -1,8 +1,8 @@
-use gpui::{Context, Entity};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
+use muxy_ui::runtime::{self, Context, Entity};
 
 use super::overlays::Overlay;
 use crate::extensions::authoring::{AgentTask, clone_name};
@@ -12,13 +12,13 @@ use crate::model::AppModel;
 const CHECK_AGAIN: &str = "check-again";
 
 pub(crate) struct ExtensionAgentPicker {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) task: AgentTask,
     pub(crate) picker: Entity<Picker>,
     pub(crate) attempt: u64,
 }
 
-pub(crate) fn placeholder(task: &AgentTask) -> gpui::SharedString {
+pub(crate) fn placeholder(task: &AgentTask) -> runtime::SharedString {
     match task {
         AgentTask::Create => tr!("Create an extension with…"),
         AgentTask::Edit { name, .. } => tr!("Edit %@ with…", name),

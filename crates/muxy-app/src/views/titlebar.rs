@@ -1,12 +1,13 @@
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Context, Div, ElementId, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Role, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, point, px,
+    Div, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, div,
 };
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, App, Color, Context, ElementId, FluentBuilder, IntoElement, MouseButton,
+    Pixels, Point, Role, SharedString, Window, point, px,
+};
 use muxy_ui::theme::Metrics;
 
 use crate::l10n::tr;
@@ -19,7 +20,7 @@ pub(crate) mod linux;
 #[cfg(windows)]
 pub(crate) mod windows;
 
-pub(crate) fn content_size(window: &Window) -> gpui::Size<Pixels> {
+pub(crate) fn content_size(window: &Window) -> runtime::Size<Pixels> {
     #[cfg(target_os = "linux")]
     return frame::bounds(window).size;
     #[cfg(not(target_os = "linux"))]
@@ -184,7 +185,7 @@ pub(crate) fn background(id: &'static str) -> Stateful<Div> {
     div()
         .id(id)
         .debug_selector(move || id.into())
-        .window_control_area(gpui::WindowControlArea::Drag)
+        .window_control_area(runtime::WindowControlArea::Drag)
         .occlude()
 }
 
@@ -296,7 +297,7 @@ pub(crate) fn navigation(
         .justify_end()
         .pr(m.spacing4())
         .bg(if model.sidebar_docks_expanded() {
-            gpui::transparent_black()
+            muxy_ui::color::transparent_black()
         } else {
             theme.bg
         })
@@ -319,7 +320,7 @@ pub(crate) fn navigation(
                             .min_w(px(0.0))
                             .truncate()
                             .text_size(m.font_body())
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(runtime::FontWeight::SEMIBOLD)
                             .text_color(theme.fg_muted)
                             .child("Muxy"),
                     )
@@ -421,7 +422,7 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
     let color = if enabled {
         theme.fg_muted
     } else {
-        gpui::Hsla {
+        Color {
             a: theme.fg_muted.a * 0.35,
             ..theme.fg_muted
         }

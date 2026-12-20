@@ -1,13 +1,14 @@
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::overlays::{Mark, Overlay, OverlayView};
-use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Point, RenderImage, Styled, Window, canvas, div, img, point, px,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, canvas, div, img};
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_desktop_core::logo::load;
 use muxy_ui::components::h_flex;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Color, Context, Entity, FontWeight, IntoElement, MouseButton,
+    Point, RenderImage, Window, point, px,
+};
 use std::{
     collections::HashMap,
     io::Cursor,
@@ -15,14 +16,14 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) type Cache = HashMap<ProjectId, (Arc<[u8]>, Arc<gpui::Image>)>;
+pub(crate) type Cache = HashMap<ProjectId, (Arc<[u8]>, Arc<runtime::Image>)>;
 
 pub(crate) struct Cropper {
     project: ProjectId,
     source: image::RgbaImage,
     preview: Entity<PreviewImage>,
     crop: Crop,
-    drag: Option<(Point<gpui::Pixels>, Point<f32>)>,
+    drag: Option<(Point<runtime::Pixels>, Point<f32>)>,
     error: Option<String>,
 }
 
@@ -79,7 +80,7 @@ impl Crop {
     reason = "Source dimensions are bounded to 1024 pixels"
 )]
 impl Cropper {
-    pub(crate) fn new(project: ProjectId, source: image::RgbaImage, cx: &mut gpui::App) -> Self {
+    pub(crate) fn new(project: ProjectId, source: image::RgbaImage, cx: &mut runtime::App) -> Self {
         let crop = Crop {
             width: source.width() as f32,
             height: source.height() as f32,
@@ -146,8 +147,8 @@ impl AppModel {
                 project.id,
                 (
                     logo.clone(),
-                    Arc::new(gpui::Image::from_bytes(
-                        gpui::ImageFormat::Png,
+                    Arc::new(runtime::Image::from_bytes(
+                        runtime::ImageFormat::Png,
                         logo.to_vec(),
                     )),
                 ),
@@ -274,7 +275,7 @@ impl AppModel {
 fn prompt(
     directory: Option<&Path>,
     cx: &mut Context<AppModel>,
-) -> gpui::Task<Result<Option<PathBuf>, String>> {
+) -> runtime::Task<Result<Option<PathBuf>, String>> {
     if let Some(directory) = directory {
         let (sender, receiver) = async_channel::bounded(1);
         let dialog =
@@ -290,7 +291,7 @@ fn prompt(
                 .map_err(|error| error.to_string())
         });
     }
-    let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+    let result = cx.prompt_for_paths(runtime::PathPromptOptions {
         files: true,
         directories: false,
         multiple: false,
@@ -307,10 +308,10 @@ fn prompt(
 
 fn preview(
     cropper: &Cropper,
-    side: gpui::Pixels,
-    radius: gpui::Pixels,
-    background: gpui::Hsla,
-    cx: &gpui::App,
+    side: runtime::Pixels,
+    radius: runtime::Pixels,
+    background: Color,
+    cx: &runtime::App,
 ) -> gpui::Div {
     let scale = f32::from(side) * cropper.crop.scale();
     let width = px(cropper.crop.width * scale);
@@ -331,7 +332,7 @@ fn preview(
         .child(corner_mask(radius, background))
 }
 
-fn corner_mask(radius: gpui::Pixels, color: gpui::Hsla) -> impl IntoElement {
+fn corner_mask(radius: runtime::Pixels, color: Color) -> impl IntoElement {
     canvas(
         |_, _, _| (),
         move |bounds, (), window, _| {
@@ -399,7 +400,7 @@ fn render(
         .debug_selector(|| "project-logo-cropper".into())
         .gap(m.spacing6())
         .track_focus(&model.overlay_focus)
-        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
+        .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
             match event.keystroke.key.as_str() {
                 "escape" => model.dismiss_overlay(cx),
                 "enter" => model.apply_project_logo(cx),
@@ -467,7 +468,7 @@ fn render(
 
 fn crop_surface(
     cropper: &Cropper,
-    side: gpui::Pixels,
+    side: runtime::Pixels,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> impl IntoElement {

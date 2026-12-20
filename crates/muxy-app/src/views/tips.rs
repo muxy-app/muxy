@@ -1,10 +1,8 @@
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
 
 use crate::l10n::tr;
 use crate::model::AppModel;

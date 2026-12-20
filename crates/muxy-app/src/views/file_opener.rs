@@ -1,13 +1,13 @@
-use gpui::{Context, Entity};
 use muxy_app_core::opener::{FileHandler, FileRule, OpenRequest, file_pattern, matches_pattern};
 use muxy_ui::picker::{Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow};
+use muxy_ui::runtime::{self, Context, Entity};
 
 use super::overlays::Overlay;
 use crate::l10n::{tr, translate};
 use crate::model::{AppModel, preferences::Change};
 
 pub(crate) struct FileChooser {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) picker: Entity<Picker>,
     request: OpenRequest,
     relative: String,

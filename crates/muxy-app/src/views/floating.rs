@@ -1,7 +1,5 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
 
 use std::collections::HashMap;
 
@@ -24,9 +22,9 @@ pub(crate) fn layer(
         );
     let cursor = model.floating.drag.as_ref().map(|(_, drag)| {
         if drag.is_resize() {
-            gpui::CursorStyle::Arrow
+            runtime::CursorStyle::Arrow
         } else {
-            gpui::CursorStyle::ClosedHand
+            runtime::CursorStyle::ClosedHand
         }
     });
     div()

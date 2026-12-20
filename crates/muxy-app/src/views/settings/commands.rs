@@ -1,10 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::settings::CustomCommand;
 use muxy_ui::components::v_flex;
+use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
 use muxy_ui::{controls, form};
 
 use super::{Category, SettingsEvent, SettingsView};

@@ -1,12 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{
-    AnyElement, Bounds, Context, DispatchPhase, IntoElement, MouseButton, MouseDownEvent, Pixels,
-    Point, Styled, Window, WindowId, canvas, px,
-};
+use gpui::{DispatchPhase, MouseDownEvent, Styled, canvas};
 use muxy_app_core::{Layout, PaneId, ProjectId, TabId};
 use muxy_ui::drag::{Pointer, track_drag};
+use muxy_ui::runtime::{
+    self, AnyElement, Bounds, Context, IntoElement, MouseButton, Pixels, Point, Window, WindowId,
+    px,
+};
 
 mod target;
 pub(crate) use target::{DropTarget, target_at};
@@ -177,7 +178,7 @@ impl AppModel {
 
     pub(crate) fn cancel_drag_on_escape(
         &mut self,
-        event: &gpui::KeyDownEvent,
+        event: &runtime::KeyDownEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {

@@ -3,13 +3,13 @@ pub(crate) mod logo;
 
 use super::form;
 use crate::l10n::{tr, tr_key, translate};
-use gpui::{
-    AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Pixels,
-    Point, StatefulInteractiveElement, Styled, Window, px, size,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled};
 use muxy_app_core::{ProjectId, ProjectStatus, TabId, WorkspaceId};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::message;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, Entity, Focusable, IntoElement, Pixels, Point, Window, px, size,
+};
 use muxy_ui::text_input::TextInput;
 
 use super::overlays::{Mark, Overlay, OverlayView, clamp};
@@ -33,7 +33,7 @@ enum Target {
 }
 
 pub(crate) struct Editor {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
@@ -43,7 +43,7 @@ pub(crate) struct Editor {
 impl AppModel {
     pub(crate) fn editor_position(&self, window: &Window) -> Point<Pixels> {
         let size = window.viewport_size();
-        gpui::point(
+        runtime::point(
             size.width / 2.0 - self.metrics.scaled(120.0),
             size.height / 3.0,
         )
@@ -249,7 +249,7 @@ fn render(
     );
     muxy_ui::popover::surface(theme, m)
         .id("project-editor")
-        .role(gpui::Role::Dialog)
+        .role(runtime::Role::Dialog)
         .accessibility_id("project-editor")
         .aria_label(heading.clone())
         .absolute()
@@ -257,7 +257,7 @@ fn render(
         .top(origin.y)
         .w(m.scaled(320.0)
             .min((window.viewport_size().width - px(16.0)).max(px(0.0))))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .children(mark.map(|mark| mark.of(model)))
         .child(muxy_ui::popover::header(theme, m).child(heading))
         .child(

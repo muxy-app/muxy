@@ -1,13 +1,13 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, Toggled, Window, div, px, relative,
-};
+use gpui::{InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, div};
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Role, SharedString,
+    Toggled, Window, px, relative,
+};
 use muxy_ui::theme::{Metrics, Theme};
 
 use crate::l10n::{tr, tr_key, translate};
@@ -269,7 +269,7 @@ impl AppModel {
     }
 }
 
-fn detail_row(m: Metrics, theme: &Theme, label: &str, value: String, color: Hsla) -> AnyElement {
+fn detail_row(m: Metrics, theme: &Theme, label: &str, value: String, color: Color) -> AnyElement {
     h_flex()
         .gap(m.spacing3())
         .text_size(m.font_footnote())
@@ -414,7 +414,7 @@ fn merge_removal(
         .into_any_element()
 }
 
-fn merge_status(pr: &GitPullRequest, theme: &Theme) -> Option<(SharedString, Hsla)> {
+fn merge_status(pr: &GitPullRequest, theme: &Theme) -> Option<(SharedString, Color)> {
     if pr.draft {
         return Some((tr!("Draft"), theme.fg_muted));
     }
@@ -432,7 +432,7 @@ fn merge_status(pr: &GitPullRequest, theme: &Theme) -> Option<(SharedString, Hsl
     }
 }
 
-fn checks_status(pr: &GitPullRequest, theme: &Theme) -> Option<(String, Hsla)> {
+fn checks_status(pr: &GitPullRequest, theme: &Theme) -> Option<(String, Color)> {
     let checks = &pr.checks;
     if checks.failing > 0 {
         Some((tr!("%lld failing", checks.failing).into(), theme.danger))

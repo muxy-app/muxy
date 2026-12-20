@@ -10,16 +10,17 @@ pub(super) use resize::handle as resize_handle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, AppContext, Bounds, Context, Div, DragMoveEvent, Empty,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div,
-    px,
+    Div, Empty, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled,
+    StyledImage, canvas, div,
 };
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
     settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle},
+};
+use muxy_ui::runtime::{
+    self, AccessibleAction, AnyElement, App, AppContext, Bounds, Color, Context, DragMoveEvent,
+    FluentBuilder, FontWeight, IntoElement, Pixels, Point, Role, SharedString, Window, px,
 };
 
 use super::{
@@ -312,8 +313,8 @@ fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> S
 pub(super) fn footer_icon(
     group: &'static str,
     icon: Icon,
-    color: Hsla,
-    dot: Option<(&'static str, Hsla)>,
+    color: Color,
+    dot: Option<(&'static str, Color)>,
     model: &AppModel,
 ) -> Div {
     let m = model.metrics;
@@ -446,7 +447,7 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
 pub(super) fn client_press(
     cx: &Context<AppModel>,
     action: impl Fn(&mut AppModel, &mut Window, &mut Context<AppModel>) + 'static,
-) -> impl FnMut(Option<&gpui::accesskit::ActionData>, &mut Window, &mut App) + 'static {
+) -> impl FnMut(Option<&runtime::ActionData>, &mut Window, &mut App) + 'static {
     let press = cx.listener(move |model, (): &(), window, cx| action(model, window, cx));
     move |_, window, cx| press(&(), window, cx)
 }
@@ -490,7 +491,7 @@ impl AppModel {
         ];
         let anchor = self.extensions_anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
@@ -553,7 +554,7 @@ impl AppModel {
         }
         let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
@@ -628,7 +629,7 @@ impl AppModel {
     }
 
     pub(crate) fn cached_sidebar(&self) -> impl IntoElement + use<> {
-        gpui::AnyView::from(self.sidebar_view.clone()).cached(
+        runtime::AnyView::from(self.sidebar_view.clone()).cached(
             div()
                 .w(px(self.sidebar_panel_width()))
                 .h_full()
@@ -847,7 +848,7 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
                 .hover_in_group(group.clone(), theme.fg),
         )
         .on_mouse_down(
-            gpui::MouseButton::Right,
+            runtime::MouseButton::Right,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
                 cx.stop_propagation();
                 model.open_sidebar_server_menu(server, event.position, window, cx);
@@ -901,7 +902,7 @@ fn server_menu_button(
         .cursor_pointer()
         .focus(|style| style.bg(theme.hover))
         .tooltip(muxy_ui::components::tooltip(tr!("Server Actions"), theme))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .button_interaction(
             cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
                 cx.stop_propagation();
@@ -1127,7 +1128,7 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
         .bg(theme.surface)
         .hover(|style| style.bg(theme.hover))
         .cursor_pointer()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .button_interaction(cx.listener(|model, _, window, cx| {
             cx.stop_propagation();
             if model.appearance.agents_panel_visible {
@@ -1195,7 +1196,7 @@ fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .overflow_y_scroll()
         .on_drag_move(cx.listener(
             move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
-                if event.event.pressed_button != Some(gpui::MouseButton::Left) {
+                if event.event.pressed_button != Some(runtime::MouseButton::Left) {
                     cx.stop_active_drag(window);
                     return;
                 }
@@ -1385,7 +1386,7 @@ fn project_row(
                 )
         })
         .on_mouse_down(
-            gpui::MouseButton::Right,
+            runtime::MouseButton::Right,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
                 if let Some(project) = model.state.project(id) {
                     model.open_menu(model.project_menu(project), event.position, window, cx);
@@ -1613,14 +1614,14 @@ pub(crate) fn project_tile(
         .into_any_element()
 }
 
-fn tile_colors(color: gpui::Rgba, theme: &muxy_ui::theme::Theme) -> (Hsla, Hsla) {
+fn tile_colors(color: gpui::Rgba, theme: &muxy_ui::theme::Theme) -> (Color, Color) {
     const TINT: f32 = 0.2;
     const MARK_LIGHTNESS: f32 = 0.75;
     if theme.bg.l >= 0.5 {
         return (color.into(), contrasting_foreground(color).into());
     }
-    let color = Hsla::from(color);
-    let mark = Hsla {
+    let color = Color::from(color);
+    let mark = Color {
         l: color.l.max(MARK_LIGHTNESS),
         ..color
     };
@@ -1641,12 +1642,12 @@ mod tests {
         let red = gpui::rgb(0xe5_48_4d);
         let (background, mark) = tile_colors(red, &theme("#19171f"));
         assert!((background.a - 0.2).abs() < f32::EPSILON);
-        assert!((background.h - Hsla::from(red).h).abs() < 0.001);
+        assert!((background.h - Color::from(red).h).abs() < 0.001);
         assert!(mark.l >= 0.75 && (mark.a - 1.0).abs() < f32::EPSILON);
 
         let (background, mark) = tile_colors(red, &theme("#ffffff"));
-        assert_eq!(background, Hsla::from(red));
-        assert_eq!(mark, Hsla::from(contrasting_foreground(red)));
+        assert_eq!(background, Color::from(red));
+        assert_eq!(mark, Color::from(contrasting_foreground(red)));
     }
 
     #[test]

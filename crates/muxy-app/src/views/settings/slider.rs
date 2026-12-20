@@ -1,9 +1,7 @@
-use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    Styled, div,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::components::h_flex;
 use muxy_ui::controls;
+use muxy_ui::runtime::{AnyElement, Bounds, Context, IntoElement, Pixels, Point};
 
 use super::{SettingsEvent, SettingsView};
 use crate::model::preferences::Change;

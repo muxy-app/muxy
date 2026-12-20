@@ -2,17 +2,16 @@ use muxy_ui::components::{h_flex, v_flex};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Role,
-    SharedString, StatefulInteractiveElement, Styled, canvas, div, point, px, size,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_protocol::{
     DeviceKind, ListenerStatus, PairedDevice, PairingOffer, PushStatus, RemoteAccessState,
 };
 use muxy_ui::accessibility;
 use muxy_ui::controls;
+use muxy_ui::runtime::{
+    AnyElement, Bounds, Context, FluentBuilder, IntoElement, Role, SharedString, point, px, size,
+};
 use muxy_ui::theme::Metrics;
 
 use super::servers_page::{card, style};
@@ -345,7 +344,7 @@ pub(crate) fn qr(code: Arc<QrCode>) -> gpui::Canvas<()> {
     canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {
-            window.paint_quad(gpui::fill(bounds, gpui::white()));
+            window.paint_quad(gpui::fill(bounds, muxy_ui::color::white()));
             let span = code.size() + 2 * QUIET_ZONE;
             let module = (bounds.size.width / units(span)).floor();
             let inset = (bounds.size.width - module * units(span)) / 2.0;
@@ -367,7 +366,10 @@ pub(crate) fn qr(code: Arc<QrCode>) -> gpui::Canvas<()> {
                         x += 1;
                     }
                     let run = size(module * units(x - start), module);
-                    window.paint_quad(gpui::fill(Bounds::new(at(start, y), run), gpui::black()));
+                    window.paint_quad(gpui::fill(
+                        Bounds::new(at(start, y), run),
+                        muxy_ui::color::black(),
+                    ));
                 }
             }
         },

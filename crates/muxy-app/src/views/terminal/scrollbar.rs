@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use gpui::{Bounds, Context, Pixels, Task, point, px, size};
+use muxy_ui::runtime::{self, Bounds, Context, Pixels, Task, point, px, size};
 use muxy_ui::scrollbar::{
     MINIMUM_THUMB_LENGTH, REVEAL_DURATION, ScrollbarRevealState, ThumbGeometry, WIDTH,
 };
@@ -131,7 +131,7 @@ impl TerminalPane {
 
     pub(super) fn hover_scrollbar(
         &mut self,
-        position: gpui::Point<Pixels>,
+        position: runtime::Point<Pixels>,
         cx: &mut Context<Self>,
     ) {
         if self
@@ -145,7 +145,7 @@ impl TerminalPane {
 
     pub(super) fn press_scrollbar(
         &mut self,
-        position: gpui::Point<Pixels>,
+        position: runtime::Point<Pixels>,
         cx: &mut Context<Self>,
     ) -> bool {
         if !self.scrollbar.shown(cx.background_executor().now()) {
@@ -170,7 +170,11 @@ impl TerminalPane {
         true
     }
 
-    pub(super) fn drag_scrollbar(&mut self, position: gpui::Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn drag_scrollbar(
+        &mut self,
+        position: runtime::Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(grab), Some(geometry)) = (self.scrollbar.grab, self.scrollbar_geometry()) else {
             return;
         };
@@ -193,6 +197,6 @@ impl TerminalPane {
     }
 }
 
-fn near_thumb(track: Bounds<Pixels>, position: gpui::Point<Pixels>) -> bool {
+fn near_thumb(track: Bounds<Pixels>, position: runtime::Point<Pixels>) -> bool {
     track.contains(&position) && position.x >= track.right() - px(WIDTH * 2.0)
 }

@@ -1,9 +1,8 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
-    Styled, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::drag::{Pointer, drag_tracker};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Window, px,
+};
 
 use crate::model::AppModel;
 
@@ -87,7 +86,7 @@ pub(in crate::views) fn handle(model: &AppModel, cx: &mut Context<AppModel>) -> 
         .when_some(model.webviews.sidebar.as_ref(), |handle, sidebar| {
             handle.child(model.webview_grip(
                 Some(sidebar.surface.view.entity_id()),
-                gpui::CursorStyle::ResizeLeftRight,
+                runtime::CursorStyle::ResizeLeftRight,
             ))
         })
         .child(

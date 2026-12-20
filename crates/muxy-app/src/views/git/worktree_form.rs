@@ -1,16 +1,16 @@
 use muxy_ui::components::v_flex;
 use std::fmt::Write as _;
 
-#[cfg(test)]
-use gpui::Focusable;
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, App, Context, Entity, IntoElement, ParentElement, Styled, div};
+use gpui::{ParentElement, Styled, div};
 use muxy_app_core::settings::{DEFAULT_WORKTREE_FOLDER, WorktreeLocation};
 use muxy_protocol::{
     GitAction, ProjectId, WorktreeHook, WorktreeIntent, WorktreeOptions, WorktreeRemoval,
 };
 use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Choice, Style};
+#[cfg(test)]
+use muxy_ui::runtime::Focusable;
+use muxy_ui::runtime::{self, AnyElement, App, Context, Entity, FluentBuilder, IntoElement};
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 
@@ -31,7 +31,7 @@ impl Form {
     }
 
     #[cfg(test)]
-    pub(crate) fn focused_input(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
+    pub(crate) fn focused_input(&self, window: &runtime::Window, cx: &App) -> Option<&'static str> {
         if let Some((chooser, _)) = &self.chooser
             && chooser.focus_handle(cx).contains_focused(window, cx)
         {
@@ -190,7 +190,7 @@ impl AppModel {
 
     fn choose_worktree_folder(&mut self, cx: &mut Context<Self>) {
         let context = self.git.interaction;
-        let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let result = cx.prompt_for_paths(runtime::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
@@ -243,7 +243,7 @@ pub(super) fn location(
                 Choice::new("folder", tr!("Folder")),
             ],
             form.location_mode,
-            cx.listener(|model, value: &gpui::SharedString, _, cx| {
+            cx.listener(|model, value: &runtime::SharedString, _, cx| {
                 if let Some(Overlay::GitForm(form)) = &mut model.overlay {
                     form.location_mode = match value.as_ref() {
                         "template" => "template",

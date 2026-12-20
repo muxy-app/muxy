@@ -3,9 +3,10 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{Bounds, Context, Div, Pixels, Point, Window, point, px, size};
+use gpui::Div;
 use muxy_app_core::{Direction, Project, ProjectId, ProjectStatus, TabId};
 use muxy_ui::drag::Pointer;
+use muxy_ui::runtime::{Bounds, Context, Pixels, Point, Window, point, px, size};
 
 use crate::model::AppModel;
 use crate::views::move_drag::Moving;

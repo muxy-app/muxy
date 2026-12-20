@@ -1,10 +1,6 @@
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Entity, Focusable, Hsla, InteractiveElement, IntoElement, ParentElement,
-    Role, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, canvas, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
 use muxy_ui::command_palette::{Command, Registry};
@@ -12,6 +8,10 @@ use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph, h_flex, v_fl
 use muxy_ui::controls::{self, Style};
 use muxy_ui::form::{labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, Entity, FluentBuilder, Focusable, IntoElement, Role,
+    SharedString, Subscription, Window, px,
+};
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 
@@ -34,7 +34,7 @@ pub(crate) struct ServerForm {
     port: Entity<TextInput>,
     identity: Entity<TextInput>,
     automatic_identity: bool,
-    identity_task: Option<gpui::Task<()>>,
+    identity_task: Option<runtime::Task<()>>,
     password: Entity<TextInput>,
     password_login: bool,
     error: Option<String>,
@@ -42,7 +42,7 @@ pub(crate) struct ServerForm {
 }
 
 impl ServerForm {
-    fn submitted(&self, cx: &gpui::App) -> ServerFields {
+    fn submitted(&self, cx: &runtime::App) -> ServerFields {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         ServerFields {
             name: text(&self.name),
@@ -68,11 +68,11 @@ pub(crate) struct PasswordPrompt {
     _subscription: Subscription,
 }
 
-pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Hsla {
+pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Color {
     status_tone(server.status, server.error.is_some(), model)
 }
 
-pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) -> Hsla {
+pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) -> Color {
     let theme = &model.theme;
     match status {
         ServerStatus::Connected => theme.accent,
@@ -111,7 +111,7 @@ pub(crate) fn install_error(server: &RemoteServer) -> Option<String> {
 pub(crate) fn install_note(
     server: &RemoteServer,
     model: &AppModel,
-) -> Option<(SharedString, Hsla)> {
+) -> Option<(SharedString, Color)> {
     if server.missing && crate::model::released_version().is_none() {
         return Some((
             tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."),
@@ -156,7 +156,7 @@ pub(crate) fn can_update(server: &RemoteServer) -> bool {
             .is_some_and(crate::model::Install::active)
 }
 
-pub(crate) fn dot(color: Hsla, model: &AppModel) -> gpui::Div {
+pub(crate) fn dot(color: Color, model: &AppModel) -> gpui::Div {
     div()
         .size(model.metrics.scaled(6.0))
         .flex_none()
@@ -253,7 +253,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                     model.open_remote_servers(id, window, cx);
                 }))
                 .on_mouse_down(
-                    gpui::MouseButton::Right,
+                    runtime::MouseButton::Right,
                     cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
                         model.open_server_menu(id, false, event.position, window, cx);
                         cx.stop_propagation();
@@ -335,7 +335,7 @@ fn edit_button(
         .h_full()
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
             IconButton::new(
                 SharedString::from(format!("remote-server-edit-{id}")),
@@ -367,7 +367,7 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
         .debug_selector(move || selector.clone())
         .pt(m.spacing3())
         .on_mouse_down(
-            gpui::MouseButton::Right,
+            runtime::MouseButton::Right,
             cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
                 model.open_group_menu(name.as_deref(), event.position, window, cx);
                 cx.stop_propagation();
@@ -459,7 +459,7 @@ pub(crate) fn list(
         .accessibility_id("remote-servers-popover")
         .aria_label(tr!("Servers"))
         .debug_selector(|| "remote-servers-popover".into())
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .w(width)
         .max_h((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
         .overflow_y_scroll()
@@ -567,7 +567,7 @@ pub(crate) fn server_commands(model: &AppModel, server: &RemoteServer) -> Regist
     commands
 }
 
-fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> Command<Handler> {
+fn server_command(server: &RemoteServer, model: runtime::WeakEntity<AppModel>) -> Command<Handler> {
     let id = server.entry.id;
     let title = format!("{}  ·  {}", server.entry.name, status_label(server));
     Command::list(format!("remote-{id}"), title, move |cx| {
@@ -1087,7 +1087,7 @@ fn connection_status(
     finding_identity: bool,
     custom_command: bool,
     theme: &muxy_ui::theme::Theme,
-) -> (SharedString, Hsla) {
+) -> (SharedString, Color) {
     match probe {
         None if finding_identity => (tr!("Finding SSH key…"), theme.fg_muted),
         None if custom_command => (

@@ -1,6 +1,6 @@
-use gpui::SharedString;
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
 use muxy_ui::command_palette::{Command, Registry};
+use muxy_ui::runtime::SharedString;
 
 use crate::l10n::tr;
 use crate::model::AppModel;

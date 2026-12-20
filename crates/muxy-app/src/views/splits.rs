@@ -6,14 +6,13 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    canvas, div, point, px, relative,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
 use muxy_ui::drag::{Pointer, drag_tracker, track_drag};
+use muxy_ui::runtime::{
+    AnyElement, Bounds, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Pixels,
+    Point, Role, SharedString, Window, point, px, relative,
+};
 
 use super::terminal::pane::PaneEvent;
 use crate::l10n::tr;

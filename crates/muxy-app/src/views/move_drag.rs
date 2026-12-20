@@ -4,15 +4,15 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnimationExt as _, AnyElement, AnyWindowHandle, App, Bounds, Context, CursorStyle, Hsla,
-    IntoElement, ParentElement, Pixels, Point, SharedString, Size, Styled, Window, WindowHandle,
-    WindowId, canvas, div, point, px, size,
-};
+use gpui::{AnimationExt as _, ParentElement, Styled, canvas, div};
 use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
 use muxy_ui::components::{IconGlyph, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    AnyElement, AnyWindowHandle, App, Bounds, Color, Context, CursorStyle, FluentBuilder,
+    IntoElement, Pixels, Point, SharedString, Size, Window, WindowHandle, WindowId, point, px,
+    size,
+};
 
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -965,8 +965,8 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
 fn paint_indicator(
     bounds: Bounds<Pixels>,
     mark: Mark,
-    accent: Hsla,
-    refused: Hsla,
+    accent: Color,
+    refused: Color,
     window: &mut Window,
 ) {
     match mark {

@@ -1,11 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, list, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div, list};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString, Window, px,
+};
 use muxy_ui::{controls, navigation};
 
 use super::{Category, SettingsEvent, SettingsView};
@@ -153,7 +152,7 @@ impl SettingsView {
         let focus = self.focus.clone();
         div()
             .id(id)
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+            .on_mouse_down(runtime::MouseButton::Left, move |_, window, cx| {
                 focus.focus(window, cx);
             })
     }
@@ -288,7 +287,7 @@ impl SettingsView {
         &self,
         id: &'static str,
         label: SharedString,
-        on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
+        on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut runtime::App) + 'static,
     ) -> gpui::Stateful<gpui::Div> {
         div()
             .id(id)
@@ -306,7 +305,7 @@ impl SettingsView {
             .cursor_pointer()
             .hover(|button| button.bg(self.theme.hover).text_color(self.theme.fg))
             .focus(|button| button.border_color(self.theme.accent))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .button_interaction(on_click)
             .child(label)
     }
@@ -430,7 +429,7 @@ impl SettingsView {
 
     pub(super) fn layout_content(
         &mut self,
-        size: gpui::Size<gpui::Pixels>,
+        size: runtime::Size<runtime::Pixels>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -444,7 +443,7 @@ impl SettingsView {
             .child(if self.compact {
                 self.navigation(window, cx)
             } else {
-                gpui::AnyView::from(self.navigation_view.clone())
+                runtime::AnyView::from(self.navigation_view.clone())
                     .cached(
                         div()
                             .w(self.layout_metrics.scaled(248.0))
@@ -456,7 +455,7 @@ impl SettingsView {
                     .into_any_element()
             })
             .child(
-                gpui::AnyView::from(self.content_view.clone()).cached(
+                runtime::AnyView::from(self.content_view.clone()).cached(
                     div()
                         .flex_1()
                         .min_w(px(0.0))

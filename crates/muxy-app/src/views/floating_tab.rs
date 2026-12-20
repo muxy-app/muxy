@@ -1,15 +1,16 @@
 use std::collections::HashMap;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    InteractiveElement, MouseDownEvent, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 use muxy_app_core::{FloatScope, Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Role, SharedString, Window, px,
+};
 
 use super::{splits, tab_window};
 use crate::l10n::tr;

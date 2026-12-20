@@ -2,12 +2,12 @@ use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
 use std::borrow::Cow;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::extensions::Extension;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString,
+    px,
+};
 use muxy_ui::{
     accessibility,
     components::{ButtonInteraction, IconGlyph},
@@ -74,7 +74,7 @@ impl ExtensionsView {
         &self,
         details: &ExtensionDetails,
         installed: &'a [(Extension, bool, bool)],
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<&'a (Extension, bool, bool)> {
         installed.iter().find(|(extension, _, unpacked)| {
             extension.name == details.name
@@ -290,7 +290,7 @@ impl ExtensionsView {
         let current = self.current_section();
         let mut links = div()
             .id("extension-sections")
-            .role(gpui::Role::TabList)
+            .role(runtime::Role::TabList)
             .aria_label(tr!("Sections"))
             .flex()
             .flex_wrap()
@@ -302,7 +302,7 @@ impl ExtensionsView {
             links = links.child(
                 h_flex()
                     .id(SharedString::from(id.clone()))
-                    .role(gpui::Role::Tab)
+                    .role(runtime::Role::Tab)
                     .accessibility_id(id)
                     .debug_selector(move || selector.clone())
                     .aria_label(translate(section.label()))
@@ -533,14 +533,14 @@ impl ExtensionsView {
         let count = art.screenshots.len();
         let index = self.screenshot.min(count.saturating_sub(1));
         let radius = self.metrics.radius_lg();
-        let solid = gpui::Hsla {
+        let solid = Color {
             a: 1.0,
             ..self.theme.raised()
         };
         let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
             h_flex()
                 .id(id)
-                .role(gpui::Role::Button)
+                .role(runtime::Role::Button)
                 .accessibility_id(id)
                 .debug_selector(move || id.into())
                 .aria_label(name)
@@ -631,7 +631,7 @@ impl ExtensionsView {
                     let id = format!("extension-screenshot-{at}");
                     div()
                         .id(SharedString::from(id.clone()))
-                        .role(gpui::Role::Button)
+                        .role(runtime::Role::Button)
                         .accessibility_id(id)
                         .aria_label(tr!("Screenshot %@", (at + 1).to_string()))
                         .aria_selected(selected)
@@ -644,7 +644,7 @@ impl ExtensionsView {
                         .border_color(if selected {
                             self.theme.accent
                         } else {
-                            gpui::transparent_black()
+                            muxy_ui::color::transparent_black()
                         })
                         .cursor_pointer()
                         .when(!selected, |thumb| {
@@ -852,7 +852,7 @@ impl ExtensionsView {
                     .id(SharedString::from(format!(
                         "extension-permission-{permission}"
                     )))
-                    .role(gpui::Role::Label)
+                    .role(runtime::Role::Label)
                     .aria_value(permission.clone()),
             );
         }

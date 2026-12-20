@@ -1,7 +1,8 @@
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
 use crate::l10n::{tr, tr_key, translate};
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, div};
+use gpui::{ParentElement, Styled, div};
 use muxy_ui::controls;
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
 
 pub(super) fn ready(snapshot: &Snapshot) -> bool {
     snapshot.connected && snapshot.server.is_some()
@@ -22,7 +23,7 @@ pub(super) fn update_note(pane: &SettingsView) -> Option<&str> {
         .filter(|_| pane.matches(Category::LocalServer, tr_key!("Server update version")))
 }
 
-pub(super) fn status_note(pane: &SettingsView) -> Option<gpui::SharedString> {
+pub(super) fn status_note(pane: &SettingsView) -> Option<runtime::SharedString> {
     if !pane.snapshot.connected {
         pane.matches(Category::LocalServer, tr_key!("Server disconnected")).then(|| tr!(
             "Server disconnected. App preferences still work. Connect to edit server settings."

@@ -2,11 +2,7 @@ use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::capabilities::service_error;
 use crate::views::terminal::pane::TerminalPane;
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, h_flex, v_flex};
@@ -14,6 +10,10 @@ use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, Effect
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::popover;
+use muxy_ui::runtime::{
+    self, AnyElement, App, Color, Context, Entity, FluentBuilder, FontWeight, IntoElement, Render,
+    Role, Subscription, WeakEntity, Window, px,
+};
 use muxy_ui::theme::{Metrics, Theme};
 use std::time::Duration;
 
@@ -50,8 +50,8 @@ pub(crate) struct QuickTerminalView {
     visible: bool,
     pub(crate) confirm_close: bool,
     menu: Option<FlatMenu<MenuAction>>,
-    menu_focus: gpui::FocusHandle,
-    confirmation_focus: gpui::FocusHandle,
+    menu_focus: runtime::FocusHandle,
+    confirmation_focus: runtime::FocusHandle,
     _activation_subscription: Subscription,
     _bounds_subscription: Subscription,
 }
@@ -156,7 +156,7 @@ impl QuickTerminalView {
 
     pub(crate) fn open_menu(
         &mut self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -478,9 +478,9 @@ fn bridge_header_button(
     label: impl Into<String>,
     owner: WeakEntity<AppModel>,
     metrics: Metrics,
-    foreground: gpui::Hsla,
-    muted: gpui::Hsla,
-    background: gpui::Hsla,
+    foreground: Color,
+    muted: Color,
+    background: Color,
 ) -> AnyElement {
     let label = label.into();
     h_flex()
@@ -542,7 +542,7 @@ fn accessibility_nodes(status: &str) -> impl Iterator<Item = gpui::Stateful<gpui
 
 fn confirmation_dialog(
     owner: &WeakEntity<AppModel>,
-    focus: &gpui::FocusHandle,
+    focus: &runtime::FocusHandle,
     theme: &Theme,
     metrics: Metrics,
     window: &Window,
@@ -681,7 +681,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[gpui::test]
-    fn accessibility_clients_read_the_panel_status(cx: &mut gpui::TestAppContext) {
+    fn accessibility_clients_read_the_panel_status(cx: &mut muxy_ui::runtime::TestAppContext) {
         use crate::model::tests::{accessibility_tree, connect_local, launch, stub_boot};
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
         let (model, cx) = launch(boot, cx);
@@ -692,7 +692,7 @@ mod tests {
         });
         cx.run_until_parked();
         let panel = model.read_with(cx, |model, _| model.quick.panel.unwrap());
-        let mut panel_cx = gpui::VisualTestContext::from_window(panel.into(), cx);
+        let mut panel_cx = muxy_ui::runtime::VisualTestContext::from_window(panel.into(), cx);
         panel_cx.simulate_accessibility_activation();
         let mut status = || {
             let tree = accessibility_tree(&mut panel_cx);

@@ -1,12 +1,12 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
-};
+use gpui::{Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{Style, button as text_button};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, MouseButton, Role,
+    Toggled, Window, px,
+};
 
 use super::{AppModel, icon_button, provider_icon};
 use crate::l10n::tr;
@@ -86,7 +86,7 @@ impl OverlayView for ProvidersMenu {
             return None;
         }
         let input = model.agent_sessions.input.as_ref()?;
-        Some(gpui::Focusable::focus_handle(input, cx))
+        Some(runtime::Focusable::focus_handle(input, cx))
     }
 }
 

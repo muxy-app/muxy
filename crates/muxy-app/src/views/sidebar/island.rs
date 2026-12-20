@@ -1,9 +1,9 @@
 use gpui::{
-    AnyElement, Context, DispatchPhase, InteractiveElement, IntoElement, MouseDownEvent,
-    MouseExitEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Styled, Window, canvas,
-    div, px,
+    DispatchPhase, InteractiveElement, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+    MouseUpEvent, ParentElement, Styled, canvas, div,
 };
 use muxy_ui::components::v_flex;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, Pixels, Window, px};
 use muxy_ui::webview::Cover;
 
 use crate::model::AppModel;

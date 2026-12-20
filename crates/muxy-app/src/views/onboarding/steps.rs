@@ -1,9 +1,7 @@
 use std::sync::Arc;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, ClickEvent, Context, Div, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
+    ClickEvent, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_core::shortcuts::ShortcutId;
@@ -11,6 +9,9 @@ use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, SharedString, Window, px,
+};
 
 use super::art::kit::units;
 use super::art::{STORE_QR_MODULE, chord_text, key_caps};
@@ -145,7 +146,7 @@ fn action(
     id: &'static str,
     button: controls::Button,
     model: &AppModel,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut runtime::App) + 'static,
 ) -> impl IntoElement {
     let style = Style {
         theme: &model.theme,
@@ -734,7 +735,7 @@ fn store_code(
         .id(id)
         .debug_selector(move || id.into())
         .accessibility_id(id)
-        .role(gpui::Role::Link)
+        .role(runtime::Role::Link)
         .aria_label(name.clone())
         .items_center()
         .gap(m.spacing3())

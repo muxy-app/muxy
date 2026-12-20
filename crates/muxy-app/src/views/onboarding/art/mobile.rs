@@ -1,6 +1,7 @@
-use gpui::{Div, FontWeight, ParentElement, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, FontWeight};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, RAISED, TEXT, VIOLET, card, cursor, dim, mono,
@@ -207,7 +208,7 @@ fn output(frame: &Frame, local: f32) -> Div {
         .children(finished.then(|| cursor(frame, 9.0, muted())))
 }
 
-fn slot_label(frame: &Frame, content: gpui::SharedString) -> Div {
+fn slot_label(frame: &Frame, content: runtime::SharedString) -> Div {
     place(
         frame,
         SLOT_X - 20.0,
@@ -258,9 +259,9 @@ fn waiting_card(frame: &Frame) -> Div {
             .shadow(vec![gpui::BoxShadow {
                 inset: false,
                 color: tint(CYAN, 0.55),
-                offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
+                offset: runtime::point(runtime::px(0.0), runtime::px(0.0)),
                 blur_radius: frame.px(14.0),
-                spread_radius: gpui::px(0.0),
+                spread_radius: runtime::px(0.0),
             }]),
         )
         .child(

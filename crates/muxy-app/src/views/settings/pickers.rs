@@ -1,7 +1,8 @@
-use gpui::{Context, InteractiveElement, IntoElement, ParentElement, div};
+use gpui::{InteractiveElement, ParentElement, div};
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::controls;
 pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
+use muxy_ui::runtime::{self, Context, IntoElement};
 
 use super::{SettingsEvent, SettingsView};
 
@@ -90,7 +91,7 @@ impl SettingsView {
         name: &str,
         value: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
+    ) -> runtime::AnyElement {
         let anchor = self.picker_anchors[&kind].clone();
         let width = if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
             100.0
@@ -113,10 +114,10 @@ impl SettingsView {
 }
 
 pub(crate) fn dropdown(
-    picker: gpui::AnyElement,
+    picker: runtime::AnyElement,
     source: PickerRequest,
     cx: &mut Context<super::tab::SettingsTab>,
-) -> gpui::AnyElement {
+) -> runtime::AnyElement {
     let model = cx.weak_entity();
     muxy_ui::popover::anchored_popover(
         source.anchor,

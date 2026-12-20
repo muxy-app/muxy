@@ -2,17 +2,17 @@ use muxy_ui::components::v_flex;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::{
-    Bounds, Context, EventEmitter, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, StatefulInteractiveElement, Styled, Task, Window, div,
-    prelude::FluentBuilder, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::ServerId;
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_client::{AttachedTerminal, Attachment, RunGrid};
 use muxy_protocol::{
     ChannelId, ExitReason, ForegroundProcess, HistoryPage, InputModes, MetadataEvent, MouseAction,
     MouseEvent, SavedScreen, ScreenFrame, ScrollDirection, ServerPath, SessionMetadata, Size,
+};
+use muxy_ui::runtime::{
+    self, Bounds, Color, Context, EventEmitter, FluentBuilder, FocusHandle, IntoElement,
+    MouseButton, Render, Task, Window, px,
 };
 use muxy_ui::task::{after, then};
 
@@ -34,7 +34,7 @@ pub(crate) enum PaneEvent {
     OpenLink(muxy_app_core::opener::Target),
     ResolveLink(super::links::Candidate),
     Upload(crate::model::remote_files::Upload),
-    ContextMenu(gpui::Point<gpui::Pixels>),
+    ContextMenu(runtime::Point<runtime::Pixels>),
     SelectionCopied,
     Viewport(Size),
     Input(ChannelId, Vec<u8>),
@@ -145,7 +145,7 @@ pub(crate) struct TerminalPane {
     pub(crate) selection: Option<Selection>,
     selection_rows: Vec<Option<SelectedRow>>,
     selecting: Option<(Selection, usize)>,
-    selection_pointer: Option<gpui::Point<gpui::Pixels>>,
+    selection_pointer: Option<runtime::Point<runtime::Pixels>>,
     selection_scroll: Option<Task<()>>,
     scroll_settle: Option<Task<()>>,
     pub(crate) input_modes: InputModes,
@@ -156,13 +156,13 @@ pub(crate) struct TerminalPane {
     held_buttons: Vec<MouseButton>,
     last_mouse: Option<MouseEvent>,
     wheel_remainder: f32,
-    pub(crate) geometry: Option<(Bounds<gpui::Pixels>, gpui::Size<gpui::Pixels>)>,
+    pub(crate) geometry: Option<(Bounds<runtime::Pixels>, runtime::Size<runtime::Pixels>)>,
     pub(crate) cell_height: f32,
     pub(crate) native_visible: bool,
     #[cfg(target_os = "macos")]
     pub(crate) native_scroll: Option<muxy_ui::native_scroll::NativeScrollView>,
     #[cfg(target_os = "macos")]
-    native_scroll_window: Option<gpui::WindowId>,
+    native_scroll_window: Option<runtime::WindowId>,
     #[cfg(target_os = "macos")]
     native_sequence: u64,
     pub(super) scrollbar: Scrollbar,
@@ -170,7 +170,7 @@ pub(crate) struct TerminalPane {
     pub(crate) focus: FocusHandle,
     pub(crate) focused: bool,
     pub(crate) cursor_blink: super::cursor::CursorBlink,
-    pub(crate) corner_radius: gpui::Pixels,
+    pub(crate) corner_radius: runtime::Pixels,
     pub(crate) below_header: bool,
     viewport: Option<Size>,
     session_size: Option<Size>,
@@ -188,7 +188,7 @@ pub(crate) struct TerminalPane {
     title_deadline: Option<std::time::Instant>,
     pub(crate) bell_flashing: bool,
     bell_expiry: Option<Task<()>>,
-    _keybindings: gpui::Subscription,
+    _keybindings: runtime::Subscription,
     pub(crate) configured_font_size: f32,
 }
 
@@ -211,7 +211,7 @@ impl TerminalPane {
         }
     }
 
-    pub(crate) fn header_colors(&self) -> (gpui::Hsla, gpui::Hsla) {
+    pub(crate) fn header_colors(&self) -> (Color, Color) {
         let background = self.header_background.unwrap_or(self.palette.background);
         let foreground = super::colors::readable_on(
             background,
@@ -223,7 +223,7 @@ impl TerminalPane {
                 ..gpui::rgb(background)
             }
             .into(),
-            gpui::rgb(foreground).into(),
+            muxy_ui::color::rgb(foreground),
         )
     }
 
@@ -900,7 +900,7 @@ impl TerminalPane {
 
     pub(crate) fn select_command_output(
         &mut self,
-        position: Option<gpui::Point<gpui::Pixels>>,
+        position: Option<runtime::Point<runtime::Pixels>>,
         cx: &mut Context<Self>,
     ) {
         let Some(grid) = self.displayed_grid() else {
@@ -1030,7 +1030,7 @@ impl TerminalPane {
                     && !text.is_empty()
                     && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT
                 {
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                    cx.write_to_clipboard(runtime::ClipboardItem::new_string(text));
                 }
                 return;
             }
@@ -1247,14 +1247,14 @@ impl TerminalPane {
         }
     }
 
-    pub(super) fn contains_mouse(&self, position: gpui::Point<gpui::Pixels>) -> bool {
+    pub(super) fn contains_mouse(&self, position: runtime::Point<runtime::Pixels>) -> bool {
         self.geometry
             .zip(self.grid.as_ref())
             .is_some_and(|((bounds, cell), grid)| {
                 let size = self.viewport.unwrap_or(grid.size);
                 Bounds::new(
                     bounds.origin,
-                    gpui::size(
+                    runtime::size(
                         cell.width * f32::from(size.cols),
                         cell.height * f32::from(size.rows),
                     ),
@@ -1269,8 +1269,8 @@ impl TerminalPane {
         action: MouseAction,
         button: Option<MouseButton>,
         scroll: Option<ScrollDirection>,
-        position: gpui::Point<gpui::Pixels>,
-        modifiers: gpui::Modifiers,
+        position: runtime::Point<runtime::Pixels>,
+        modifiers: runtime::Modifiers,
         cx: &mut Context<Self>,
     ) {
         if self.state != PaneState::Live {
@@ -1325,7 +1325,7 @@ impl TerminalPane {
         if !self.terminal.options.swipe_switches_tabs {
             return false;
         }
-        let gpui::ScrollDelta::Pixels(delta) = event.delta else {
+        let runtime::ScrollDelta::Pixels(delta) = event.delta else {
             return false;
         };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
@@ -1345,11 +1345,11 @@ impl TerminalPane {
         }
         self.reclaim_size(cx);
         let (rows, multiplier) = match event.delta {
-            gpui::ScrollDelta::Pixels(delta) => (
+            runtime::ScrollDelta::Pixels(delta) => (
                 f32::from(delta.y) / self.cell_height.max(1.0),
                 self.terminal.options.scroll_precision,
             ),
-            gpui::ScrollDelta::Lines(delta) => (delta.y, self.terminal.options.scroll_discrete),
+            runtime::ScrollDelta::Lines(delta) => (delta.y, self.terminal.options.scroll_discrete),
         };
         let delta = rows * multiplier;
         if self.reports_wheel() && !event.modifiers.shift {
@@ -1421,7 +1421,7 @@ impl TerminalPane {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(super) fn point_at(
         &self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         nearest: bool,
     ) -> Option<Point> {
         let (bounds, cell) = self.geometry?;
@@ -1450,7 +1450,7 @@ impl TerminalPane {
 
     pub(crate) fn command_click(
         &mut self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
         self.hover_link(position, true, cx);
@@ -1580,7 +1580,11 @@ impl TerminalPane {
         self.schedule_selection_scroll(cx);
     }
 
-    fn extend_selection(&mut self, position: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+    fn extend_selection(
+        &mut self,
+        position: runtime::Point<runtime::Pixels>,
+        cx: &mut Context<Self>,
+    ) {
         let Some((anchor, clicks)) = self.selecting else {
             return;
         };
@@ -1733,7 +1737,7 @@ impl TerminalPane {
         if let (Some(selection), Some(grid)) = (self.selection, self.displayed_grid()) {
             let text = selection.text(grid);
             if !text.is_empty() {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+                cx.write_to_clipboard(runtime::ClipboardItem::new_string(text));
                 return true;
             }
         }
@@ -1936,8 +1940,10 @@ fn mouse_button(button: MouseButton) -> muxy_protocol::MouseButton {
         MouseButton::Left => muxy_protocol::MouseButton::Left,
         MouseButton::Middle => muxy_protocol::MouseButton::Middle,
         MouseButton::Right => muxy_protocol::MouseButton::Right,
-        MouseButton::Navigate(gpui::NavigationDirection::Back) => muxy_protocol::MouseButton::Back,
-        MouseButton::Navigate(gpui::NavigationDirection::Forward) => {
+        MouseButton::Navigate(runtime::NavigationDirection::Back) => {
+            muxy_protocol::MouseButton::Back
+        }
+        MouseButton::Navigate(runtime::NavigationDirection::Forward) => {
             muxy_protocol::MouseButton::Forward
         }
     }
@@ -1946,7 +1952,7 @@ fn mouse_button(button: MouseButton) -> muxy_protocol::MouseButton {
 impl TerminalPane {
     fn key_binding(
         &mut self,
-        key: &gpui::Keystroke,
+        key: &runtime::Keystroke,
         defaults: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -2076,7 +2082,7 @@ impl TerminalPane {
 
     fn terminal_key_down(
         &mut self,
-        event: &gpui::KeyDownEvent,
+        event: &runtime::KeyDownEvent,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -2117,7 +2123,7 @@ impl TerminalPane {
 impl TerminalPane {
     fn terminal_key_up(
         &mut self,
-        event: &gpui::KeyUpEvent,
+        event: &runtime::KeyUpEvent,
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -2149,7 +2155,7 @@ impl Render for TerminalPane {
         let palette = self.palette;
         v_flex()
             .id("terminal-pane")
-            .role(gpui::Role::MultilineTextInput)
+            .role(runtime::Role::MultilineTextInput)
             .aria_label(tr!("Terminal"))
             .aria_read_only(true)
             .debug_selector(|| "terminal-pane".to_owned())
@@ -2188,16 +2194,18 @@ impl Render for TerminalPane {
                 pane.cursor_pointer()
             })
             .on_modifiers_changed(cx.listener(
-                |pane, event: &gpui::ModifiersChangedEvent, window, cx| {
+                |pane, event: &runtime::ModifiersChangedEvent, window, cx| {
                     pane.hover_link(window.mouse_position(), event.modifiers.secondary(cx), cx);
                 },
             ))
             .when(self.state == PaneState::Live, |pane| {
-                pane.drag_over::<gpui::ExternalPaths>(move |style, _, _, _| {
-                    style.border_1().border_color(gpui::rgb(palette.cursor))
+                pane.drag_over::<runtime::ExternalPaths>(move |style, _, _, _| {
+                    style
+                        .border_1()
+                        .border_color(muxy_ui::color::rgb(palette.cursor))
                 })
                 .on_drop(cx.listener(
-                    |pane, paths: &gpui::ExternalPaths, window, cx| {
+                    |pane, paths: &runtime::ExternalPaths, window, cx| {
                         pane.focus.focus(window, cx);
                         cx.emit(PaneEvent::Focused);
                         pane.drop_paths(paths.paths(), cx);

@@ -1,12 +1,11 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, ParentElement, Styled,
-    Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::panel::{
     PanelAction, PanelChrome, PanelControl, PanelFrame, PanelId, PanelMode, PanelPosition,
     PanelSizeBounds, PanelSizing, PanelStyle,
+};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Window, px,
 };
 
 use crate::model::AppModel;
@@ -87,7 +86,7 @@ impl AppModel {
                 let close_id = id.clone();
                 body.child(
                     div()
-                        .id(gpui::SharedString::from(format!(
+                        .id(runtime::SharedString::from(format!(
                             "floating-{}",
                             id.as_str()
                         )))
@@ -153,7 +152,7 @@ impl AppModel {
                 let id = id.clone();
                 let model = model.clone();
                 rect(region)
-                    .id(gpui::SharedString::from(format!(
+                    .id(runtime::SharedString::from(format!(
                         "{}-drag-{index}",
                         id.as_str()
                     )))
@@ -165,7 +164,7 @@ impl AppModel {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
-                    .child(self.webview_grip(Some(entity), gpui::CursorStyle::Arrow))
+                    .child(self.webview_grip(Some(entity), runtime::CursorStyle::Arrow))
                     .into_any_element()
             });
         let header = header.map(|chrome| Self::detached_header(id, panel.movable, chrome, cx));
@@ -180,7 +179,7 @@ impl AppModel {
             .children(drags);
         let resize_id = id.clone();
         let card = FloatingCard::new(
-            gpui::SharedString::from(format!("detached-{}", id.as_str())),
+            runtime::SharedString::from(format!("detached-{}", id.as_str())),
             frame,
             self.theme.clone(),
             self.metrics,
@@ -214,7 +213,10 @@ impl AppModel {
         Some(card.into_any_element())
     }
 
-    fn native_cover(&self, cx: &gpui::App) -> impl Fn(gpui::Bounds<gpui::Pixels>) + 'static {
+    fn native_cover(
+        &self,
+        cx: &runtime::App,
+    ) -> impl Fn(runtime::Bounds<runtime::Pixels>) + 'static {
         let pages: Vec<_> = self
             .webviews
             .panes
@@ -277,9 +279,9 @@ impl AppModel {
     fn webview_panel_space(
         &self,
         window: &Window,
-        cx: &gpui::App,
-    ) -> (gpui::Size<f32>, gpui::Size<f32>) {
-        let mut available = gpui::size(
+        cx: &runtime::App,
+    ) -> (runtime::Size<f32>, runtime::Size<f32>) {
+        let mut available = runtime::size(
             (f32::from(window.viewport_size().width)
                 - self.sidebar_width()
                 - crate::views::rail::width(self))
@@ -403,7 +405,7 @@ impl AppModel {
             let root = extension.map_or_default(|extension| extension.directory.clone());
             chrome = chrome.with_trailing_action(
                 PanelAction::element(
-                    gpui::SharedString::from(format!("extension-panel-{}-{}", owner, item.id)),
+                    runtime::SharedString::from(format!("extension-panel-{}-{}", owner, item.id)),
                     item.tooltip.clone().unwrap_or_else(|| item.id.clone()),
                     self.extension_icon(
                         &root,
@@ -435,7 +437,7 @@ impl AppModel {
         let id = id.clone();
         let model = cx.weak_entity();
         PanelAction::control(
-            gpui::SharedString::from(format!("{}-{index}", id.as_str())),
+            runtime::SharedString::from(format!("{}-{index}", id.as_str())),
             control,
             panel.controls[index].clone(),
             move |window, cx| {
@@ -450,7 +452,7 @@ impl AppModel {
     }
 }
 
-fn panel_size_bounds(available: gpui::Size<f32>, right: bool) -> PanelSizeBounds {
+fn panel_size_bounds(available: runtime::Size<f32>, right: bool) -> PanelSizeBounds {
     let maximum = (if right {
         available.width
     } else {

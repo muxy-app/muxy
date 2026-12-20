@@ -1,6 +1,6 @@
-use gpui::{AsyncApp, Context};
 use muxy_app_core::{AppState, Project, ProjectId, ProjectStatus, WorkspaceId};
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask};
+use muxy_ui::runtime::{AsyncApp, Context};
 
 use super::menu::{Command, Item, color_items};
 use super::project_editor::Field;

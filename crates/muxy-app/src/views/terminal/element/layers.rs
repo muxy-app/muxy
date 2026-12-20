@@ -1,4 +1,5 @@
-use gpui::{Bounds, Hsla, Path, Pixels, Window, fill};
+use gpui::{Path, fill};
+use muxy_ui::runtime::{Bounds, Color, Pixels, Window};
 
 #[derive(Default)]
 pub(super) struct Paths {
@@ -11,8 +12,8 @@ struct PathGroup {
 }
 
 enum Shapes {
-    Paths(Vec<(Path, Hsla)>),
-    Dots(Vec<(Bounds<Pixels>, Hsla)>),
+    Paths(Vec<(Path, Color)>),
+    Dots(Vec<(Bounds<Pixels>, Color)>),
 }
 
 impl Paths {
@@ -21,7 +22,7 @@ impl Paths {
         self.groups.len()
     }
 
-    pub(super) fn push(&mut self, path: (Path, Hsla)) {
+    pub(super) fn push(&mut self, path: (Path, Color)) {
         self.groups.push(PathGroup {
             bounds: None,
             shapes: Shapes::Paths(vec![path]),
@@ -31,7 +32,7 @@ impl Paths {
     pub(super) fn dots(
         &mut self,
         bounds: Option<Bounds<Pixels>>,
-        dots: Vec<(Bounds<Pixels>, Hsla)>,
+        dots: Vec<(Bounds<Pixels>, Color)>,
     ) {
         if let Some(previous) = self.groups.last_mut()
             && let Shapes::Dots(previous_dots) = &mut previous.shapes
@@ -49,7 +50,7 @@ impl Paths {
         });
     }
 
-    pub(super) fn paint(&self, color: Option<Hsla>, layered: bool, window: &mut Window) {
+    pub(super) fn paint(&self, color: Option<Color>, layered: bool, window: &mut Window) {
         let clip = window.content_mask().bounds;
         for group in &self.groups {
             if group.bounds.is_some_and(|bounds| !bounds.intersects(&clip)) {
@@ -88,7 +89,7 @@ impl Paths {
 }
 
 pub(super) fn quads(
-    mut quads: &[(Bounds<Pixels>, Hsla)],
+    mut quads: &[(Bounds<Pixels>, Color)],
     opacity: f32,
     layered: bool,
     window: &mut Window,
@@ -117,7 +118,7 @@ pub(super) fn quads(
     }
 }
 
-fn disjoint_prefix(quads: &[(Bounds<Pixels>, Hsla)]) -> usize {
+fn disjoint_prefix(quads: &[(Bounds<Pixels>, Color)]) -> usize {
     let mut bounds = quads[0].0;
     let mut count = 1;
     for &(next, _) in &quads[1..] {
@@ -143,7 +144,7 @@ struct QuadLayer {
 }
 
 impl QuadLayers {
-    pub(super) fn append_cell(&mut self, quads: &[(Bounds<Pixels>, Hsla)], start: usize) {
+    pub(super) fn append_cell(&mut self, quads: &[(Bounds<Pixels>, Color)], start: usize) {
         let Some(bounds) = quads[start..]
             .iter()
             .map(|(bounds, _)| *bounds)
@@ -176,8 +177,8 @@ impl QuadLayers {
 
     pub(super) fn paint(
         &self,
-        quads: &[(Bounds<Pixels>, Hsla)],
-        color: Option<Hsla>,
+        quads: &[(Bounds<Pixels>, Color)],
+        color: Option<Color>,
         layered: bool,
         window: &mut Window,
     ) {

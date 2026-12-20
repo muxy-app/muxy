@@ -4,11 +4,13 @@ use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, canvas, div, point, px,
+    InteractiveElement, ParentElement, ScrollHandle, StatefulInteractiveElement, Styled, canvas,
+    div,
+};
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement, Pixels,
+    Render, SharedString, Subscription, WeakEntity, Window, point, px,
 };
 use muxy_ui::task::then;
 use muxy_ui::{
@@ -43,7 +45,7 @@ mod pictures;
 mod tests;
 
 async fn settled<T: 'static>(
-    task: gpui::Result<gpui::Task<Result<T, String>>>,
+    task: runtime::Result<runtime::Task<Result<T, String>>>,
 ) -> Result<T, String> {
     task.map_err(|error| error.to_string())?.await
 }
@@ -270,23 +272,23 @@ impl ExtensionsView {
         super::layout_metrics(self.metrics)
     }
 
-    fn active_install<'a>(&self, cx: &'a gpui::App) -> Option<&'a ActiveInstall> {
+    fn active_install<'a>(&self, cx: &'a runtime::App) -> Option<&'a ActiveInstall> {
         let model = self.model.upgrade()?;
         model.read(cx).extensions.installs.active.as_ref()
     }
 
-    fn status_note(&self, cx: &gpui::App) -> Option<String> {
+    fn status_note(&self, cx: &runtime::App) -> Option<String> {
         self.model
             .upgrade()
             .and_then(|model| model.read(cx).extensions.installs.status.clone())
             .or_else(|| self.install_status.clone())
     }
 
-    fn mutating(&self, cx: &gpui::App) -> bool {
+    fn mutating(&self, cx: &runtime::App) -> bool {
         self.mutation.is_some() || self.active_install(cx).is_some()
     }
 
-    fn busy(&self, cx: &gpui::App) -> bool {
+    fn busy(&self, cx: &runtime::App) -> bool {
         self.mutating(cx) || self.loading.is_some()
     }
 
@@ -348,7 +350,7 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn installed_from(&self, name: &str, cx: &gpui::App) -> Marketplace {
+    fn installed_from(&self, name: &str, cx: &runtime::App) -> Marketplace {
         self.model
             .upgrade()
             .map_or_default(|model| model.read(cx).extensions.registry.source(name))
@@ -690,7 +692,7 @@ impl ExtensionsView {
     fn run(
         &mut self,
         mutation: Mutation,
-        change: impl FnOnce(&mut AppModel, &mut Context<AppModel>) -> gpui::Task<Result<(), String>>,
+        change: impl FnOnce(&mut AppModel, &mut Context<AppModel>) -> runtime::Task<Result<(), String>>,
         cx: &mut Context<Self>,
     ) {
         if self.mutating(cx) {
@@ -801,7 +803,7 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn button_label<'a>(&self, id: &str, idle: &'a str, cx: &gpui::App) -> &'a str {
+    fn button_label<'a>(&self, id: &str, idle: &'a str, cx: &runtime::App) -> &'a str {
         let mutation = self
             .mutation
             .or_else(|| self.active_install(cx).map(Mutation::from));

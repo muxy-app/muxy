@@ -1,7 +1,7 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
+use gpui::{Div, ParentElement, Styled, div};
 use muxy_ui::components::{IconGlyph, h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{FluentBuilder, FontWeight, SharedString};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INDIGO, Mark, ORCHID, PINK, RAISED, TEXT, VIOLET, caption,

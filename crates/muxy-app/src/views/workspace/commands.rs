@@ -1,11 +1,12 @@
 use std::rc::Rc;
 
-use gpui::{Action, App, Context, Div, InteractiveElement, MenuItem, SharedString, Window, div};
+use gpui::{Div, InteractiveElement, div};
 use muxy_app_core::settings::TerminalAction;
 use muxy_app_core::{Direction, TabCloseScope, TabSide};
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::{ALL, ShortcutId};
 use muxy_ui::command_palette::{Command, Registry};
+use muxy_ui::runtime::{Action, App, Context, MenuItem, SharedString, Window};
 
 use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,

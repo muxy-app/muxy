@@ -1,14 +1,15 @@
-use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, AppContext, ClickEvent, Context, Entity, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement,
-    Styled, Subscription, Window, div, px,
+    ClickEvent, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
 };
 use muxy_app_core::ServerId;
 use muxy_ui::accessibility;
 use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement,
+    MouseButton, Role, SharedString, Subscription, Window, px,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::Metrics;
 
@@ -156,13 +157,13 @@ impl AppModel {
         }
     }
 
-    fn servers_query(&self, cx: &gpui::App) -> String {
+    fn servers_query(&self, cx: &runtime::App) -> String {
         self.servers_page
             .search_input()
             .map_or_default(|input| input.read(cx).text().to_owned())
     }
 
-    fn shown_server_ids(&self, cx: &gpui::App) -> Vec<ServerId> {
+    fn shown_server_ids(&self, cx: &runtime::App) -> Vec<ServerId> {
         let servers = self.remote_servers();
         shown(&servers, &self.servers_query(cx))
             .into_iter()
@@ -258,7 +259,7 @@ fn icon_button(
     tooltip: SharedString,
     name: SharedString,
     model: &AppModel,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut runtime::App) + 'static,
 ) -> AnyElement {
     let theme = &model.theme;
     div()

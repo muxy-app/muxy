@@ -1,6 +1,7 @@
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
+use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_core::capability::Feature;
 use muxy_core::release::Channel;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement};
 use muxy_ui::{accessibility, controls, form};
 
 use super::{Category, SettingsEvent, SettingsView};
@@ -81,8 +82,8 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 mod tests {
     use super::Category;
     use crate::model::tests::{launch, stub_boot};
-    use gpui::TestAppContext;
     use muxy_app_core::AppState;
+    use muxy_ui::runtime::TestAppContext;
 
     #[gpui::test]
     fn about_search_only_offers_configuration_for_preference_results(cx: &mut TestAppContext) {

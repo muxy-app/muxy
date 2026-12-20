@@ -1,8 +1,9 @@
 use super::{SettingsView, Snapshot};
 use crate::l10n::tr;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, SharedString};
+use gpui::InteractiveElement;
 use muxy_app_core::localization;
 use muxy_ui::controls;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
 
 pub(super) fn browse_languages(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     controls::button(

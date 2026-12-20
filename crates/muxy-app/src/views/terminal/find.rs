@@ -1,16 +1,16 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
-};
+use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
 use muxy_ui::components::{IconButton, h_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Subscription, Window,
+    px,
+};
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
@@ -404,11 +404,14 @@ impl TerminalPane {
     }
 }
 
-pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option<gpui::AnyElement> {
+pub(crate) fn bar(
+    pane: &TerminalPane,
+    cx: &mut Context<TerminalPane>,
+) -> Option<runtime::AnyElement> {
     let find = pane.find.as_ref()?;
     let theme = &find.theme;
     let metrics = find.metrics;
-    let button = |id: &'static str, icon, tooltip: gpui::SharedString| {
+    let button = |id: &'static str, icon, tooltip: runtime::SharedString| {
         IconButton::new(
             id,
             tooltip,
@@ -423,7 +426,7 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
     Some(
         h_flex()
             .id("terminal-find")
-            .role(gpui::Role::Group)
+            .role(runtime::Role::Group)
             .accessibility_id("terminal-find")
             .aria_label(tr!("Find in Terminal"))
             .debug_selector(|| "terminal-find".into())
@@ -434,7 +437,7 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
             .border_b_1()
             .border_color(theme.border)
             .map(|mut bar| {
-                for button in gpui::MouseButton::all() {
+                for button in runtime::MouseButton::all() {
                     bar = bar
                         .on_mouse_down(button, |_, _, cx| cx.stop_propagation())
                         .on_mouse_up(button, |_, _, cx| cx.stop_propagation());
@@ -485,13 +488,13 @@ fn ignore_case_switch(find: &Find, cx: &mut Context<TerminalPane>) -> impl IntoE
     let metrics = find.metrics;
     div()
         .id("find-ignore-case")
-        .role(gpui::Role::Switch)
+        .role(runtime::Role::Switch)
         .accessibility_id("find-ignore-case")
         .aria_label(tr!("Ignore Case"))
         .aria_toggled(if find.results.ignore_case {
-            gpui::Toggled::True
+            runtime::Toggled::True
         } else {
-            gpui::Toggled::False
+            runtime::Toggled::False
         })
         .debug_selector(|| "find-ignore-case".into())
         .cursor_pointer()

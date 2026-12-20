@@ -1,18 +1,18 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use gpui::{Bounds, Hsla, Pixels, RenderImage, Window, px};
+use muxy_ui::runtime::{self, Bounds, Color, Pixels, RenderImage, Window, px};
 
 #[derive(Clone, Copy)]
 pub(super) struct Shade {
     pub(super) bounds: Bounds<Pixels>,
-    pub(super) color: Hsla,
+    pub(super) color: Color,
     pub(super) density: u8,
 }
 
 pub(super) fn prepare(
     text: &str,
     bounds: Bounds<Pixels>,
-    color: Hsla,
+    color: Color,
     shades: &mut Vec<Shade>,
 ) -> bool {
     let density = match text {
@@ -133,7 +133,7 @@ pub(super) fn paint(sprites: &[Sprite], window: &mut Window) {
         let _ = window.paint_image(
             sprite.bounds,
             sprite.bounds,
-            gpui::Corners::all(px(0.0)),
+            runtime::Corners::all(px(0.0)),
             sprite.image.clone(),
             0,
             false,
