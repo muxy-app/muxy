@@ -16,6 +16,148 @@ fn redraw(cx: &mut VisualTestContext) {
 }
 
 #[gpui::test]
+fn modal_navigation_wraps_both_ways_without_focusing_the_background(cx: &mut TestAppContext) {
+    use muxy_ui::popover::Popover;
+    use muxy_ui::shortcuts;
+
+    cx.update(|cx| shortcuts::register(shortcuts::defaults(), cx));
+    let container = cx.update(|cx| cx.focus_handle());
+    let first = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let middle = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let last = cx.update(|cx| cx.focus_handle().tab_stop(true));
+    let controls = [first.clone(), middle.clone(), last.clone()];
+    let cx = show(cx, move |style| {
+        let modal = Popover::new(style)
+            .modal(
+                size(px(400.0), px(300.0)),
+                "dialog",
+                "Details",
+                Length::FULL,
+            )
+            .contain_focus(&container)
+            .key_context("Panel")
+            .children(controls.iter().enumerate().map(|(index, focus)| {
+                Stack::new(style)
+                    .id(("field", index))
+                    .track_focus(focus)
+                    .child("Field")
+            }));
+        Stack::new(style)
+            .child(
+                Stack::new(style)
+                    .id("behind")
+                    .tab_stop(true)
+                    .child("Background"),
+            )
+            .child(modal)
+    });
+    cx.update(|window, cx| last.focus(window, cx));
+    for expected in [&first, &middle, &last] {
+        cx.simulate_keystrokes("tab");
+        assert!(cx.update(|window, _| expected.is_focused(window)));
+    }
+    for expected in [&middle, &first, &last] {
+        cx.simulate_keystrokes("shift-tab");
+        assert!(cx.update(|window, _| expected.is_focused(window)));
+    }
+}
+
+#[gpui::test]
+fn tracked_buttons_tab_and_activate_in_either_builder_order(cx: &mut TestAppContext) {
+    use muxy_ui::controls::Button;
+    use muxy_ui::shortcuts;
+
+    cx.update(|cx| shortcuts::register(shortcuts::defaults(), cx));
+    let container = cx.update(|cx| cx.focus_handle());
+    let custom = cx.update(|cx| cx.focus_handle().tab_index(1));
+    let button = cx.update(|cx| cx.focus_handle());
+    let tracked = [custom.clone(), button.clone()];
+    let region = container.clone();
+    let activated = Rc::new(Cell::new(None));
+    let result = activated.clone();
+    let cx = show(cx, move |style| {
+        let first = result.clone();
+        let second = result.clone();
+        Stack::new(style)
+            .contain_focus(&region)
+            .child(
+                Stack::new(style)
+                    .id("custom")
+                    .track_focus(&custom)
+                    .on_activate(move |_, _, _| first.set(Some(0)))
+                    .child("Custom"),
+            )
+            .child(
+                Stack::new(style)
+                    .id("skip")
+                    .tab_stop(false)
+                    .on_activate(|_, _, _| panic!("excluded control activated"))
+                    .child("Skip"),
+            )
+            .child(
+                Button::new(style, "run", "Run")
+                    .on_activate(move |_, _, _| second.set(Some(1)))
+                    .track_focus(&button),
+            )
+    });
+    cx.update(|window, cx| container.focus(window, cx));
+    for (index, handle) in tracked.iter().enumerate() {
+        cx.simulate_keystrokes("tab");
+        assert!(cx.update(|window, _| handle.is_focused(window)));
+        cx.simulate_keystrokes("enter");
+        assert_eq!(activated.take(), Some(index));
+    }
+}
+
+#[gpui::test]
+fn keyboard_activation_skips_disabled_buttons_and_reaches_custom_controls(cx: &mut TestAppContext) {
+    use muxy_ui::components::ActivateButton;
+    use muxy_ui::controls::Button;
+    use muxy_ui::runtime::Window;
+    use muxy_ui::shortcuts;
+
+    cx.update(|cx| {
+        shortcuts::register(shortcuts::defaults(), cx);
+        cx.bind_keys([gpui::KeyBinding::new(
+            "ctrl-k",
+            ActivateButton,
+            Some("Panel && Button"),
+        )]);
+    });
+    let activations = Rc::new(RefCell::new(Vec::new()));
+    let log = activations.clone();
+    let cx = show(cx, move |style| {
+        let standard = log.clone();
+        let custom = log.clone();
+        Stack::new(style)
+            .child(
+                Button::new(style, ("run", 0usize), "Run").on_activate(move |click, _, _| {
+                    standard.borrow_mut().push(("run", click.button));
+                }),
+            )
+            .child(
+                Button::new(style, "blocked", "Unavailable")
+                    .enabled(false)
+                    .on_activate(|_, _, _| panic!("disabled button activated")),
+            )
+            .child(
+                Stack::new(style)
+                    .id("dismiss")
+                    .key_context("Panel")
+                    .on_activate(move |click, _, _| {
+                        custom.borrow_mut().push(("dismiss", click.button));
+                    })
+                    .child("Dismiss"),
+            )
+    });
+    for key in ["enter", "ctrl-k"] {
+        cx.update(Window::focus_next);
+        cx.simulate_keystrokes(key);
+    }
+    assert_eq!(activations.take(), [("run", None), ("dismiss", None)]);
+}
+
+#[gpui::test]
 fn scroll_tracks_input_reveals_children_and_clamps_when_content_shrinks(cx: &mut TestAppContext) {
     let state = ScrollState::new();
     let tracked = state.clone();

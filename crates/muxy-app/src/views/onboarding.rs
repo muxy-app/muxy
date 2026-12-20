@@ -11,6 +11,7 @@ use muxy_ui::accessibility;
 use muxy_ui::color::hsla;
 use muxy_ui::components::{ButtonInteraction, h_flex, v_flex};
 use muxy_ui::controls;
+use muxy_ui::form::FocusTraversal;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, Pixels, Size, Window, px,
 };
@@ -108,7 +109,8 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     .debug_selector(|| "onboarding".into())
     .accessibility_id("onboarding")
     .key_context(super::form::menu_context());
-    let card = super::form::track_focus(card, model, cx)
+    let card = card
+        .contain_focus(&model.overlay_focus)
         .on_action(cx.listener(|model, _: &DismissMenu, _, cx| model.finish_onboarding(cx)))
         .on_action(cx.listener(|model, _: &CloseSubmenu, _, cx| model.step_onboarding(false, cx)))
         .on_action(cx.listener(|model, _: &OpenSubmenu, _, cx| {

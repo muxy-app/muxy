@@ -131,7 +131,7 @@ impl Scroll {
         Self::region(style, id.into(), element, Some(state.clone()))
     }
 
-    fn region(
+    pub(crate) fn region(
         style: &Style,
         id: ElementId,
         element: gpui::Div,

@@ -10,6 +10,31 @@ gpui::actions!(form, [NextControl, PreviousControl]);
 
 pub const KEY_CONTEXT: &str = "Form";
 
+#[doc(hidden)]
+pub trait FocusTraversal: Sized {
+    #[must_use]
+    fn contain_focus(self, container: &FocusHandle) -> Self;
+}
+
+#[doc(hidden)]
+impl FocusTraversal for gpui::Stateful<Div> {
+    fn contain_focus(self, container: &FocusHandle) -> Self {
+        traversal(self.track_focus(container), container)
+    }
+}
+
+pub(crate) fn traversal<E: InteractiveElement>(element: E, container: &FocusHandle) -> E {
+    let next = container.clone();
+    let previous = container.clone();
+    element
+        .on_action(move |_: &NextControl, window, cx| {
+            advance_focus_within(&next, false, window, cx);
+        })
+        .on_action(move |_: &PreviousControl, window, cx| {
+            advance_focus_within(&previous, true, window, cx);
+        })
+}
+
 pub fn advance_focus_within(
     container: &FocusHandle,
     backwards: bool,

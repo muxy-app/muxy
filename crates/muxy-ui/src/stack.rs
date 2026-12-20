@@ -4,12 +4,12 @@ use crate::{
 };
 use gpui::accesskit::Live;
 use gpui::{
-    AccessibleAction, Action, AnyElement, AnyView, App, AppContext, Bounds, ClickEvent,
-    DragMoveEvent, EdgesRefinement, Element, ElementId, Entity, ExternalPaths, FocusHandle,
-    InteractiveElement, IntoElement, KeyContext, KeyDownEvent, KeyUpEvent, Modifiers,
-    ModifiersChangedEvent, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role,
-    ScrollDelta, ScrollSource, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
-    Toggled, TouchPhase, Window, WindowControlArea, div,
+    AccessibleAction, Action, AnyElement, AnyView, App, Bounds, ClickEvent, DragMoveEvent,
+    EdgesRefinement, Element, ElementId, Entity, ExternalPaths, FocusHandle, InteractiveElement,
+    IntoElement, KeyContext, KeyDownEvent, KeyUpEvent, Modifiers, ModifiersChangedEvent,
+    MouseButton, MouseDownEvent, ParentElement, Pixels, Point, Render, Role, ScrollDelta,
+    ScrollSource, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, Toggled,
+    TouchPhase, Window, WindowControlArea, div,
 };
 use std::fmt;
 
@@ -71,6 +71,23 @@ pub struct ClickInfo {
     pub click_count: usize,
 }
 
+pub(crate) fn click_handler(
+    handler: impl Fn(&ClickInfo, &mut Window, &mut App),
+) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
+    move |event, window, cx| {
+        let click = ClickInfo {
+            button: match event {
+                ClickEvent::Mouse(mouse) => Some(mouse.up.button),
+                ClickEvent::Keyboard(_) | ClickEvent::Touch(_) => None,
+            },
+            position: event.position(),
+            modifiers: event.modifiers(),
+            click_count: event.click_count(),
+        };
+        handler(&click, window, cx);
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct ScrollInfo {
     pub position: Point<Pixels>,
@@ -129,10 +146,24 @@ struct Options {
     order: Option<i32>,
     live: Option<Live>,
     focus: Option<FocusHandle>,
+    tab_index: Option<isize>,
     tab_stop: Option<bool>,
+    key_context: Option<Box<KeyContext>>,
 }
 
 impl<S: StackState> Stack<S> {
+    pub(crate) fn from_element(style: &Style, element: S::Element) -> Self {
+        let has_role = element.a11y_role().is_some();
+        Self {
+            style: style.clone(),
+            element,
+            options: Options {
+                has_role,
+                ..Options::default()
+            },
+        }
+    }
+
     fn prepare(&mut self) {
         if self.options.occlude {
             self.element.interactivity().occlude_mouse();
@@ -179,11 +210,12 @@ impl<S: StackState> Element for Stack<S> {
 impl Stack {
     #[track_caller]
     pub fn new(style: &Style) -> Self {
-        Self {
-            style: style.clone(),
-            element: div().flex(),
-            options: Options::default(),
-        }
+        Self::from_element(style, div().flex())
+    }
+
+    #[track_caller]
+    pub fn block(style: &Style) -> Self {
+        Self::from_element(style, div())
     }
 }
 
@@ -284,6 +316,9 @@ macro_rules! identity {
 
         pub fn track_focus(mut self, handle: &FocusHandle) -> Self {
             let mut handle = handle.clone();
+            if let Some(index) = self.options.tab_index {
+                handle = handle.tab_index(index);
+            }
             if let Some(tab_stop) = self.options.tab_stop {
                 handle = handle.tab_stop(tab_stop);
             }
@@ -357,7 +392,11 @@ macro_rules! accessibility {
             if let Some(handle) = self.options.focus.take() {
                 self.track_focus(&handle)
             } else {
-                self.element = self.element.focusable().tab_stop(tab_stop);
+                self.element = match self.options.tab_index {
+                    Some(index) => self.element.tab_index(index),
+                    None => self.element.focusable(),
+                }
+                .tab_stop(tab_stop);
                 self
             }
         }

@@ -1,5 +1,6 @@
 use crate::components::{h_flex, v_flex};
 use crate::theme::{Metrics, Theme};
+use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ElementId, FontWeight, InteractiveElement,
@@ -14,6 +15,75 @@ pub const PADDING: f32 = 4.0;
 pub const ROW_HEIGHT: f32 = 24.0;
 pub const ROW_GAP: f32 = 1.0;
 pub const ROW_PADDING: f32 = 6.0;
+
+#[must_use]
+pub struct Popover<'a> {
+    style: &'a Style,
+    state: Option<ScrollState>,
+}
+
+impl std::fmt::Debug for Popover<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Popover")
+            .field("metrics", &self.style.metrics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Popover<'a> {
+    pub fn new(style: &'a Style) -> Self {
+        Self { style, state: None }
+    }
+
+    pub fn scroll_state(mut self, state: &ScrollState) -> Self {
+        self.state = Some(state.clone());
+        self
+    }
+
+    pub fn surface(&self) -> Stack {
+        Stack::from_element(self.style, surface(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn scroll(&self, id: impl Into<ElementId>) -> Scroll {
+        let panel = surface(&self.style.theme, self.style.metrics);
+        Scroll::region(self.style, id.into(), panel, self.state.clone())
+    }
+
+    pub fn modal(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Scroll {
+        let width = match self.style.length(width) {
+            gpui::Length::Definite(value) => {
+                value.to_pixels(viewport.width.into(), self.style.metrics.rem_size())
+            }
+            gpui::Length::Auto => viewport.width,
+        };
+        let panel = modal_surface(&self.style.theme, self.style.metrics, viewport, width);
+        Scroll::region(self.style, id.into(), panel, self.state.clone())
+            .role(gpui::Role::Dialog)
+            .label(label)
+    }
+
+    pub fn header(&self) -> Stack {
+        Stack::from_element(self.style, header(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn body(&self) -> Stack {
+        Stack::from_element(self.style, body(self.style.metrics))
+    }
+
+    pub fn footer(&self) -> Stack {
+        Stack::from_element(self.style, footer(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn divider(&self) -> Stack {
+        Stack::from_element(self.style, divider(&self.style.theme, self.style.metrics))
+    }
+}
 
 pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
     v_flex()
@@ -50,14 +120,23 @@ pub fn modal_card(
     title: impl Into<gpui::SharedString>,
     width: Pixels,
 ) -> gpui::Stateful<gpui::Div> {
-    surface(theme, metrics)
-        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
+    modal_surface(theme, metrics, window, width)
         .id(id)
         .role(gpui::Role::Dialog)
         .aria_label(title)
+        .overflow_y_scroll()
+}
+
+fn modal_surface(
+    theme: &Theme,
+    metrics: Metrics,
+    window: Size<Pixels>,
+    width: Pixels,
+) -> gpui::Div {
+    surface(theme, metrics)
+        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
         .w(width.min((window.width - px(16.0)).max(px(0.0))))
         .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
-        .overflow_y_scroll()
         .p(metrics.spacing8())
         .gap(metrics.scaled(14.0))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())

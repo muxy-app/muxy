@@ -1,9 +1,9 @@
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
-use muxy_ui::controls;
-use muxy_ui::popover;
+use muxy_ui::controls::Button;
+use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    self, AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px,
+    AnyElement, Context, FontWeight, IntoElement, MouseButton, SharedString, Window, px,
 };
+use muxy_ui::{Identified, Justify, Length, Paint, Space, Stack, Style, Text, TextStyle};
 
 use super::overlays::{Mark, OverlayView, Placement};
 use crate::l10n::{tr, tr_key, translate};
@@ -32,8 +32,8 @@ impl OverlayView for UpdatesPopover {
 }
 
 fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
+    let popover = Popover::new(style);
     let details = model.update_details();
     let separate_server_action = model.server_update_pending()
         && details
@@ -46,66 +46,66 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 )
             });
     let (app, server) = model.update_versions();
-    let width = m
+    let width = style
+        .metrics
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-    let mut panel = popover::surface(theme, m)
-        .id("update-popover")
-        .debug_selector(|| "update-popover".into())
+    let mut panel = popover
+        .scroll("update-popover")
+        .test_selector(|| "update-popover".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .w(width)
-        .max_h((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
-        .overflow_y_scroll()
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .width(width)
+        .max_height(
+            (window.viewport_size().height - style.metrics.status_bar_height() - px(16.0))
+                .max(px(0.0)),
+        )
         .child(
-            popover::header(theme, m)
-                .justify_between()
+            popover
+                .header()
+                .justify(Justify::SpaceBetween)
                 .child(tr!("Muxy updates"))
-                .child(controls::button(
-                    &model.style(),
-                    "close-updates",
-                    controls::Button::secondary(&tr!("Close")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                )),
+                .child(
+                    Button::new(style, "settings-button-close-updates", &tr!("Close"))
+                        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+                ),
         );
-    let mut content = popover::body(m)
-        .child(version_row(tr!("App"), app, model))
-        .child(version_row(tr!("Server"), server, model));
+    let mut content = popover
+        .body()
+        .child(version_row(style, tr!("App"), app))
+        .child(version_row(style, tr!("Server"), server));
     let mut actions = Vec::new();
     if let Some(details) = details {
         content = content
-            .child(div().font_weight(FontWeight::MEDIUM).child(details.label))
             .child(
-                div()
-                    .text_color(if details.failed {
-                        theme.warning
-                    } else {
-                        theme.fg_muted
-                    })
-                    .child(details.description),
+                Text::new(style, details.label)
+                    .text_style(TextStyle::default().weight(FontWeight::MEDIUM)),
+            )
+            .child(
+                Text::new(style, details.description).text_paint(if details.failed {
+                    Paint::Warning
+                } else {
+                    Paint::FgMuted
+                }),
             );
         if let Some((action, label)) = details.action {
             actions.push(action_button(action, label, model, cx));
         }
     } else {
-        content = content.child(
-            div()
-                .text_color(theme.fg_muted)
-                .child(tr!("No pending updates.")),
-        );
+        content =
+            content.child(Text::new(style, tr!("No pending updates.")).text_paint(Paint::FgMuted));
     }
     if separate_server_action {
         content = content
-            .child(popover::divider(theme, m))
+            .child(popover.divider())
             .child(
-                div()
-                    .text_size(m.font_footnote())
-                    .text_color(theme.fg_muted)
-                    .child(tr!("The installed app includes a server update. Restarting the server ends all terminal sessions.")),
+                Text::new(style, tr!("The installed app includes a server update. Restarting the server ends all terminal sessions."))
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::FgMuted),
             );
         let (action, label) = model.server_update_action();
         actions.push(action_button(action, label, model, cx));
@@ -120,7 +120,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     }
     panel = panel.child(content);
     if !actions.is_empty() {
-        panel = panel.child(popover::footer(theme, m).flex_wrap().children(actions));
+        panel = panel.child(popover.footer().wrap(true).children(actions));
     }
     panel.into_any_element()
 }
@@ -130,38 +130,36 @@ fn action_button(
     label: &'static str,
     model: &AppModel,
     cx: &mut Context<AppModel>,
-) -> AnyElement {
+) -> Stack<Identified> {
     let id = match action {
         UpdateAction::RestartServer | UpdateAction::RetryServer => "server-update-action",
         UpdateAction::Connect => "connect-update-action",
         UpdateAction::CancelSchedule => "cancel-scheduled-update",
         _ => "update-action",
     };
-    controls::button(
+    Button::new(
         &model.style(),
-        id,
-        controls::Button::secondary(&translate(label)).enabled(model.update_action_enabled(action)),
-        cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)),
+        format!("settings-button-{id}"),
+        &translate(label),
     )
-    .debug_selector(move || id.into())
-    .into_any_element()
+    .enabled(model.update_action_enabled(action))
+    .test_selector(move || id.into())
+    .on_activate(cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)))
 }
 
-fn version_row(
-    label: runtime::SharedString,
-    version: String,
-    model: &AppModel,
-) -> impl IntoElement {
-    let m = model.metrics;
-    div()
-        .flex()
-        .gap(m.spacing6())
-        .child(div().w(m.scaled(44.0)).flex_none().child(label))
+fn version_row(style: &Style, label: SharedString, version: String) -> Stack {
+    Stack::new(style)
+        .gap(Space::S6)
         .child(
-            div()
-                .min_w(px(0.0))
-                .text_size(m.font_footnote())
-                .text_color(model.theme.fg_muted)
-                .child(version),
+            Text::new(style, label)
+                .width(Length::scaled(44.0))
+                .into_element()
+                .shrink(0.0),
+        )
+        .child(
+            Text::new(style, version)
+                .min_width(Length::ZERO)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted),
         )
 }

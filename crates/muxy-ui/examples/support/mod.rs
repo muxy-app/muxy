@@ -3,7 +3,7 @@ use muxy_ui::runtime::{
     AppContext, Context, IntoElement, Render, Window, WindowOptions, application,
 };
 use muxy_ui::theme::{ColorScheme, Metrics, Theme};
-use muxy_ui::{Align, Justify, Paint, Stack, Style, TextStyle};
+use muxy_ui::{Align, Justify, Paint, Stack, Style, TextStyle, shortcuts};
 use std::io::Write;
 use std::rc::Rc;
 
@@ -28,6 +28,7 @@ impl<E: IntoElement, F: Fn(&Style) -> E + 'static> Render for Example<F> {
 
 pub(super) fn run<E: IntoElement>(render: impl Fn(&Style) -> E + 'static) {
     application().with_assets(Assets::default()).run(move |cx| {
+        shortcuts::register(shortcuts::defaults(), cx);
         cx.on_window_closed(|cx, _| cx.quit()).detach();
         let open = cx.open_window(WindowOptions::default(), move |_, cx| {
             cx.new(|_| Example {

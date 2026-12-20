@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use muxy_app_core::Direction;
+use muxy_app_core::settings::InterfaceSize;
 use muxy_protocol::{GitAction, GitReply, GitRequest, ServerPath};
 use muxy_ui::runtime::{self, HeadlessAppContext, WindowHandle, point};
 
@@ -105,6 +106,43 @@ fn connect(model: &mut AppModel, panes: [PaneId; 4], cx: &mut Context<AppModel>)
     );
 }
 
+fn hold_tab_shortcut(model: &mut AppModel, cx: &mut Context<AppModel>) {
+    let held = Keystroke::parse_with_os("cmd-1", crate::OS)
+        .expect("tab shortcut")
+        .modifiers;
+    model.shortcut_hints.held = held;
+    model.update_shortcut_hints(held, cx);
+}
+
+fn show_tip(model: &mut AppModel, cx: &mut Context<AppModel>) {
+    model.tips = crate::model::tips::Tips::starting_at(0);
+    model.show_tip(cx);
+}
+
+fn show_updates(model: &mut AppModel, window: &mut Window, cx: &mut Context<AppModel>) {
+    model.updates.server = Some(muxy_protocol::ServerInfo::current());
+    model.updates.ready = Some(crate::updater::PreparedUpdate::fixture());
+    model.toggle_update_popover(window, cx);
+}
+
+fn pane_status(model: &mut AppModel, state: PaneState, cx: &mut Context<AppModel>) {
+    let pane = model.active_pane().expect("active pane");
+    model
+        .terminal(&pane)
+        .expect("terminal")
+        .view
+        .update(cx, |pane, cx| {
+            pane.state = state;
+            cx.notify();
+        });
+    cx.notify();
+}
+
+const EXITED: PaneState = PaneState::Exited {
+    reason: Some(ExitReason::Exited(1)),
+    unavailable: false,
+};
+
 struct Screens<'a> {
     cx: HeadlessAppContext,
     window: WindowHandle<AppModel>,
@@ -166,6 +204,64 @@ impl Screens<'_> {
         self.update(|model, _, cx| {
             model.dismiss_overlay(cx);
         });
+    }
+
+    fn workspace_details(&mut self, tab: TabId) {
+        self.update(|model, _, cx| hold_tab_shortcut(model, cx));
+        self.capture("shortcut-hints");
+        self.update(|model, _, cx| {
+            model.shortcut_hints.held = Modifiers::default();
+            model.update_shortcut_hints(Modifiers::default(), cx);
+            pane_status(model, EXITED, cx);
+        });
+        self.capture("exited");
+        self.update(|model, _, cx| {
+            pane_status(model, PaneState::Live, cx);
+            show_tip(model, cx);
+        });
+        self.capture("tip");
+        let viewport = self.visual.update(|window, _| window.viewport_size());
+        self.visual.simulate_resize(size(px(360.), viewport.height));
+        self.update(|model, _, cx| {
+            model.appearance.interface_size = InterfaceSize::Huge;
+            model.refresh_theme(cx);
+        });
+        self.capture("tip-narrow");
+        self.visual.simulate_resize(viewport);
+        self.update(|model, _, cx| {
+            model.appearance.interface_size = model.settings.appearance.interface_size;
+            model.refresh_theme(cx);
+            model.hide_tip(cx);
+        });
+        self.cx.advance_clock(Duration::from_millis(500));
+        self.updates();
+        let dialog = self
+            .window
+            .update(&mut self.cx, |model, _, cx| model.confirm_close(tab, cx))
+            .expect("confirmation");
+        self.capture("confirm-parent");
+        self.update(|model, _, cx| model.dismiss_dialog(dialog, cx));
+        self.draw();
+    }
+
+    fn updates(&mut self) {
+        let saved = self
+            .window
+            .update(&mut self.cx, |model, _, _| {
+                std::mem::take(&mut model.updates)
+            })
+            .expect("updater");
+        self.overlay("updates", show_updates);
+        self.overlay("updates-idle", |model, window, cx| {
+            model.updates.ready = None;
+            model.toggle_update_popover(window, cx);
+        });
+        self.overlay("updates-failed", |model, window, cx| {
+            model.server_update_control_started(true);
+            model.update_connect_failed();
+            model.toggle_update_popover(window, cx);
+        });
+        self.update(|model, _, _| model.updates = saved);
     }
 
     fn pickers(&mut self, requests: &std::sync::mpsc::Receiver<(u64, Work)>) {
@@ -306,6 +402,9 @@ impl Screens<'_> {
         self.overlay("remote-server", |model, _, cx| {
             model.open_server_form(Some(model.settings.servers[0].id), cx);
         });
+        self.overlay("server-password", |model, _, cx| {
+            model.ask_password(model.settings.servers[0].id, cx);
+        });
         self.overlay("pair", |model, _, cx| model.open_pair_form(None, cx));
 
         self.overlay("git-branches", |model, _, cx| {
@@ -357,11 +456,7 @@ fn render_screens() {
     let folder = PathBuf::from(std::env::var_os("MUXY_SHOTS").expect("set MUXY_SHOTS"));
     std::fs::create_dir_all(&folder).expect("screenshot directory");
     for scheme in ["dark", "light"] {
-        let mut cx = HeadlessAppContext::with_platform(
-            Arc::new(gpui_platform_apple::AppleTextSystem::new()),
-            Arc::new(crate::assets::BUNDLED),
-            runtime::current_headless_renderer,
-        );
+        let mut cx = runtime::headless_app(Arc::new(crate::assets::BUNDLED));
         let (state, tab, panes) = workspace_state();
         let remote = ServerId::new();
         let mut server = servers::entry(remote, "Build server");
@@ -404,6 +499,7 @@ fn render_screens() {
             );
         });
         screens.capture("workspace");
+        screens.workspace_details(tab);
         screens.overlays(tab);
         screens.pickers(&requests);
         screens.update(|model, window, cx| {
@@ -426,24 +522,7 @@ fn render_screens() {
         });
         screens.capture("agents");
         screens.update(AppModel::toggle_agents_panel);
-        screens.update(|model, _, cx| {
-            model.show_toast(
-                "Settings saved".into(),
-                Some("Your changes have been applied.".into()),
-                cx,
-            );
-        });
-        screens.capture("toast");
-        screens.update(|model, _, _| model.notice = None);
-        screens.update(|model, _, cx| {
-            model.fail_detail(
-                "Could not push to origin".into(),
-                "remote: Permission to muxy/website.git denied.\nfatal: unable to access the repository: The requested URL returned error: 403",
-                cx,
-            );
-        });
-        screens.capture("error-toast");
-        screens.update(|model, _, cx| model.dismiss_problem(cx));
+        screens.banners();
         screens.settings();
         screens.update(|model, _, cx| model.open_onboarding(cx));
         screens.draw();
@@ -456,6 +535,42 @@ fn render_screens() {
 }
 
 impl Screens<'_> {
+    fn banners(&mut self) {
+        self.update(|model, _, cx| {
+            model.show_toast(
+                "Settings saved".into(),
+                Some("Your changes have been applied.".into()),
+                cx,
+            );
+        });
+        self.capture("toast");
+        self.update(|model, _, _| {
+            model.notice = None;
+            model.set_configuration_error(Some("Could not load terminal settings".into()));
+        });
+        self.capture("warning-toast");
+        self.update(|model, _, cx| {
+            model.set_configuration_error(None);
+            model.fail_detail(
+                "Could not push to origin".into(),
+                "remote: Permission to muxy/website.git denied.\nfatal: unable to access the repository: The requested URL returned error: 403",
+                cx,
+            );
+        });
+        self.capture("error-toast");
+        let dismiss = self
+            .visual
+            .debug_bounds("dismiss-workspace-toast")
+            .expect("dismiss button");
+        self.visual
+            .simulate_mouse_move(dismiss.center(), None, Modifiers::default());
+        self.cx.advance_clock(Duration::from_millis(300));
+        self.capture("dismiss-tooltip");
+        self.visual
+            .simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::default());
+        self.update(|model, _, cx| model.dismiss_problem(cx));
+    }
+
     fn settings(&mut self) {
         pump_until(&mut self.visual, |_| {
             self.window

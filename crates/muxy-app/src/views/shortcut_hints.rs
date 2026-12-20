@@ -1,12 +1,8 @@
-use muxy_ui::components::h_flex;
 use std::time::Duration;
 
-use gpui::{ParentElement, Styled};
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::runtime::{
-    self, AnyElement, Context, FontWeight, IntoElement, Modifiers, Pixels, Task,
-};
+use muxy_ui::runtime::{self, Context, Modifiers, Task};
 
 use crate::model::AppModel;
 
@@ -116,19 +112,4 @@ impl AppModel {
         }
         tracking
     }
-}
-
-pub(super) fn badge(label: String, size: Pixels, model: &AppModel) -> AnyElement {
-    let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
-    h_flex()
-        .flex_none()
-        .justify_center()
-        .size(size)
-        .rounded(size * 0.25)
-        .bg(model.theme.accent)
-        .text_color(model.theme.bg)
-        .text_size(size * scale)
-        .font_weight(FontWeight::BOLD)
-        .child(label)
-        .into_any_element()
 }

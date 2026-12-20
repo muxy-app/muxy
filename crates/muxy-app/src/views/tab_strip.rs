@@ -441,7 +441,7 @@ fn tab_cell(
     let glyph = if let Some(label) = shortcut {
         Stack::new(&style)
             .test_selector(move || format!("tab-shortcut-{index}"))
-            .child(super::shortcut_hints::badge(label, size, model))
+            .child(muxy_ui::shortcuts::KeyHint::new(&style, label, size))
             .into_any_element()
     } else {
         let foreground = style.paint(foreground);

@@ -10,6 +10,7 @@ use gpui::{
 gpui::actions!(button, [ActivateButton]);
 
 pub const BUTTON_CONTEXT: &str = "Button";
+pub(crate) const BUTTON_TAB_INDEX: isize = 0;
 
 pub fn h_flex() -> gpui::Div {
     div().flex().items_center()
@@ -34,16 +35,25 @@ impl ButtonInteraction for gpui::Stateful<gpui::Div> {
         self,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let on_click = std::rc::Rc::new(on_click);
-        let on_key = on_click.clone();
-        self.key_context(BUTTON_CONTEXT)
-            .tab_index(0)
-            .on_action(move |_: &ActivateButton, window, cx| {
-                on_key(&ClickEvent::default(), window, cx);
-                cx.stop_propagation();
-            })
-            .on_press(move |event, window, cx| on_click(event, window, cx))
+        activate(
+            self.key_context(BUTTON_CONTEXT).tab_index(BUTTON_TAB_INDEX),
+            on_click,
+        )
     }
+}
+
+pub(crate) fn activate(
+    button: gpui::Stateful<gpui::Div>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let on_click = std::rc::Rc::new(on_click);
+    let on_key = on_click.clone();
+    button
+        .on_action(move |_: &ActivateButton, window, cx| {
+            on_key(&ClickEvent::default(), window, cx);
+            cx.stop_propagation();
+        })
+        .on_press(move |event, window, cx| on_click(event, window, cx))
 }
 
 #[derive(IntoElement, Debug)]
@@ -190,10 +200,8 @@ impl IconButton {
         self.on_click = Some(Box::new(handler));
         self
     }
-}
 
-impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    pub(crate) fn into_button(self) -> gpui::Stateful<gpui::Div> {
         let group = SharedString::from(format!("icon-button-{}", self.id));
         let accessibility_id = self
             .accessibility_id
@@ -235,10 +243,15 @@ impl RenderOnce for IconButton {
     }
 }
 
+impl RenderOnce for IconButton {
+    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+        self.into_button()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Tooltip {
     text: SharedString,
-    metrics: Option<Metrics>,
     background: Hsla,
     foreground: Hsla,
     border: Hsla,
@@ -246,13 +259,6 @@ pub struct Tooltip {
 }
 
 impl Tooltip {
-    pub(crate) fn styled(text: impl Into<SharedString>, style: &crate::Style) -> Self {
-        Self {
-            metrics: Some(style.metrics),
-            ..Self::themed(text, &style.theme)
-        }
-    }
-
     pub fn themed(text: impl Into<SharedString>, theme: &Theme) -> Self {
         Self::new(text, theme.raised(), theme.fg, theme.border, theme.bg)
     }
@@ -266,7 +272,6 @@ impl Tooltip {
     ) -> Self {
         Self {
             text: text.into(),
-            metrics: None,
             background,
             foreground,
             border,
@@ -295,7 +300,7 @@ impl Tooltip {
 
 impl Render for Tooltip {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
-        self.surface(self.metrics.unwrap_or_else(|| Metrics::of_window(window)))
+        self.surface(Metrics::of_window(window))
     }
 }
 

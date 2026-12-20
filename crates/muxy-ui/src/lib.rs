@@ -91,6 +91,7 @@ pub mod webview;
 )]
 pub mod browser;
 
+pub use element::empty;
 pub use identity::AppIdentity;
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{

@@ -2,12 +2,13 @@ use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::theme::{Theme, contrast_ratio};
-use crate::{BorderWidth, Radius, Space, TextStyle};
+use crate::{BorderWidth, ClickInfo, Identified, Radius, Space, Stack, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Entity, Focusable, FontWeight, Hsla,
-    InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point,
-    Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas, div, px,
+    AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
+    FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Toggled, Window, canvas,
+    div, px,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -174,7 +175,8 @@ pub enum ButtonKind {
 }
 
 #[derive(Clone, Copy, Debug)]
-pub struct Button<'a> {
+pub struct Button<'a, Target = ()> {
+    target: Target,
     kind: ButtonKind,
     label: &'a str,
     name: Option<&'a str>,
@@ -184,19 +186,20 @@ pub struct Button<'a> {
 
 impl<'a> Button<'a> {
     pub fn primary(label: &'a str) -> Self {
-        Self::new(ButtonKind::Primary, label)
+        Self::config(ButtonKind::Primary, label)
     }
 
     pub fn secondary(label: &'a str) -> Self {
-        Self::new(ButtonKind::Secondary, label)
+        Self::config(ButtonKind::Secondary, label)
     }
 
     pub fn danger(label: &'a str) -> Self {
-        Self::new(ButtonKind::Danger, label)
+        Self::config(ButtonKind::Danger, label)
     }
 
-    fn new(kind: ButtonKind, label: &'a str) -> Self {
+    fn config(kind: ButtonKind, label: &'a str) -> Self {
         Self {
+            target: (),
             kind,
             label,
             name: None,
@@ -204,7 +207,9 @@ impl<'a> Button<'a> {
             enabled: true,
         }
     }
+}
 
+impl<'a, Target> Button<'a, Target> {
     #[must_use]
     pub fn named(mut self, name: &'a str) -> Self {
         self.name = Some(name);
@@ -224,12 +229,93 @@ impl<'a> Button<'a> {
     }
 }
 
+#[must_use]
+pub struct ButtonTarget<'a> {
+    style: &'a Style,
+    id: ElementId,
+    preserve_focus: bool,
+    selector: Option<String>,
+}
+
+impl std::fmt::Debug for ButtonTarget<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ButtonTarget")
+            .field("id", &self.id)
+            .field("metrics", &self.style.metrics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Button<'a, ButtonTarget<'a>> {
+    pub fn new(style: &'a Style, id: impl Into<ElementId>, label: &'a str) -> Self {
+        Self {
+            target: ButtonTarget {
+                style,
+                id: id.into(),
+                preserve_focus: false,
+                selector: None,
+            },
+            kind: ButtonKind::Secondary,
+            label,
+            name: None,
+            icon: None,
+            enabled: true,
+        }
+    }
+
+    #[must_use]
+    pub fn kind(mut self, kind: ButtonKind) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    #[must_use]
+    pub fn preserve_focus(mut self) -> Self {
+        self.target.preserve_focus = true;
+        self
+    }
+
+    #[must_use]
+    pub fn test_selector(mut self, selector: impl FnOnce() -> String) -> Self {
+        self.target.selector = cfg!(all(debug_assertions, feature = "test-support")).then(selector);
+        self
+    }
+
+    pub fn on_activate(
+        self,
+        handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        let style = self.target.style;
+        let element = button_surface(style, self.target.id.clone(), &self);
+        Stack::from_element(style, element)
+            .when_some(self.target.selector, |button, selector| {
+                button.test_selector(|| selector)
+            })
+            .when(self.enabled, |button| button.on_activate(handler))
+            .when(self.target.preserve_focus, |button| {
+                button.on_press(MouseButton::Left, |_, window, _| window.prevent_default())
+            })
+    }
+}
+
 pub fn button(
     style: &Style,
     id: &str,
     button: Button,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
+    button_surface(style, format!("settings-button-{id}").into(), &button)
+        .when(button.enabled, |element| {
+            element.button_interaction(on_click)
+        })
+}
+
+fn button_surface(
+    style: &Style,
+    id: ElementId,
+    button: &Button<'_, impl Sized>,
+) -> gpui::Stateful<gpui::Div> {
+    let accessibility_id = id.to_string();
     let Style { theme, metrics } = style;
     let (background, border, foreground, focus) = match button.kind {
         ButtonKind::Primary => (
@@ -245,9 +331,9 @@ pub fn button(
         .weight(FontWeight::MEDIUM)
         .paint(foreground);
     h_flex()
-        .id(SharedString::from(format!("settings-button-{id}")))
+        .id(id)
         .role(Role::Button)
-        .accessibility_id(format!("settings-button-{id}"))
+        .accessibility_id(accessibility_id)
         .aria_label(button.name.unwrap_or(button.label).to_owned())
         .aria_disabled(!button.enabled)
         .flex_none()
@@ -272,7 +358,6 @@ pub fn button(
                     }
                 })
                 .focus(|style| style.border_color(focus))
-                .button_interaction(on_click)
         })
         .when_some(button.icon, |element, icon| {
             element.child(IconGlyph::new(icon, metrics.font_footnote(), foreground))
@@ -285,6 +370,37 @@ pub fn button(
                     .child(SharedString::from(button.label.to_owned())),
             )
         })
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct IconButton(Stack<Identified>);
+
+impl IconButton {
+    pub fn new(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        icon: Icon,
+    ) -> Self {
+        let button = crate::components::IconButton::new(
+            id,
+            name,
+            icon,
+            style.metrics.icon_sm(),
+            style.metrics.control_small(),
+            style.theme.fg_dim,
+            style.theme.fg,
+        );
+        Self(Stack::from_element(style, button.into_button()))
+    }
+
+    pub fn on_activate(
+        self,
+        handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        self.0.on_activate(handler)
+    }
 }
 
 pub fn picker_trigger(
@@ -627,7 +743,7 @@ pub fn text_field(
 
 pub fn search_field(
     style: &Style,
-    id: impl Into<gpui::ElementId>,
+    id: impl Into<ElementId>,
     input: &Entity<TextInput>,
 ) -> gpui::Stateful<gpui::Div> {
     let Style { theme, metrics } = style;
@@ -704,6 +820,29 @@ mod tests {
         let mut node = gpui::accesskit::Node::new(Role::Unknown);
         element.write_a11y_info(&mut node);
         (element.a11y_role(), node)
+    }
+
+    #[gpui::test]
+    fn button_identity_survives_disabling_while_accessible_activation_stops(
+        cx: &mut TestAppContext,
+    ) {
+        cx.update(|_| {
+            let style = Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            );
+            let id = ElementId::from(("operation", 7usize));
+            let author_id = id.to_string();
+            for enabled in [true, false] {
+                let button = Button::new(&style, id.clone(), "Run")
+                    .enabled(enabled)
+                    .on_activate(|_, _, _| {});
+                let (_, node) = node_of(&button);
+                assert_eq!(node.author_id(), Some(author_id.as_str()));
+                assert_eq!(node.is_disabled(), !enabled);
+                assert_eq!(node.supports_action(AccessibleAction::Click), enabled);
+            }
+        });
     }
 
     #[gpui::test]

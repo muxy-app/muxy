@@ -64,3 +64,8 @@ macro_rules! forward_element {
 }
 
 pub(crate) use forward_element;
+
+pub fn empty() -> gpui::AnyElement {
+    use gpui::IntoElement;
+    gpui::div().into_any_element()
+}

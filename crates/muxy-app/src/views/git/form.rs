@@ -31,7 +31,7 @@ pub(crate) fn render(
         tr!("New Branch")
     };
     let mut view = traversal(
-        modal(model, window, "git-form-scroll", title).debug_selector(|| "git-form".into()),
+        modal(model, window, "git-form-scroll", title).test_selector(|| "git-form".into()),
         model,
         cx,
     );

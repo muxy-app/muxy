@@ -81,7 +81,7 @@ impl Default for Tips {
 }
 
 impl Tips {
-    fn starting_at(seed: u64) -> Self {
+    pub(super) fn starting_at(seed: u64) -> Self {
         Self {
             index: usize::try_from(seed % TIPS.len() as u64).unwrap_or_default(),
             toast: None,

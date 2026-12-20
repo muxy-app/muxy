@@ -68,7 +68,6 @@ src/model/tests/projects.rs 21
 src/model/tests/proxy.rs 7
 src/model/tests/quick_terminal.rs 14
 src/model/tests/remote_parity.rs 1
-src/model/tests/screenshots.rs 1
 src/model/tests/servers.rs 8
 src/model/tests/session_links.rs 7
 src/model/tests/session_names.rs 1
@@ -95,18 +94,14 @@ src/views/agent_sessions.rs 1
 src/views/agent_sessions/filters.rs 2
 src/views/agent_sessions/rows.rs 2
 src/views/agents_panel.rs 11
-src/views/banners.rs 1
 src/views/browser/mod.rs 4
 src/views/browser/pages.rs 2
 src/views/browser/toolbar.rs 9
-src/views/cached.rs 1
 src/views/clients.rs 4
 src/views/composer.rs 2
 src/views/composer/layout.rs 3
-src/views/disconnected.rs 2
 src/views/floating.rs 1
 src/views/floating_tab.rs 1
-src/views/form.rs 1
 src/views/git/ai_provider.rs 2
 src/views/git/form.rs 1
 src/views/git/pr.rs 2
@@ -166,7 +161,6 @@ src/views/settings/slider.rs 1
 src/views/settings/tab.rs 2
 src/views/settings/terminal.rs 1
 src/views/settings/terminal_lists.rs 6
-src/views/shortcut_hints.rs 1
 src/views/sidebar.rs 18
 src/views/sidebar/island.rs 1
 src/views/sidebar/resize.rs 2
@@ -200,12 +194,10 @@ src/views/terminal/pane/tests/selection.rs 2
 src/views/terminal/pane/tests/server_input.rs 8
 src/views/terminal/pane/tests/session_size.rs 1
 src/views/terminal/pane/tests/settle.rs 6
-src/views/tips.rs 3
 src/views/titlebar.rs 4
 src/views/titlebar/frame.rs 1
 src/views/titlebar/linux.rs 1
 src/views/titlebar/windows.rs 1
-src/views/updates.rs 1
 src/views/webview/input.rs 1
 src/views/webview/mod.rs 9
 src/views/webview/modal.rs 1

@@ -1316,7 +1316,11 @@ fn project_row(
         |label| {
             div()
                 .debug_selector(move || format!("project-shortcut-{id}"))
-                .child(super::shortcut_hints::badge(label, tile_size(model), model))
+                .child(muxy_ui::shortcuts::KeyHint::new(
+                    &model.style(),
+                    label,
+                    tile_size(model),
+                ))
                 .into_any_element()
         },
     );

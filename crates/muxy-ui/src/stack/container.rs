@@ -261,8 +261,29 @@ macro_rules! interactions {
         where
             C::Error: fmt::Display,
         {
-            self.element = self.element.key_context(context);
+            match context.try_into() {
+                Ok(context) => {
+                    let combined = self
+                        .options
+                        .key_context
+                        .get_or_insert_with(Default::default);
+                    combined.extend(&context);
+                    self.element = self.element.key_context((**combined).clone());
+                }
+                Err(error) => {
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr(), "Invalid key context: {error}");
+                }
+            }
             self
+        }
+
+        pub fn contain_focus(self, container: &FocusHandle) -> Self {
+            let mut region = self
+                .track_focus(container)
+                .key_context(crate::form::KEY_CONTEXT);
+            region.element = crate::form::traversal(region.element, container);
+            region
         }
 
         pub fn on_action<A: Action>(
@@ -345,19 +366,19 @@ macro_rules! identified_interactions {
             mut self,
             handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
         ) -> Self {
-            self.element = self.element.on_click(move |event, window, cx| {
-                let click = ClickInfo {
-                    button: match event {
-                        ClickEvent::Mouse(mouse) => Some(mouse.up.button),
-                        ClickEvent::Keyboard(_) | ClickEvent::Touch(_) => None,
-                    },
-                    position: event.position(),
-                    modifiers: event.modifiers(),
-                    click_count: event.click_count(),
-                };
-                handler(&click, window, cx);
-            });
+            self.element = self.element.on_click(click_handler(handler));
             self
+        }
+
+        pub fn on_activate(
+            mut self,
+            handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = crate::components::activate(self.element, click_handler(handler));
+            self.options.tab_index = Some(crate::components::BUTTON_TAB_INDEX);
+            let tab_stop = self.options.tab_stop.unwrap_or(true);
+            self.tab_stop(tab_stop)
+                .key_context(crate::components::BUTTON_CONTEXT)
         }
 
         pub fn on_hover(
@@ -378,8 +399,8 @@ macro_rules! identified_interactions {
         }
 
         pub fn tooltip(self, text: impl Into<SharedString>) -> Self {
-            let tooltip = crate::components::Tooltip::styled(text, &self.style);
-            self.tooltip_view(move |_, cx| cx.new(|_| tooltip.clone()).into())
+            let tooltip = crate::components::tooltip(text, &self.style.theme);
+            self.tooltip_view(tooltip)
         }
 
         pub fn tooltip_view(

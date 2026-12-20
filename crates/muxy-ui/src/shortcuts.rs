@@ -1,6 +1,45 @@
-use gpui::{Action, App, KeyBinding, SharedString};
+use gpui::{Action, App, FontWeight, IntoElement, KeyBinding, Pixels, SharedString};
 
-use crate::{components, form, menu, picker, text_input};
+use crate::{
+    Align, Justify, Paint, Radius, Stack, Style, TextStyle, components, form, menu, picker,
+    text_input,
+};
+
+#[derive(Debug)]
+#[must_use]
+pub struct KeyHint(Stack);
+
+impl KeyHint {
+    pub fn new(style: &Style, label: impl Into<SharedString>, size: Pixels) -> Self {
+        let label = label.into();
+        let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
+        Self(
+            Stack::new(style)
+                .align(Align::Center)
+                .shrink(0.0)
+                .justify(Justify::Center)
+                .width(size)
+                .height(size)
+                .radius(Radius::px(f32::from(size) * 0.25))
+                .background(Paint::Accent)
+                .text_paint(Paint::Bg)
+                .text_style(
+                    TextStyle::default()
+                        .size((size * scale).into())
+                        .weight(FontWeight::BOLD),
+                )
+                .child(label),
+        )
+    }
+}
+
+impl IntoElement for KeyHint {
+    type Element = Stack;
+
+    fn into_element(self) -> Self::Element {
+        self.0
+    }
+}
 
 #[derive(Debug)]
 pub struct Binding {

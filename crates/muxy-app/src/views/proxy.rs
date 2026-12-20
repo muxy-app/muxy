@@ -3,7 +3,7 @@ use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
 use muxy_ui::accessibility;
 use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
 use muxy_ui::controls::{self, Choice};
-use muxy_ui::form::{labeled, labeled_toggle, message};
+use muxy_ui::form::{FocusTraversal, labeled, labeled_toggle, message};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover;
 use muxy_ui::runtime::{
@@ -157,7 +157,8 @@ fn render(
         .aria_label(tr!("Proxy"))
         .debug_selector(|| "proxy-popover".into())
         .key_context(form::menu_context());
-    form::track_focus(surface, model, cx)
+    surface
+        .contain_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )

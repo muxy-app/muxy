@@ -1,11 +1,11 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Div, FontWeight, Hsla, InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement,
-    Styled, div, px, relative,
+    Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    StatefulInteractiveElement, Styled, div, px, relative,
 };
 
 use crate::{
-    accessibility::Announcement,
+    Identified, LiveRegion, Stack, Style,
     components::{IconGlyph, h_flex, v_flex},
     icon::Icon,
     theme::{Elevation, Metrics, Theme},
@@ -18,20 +18,47 @@ pub enum ToastKind {
     Error,
 }
 
-pub fn announced(
-    element: Stateful<Div>,
-    kind: ToastKind,
-    message: &str,
-    body: Option<&str>,
-) -> Announcement {
-    let text = match body {
+fn announcement(message: &str, body: Option<&str>) -> String {
+    match body {
         Some(body) => format!("{message}\n{body}"),
         None => message.to_owned(),
-    };
-    crate::accessibility::announced(element, text, kind != ToastKind::Success)
+    }
 }
 
-pub fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, m: Metrics) -> Div {
+#[derive(Debug)]
+#[must_use]
+pub struct Banner(Stack<Identified>);
+
+impl Banner {
+    pub fn new(
+        style: &Style,
+        id: impl Into<gpui::ElementId>,
+        kind: ToastKind,
+        message: &str,
+        body: Option<&str>,
+    ) -> Self {
+        let card = toast(kind, message, body, &style.theme, style.metrics);
+        Self(
+            Stack::from_element(style, card)
+                .id(id)
+                .label(announcement(message, body))
+                .live_region(match kind {
+                    ToastKind::Success => LiveRegion::Polite,
+                    ToastKind::Warning | ToastKind::Error => LiveRegion::Assertive,
+                }),
+        )
+    }
+}
+
+impl IntoElement for Banner {
+    type Element = Stack<Identified>;
+
+    fn into_element(self) -> Self::Element {
+        self.0
+    }
+}
+
+fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, m: Metrics) -> Div {
     match kind {
         ToastKind::Success => notice(message, body, theme, m),
         ToastKind::Warning => problem(Icon::Alert, theme.warning, message, body, theme, m),
@@ -156,25 +183,29 @@ mod tests {
     use gpui::Element;
     use gpui::accesskit::{Live, Node, Role};
 
-    fn node_of(kind: ToastKind, body: Option<&str>) -> Node {
-        let mut node = Node::new(Role::Unknown);
-        announced(div().id("toast"), kind, "Saved", body).write_a11y_info(&mut node);
-        node
-    }
-
-    #[test]
-    fn problems_interrupt_and_read_their_body() {
-        for kind in [ToastKind::Warning, ToastKind::Error] {
-            let node = node_of(kind, Some("Disk full"));
-            assert_eq!(node.live(), Some(Live::Assertive));
-            assert_eq!(node.label(), Some("Saved\nDisk full"));
-        }
-    }
-
-    #[test]
-    fn a_success_waits_its_turn() {
-        let node = node_of(ToastKind::Success, None);
-        assert_eq!(node.live(), Some(Live::Polite));
-        assert_eq!(node.label(), Some("Saved"));
+    #[gpui::test]
+    fn banners_announce_the_full_detail_with_the_right_urgency(cx: &mut gpui::TestAppContext) {
+        use crate::theme::ColorScheme;
+        cx.update(|_| {
+            let style = Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            );
+            for (kind, role, urgency) in [
+                (ToastKind::Success, Role::Status, Live::Polite),
+                (ToastKind::Warning, Role::Alert, Live::Assertive),
+                (ToastKind::Error, Role::Alert, Live::Assertive),
+            ] {
+                let message = "Backup";
+                let detail = "Drive A\nDrive B";
+                let banner =
+                    Banner::new(&style, "result", kind, message, Some(detail)).into_element();
+                let mut node = Node::new(banner.a11y_role().expect("role"));
+                banner.write_a11y_info(&mut node);
+                assert_eq!(node.role(), role);
+                assert_eq!(node.live(), Some(urgency));
+                assert_eq!(node.label(), Some(format!("{message}\n{detail}").as_str()));
+            }
+        });
     }
 }
