@@ -89,11 +89,11 @@ mod views {
     pub(crate) mod workspace;
     pub(crate) mod worktree_picker;
 
-    pub(crate) fn render_image(mut pixels: image::RgbaImage) -> gpui::RenderImage {
+    pub(crate) fn render_image(mut pixels: image::RgbaImage) -> muxy_ui::runtime::RenderImage {
         for pixel in pixels.pixels_mut() {
             pixel.0.swap(0, 2);
         }
-        gpui::RenderImage::new([image::Frame::new(pixels)])
+        muxy_ui::runtime::RenderImage::new([image::Frame::new(pixels)])
     }
 }
 
@@ -102,8 +102,8 @@ use std::io::{self, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
 
-use gpui::{
-    App, AppContext, Bounds, Menu, MenuItem, OsAction, SystemMenuType, TitlebarOptions,
+use muxy_ui::runtime::{
+    self, App, AppContext, Bounds, Menu, MenuItem, OsAction, SystemMenuType, TitlebarOptions,
     WindowBackgroundAppearance, WindowBounds, WindowOptions, point, px, size,
 };
 
@@ -130,12 +130,12 @@ use views::workspace::{
     ToggleZoomPane, Zoom, bind_keys,
 };
 
-const OS: gpui::OperatingSystem = if cfg!(target_os = "macos") {
-    gpui::OperatingSystem::Mac
+const OS: runtime::OperatingSystem = if cfg!(target_os = "macos") {
+    runtime::OperatingSystem::Mac
 } else if cfg!(windows) {
-    gpui::OperatingSystem::Windows
+    runtime::OperatingSystem::Windows
 } else {
-    gpui::OperatingSystem::Linux
+    runtime::OperatingSystem::Linux
 };
 
 fn main() -> ExitCode {
@@ -229,7 +229,7 @@ fn run() -> ExitCode {
     };
     #[cfg(target_os = "macos")]
     muxy_ui::native_scroll::use_overlay_scrollers();
-    let application = gpui_platform::application().with_assets(assets::BUNDLED);
+    let application = runtime::application().with_assets(assets::BUNDLED);
     application.on_open_urls(move |urls| {
         let _ = opened.try_send(urls);
     });
@@ -250,7 +250,7 @@ fn run() -> ExitCode {
             window_min_size: Some(size(px(640.0), px(400.0))),
             window_background: window_background(),
             #[cfg(target_os = "linux")]
-            window_decorations: Some(gpui::WindowDecorations::Client),
+            window_decorations: Some(runtime::WindowDecorations::Client),
             is_movable: !cfg!(target_os = "macos"),
             titlebar: Some(TitlebarOptions {
                 title: Some(app_name().into()),
@@ -297,7 +297,7 @@ fn run() -> ExitCode {
     clippy::cast_possible_truncation,
     reason = "Saved coordinates are checked against the GPUI pixel range"
 )]
-fn restored_bounds(boot: &boot::Boot, cx: &App) -> Bounds<gpui::Pixels> {
+fn restored_bounds(boot: &boot::Boot, cx: &App) -> Bounds<runtime::Pixels> {
     if let Some(bounds) = boot.state.window().bounds
         && [bounds.x, bounds.y, bounds.width, bounds.height]
             .into_iter()

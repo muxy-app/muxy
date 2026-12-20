@@ -1,11 +1,11 @@
-use gpui::SharedString;
 use muxy_core::l10n::{self, Arg};
 pub(crate) use muxy_core::tr_key;
 use muxy_ui::l10n as ui;
+use muxy_ui::runtime::SharedString;
 
 macro_rules! tr {
     ($($input:tt)+) => {
-        gpui::SharedString::from(muxy_core::tr!($($input)+))
+        muxy_ui::runtime::SharedString::from(muxy_core::tr!($($input)+))
     };
 }
 pub(crate) use tr;

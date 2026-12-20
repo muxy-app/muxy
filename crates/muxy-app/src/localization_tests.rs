@@ -1,3 +1,4 @@
+use muxy_ui::runtime;
 use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -13,7 +14,7 @@ const SOURCES: [&str; 5] = [
 const MACROS: [&str; 2] = ["tr!(", "tr_key!("];
 
 #[gpui::test]
-fn ui_translations_follow_language_changes_after_launch(cx: &mut gpui::TestAppContext) {
+fn ui_translations_follow_language_changes_after_launch(cx: &mut runtime::TestAppContext) {
     use std::collections::HashMap;
     use std::sync::Arc;
 

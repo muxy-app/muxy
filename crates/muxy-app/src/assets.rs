@@ -1,9 +1,9 @@
 use std::io;
 use std::sync::LazyLock;
 
-use gpui::SharedString;
 use muxy_protocol::AgentProvider;
 use muxy_ui::assets::{Assets, Embedded, theme_name};
+use muxy_ui::runtime::{self, SharedString};
 use muxy_ui::theme::ColorScheme;
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
@@ -11,7 +11,7 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 pub(crate) const BUNDLED: Assets = Assets::new(Embedded(ASSETS));
 
 pub(crate) fn themes() -> io::Result<&'static [(String, ColorScheme)]> {
-    static THEMES: LazyLock<gpui::Result<Vec<(String, ColorScheme)>>> =
+    static THEMES: LazyLock<runtime::Result<Vec<(String, ColorScheme)>>> =
         LazyLock::new(|| BUNDLED.themes());
     THEMES
         .as_deref()
@@ -52,13 +52,13 @@ pub(crate) fn agent_icon_path(provider: AgentProvider) -> Option<SharedString> {
 
 #[cfg(test)]
 mod tests {
-    use gpui::AssetSource;
     use muxy_app_core::agent_sessions::PROVIDERS;
+    use muxy_ui::runtime::AssetSource;
 
     use super::*;
 
     #[test]
-    fn every_provider_logo_loads_from_the_app_bundle() -> gpui::Result<()> {
+    fn every_provider_logo_loads_from_the_app_bundle() -> runtime::Result<()> {
         let agents = PROVIDERS
             .into_iter()
             .map(|provider| agent_icon_path(provider).expect("known provider"));

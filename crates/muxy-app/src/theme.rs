@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-use gpui::{Window, WindowAppearance};
 use muxy_app_core::settings::Appearance;
 use muxy_ui::assets::theme_name;
+use muxy_ui::runtime::{Window, WindowAppearance};
 use muxy_ui::theme::{ColorScheme, Theme};
 
 use crate::assets;

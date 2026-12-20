@@ -1,5 +1,5 @@
-use gpui::Action;
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
+use muxy_ui::runtime::Action;
 use muxy_ui::shortcuts::Binding;
 use muxy_ui::{components, form, menu, picker, text_input};
 

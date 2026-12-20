@@ -1,8 +1,10 @@
 use std::collections::BTreeMap;
 
-use gpui::{App, KeyBinding, KeyBindingContextPredicate as Predicate, TestAppContext};
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::{ALL, Defaults};
+use muxy_ui::runtime::{
+    self, App, KeyBinding, KeyBindingContextPredicate as Predicate, TestAppContext,
+};
 
 use super::*;
 use crate::views::workspace::bind_keys;
@@ -107,7 +109,7 @@ fn built_in_shortcuts_load(cx: &mut TestAppContext) {
             for (&key, &contexts) in shortcut.keys.iter().zip(shortcut.key_contexts) {
                 assert!(!contexts.is_empty(), "{} {key}", shortcut.id);
                 for &context in contexts {
-                    let expected = KeyBinding::new(key, gpui::NoAction, context);
+                    let expected = KeyBinding::new(key, runtime::NoAction, context);
                     let Some(index) = loaded.iter().position(|actual| {
                         actual.keystrokes() == expected.keystrokes()
                             && actual.predicate() == expected.predicate()

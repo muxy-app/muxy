@@ -65,7 +65,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Task, Window};
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
@@ -74,6 +73,9 @@ use muxy_app_core::{
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FocusHandle, Subscription, Task, Window,
+};
 use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
@@ -91,21 +93,22 @@ pub(crate) struct PaneView {
 }
 
 impl PaneView {
-    pub(crate) fn element(&self) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        gpui::AnyView::from(self.view.clone())
+    pub(crate) fn element(&self) -> runtime::AnyElement {
+        use gpui::Styled;
+        use muxy_ui::runtime::IntoElement;
+        runtime::AnyView::from(self.view.clone())
             .cached(
                 gpui::div()
                     .size_full()
-                    .min_w(gpui::px(0.0))
-                    .min_h(gpui::px(0.0))
+                    .min_w(runtime::px(0.0))
+                    .min_h(runtime::px(0.0))
                     .style()
                     .clone(),
             )
             .into_any_element()
     }
 
-    pub(crate) fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut runtime::App) {
         self.view.read(cx).focus.clone().focus(window, cx);
     }
 }
@@ -157,7 +160,7 @@ pub(crate) struct AppModel {
     pub(crate) project_apps: project_apps::ProjectApps,
     pub(crate) existing_sessions: crate::views::session_picker::ExistingSessions,
     pub(crate) quick: quick_terminal::QuickTerminalRuntime,
-    pub(crate) window: gpui::AnyWindowHandle,
+    pub(crate) window: runtime::AnyWindowHandle,
     pub(crate) state: AppState,
     pub(crate) grids: HashMap<PaneId, PaneView>,
     pub(crate) error: Option<String>,
@@ -196,7 +199,7 @@ pub(crate) struct AppModel {
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
     #[cfg(target_os = "macos")]
-    traffic_lights: Option<gpui::Point<gpui::Pixels>>,
+    traffic_lights: Option<runtime::Point<runtime::Pixels>>,
     pub(crate) palette: Palette,
     pub(crate) dark: bool,
     pub(crate) overlay: Option<Overlay>,
@@ -206,7 +209,7 @@ pub(crate) struct AppModel {
     pub(crate) sidebar_resize: Option<crate::views::sidebar::SidebarResize>,
     pub(crate) sidebar_peek: sidebar_peek::SidebarPeek,
     #[cfg(not(target_os = "macos"))]
-    pub(crate) sidebar_available_width: gpui::Pixels,
+    pub(crate) sidebar_available_width: runtime::Pixels,
     pub(crate) agent_sessions: agent_sessions::AgentSessions,
     pub(crate) agents_panel: agents_panel::AgentsPanel,
     pub(crate) tab_drag: crate::views::tab_strip::TabDragState,
@@ -239,7 +242,7 @@ pub(crate) struct AppModel {
     path: PathBuf,
     terminal_areas: HashMap<Option<muxy_app_core::TabWindowId>, Size>,
     deferred_save: Option<Task<()>>,
-    webview_shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
+    webview_shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     pub(crate) spinners: crate::views::tab_activity::Spinners,
     pending: HashMap<PaneId, ServerId>,
     detached_pending: HashSet<PaneId>,
@@ -269,7 +272,10 @@ impl AppModel {
         self.grids.get(id)
     }
 
-    pub(crate) fn dialog_parent(&self, window: gpui::AnyWindowHandle) -> muxy_ui::dialog::Parent {
+    pub(crate) fn dialog_parent(
+        &self,
+        window: runtime::AnyWindowHandle,
+    ) -> muxy_ui::dialog::Parent {
         muxy_ui::dialog::Parent::new(
             window,
             muxy_ui::controls::Style {
@@ -620,7 +626,7 @@ impl AppModel {
             if self.window_active {
                 window.modifiers()
             } else {
-                gpui::Modifiers::default()
+                runtime::Modifiers::default()
             },
             cx,
         );
@@ -817,7 +823,7 @@ impl AppModel {
             sidebar_resize: None,
             sidebar_peek: sidebar_peek::SidebarPeek::default(),
             #[cfg(not(target_os = "macos"))]
-            sidebar_available_width: gpui::px(f32::MAX),
+            sidebar_available_width: runtime::px(f32::MAX),
             agent_sessions: agent_sessions::AgentSessions::new(cx),
             agents_panel: agents_panel::AgentsPanel::new(cx),
             tab_drag: crate::views::tab_strip::TabDragState::default(),
@@ -972,7 +978,7 @@ impl AppModel {
             .collect()
     }
 
-    fn inherited_directory(&self, source: PaneId, cx: &gpui::App) -> Option<PathBuf> {
+    fn inherited_directory(&self, source: PaneId, cx: &runtime::App) -> Option<PathBuf> {
         if self.settings.panes.new_pane_directory
             != muxy_app_core::settings::NewPaneDirectory::Current
         {
@@ -982,7 +988,11 @@ impl AppModel {
             .and_then(|pane| pane.view.read(cx).directory())
     }
 
-    pub(crate) fn new_tab_directory(&self, project: ProjectId, cx: &gpui::App) -> Option<PathBuf> {
+    pub(crate) fn new_tab_directory(
+        &self,
+        project: ProjectId,
+        cx: &runtime::App,
+    ) -> Option<PathBuf> {
         let source = self.active_pane()?;
         if self.state.pane_project(source)?.id != project {
             return None;
@@ -2439,7 +2449,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn status(&self, cx: &gpui::App) -> PaneState {
+    pub(crate) fn status(&self, cx: &runtime::App) -> PaneState {
         match self.connection(self.status_server()) {
             ConnectionState::Connecting => PaneState::Connecting,
             ConnectionState::Disconnected => PaneState::Disconnected,
@@ -3486,7 +3496,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<(PaneId, Entity<TerminalPane>)> {
         self.grids
             .iter()
@@ -3497,7 +3507,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<Entity<TerminalPane>> {
         self.grids
             .values()
@@ -3677,7 +3687,7 @@ pub(crate) mod tests {
     use std::io;
     use std::time::Duration;
 
-    use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
+    use muxy_ui::runtime::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
     pub(crate) use support::*;

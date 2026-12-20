@@ -1,7 +1,5 @@
-use gpui::{
-    AnyElement, App, Bounds, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    LayoutId, Pixels, Window,
-};
+use gpui::{Element, GlobalElementId, InspectorElementId, LayoutId};
+use muxy_ui::runtime::{AnyElement, App, Bounds, ElementId, IntoElement, Pixels, Window};
 
 use super::{Metric, span};
 
