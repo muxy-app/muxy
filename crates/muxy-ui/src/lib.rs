@@ -13,6 +13,7 @@ mod bitmap;
 pub mod color;
 pub mod command_palette;
 pub mod components;
+pub mod composer;
 pub mod controls;
 #[cfg(target_os = "linux")]
 mod dbus;

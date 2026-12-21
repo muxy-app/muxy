@@ -59,6 +59,7 @@ pub(crate) struct Composer {
     floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
     pub(crate) menu_anchor: Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
+    pub(crate) menu_open: bool,
     pub(crate) visibility: muxy_ui::motion::VisibilityMotion,
     input_style: InputStyle,
     floating_resize: Option<(
@@ -136,6 +137,7 @@ impl Composer {
             floating_dimensions: None,
             size_motion: None,
             menu_anchor: Rc::default(),
+            menu_open: false,
             visibility: muxy_ui::motion::VisibilityMotion::showing(
                 TRANSITION,
                 cx.background_executor().clone(),

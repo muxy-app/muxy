@@ -15,7 +15,9 @@ impl AppModel {
         let Some(view) = &self.composer.view else {
             return content;
         };
+        let menu_open = self.composer_menu_open();
         view.update(cx, |view, _| {
+            view.menu_open = menu_open;
             view.workspace_inset = self.sidebar_width();
             view.context_label = self
                 .state
