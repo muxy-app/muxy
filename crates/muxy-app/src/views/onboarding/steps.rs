@@ -446,14 +446,13 @@ fn offer_control(
         OfferState::Enabling => tr!("Enabling…"),
         _ => {
             let style = &model.style();
-            return controls::checkbox(
+            return controls::Checkbox::new(
                 style,
                 format!("checkbox-onboarding-offer-{name}"),
                 &tr!("Install %@", title.as_str()),
                 offer.selected,
-                false,
-                cx.listener(move |model, _, _, cx| model.toggle_offer(name, cx)),
             )
+            .on_activate(cx.listener(move |model, _, _, cx| model.toggle_offer(name, cx)))
             .into_any_element();
         }
     };

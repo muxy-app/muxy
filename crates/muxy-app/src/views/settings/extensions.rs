@@ -14,7 +14,7 @@ use muxy_ui::{
     Radius, ScrollState, Sides, Space, Spacer, Stack, TextStyle, accessibility,
     components::IconGlyph,
     controls::{self, Choice, Style},
-    text_input::{InputEvent, InputStyle, TextInput},
+    text_input::{InputEvent, TextInput},
     theme::{Metrics, Theme},
 };
 
@@ -173,8 +173,10 @@ impl ExtensionsView {
         cx: &mut Context<Self>,
     ) -> Self {
         let metrics = super::content_metrics(layout_metrics);
+        let style =
+            controls::ControlSize::Medium.input_style(&Style::new(theme.clone(), layout_metrics));
         let search = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&theme, &metrics), cx)
+            TextInput::new(style, cx)
                 .with_placeholder_key(tr_key!("Search extensions…"))
                 .with_accessibility_id("extension-search")
         });
@@ -190,8 +192,7 @@ impl ExtensionsView {
             }
         });
         let marketplace_input = cx.new(|cx| {
-            let style = Style::new(theme.clone(), layout_metrics);
-            let mut input = TextInput::new(controls::ControlSize::Medium.input_style(&style), cx)
+            let mut input = TextInput::new(style, cx)
                 .with_placeholder_key(tr_key!("owner/repo"))
                 .with_accessibility_id("extension-marketplace-input");
             input.set_accessible_name(tr!("Marketplace repository").to_string());
@@ -259,11 +260,11 @@ impl ExtensionsView {
         self.theme = theme;
         self.metrics = super::content_metrics(layout_metrics);
         self.layout_metrics = layout_metrics;
-        let search = InputStyle::field(&self.theme, &self.metrics);
-        self.search
-            .update(cx, |input, cx| input.set_style(search, cx));
         let style = controls::ControlSize::Medium.input_style(&self.layout_style());
-        for input in std::iter::once(&self.marketplace_input).chain(self.setting_inputs.values()) {
+        for input in [&self.search, &self.marketplace_input]
+            .into_iter()
+            .chain(self.setting_inputs.values())
+        {
             input.update(cx, |input, cx| input.set_style(style, cx));
         }
         cx.notify();
@@ -1163,7 +1164,8 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            &self.style(),
+            &self.layout_style(),
+            controls::ControlSize::Medium,
             "extensions",
             &tr!("Extensions"),
             &choices,

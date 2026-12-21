@@ -44,7 +44,8 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
         .map(|engine| Choice::new(engine_id(*engine), engine.name()))
         .collect();
     controls::segmented(
-        &view.style(),
+        &view.layout_style(),
+        controls::ControlSize::Medium,
         "browser-search-engine",
         &tr!("Search engine"),
         &choices,

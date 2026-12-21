@@ -77,7 +77,7 @@ impl ControlSize {
 
 pub(crate) const DISABLED: f32 = 0.45;
 
-pub(super) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
+pub(crate) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
     for strength in [0.0, 0.2, 0.4, 0.6, 0.8] {
         let candidate = color.blend(theme.fg_alpha(strength));
         if contrast_ratio(candidate, fill) >= 3.0 {
@@ -98,6 +98,24 @@ pub(super) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
         blur_radius: px(0.),
         spread_radius: style.space(Space::S1),
         inset,
+    }]
+}
+
+pub(super) fn field_fill(theme: &Theme) -> Hsla {
+    if theme.bg.l >= 0.5 {
+        theme.bg
+    } else {
+        theme.sunken()
+    }
+}
+
+pub(super) fn field_ring(style: &Style, color: Hsla) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: color.opacity(0.14),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: style.metrics.scaled(3.0),
+        inset: false,
     }]
 }
 

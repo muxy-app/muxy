@@ -189,8 +189,15 @@ impl SettingsView {
                     .padding_on(Sides::HORIZONTAL, Space::S6)
                     .gap(Space::S6)
                     .child(
-                        controls::search(&self.layout_style(), "settings-search", &self.search)
-                            .test_selector(|| "settings-search".into()),
+                        Stack::new(&self.layout_style())
+                            .fixed()
+                            .height(Length::CONTROL_LARGE)
+                            .align(Align::Center)
+                            .child(controls::search(
+                                &self.layout_style(),
+                                "settings-search",
+                                &self.search,
+                            )),
                     )
                     .child(
                         muxy_ui::Scroll::new(&self.layout_style(), "settings-categories")

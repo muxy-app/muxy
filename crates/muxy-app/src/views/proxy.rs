@@ -197,6 +197,7 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> Sta
             &tr!("Type"),
             controls::segmented(
                 style,
+                controls::ControlSize::Small,
                 "proxy-kind",
                 &tr!("Type"),
                 &[Choice::new("http", "HTTP"), Choice::new("socks5", "SOCKS5")],

@@ -686,17 +686,11 @@ fn grid_controls_preserve_keyboard_traversal_and_activation(cx: &mut TestAppCont
                 .child("More"),
             )
             .child(
-                controls::checkbox(
-                    style,
-                    ("choice", 0usize),
-                    "Apply",
-                    false,
-                    false,
-                    move |click, _, _| {
+                controls::Checkbox::new(style, ("choice", 0usize), "Apply", false)
+                    .on_activate(move |click, _, _| {
                         fourth.borrow_mut().push((3, click.button));
-                    },
-                )
-                .key_context("Panel"),
+                    })
+                    .key_context("Panel"),
             )
     });
     for i in 0..4 {
@@ -707,6 +701,46 @@ fn grid_controls_preserve_keyboard_traversal_and_activation(cx: &mut TestAppCont
         cx.simulate_keystrokes("enter");
     }
     assert_eq!(hits.take(), [(0, None), (1, None), (2, None), (3, None)]);
+}
+
+#[gpui::test]
+fn disabled_choices_skip_tab_and_ignore_clicks(cx: &mut TestAppContext) {
+    use muxy_ui::controls::{self, Checkbox, Choice, ControlSize};
+    use muxy_ui::shortcuts;
+
+    cx.update(|cx| shortcuts::register(shortcuts::defaults(), cx));
+    let activated = Rc::new(RefCell::new(Vec::new()));
+    let events = activated.clone();
+    let cx = show(cx, move |style| {
+        let check = events.clone();
+        let radio = events.clone();
+        let mut locked = Choice::new("locked", "Locked");
+        locked.enabled = false;
+        Stack::new(style)
+            .child(
+                Checkbox::new(style, "check", "Select all", false)
+                    .mixed(true)
+                    .enabled(false)
+                    .on_activate(move |_, _, _| check.borrow_mut().push("check".to_owned())),
+            )
+            .child(controls::segmented(
+                style,
+                ControlSize::Medium,
+                "mode",
+                "Mode",
+                &[locked, Choice::new("available", "Available")],
+                "locked",
+                move |value, _, _| radio.borrow_mut().push(value.to_string()),
+            ))
+    });
+    cx.update(gpui::Window::focus_next);
+    cx.simulate_keystrokes("space");
+    assert_eq!(activated.take(), ["available"]);
+    for id in ["check", "settings-segment-mode-locked"] {
+        let bounds = cx.debug_bounds(id).expect("choice");
+        cx.simulate_click(bounds.center(), Modifiers::none());
+    }
+    assert_eq!(activated.take(), Vec::<String>::new());
 }
 
 #[gpui::test]

@@ -130,7 +130,7 @@ impl SettingsView {
         };
         let id = spec.id;
         let control = controls::slider(
-            &self.style(),
+            &self.layout_style(),
             id,
             name,
             value,
@@ -152,7 +152,9 @@ impl SettingsView {
                 view.set_slider(*value, cx);
                 view.finish_slider(cx);
             }),
-        );
+        )
+        .width(self.metrics.scaled(controls::SLIDER_WIDTH))
+        .height(self.metrics.control_medium());
         Stack::new(&self.layout_style())
             .align(Align::Center)
             .test_selector(move || format!("settings-slider-row-{id}"))

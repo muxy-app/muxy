@@ -7,7 +7,7 @@ use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, FontWeight,
     IntoElement, Role, Subscription, Window, px,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::{Align, Direction, Length, Paint, Radius, Space, Spacer, Stack, TextStyle, controls};
 
 use crate::ai::{PROVIDERS, Provider};
@@ -126,7 +126,7 @@ impl AppModel {
         };
         let text = self.configured_ai_prompt(Action::CreatePullRequest, Some(menu.project));
         let input = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
+            TextInput::new(controls::ControlSize::Small.input_style(&self.style()), cx)
                 .with_font_family(muxy_ui::font::monospace())
                 .multiline()
                 .with_accessible_label(tr_key!("Create PR Prompt"))
@@ -315,12 +315,15 @@ fn render_provider_menu(
                         .child(project_name.to_owned()),
                 ),
         )
-        .child(controls::text_area(
-            style,
-            "ai-project-pr-prompt",
-            input,
-            Some(150.0),
-        ))
+        .child(
+            controls::text_area(
+                style,
+                "ai-project-pr-prompt",
+                input,
+                Some(style.metrics.scaled(166.0)),
+            )
+            .size(controls::ControlSize::Small),
+        )
         .child(
             Stack::block(style)
                 .text_style(TextStyle::CAPTION)

@@ -151,11 +151,13 @@ impl ExtensionsView {
                     .wrap(true)
                     .gap(Space::S4)
                     .child(
-                        Stack::block(&self.style())
+                        Stack::new(&self.style())
                             .flexible()
+                            .height(Length::CONTROL_LARGE)
+                            .align(Align::Center)
                             .min_width(Length::scaled(180.0))
                             .child(controls::search(
-                                &self.style(),
+                                &self.layout_style(),
                                 "extension-search",
                                 &self.search,
                             )),
@@ -178,7 +180,8 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            &self.style(),
+            &self.layout_style(),
+            controls::ControlSize::Medium,
             "extension-sort",
             &tr!("Sort extensions"),
             &choices,

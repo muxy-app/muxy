@@ -48,6 +48,7 @@ pub(crate) fn render(
         }
         view = view.child(controls::segmented(
             style,
+            controls::ControlSize::Small,
             "worktree-branch-mode",
             &tr!("Branch"),
             &choices,
@@ -157,16 +158,19 @@ fn branch_picker(
     } else {
         tr!("Branch")
     };
-    let control = controls::picker_trigger(
+    let control = controls::PickerTrigger::new(
         style,
         if base { "git-base" } else { "git-existing" },
         &label,
         placeholder.as_ref().map_or(value, SharedString::as_str),
-        None,
-        form.chooser.is_some(),
-        cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)),
-    );
-    let mut field = FormLayout::new(style).labeled(&label, control).relative();
+    )
+    .size(controls::ControlSize::Small)
+    .placeholder(placeholder.is_some())
+    .open(form.chooser.is_some())
+    .on_toggle(cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)));
+    let mut field = FormLayout::new(style)
+        .labeled(&label, control.into_any_element())
+        .relative();
     if let Some((chooser, _)) = &form.chooser {
         field = field.child(
             muxy_ui::Anchored::new(Stack::block(style).child(chooser.clone()))

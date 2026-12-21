@@ -825,7 +825,8 @@ impl MatchedField {
                     .map(|&(key, label)| Choice::new(key, translate(label)))
                     .collect();
                 controls::segmented(
-                    &pane.style(),
+                    &pane.layout_style(),
+                    controls::ControlSize::Medium,
                     id,
                     name.map(translate).as_deref().unwrap_or(label),
                     &choices,

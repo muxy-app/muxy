@@ -193,7 +193,18 @@ impl SettingsTab {
     }
 
     pub(crate) fn dismiss_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.overlay = None;
+        if let Some(overlay) = self.overlay.take() {
+            self.view.update(cx, |view, cx| {
+                view.active_picker = None;
+                cx.notify();
+            });
+            let source = overlay.source();
+            if source.anchor.get().is_some()
+                && let Some(focus) = &source.return_focus
+            {
+                focus.focus(window, cx);
+            }
+        }
         self.focus(window, cx);
         cx.notify();
     }
@@ -288,6 +299,10 @@ impl SettingsTab {
             super::PickerKind::FileOpener => self.open_file_opener_picker(request, window, cx),
             super::PickerKind::AppLanguage => self.open_app_language_picker(request, window, cx),
         }
+        self.view.update(cx, |view, cx| {
+            view.active_picker = self.overlay.as_ref().map(|overlay| overlay.source().kind);
+            cx.notify();
+        });
         cx.notify();
     }
 
@@ -536,7 +551,12 @@ impl SettingsTab {
                     root.reload_terminal(cx);
                 } else {
                     root.overlay = None;
-                    root.view.update(cx, SettingsView::cancel_quick_recording);
+                    root.view.update(cx, |view, cx| {
+                        if view.active_picker.take().is_some() {
+                            cx.notify();
+                        }
+                        view.cancel_quick_recording(cx);
+                    });
                     let _ = root.model.update(cx, AppModel::flush_preferences);
                 }
                 cx.notify();
@@ -580,6 +600,7 @@ impl SettingsTab {
                     PickerRequest {
                         kind: *kind,
                         anchor: anchor.clone(),
+                        return_focus: window.focused(cx),
                     },
                     window,
                     cx,

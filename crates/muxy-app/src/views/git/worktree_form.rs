@@ -232,6 +232,7 @@ pub(super) fn location(
         .gap(Space::S3)
         .child(controls::segmented(
             style,
+            controls::ControlSize::Small,
             "worktree-location",
             &tr!("Location"),
             &[
