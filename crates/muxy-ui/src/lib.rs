@@ -23,6 +23,7 @@ pub mod drag;
 mod drawing;
 pub use drawing::{DrawingContext, Gradient, Segment, Shadow};
 mod element;
+pub mod empty_state;
 pub mod field;
 pub mod floating;
 pub mod font;
@@ -50,6 +51,7 @@ mod region;
 pub mod runtime;
 pub mod screen;
 pub mod scrollbar;
+pub mod setup;
 pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]

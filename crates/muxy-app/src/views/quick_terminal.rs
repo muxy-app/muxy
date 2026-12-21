@@ -552,14 +552,15 @@ fn confirmation_dialog(
     style: &muxy_ui::Style,
     window: &Window,
 ) -> AnyElement {
-    let metrics = style.metrics;
+    let popover = muxy_ui::popover::Popover::new(style);
+    let title = tr!("Close active terminal?");
     let cancel_owner = owner.clone();
     let confirm_owner = owner.clone();
     let cancel_click = owner.clone();
     let confirm_click = owner.clone();
     Stack::new(style)
         .align(Align::Center)
-        .track_focus(focus)
+        .contain_focus(focus)
         .on_action(move |_: &muxy_ui::picker::Dismiss, _, cx| {
             resolve_confirmation(&cancel_owner, false, cx);
         })
@@ -570,23 +571,19 @@ fn confirmation_dialog(
         .inset(Sides::ALL, Length::ZERO)
         .justify(Justify::Center)
         .occlude(true)
-        .background(Paint::Backdrop)
+        .background(muxy_ui::popover::modal_backdrop(&style.theme))
         .child(
-            muxy_ui::popover::Popover::new(style)
+            popover
                 .modal(
                     window.viewport_size(),
                     "quick-terminal-confirmation",
-                    tr!("Close active terminal?"),
-                    metrics.scaled(420.0),
+                    title.clone(),
+                    Length::scaled(420.0),
                 )
+                .child(popover.modal_title(title))
                 .child(
                     Stack::block(style)
-                        .text_style(TextStyle::TITLE.weight(FontWeight::SEMIBOLD))
-                        .child(tr!("Close active terminal?")),
-                )
-                .child(
-                    Stack::block(style)
-                        .text_style(TextStyle::BODY)
+                        .text_style(TextStyle::HEADLINE)
                         .text_paint(Paint::FgMuted)
                         .child(accessibility::label(
                             "quick-terminal-confirm-message",
@@ -594,15 +591,15 @@ fn confirmation_dialog(
                         )),
                 )
                 .child(
-                    Stack::new(style)
-                        .justify(Justify::End)
-                        .gap(Space::S4)
+                    popover
+                        .modal_footer()
                         .child(
                             muxy_ui::controls::Button::new(
                                 style,
                                 "settings-button-quick-terminal-confirm-cancel",
                                 &tr!("Cancel"),
                             )
+                            .kind(muxy_ui::controls::ButtonKind::Ghost)
                             .on_activate(move |_, _, cx| {
                                 resolve_confirmation(&cancel_click, false, cx);
                             }),
@@ -613,7 +610,7 @@ fn confirmation_dialog(
                                 "settings-button-quick-terminal-confirm-approve",
                                 &tr!("Close"),
                             )
-                            .kind(muxy_ui::controls::ButtonKind::Primary)
+                            .kind(muxy_ui::controls::ButtonKind::Danger)
                             .on_activate(move |_, _, cx| {
                                 resolve_confirmation(&confirm_click, true, cx);
                             }),

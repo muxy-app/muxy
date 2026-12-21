@@ -348,6 +348,7 @@ pub enum ButtonKind {
     Secondary,
     Danger,
     Outlined,
+    Ghost,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -388,6 +389,10 @@ impl<'a> Button<'a> {
 
     pub fn danger(label: &'a str) -> Self {
         Self::config(ButtonKind::Danger, label)
+    }
+
+    pub fn ghost(label: &'a str) -> Self {
+        Self::config(ButtonKind::Ghost, label)
     }
 
     fn config(kind: ButtonKind, label: &'a str) -> Self {
@@ -557,7 +562,7 @@ fn button_surface(
                 })
                 .hover(|hover| {
                     let hover = hover.bg(colors.hover);
-                    if button.kind == ButtonKind::Outlined {
+                    if matches!(button.kind, ButtonKind::Outlined | ButtonKind::Ghost) {
                         hover.text_color(theme.fg)
                     } else {
                         hover
@@ -1357,6 +1362,7 @@ mod tests {
                 Button::primary("Save"),
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
+                Button::ghost("Skip"),
             ];
             let pressed = self.pressed.clone();
             let outlined = Button::new(style, "browse", "Browse")
@@ -1386,7 +1392,7 @@ mod tests {
             pressed: buttons,
         });
         cx.run_until_parked();
-        for _ in 0..4 {
+        for _ in 0..5 {
             cx.update(Window::focus_next);
             cx.simulate_keystrokes("enter");
         }
@@ -1561,6 +1567,7 @@ mod tests {
                 ButtonKind::Primary,
                 ButtonKind::Secondary,
                 ButtonKind::Danger,
+                ButtonKind::Ghost,
                 ButtonKind::Outlined
             ]
         );

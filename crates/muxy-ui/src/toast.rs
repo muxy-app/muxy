@@ -1,14 +1,17 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px, relative,
+    Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, div, px,
 };
 
 use crate::{
-    Identified, LiveRegion, Stack, Style,
-    components::{IconGlyph, h_flex, v_flex},
+    Align, BorderWidth, Direction, Identified, Length, LiveRegion, Paint, Radius, Sides, Space,
+    Stack, Style, TextStyle,
+    components::{IconGlyph, v_flex},
+    controls::emphasis,
     icon::Icon,
-    theme::{Elevation, Metrics, Theme},
+    popover::{self, Popover},
+    theme::Theme,
 };
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -16,6 +19,16 @@ pub enum ToastKind {
     Success,
     Warning,
     Error,
+}
+
+impl ToastKind {
+    fn accent(self, theme: &Theme) -> (Icon, Hsla) {
+        match self {
+            Self::Success => (Icon::CheckCircle, theme.diff_add),
+            Self::Warning => (Icon::Alert, theme.warning),
+            Self::Error => (Icon::OctagonX, theme.danger),
+        }
+    }
 }
 
 fn announcement(message: &str, body: Option<&str>) -> String {
@@ -37,25 +50,23 @@ impl Banner {
         message: &str,
         body: Option<&str>,
     ) -> Self {
-        let Style { theme, metrics } = style;
-        let card = match kind {
-            ToastKind::Success => notice(message, body, theme, *metrics),
-            ToastKind::Warning => {
-                problem(Icon::Alert, theme.warning, message, body, theme, *metrics)
-            }
-            ToastKind::Error => {
-                problem(Icon::OctagonX, theme.danger, message, body, theme, *metrics)
-            }
-        };
-        Self(
-            Stack::from_element(style, card)
-                .id(id)
-                .label(announcement(message, body))
-                .live_region(match kind {
-                    ToastKind::Success => LiveRegion::Polite,
-                    ToastKind::Warning | ToastKind::Error => LiveRegion::Assertive,
-                }),
-        )
+        let notice = kind == ToastKind::Success;
+        let (icon, color) = kind.accent(&style.theme);
+        let card = card(style)
+            .test_selector(|| "workspace-toast".into())
+            .relative()
+            .max_width(Length::FULL)
+            .when(!notice, |panel| panel.width(Length::scaled(380.0)))
+            .child(mark(style, icon, color))
+            .child(content(style, message, body, notice))
+            .id(id)
+            .label(announcement(message, body))
+            .live_region(if notice {
+                LiveRegion::Polite
+            } else {
+                LiveRegion::Assertive
+            });
+        Self(card)
     }
 }
 
@@ -67,120 +78,138 @@ impl IntoElement for Banner {
     }
 }
 
-fn card(theme: &Theme) -> Div {
-    h_flex()
-        .debug_selector(|| "workspace-toast".into())
-        .occlude()
-        .relative()
-        .max_w_full()
-        .bg(theme.bg)
-        .border_1()
-        .border_color(theme.border)
-        .shadow(Elevation::Modal.shadow(theme.bg))
+fn card(style: &Style) -> Stack {
+    Popover::new(style)
+        .surface()
+        .direction(Direction::Row)
+        .align(Align::Start)
+        .gap(Space::S5)
+        .padding_on(Sides::VERTICAL, Space::S5)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
 }
 
-fn notice(message: &str, body: Option<&str>, theme: &Theme, m: Metrics) -> Div {
-    card(theme)
-        .when(body.is_some(), Styled::items_start)
-        .gap(m.spacing3())
-        .px(m.scaled(14.0))
-        .py(m.spacing4())
-        .rounded_full()
-        .child(IconGlyph::new(
-            Icon::CheckCircle,
-            m.icon_sm(),
-            theme.diff_add,
-        ))
+fn mark(style: &Style, icon: Icon, color: Hsla) -> Stack {
+    let ink = emphasis(&style.theme, color, popover::surface_color(&style.theme));
+    Stack::block(style)
+        .fixed()
+        .padding_on(Sides::TOP, Space::S1)
+        .child(IconGlyph::new(icon, style.metrics.icon_lg(), ink))
+}
+
+fn content(style: &Style, message: &str, body: Option<&str>, notice: bool) -> Div {
+    let Style { theme, metrics: m } = style;
+    v_flex()
+        .min_w(px(0.0))
+        .gap(m.spacing1())
+        .when(notice, |text| text.max_w(m.scaled(360.0)))
+        .when(!notice, Styled::flex_1)
         .child(
             div()
-                .min_w(px(0.0))
-                .max_w(m.scaled(360.0))
-                .child(
-                    div()
-                        .debug_selector(|| "workspace-toast-message".into())
-                        .text_size(m.font_body())
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme.fg)
-                        .truncate()
-                        .line_clamp(1)
-                        .child(message.replace(['\r', '\n'], " ")),
+                .debug_selector(|| "workspace-toast-message".into())
+                .text_size(m.font_headline())
+                .font_weight(FontWeight::MEDIUM)
+                .line_height(m.spacing8())
+                .when(notice, Styled::truncate)
+                .line_clamp(if notice { 1 } else { 3 })
+                .child(message.replace(['\r', '\n'], " ")),
+        )
+        .when_some(body, |content, body| {
+            let detail = div()
+                .debug_selector(|| "workspace-toast-body".into())
+                .text_size(m.font_emphasis())
+                .line_height(m.line_height_field())
+                .text_color(theme.fg_muted);
+            if notice {
+                content.child(detail.line_clamp(2).child(body.replace(['\r', '\n'], " ")))
+            } else {
+                content.child(
+                    detail
+                        .id("workspace-toast-body")
+                        .max_h(m.scaled(120.0))
+                        .overflow_y_scroll()
+                        .child(body.to_owned()),
                 )
-                .when_some(body, |content, body| {
-                    content.child(
-                        div()
-                            .debug_selector(|| "workspace-toast-body".into())
-                            .mt(m.spacing1())
-                            .text_size(m.font_footnote())
-                            .text_color(theme.fg_muted)
-                            .line_clamp(2)
-                            .child(body.replace(['\r', '\n'], " ")),
-                    )
-                }),
+            }
+        })
+}
+
+pub fn compact_status(
+    style: &Style,
+    text: impl Into<SharedString>,
+    kind: Option<ToastKind>,
+) -> Stack {
+    let theme = &style.theme;
+    let color = kind.map_or(theme.fg_alpha(0.8), |kind| {
+        emphasis(theme, kind.accent(theme).1, theme.bg)
+    });
+    Stack::block(style)
+        .text_style(TextStyle::FOOTNOTE)
+        .text_paint(color)
+        .child(text.into())
+}
+
+pub fn tip(style: &Style, title: SharedString, text: impl IntoElement) -> Stack {
+    card(style)
+        .direction(Direction::Column)
+        .align(Align::Stretch)
+        .child(
+            Stack::new(style)
+                .align(Align::Center)
+                .gap(Space::S3)
+                .text_style(TextStyle::EMPHASIS.weight(FontWeight::MEDIUM))
+                .child(mark(style, Icon::Lightbulb, style.theme.accent))
+                .child(title),
+        )
+        .child(
+            Stack::block(style)
+                .text_style(TextStyle::EMPHASIS.line_height(Length::scaled(18.0)))
+                .text_paint(Paint::FgMuted)
+                .child(text),
         )
 }
 
-fn problem(
-    icon: Icon,
-    color: Hsla,
-    message: &str,
-    body: Option<&str>,
-    theme: &Theme,
-    m: Metrics,
-) -> Div {
-    let badge = m.control_medium();
-    card(theme)
-        .items_start()
-        .gap(m.spacing5())
-        .w(m.scaled(380.0))
-        .pl(m.spacing6())
-        .pr(m.spacing4())
-        .py(m.spacing6())
-        .rounded(m.radius_xl())
+pub fn callout(
+    style: &Style,
+    kind: ToastKind,
+    title: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+) -> Stack {
+    let (icon, color) = kind.accent(&style.theme);
+    Stack::new(style)
+        .align(Align::Start)
+        .gap(Space::S5)
+        .padding_on(Sides::VERTICAL, Space::S5)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .radius(Radius::LG)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(color.opacity(0.28))
+        .background(color.opacity(0.08))
+        .child(mark(style, icon, color))
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(badge)
-                .rounded(m.radius_md())
-                .bg(color.opacity(0.14))
-                .child(IconGlyph::new(icon, m.icon_md(), color)),
-        )
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .min_h(badge)
-                .justify_center()
-                .gap(m.spacing2())
+            Stack::new(style)
+                .direction(Direction::Column)
+                .flexible()
+                .min_width(Length::ZERO)
+                .gap(Space::S1)
                 .child(
-                    div()
-                        .debug_selector(|| "workspace-toast-message".into())
-                        .text_size(m.font_emphasis())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(relative(1.3))
-                        .text_color(theme.fg)
-                        .line_clamp(3)
-                        .child(message.replace(['\r', '\n'], " ")),
+                    Stack::block(style)
+                        .text_style(TextStyle::HEADLINE.weight(FontWeight::MEDIUM))
+                        .text_paint(Paint::Fg)
+                        .child(title.into()),
                 )
-                .when_some(body, |content, body| {
-                    content.child(
-                        div()
-                            .id("workspace-toast-body")
-                            .debug_selector(|| "workspace-toast-body".into())
-                            .max_h(m.scaled(120.0))
-                            .overflow_y_scroll()
-                            .text_size(m.font_footnote())
-                            .line_height(relative(1.45))
-                            .text_color(theme.fg_muted)
-                            .child(body.to_owned()),
-                    )
-                }),
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::EMPHASIS)
+                        .text_paint(Paint::FgMuted)
+                        .child(detail.into()),
+                ),
         )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::Metrics;
     use gpui::Element;
     use gpui::accesskit::{Live, Node, Role};
 

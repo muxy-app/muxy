@@ -1,9 +1,9 @@
 use crate::l10n::tr;
 use crate::views::form::{modal, traversal};
+use muxy_ui::Stack;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::Form as FormLayout;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString, Window};
-use muxy_ui::{Justify, Sides, Space, Stack};
 
 use super::{AppModel, Form, Repository};
 
@@ -104,12 +104,11 @@ pub(crate) fn render(
         AppModel::dismiss_overlay
     };
     view.child(
-        Stack::new(style)
-            .justify(Justify::End)
-            .gap(Space::S3)
-            .padding_on(Sides::TOP, Space::S3)
+        muxy_ui::popover::Popover::new(style)
+            .modal_footer()
             .child(
                 controls::Button::new(style, "settings-button-git-cancel", &tr!("Cancel"))
+                    .kind(controls::ButtonKind::Ghost)
                     .on_activate(cx.listener(move |model, _, _, cx| cancel(model, cx)))
                     .test_selector(|| "git-cancel".into()),
             )

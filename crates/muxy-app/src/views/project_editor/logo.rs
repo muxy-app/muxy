@@ -4,8 +4,8 @@ use crate::views::overlays::{Mark, Overlay, OverlayView};
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_desktop_core::logo::load;
 use muxy_ui::runtime::{
-    self, AnyElement, AppContext, Color, Context, Entity, FontWeight, IntoElement, Point,
-    RenderImage, Window, point, px,
+    self, AnyElement, AppContext, Color, Context, Entity, IntoElement, Point, RenderImage, Window,
+    point, px,
 };
 use muxy_ui::{
     Align, BorderWidth, Justify, Length, LiveRegion, Paint, Radius, ScrollInfo, Sides, Space,
@@ -412,11 +412,7 @@ fn render(
                         _ => {}
                     }
                 }))
-                .child(
-                    Stack::block(style)
-                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                        .child(tr!("Crop Logo")),
-                )
+                .child(popover.modal_title(tr!("Crop Logo")))
                 .child(
                     Stack::new(style)
                         .fixed()
@@ -532,10 +528,12 @@ fn crop_surface(
 
 fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let style = &model.style();
-    Stack::new(style)
+    muxy_ui::popover::Popover::new(style)
+        .modal_footer()
         .justify(Justify::SpaceBetween)
         .child(
             muxy_ui::controls::Button::new(style, "settings-button-logo-cancel", &tr!("Cancel"))
+                .kind(muxy_ui::controls::ButtonKind::Ghost)
                 .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
                 .test_selector(|| "logo-cancel".into()),
         )

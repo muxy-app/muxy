@@ -658,7 +658,18 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     });
     cx.run_until_parked();
     cx.simulate_input("hunter2");
-    cx.simulate_keystrokes("enter");
+    let nodes = muxy_ui::testing::accessibility_tree(cx);
+    assert!(
+        nodes
+            .iter()
+            .any(|node| node["role"] == "PasswordInput" && node["focused"] == true)
+    );
+    assert!(
+        nodes
+            .iter()
+            .all(|node| !node.to_string().contains("hunter2"))
+    );
+    cx.simulate_keystrokes("enter enter");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
         assert!(model.overlay.is_none());

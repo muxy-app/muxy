@@ -1,10 +1,8 @@
 use muxy_ui::controls::ControlSize;
 use muxy_ui::popover::Popover;
-use muxy_ui::runtime::{
-    self, AppContext, Context, Entity, FontWeight, SharedString, Subscription, Window,
-};
+use muxy_ui::runtime::{self, AppContext, Context, Entity, SharedString, Subscription, Window};
 use muxy_ui::text_input::{InputEvent, TextInput};
-use muxy_ui::{Length, Scroll, Text, TextStyle};
+use muxy_ui::{Length, Scroll};
 
 use crate::model::AppModel;
 
@@ -82,7 +80,8 @@ pub(super) fn modal(
     title: SharedString,
 ) -> Scroll {
     let style = &model.style();
-    Popover::new(style)
+    let popover = Popover::new(style);
+    popover
         .modal(
             window.viewport_size(),
             id,
@@ -90,5 +89,5 @@ pub(super) fn modal(
             Length::scaled(460.0),
         )
         .test_selector(|| id.into())
-        .child(Text::new(style, title).text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD)))
+        .child(popover.modal_title(title))
 }

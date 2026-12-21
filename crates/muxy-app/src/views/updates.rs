@@ -81,18 +81,21 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .child(version_row(style, tr!("Server"), server));
     let mut actions = Vec::new();
     if let Some(details) = details {
-        content = content
-            .child(
-                Text::new(style, details.label)
-                    .text_style(TextStyle::default().weight(FontWeight::MEDIUM)),
-            )
-            .child(
-                Text::new(style, details.description).text_paint(if details.failed {
-                    Paint::Warning
-                } else {
-                    Paint::FgMuted
-                }),
-            );
+        content = if details.failed {
+            content.child(muxy_ui::toast::callout(
+                style,
+                muxy_ui::toast::ToastKind::Warning,
+                details.label,
+                details.description,
+            ))
+        } else {
+            content
+                .child(
+                    Text::new(style, details.label)
+                        .text_style(TextStyle::default().weight(FontWeight::MEDIUM)),
+                )
+                .child(Text::new(style, details.description).text_paint(Paint::FgMuted))
+        };
         if let Some((action, label)) = details.action {
             actions.push(action_button(action, label, model, cx));
         }
