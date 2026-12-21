@@ -6,6 +6,10 @@ if [[ $# -eq 0 ]]; then
     exit 2
 fi
 
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    grep -rlZ packages.microsoft.com /etc/apt/sources.list.d | xargs -0 -r sudo rm -f || true
+fi
+
 options=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 for attempt in 1 2 3; do
     if sudo apt-get "${options[@]}" update &&

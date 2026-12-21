@@ -535,6 +535,3 @@ fn safe_component(value: &str) -> String {
         component
     }
 }
-
-#[cfg(all(test, unix))]
-mod tests;

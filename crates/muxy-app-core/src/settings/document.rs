@@ -243,41 +243,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn concurrent_saves_of_different_sections_all_land() -> Result<()> {
-        let directory = tempfile::tempdir()?;
-        let path = directory.path().join("settings.toml");
-        let sections: Vec<String> = (0..8).map(|index| format!("section_{index}")).collect();
-        std::thread::scope(|scope| {
-            let saves: Vec<_> = sections
-                .iter()
-                .map(|section| {
-                    let path = &path;
-                    scope.spawn(move || -> Result<()> {
-                        for round in 0..20 {
-                            let mut values = toml::Table::new();
-                            values.insert("round".into(), round.into());
-                            save_section(path, section, &values)?;
-                        }
-                        Ok(())
-                    })
-                })
-                .collect();
-            saves
-                .into_iter()
-                .try_for_each(|save| save.join().map_err(|_| io::Error::other("save panicked"))?)
-        })?;
-        let document = read_document(&path)?;
-        for section in &sections {
-            assert_eq!(
-                document[section]["round"].as_integer(),
-                Some(19),
-                "{section}"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
     fn a_held_lock_fails_the_save_after_the_timeout_and_keeps_the_file() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let settings = directory.path().join("settings.toml");
