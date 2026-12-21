@@ -171,7 +171,7 @@ impl<'a> Form<'a> {
             .text_style(
                 TextStyle::HEADLINE
                     .weight(FontWeight::SEMIBOLD)
-                    .line_height(Length::scaled(16.0)),
+                    .line_height(Length::scaled(15.6)),
             )
             .text_paint(Paint::Fg)
             .child(crate::accessibility::label(id, title.to_owned()))
