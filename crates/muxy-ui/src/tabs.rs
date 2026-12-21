@@ -24,9 +24,17 @@ pub enum TabDrag {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct TabState {
     pub current: bool,
+    pub inactive_group: bool,
     pub open: bool,
     pub drag: TabDrag,
     pub tint: Option<Hsla>,
+}
+
+impl TabState {
+    #[must_use]
+    pub fn emphasized(self) -> bool {
+        self.open || self.current && !self.inactive_group
+    }
 }
 
 fn tab_fill(theme: &Theme, current: bool, tint: Option<Hsla>) -> Option<Hsla> {
@@ -81,7 +89,7 @@ pub fn tab(
         .border_width(Sides::RIGHT, BorderWidth::Hairline)
         .border_paint(Paint::Border)
         .text_style(TextStyle::BODY)
-        .text_paint(if state.current || state.open {
+        .text_paint(if state.emphasized() {
             Paint::Fg
         } else {
             Paint::FgMuted
@@ -138,11 +146,11 @@ pub fn tab_label(
 pub fn tab_glyph(
     style: &Style,
     tab: impl Into<SharedString>,
-    current: bool,
+    emphasized: bool,
     icon: impl Fn(Hsla) -> gpui::AnyElement,
 ) -> gpui::AnyElement {
     let theme = &style.theme;
-    if current {
+    if emphasized {
         return icon(theme.fg);
     }
     let tab = tab.into();
@@ -211,14 +219,6 @@ pub fn close_button(
         .cursor(Cursor::PointingHand)
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(tile)
-}
-
-pub fn active_edge(style: &Style) -> Stack {
-    Stack::new(style)
-        .absolute()
-        .inset(Sides::HORIZONTAL | Sides::BOTTOM, Length::ZERO)
-        .height(Length::px(2.0))
-        .background(Paint::Accent)
 }
 
 pub fn drag_preview(

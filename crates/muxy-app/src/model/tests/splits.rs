@@ -808,25 +808,6 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
 }
 
 #[muxy_ui::test]
-fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
-    let mut state = state_with_project();
-    let home = project_id(&state);
-    let shown = state.open_terminal_tab(home).expect("tab");
-    let hidden = state.open_terminal_tab(home).expect("tab");
-    state.select_tab(home, shown).expect("select");
-    let (boot, _requests) = stub_boot(state);
-    let (_view, cx) = launch(boot, cx);
-    assert!(
-        cx.debug_bounds(format!("tab-focused-{shown}").leak())
-            .is_some()
-    );
-    assert!(
-        cx.debug_bounds(format!("tab-focused-{hidden}").leak())
-            .is_none()
-    );
-}
-
-#[muxy_ui::test]
 fn only_terminal_panes_get_a_header(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state

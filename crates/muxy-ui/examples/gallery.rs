@@ -796,53 +796,14 @@ impl Gallery {
 
     fn tabs(style: &Style, cx: &Context<Self>) -> Stack {
         let theme = &style.theme;
-        let states = [
-            (
-                "Current",
-                TabState {
-                    current: true,
-                    ..TabState::default()
-                },
-            ),
-            ("Tab", TabState::default()),
-            (
-                "Open menu",
-                TabState {
-                    open: true,
-                    ..TabState::default()
-                },
-            ),
-            (
-                "Colored",
-                TabState {
-                    tint: Some(theme.accent),
-                    ..TabState::default()
-                },
-            ),
-            (
-                "Current color",
-                TabState {
-                    current: true,
-                    tint: Some(theme.accent),
-                    ..TabState::default()
-                },
-            ),
-            (
-                "Dragged",
-                TabState {
-                    drag: TabDrag::Lifted,
-                    ..TabState::default()
-                },
-            ),
-        ];
         let glyph = |color| {
             IconGlyph::new(Icon::Terminal, style.metrics.icon_md(), color).into_any_element()
         };
         let strip = Stack::new(style)
             .height(Length::px(32.0))
-            .children(states.map(|(name, state)| {
+            .children(tab_states(theme).map(|(name, state)| {
                 let id = format!("gallery-tab-{name}");
-                let icon = tabs::tab_glyph(style, id.clone(), state.current || state.open, glyph);
+                let icon = tabs::tab_glyph(style, id.clone(), state.emphasized(), glyph);
                 tabs::tab(style, id.clone(), name, 132.0, state)
                     .on_activate(cx.listener(Self::count))
                     .child(tabs::tab_label(
@@ -860,7 +821,6 @@ impl Gallery {
                                 gallery.count(press, window, cx);
                             })),
                     )
-                    .when(state.current, |tab| tab.child(tabs::active_edge(style)))
             }));
         let button = |id, name, icon, enabled| {
             tabs::title_button(style, id, name, icon, Length::ICON_MD, enabled)
@@ -1226,6 +1186,56 @@ fn column(style: &Style) -> Stack {
         .direction(Direction::Column)
         .fixed()
         .gap(Space::S6)
+}
+
+fn tab_states(theme: &Theme) -> [(&'static str, TabState); 7] {
+    [
+        (
+            "Current",
+            TabState {
+                current: true,
+                ..TabState::default()
+            },
+        ),
+        (
+            "Inactive group",
+            TabState {
+                current: true,
+                inactive_group: true,
+                ..TabState::default()
+            },
+        ),
+        ("Tab", TabState::default()),
+        (
+            "Open menu",
+            TabState {
+                open: true,
+                ..TabState::default()
+            },
+        ),
+        (
+            "Colored",
+            TabState {
+                tint: Some(theme.accent),
+                ..TabState::default()
+            },
+        ),
+        (
+            "Current color",
+            TabState {
+                current: true,
+                tint: Some(theme.accent),
+                ..TabState::default()
+            },
+        ),
+        (
+            "Dragged",
+            TabState {
+                drag: TabDrag::Lifted,
+                ..TabState::default()
+            },
+        ),
+    ]
 }
 
 fn navigation_states() -> [(&'static str, State); 5] {

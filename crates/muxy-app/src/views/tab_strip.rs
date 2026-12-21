@@ -373,11 +373,16 @@ fn tab_cell(
 ) -> Stack<Identified> {
     let style = model.style();
     let pane = tab.displayed_pane(model.state.shown_pane(tab));
-    let active = model.visible_tabs().contains(&tab.id);
-    let focused = active
-        && model
-            .active_pane()
-            .is_some_and(|active| tab.panes.iter().any(|pane| pane.id == active));
+    let visible = model.visible_tabs();
+    let active = visible.contains(&tab.id);
+    let inactive_group = active
+        && model.active_pane().is_some_and(|active| {
+            visible
+                .iter()
+                .filter(|other| **other != tab.id)
+                .filter_map(|other| model.tab(*other))
+                .any(|other| other.panes.iter().any(|pane| pane.id == active))
+        });
     let grouped = model
         .state
         .current_project()
@@ -409,6 +414,7 @@ fn tab_cell(
     let description = tab_description(tab.pinned, status, bell);
     let state = TabState {
         current: active,
+        inactive_group,
         open: model.menu_opened_from(&group),
         drag: match model.tab_drag.lifted() {
             None => TabDrag::Idle,
@@ -439,7 +445,7 @@ fn tab_cell(
         } else {
             Glyph::Terminal
         };
-        let icon = tabs::tab_glyph(&style, group.clone(), active || state.open, |foreground| {
+        let icon = tabs::tab_glyph(&style, group.clone(), state.emphasized(), |foreground| {
             model
                 .webview_glyph(tab, size, foreground, cx)
                 .unwrap_or_else(|| tab_glyph(glyph, foreground, model))
@@ -520,9 +526,6 @@ fn tab_cell(
             !tab.pinned,
         ))
         .when(!tab.pinned, |cell| cell.child(close))
-        .when(focused, |cell| {
-            cell.child(tabs::active_edge(&style).test_selector(move || format!("tab-focused-{id}")))
-        })
 }
 
 pub(super) fn tint(tab: &Tab) -> Option<Color> {
