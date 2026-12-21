@@ -1,7 +1,9 @@
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{self, Context, FluentBuilder, FontWeight, Pixels, SharedString, px};
+use muxy_ui::runtime::{
+    self, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString, px,
+};
 use muxy_ui::{
     Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, LiveRegion, Paint, Radius,
     Sides, Space, Stack, TextStyle,
@@ -151,11 +153,13 @@ impl ExtensionsView {
                     .wrap(true)
                     .gap(Space::S4)
                     .child(
-                        Stack::block(&self.style())
+                        Stack::new(&self.style())
                             .flexible()
+                            .height(Length::CONTROL_LARGE)
+                            .align(Align::Center)
                             .min_width(Length::scaled(180.0))
                             .child(controls::search(
-                                &self.style(),
+                                &self.layout_style(),
                                 "extension-search",
                                 &self.search,
                             )),
@@ -178,7 +182,8 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            &self.style(),
+            &self.layout_style(),
+            controls::ControlSize::Medium,
             "extension-sort",
             &tr!("Sort extensions"),
             &choices,
@@ -196,6 +201,8 @@ impl ExtensionsView {
                 view.set_sort(sort, cx);
             }),
         )
+        .max_height(self.metrics.control_medium())
+        .into_any_element()
     }
 
     fn layout_toggle(&self, cx: &Context<Self>) -> Stack<Identified> {

@@ -303,18 +303,13 @@ impl AppModel {
                 );
             });
         }
-        if let Some(input) = self.servers_page.search_input() {
-            input.update(cx, |input, cx| {
-                input.set_style(
-                    muxy_ui::text_input::InputStyle::compact(
-                        &self.theme,
-                        &self.servers_page.metrics,
-                    ),
-                    cx,
-                );
-            });
-        }
-        if let Some(input) = self.servers_page.port_input() {
+        for input in [
+            self.servers_page.search_input(),
+            self.servers_page.port_input(),
+        ]
+        .into_iter()
+        .flatten()
+        {
             input.update(cx, |input, cx| {
                 input.set_style(
                     muxy_ui::controls::ControlSize::Medium.input_style(&self.style()),

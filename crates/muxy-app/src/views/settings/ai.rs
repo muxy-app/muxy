@@ -71,9 +71,15 @@ pub(super) fn prompt(
         .align(Align::End)
         .gap(Space::S3)
         .child(
-            Stack::block(&view.style())
-                .width(Length::FULL)
-                .child(controls::text_area(&view.style(), id, input, Some(88.0))),
+            Stack::block(&view.style()).width(Length::FULL).child(
+                controls::text_area(
+                    &view.layout_style(),
+                    id,
+                    input,
+                    Some(view.metrics.scaled(104.0)),
+                )
+                .invalid(view.errors.contains_key(id)),
+            ),
         )
         .child(restore)
         .into_any_element()

@@ -44,7 +44,8 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
         .map(|engine| Choice::new(engine_id(*engine), engine.name()))
         .collect();
     controls::segmented(
-        &view.style(),
+        &view.layout_style(),
+        controls::ControlSize::Medium,
         "browser-search-engine",
         &tr!("Search engine"),
         &choices,
@@ -60,6 +61,8 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
             }
         }),
     )
+    .max_height(view.metrics.control_medium())
+    .into_any_element()
 }
 
 fn engine_id(engine: SearchEngine) -> &'static str {

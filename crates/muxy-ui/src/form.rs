@@ -1,5 +1,6 @@
-use crate::components::v_flex;
-use crate::{BorderWidth, Direction, FontFamily, Sides, Space};
+use crate::components::{IconGlyph, v_flex};
+use crate::icon::Icon;
+use crate::{BorderWidth, Direction, FontFamily, FontWeight, Length, Sides, Space};
 use crate::{ClickInfo, Identified, LiveRegion, Paint, Stack, Style, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -55,16 +56,22 @@ impl<'a> Form<'a> {
         Self(style)
     }
 
+    fn label(&self, label: &str) -> Stack {
+        Stack::block(self.0)
+            .text_style(
+                TextStyle::EMPHASIS
+                    .weight(FontWeight::MEDIUM)
+                    .line_height(Length::scaled(13.2)),
+            )
+            .text_paint(Paint::Fg)
+            .child(label.to_owned())
+    }
+
     pub fn labeled(&self, label: &str, control: AnyElement) -> Stack {
         Stack::new(self.0)
             .direction(Direction::Column)
             .gap(Space::S3)
-            .child(
-                Stack::block(self.0)
-                    .text_style(TextStyle::FOOTNOTE)
-                    .text_paint(Paint::FgMuted)
-                    .child(label.to_owned()),
-            )
+            .child(self.label(label))
             .child(control)
     }
 
@@ -79,11 +86,34 @@ impl<'a> Form<'a> {
             .align(crate::Align::Center)
             .gap(Space::S3)
             .child(crate::controls::Switch::new(self.0, id, label, value).on_activate(on_click))
+            .child(self.label(label))
+    }
+
+    fn help(&self, text: SharedString, paint: Paint, error: bool) -> Stack {
+        let theme = &self.0.theme;
+        let color = self.0.paint(paint);
+        if !error {
+            return Stack::block(self.0)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(color)
+                .child(text);
+        }
+        let color = crate::controls::emphasis(theme, color, theme.bg);
+        Stack::new(self.0)
+            .gap(Space::S3)
+            .text_style(TextStyle::EMPHASIS)
+            .text_paint(color)
             .child(
                 Stack::block(self.0)
-                    .text_style(TextStyle::FOOTNOTE)
-                    .child(label.to_owned()),
+                    .fixed()
+                    .padding_on(Sides::TOP, Space::S1)
+                    .child(IconGlyph::new(
+                        Icon::Alert,
+                        self.0.metrics.font_emphasis(),
+                        color,
+                    )),
             )
+            .child(Stack::block(self.0).min_width(Length::ZERO).child(text))
     }
 
     pub fn message(
@@ -96,19 +126,16 @@ impl<'a> Form<'a> {
         let text = text.into();
         let id = id.into();
         let selector = id.to_string();
-        Stack::block(self.0)
+        self.help(text.clone(), paint.into(), assertive)
             .id(id)
             .accessibility_id(selector.clone())
             .test_selector(|| selector)
-            .text_style(TextStyle::FOOTNOTE)
-            .text_paint(paint)
-            .label(text.clone())
+            .label(text)
             .live_region(if assertive {
                 LiveRegion::Assertive
             } else {
                 LiveRegion::Polite
             })
-            .child(text)
     }
 
     pub fn row(
@@ -147,11 +174,12 @@ impl<'a> Form<'a> {
     }
 
     pub fn note(&self, text: &str, error: bool) -> Stack {
-        Stack::block(self.0)
-            .padding_on(Sides::VERTICAL, Space::S7)
-            .text_style(TextStyle::FOOTNOTE)
-            .text_paint(if error { Paint::Danger } else { Paint::FgMuted })
-            .child(text.to_owned())
+        self.help(
+            text.to_owned().into(),
+            if error { Paint::Danger } else { Paint::FgMuted },
+            error,
+        )
+        .padding_on(Sides::VERTICAL, Space::S7)
     }
 }
 
@@ -170,6 +198,7 @@ fn row(
         .child(
             div()
                 .text_size(metrics.font_headline())
+                .font_weight(FontWeight::MEDIUM)
                 .text_color(theme.fg)
                 .child(label.to_owned()),
         )

@@ -6,7 +6,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use muxy_app_core::AppState;
 use muxy_app_core::extensions::Extension;
 use muxy_ui::runtime::{self, AppContext, Entity, TestAppContext, VisualTestContext};
-use muxy_ui::text_input::{InputStyle, TextInput};
+use muxy_ui::text_input::TextInput;
 use muxy_ui::{Style, controls};
 
 use super::cards::{self, Entry};
@@ -392,7 +392,7 @@ fn a_live_size_change_restyles_every_extension_field(cx: &mut TestAppContext) {
     );
     assert_eq!(
         view.read_with(cx, |view, cx| view.search.read(cx).style()),
-        InputStyle::field(&theme, &crate::views::settings::content_metrics(metrics))
+        expected
     );
 }
 

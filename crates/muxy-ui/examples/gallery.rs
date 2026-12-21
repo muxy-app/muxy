@@ -1,6 +1,7 @@
 use muxy_ui::assets::Assets;
 use muxy_ui::controls::{
-    self, Button, ButtonKind, ControlSize, Glyph, IconButton, Switch, TextField,
+    self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
+    SliderDrag, Switch, TextField,
 };
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
@@ -52,6 +53,13 @@ struct Gallery {
     password: Entity<TextInput>,
     port: Entity<TextInput>,
     switches: [bool; 4],
+    search: Entity<TextInput>,
+    notes: Entity<TextInput>,
+    checks: [bool; 2],
+    mode: runtime::SharedString,
+    expanded: bool,
+    drag: SliderDrag,
+    level: f32,
     activations: usize,
     drawing: Box<dyn Fn(&Style) -> Stack>,
 }
@@ -65,6 +73,16 @@ impl Gallery {
                 .with_placeholder("Server name")
                 .with_text("Build server")
         });
+        let notes = cx.new(|cx| {
+            TextInput::new(medium, cx)
+                .multiline()
+                .with_placeholder("Enter a description…")
+                .with_text("Keep local changes.\nReview the diff before committing.")
+        });
+        cx.subscribe(&notes, |_, _, _: &muxy_ui::text_input::InputEvent, cx| {
+            cx.notify();
+        })
+        .detach();
         name.update(cx, TextInput::select_all_text);
         name.focus_handle(cx).focus(window, cx);
         Self {
@@ -83,6 +101,13 @@ impl Gallery {
                 TextInput::new(ControlSize::Small.input_style(&style), cx).with_placeholder("Port")
             }),
             switches: [true, false, true, false],
+            search: cx.new(|cx| TextInput::new(medium, cx).with_placeholder("Search servers…")),
+            notes,
+            checks: [true, false],
+            mode: "local".into(),
+            expanded: false,
+            drag: SliderDrag::default(),
+            level: 0.4,
             activations: 0,
             drawing: Box::new(drawing_demo()),
         }
@@ -255,6 +280,141 @@ impl Gallery {
         }
         switches
     }
+
+    fn choices(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let all = self.checks.iter().all(|value| *value);
+        let mut checks = row(style)
+            .child(label(style, "Servers"))
+            .child(
+                Checkbox::new(style, "all", "All", all)
+                    .mixed(!all && self.checks.contains(&true))
+                    .on_activate(cx.listener(move |gallery, _, _, cx| {
+                        gallery.checks.fill(!all);
+                        cx.notify();
+                    })),
+            )
+            .child("All");
+        for (index, name) in ["Build", "Test"].into_iter().enumerate() {
+            checks = checks
+                .child(
+                    Checkbox::new(style, name, name, self.checks[index]).on_activate(cx.listener(
+                        move |gallery, _, _, cx| {
+                            gallery.checks[index] = !gallery.checks[index];
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(name);
+        }
+        checks = checks
+            .child(
+                Checkbox::new(style, "locked", "Locked", true)
+                    .enabled(false)
+                    .on_activate(|_, _, _| {}),
+            )
+            .child("Locked");
+        let mut locked = Choice::new("managed", "Managed");
+        locked.enabled = false;
+        column(style)
+            .child(checks)
+            .child(
+                row(style)
+                    .child(label(style, "Location"))
+                    .child(controls::segmented(
+                        style,
+                        ControlSize::Medium,
+                        "location",
+                        "Location",
+                        &[
+                            Choice::new("local", "Local"),
+                            Choice::new("remote", "Remote"),
+                            locked,
+                        ],
+                        &self.mode,
+                        cx.listener(|gallery, value: &runtime::SharedString, _, cx| {
+                            gallery.mode = value.clone();
+                            cx.notify();
+                        }),
+                    )),
+            )
+            .child(
+                row(style)
+                    .id("level")
+                    .slider_drag(
+                        &self.drag,
+                        cx.listener(|gallery, fraction: &f32, _, cx| {
+                            gallery.level = *fraction;
+                            cx.notify();
+                        }),
+                        |(), _, _| {},
+                    )
+                    .child(label(style, "Opacity"))
+                    .child(controls::slider(
+                        style,
+                        "opacity",
+                        "Opacity",
+                        self.level,
+                        (0.0, 1.0),
+                        cx.listener(|gallery, grab: &controls::Grab, _, cx| {
+                            gallery.level = gallery.drag.start(grab);
+                            cx.notify();
+                        }),
+                        cx.listener(|gallery, value: &f32, _, cx| {
+                            gallery.level = *value;
+                            cx.notify();
+                        }),
+                    ))
+                    .child(format!("{:.0}%", self.level * 100.0)),
+            )
+    }
+
+    fn forms(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let form = Form::new(style);
+        let empty = self.notes.read(cx).text().trim().is_empty();
+        column(style)
+            .child(
+                row(style)
+                    .child(controls::search(style, "search", &self.search))
+                    .child(
+                        PickerTrigger::new(style, "branch", "Base branch", "main")
+                            .width(Some(style.metrics.scaled(160.0)))
+                            .open(self.expanded)
+                            .on_toggle(cx.listener(|gallery, _, _, cx| {
+                                gallery.expanded = !gallery.expanded;
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(self.choices(style, cx))
+            .child(
+                form.labeled(
+                    "Description",
+                    controls::text_area(
+                        style,
+                        "description",
+                        &self.notes,
+                        Some(style.metrics.scaled(76.0)),
+                    )
+                    .invalid(empty)
+                    .into_any_element(),
+                ),
+            )
+            .child(if empty {
+                form.message(
+                    "description-help",
+                    "Enter a description.",
+                    Paint::Danger,
+                    true,
+                )
+            } else {
+                form.message(
+                    "description-help",
+                    "Clear the description to check validation.",
+                    Paint::FgMuted,
+                    false,
+                )
+            })
+    }
 }
 
 fn column(style: &Style) -> Stack {
@@ -312,6 +472,12 @@ impl Render for Gallery {
                             .text_paint(Paint::FgMuted)
                             .child(format!("Button activations  ·  {}", self.activations)),
                     )
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Fields and choices"),
+                    )
+                    .child(self.forms(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

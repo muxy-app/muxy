@@ -793,6 +793,34 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
 }
 
 #[muxy_ui::test]
+fn dismissing_a_picker_returns_the_keyboard_to_its_trigger(cx: &mut TestAppContext) {
+    let (model, cx) = restored_settings_tab(cx);
+    click(cx, "settings-search");
+    cx.simulate_input("cursor-style");
+    let trigger = |cx: &mut VisualTestContext| {
+        muxy_ui::testing::accessibility_tree(cx)
+            .into_iter()
+            .find(|node| node["role"] == "ComboBox")
+            .expect("search result")
+    };
+    for _ in 0..40 {
+        cx.simulate_keystrokes("tab");
+        if trigger(cx)["focused"] == true {
+            break;
+        }
+    }
+    assert_eq!(trigger(cx)["focused"], true);
+    cx.simulate_keystrokes("enter");
+    assert_eq!(trigger(cx)["expanded"], true);
+    cx.simulate_keystrokes("escape");
+    assert_eq!(trigger(cx)["expanded"], false);
+    assert_eq!(trigger(cx)["focused"], true);
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| assert!(model.settings_picker_open()));
+}
+
+#[muxy_ui::test]
 fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-search");

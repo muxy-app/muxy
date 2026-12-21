@@ -3,17 +3,16 @@ mod appearance;
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Theme, contrast_ratio};
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
 pub use appearance::ControlSize;
-pub(crate) use appearance::DISABLED;
-use appearance::{emphasis, focus_color, focus_ring, lift, pressed};
+pub(crate) use appearance::{DISABLED, emphasis};
+use appearance::{field_fill, field_ring, focus_color, focus_ring, lift, pressed};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
     FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
     Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
-    Window, canvas, div, px,
+    Window, div, px, relative,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -40,29 +39,34 @@ impl Choice {
     }
 }
 
-const FOCUS_CONTRAST: f32 = 3.0;
-
-fn legible(preferred: Hsla, fallback: Hsla, fill: Hsla) -> Hsla {
-    let contrast = contrast_ratio(preferred, fill);
-    if contrast >= FOCUS_CONTRAST || contrast >= contrast_ratio(fallback, fill) {
-        preferred
+fn field_surface(
+    element: gpui::Stateful<gpui::Div>,
+    style: &Style,
+    size: ControlSize,
+    focused: bool,
+    invalid: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let theme = &style.theme;
+    let edge = theme.border_solid().blend(theme.fg_alpha(0.1));
+    let highlight = if invalid {
+        emphasis(theme, theme.danger, theme.bg)
     } else {
-        fallback
-    }
-}
-
-fn choice_focus(
-    theme: &Theme,
-    selected: bool,
-) -> impl FnOnce(gpui::StyleRefinement) -> gpui::StyleRefinement {
-    move |focus| {
-        let (fill, border) = if selected {
-            (theme.accent, theme.accent_foreground)
+        focus_color(theme)
+    };
+    element
+        .px(style.space(if size == ControlSize::Small {
+            Space::S3
         } else {
-            (theme.raised(), theme.accent)
-        };
-        focus.bg(fill).border_color(legible(border, theme.fg, fill))
-    }
+            Space::S4
+        }))
+        .rounded(style.radius(size.radius()))
+        .bg(field_fill(theme))
+        .border_1()
+        .border_color(if focused || invalid { highlight } else { edge })
+        .when(!focused && !invalid, |field| {
+            field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.18))))
+        })
+        .when(focused, |field| field.shadow(field_ring(style, highlight)))
 }
 
 #[derive(Debug)]
@@ -191,61 +195,111 @@ pub fn badge(style: &Style, active: bool) -> Stack {
         })
 }
 
-pub fn checkbox(
-    style: &Style,
-    id: impl Into<ElementId>,
-    name: &str,
-    checked: bool,
-    mixed: bool,
-    on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
-) -> Stack<Identified> {
-    let Style { theme, metrics } = style;
-    let on = checked || mixed;
-    let id = id.into();
-    let selector = id.to_string();
-    let element = h_flex()
-        .id(id)
-        .role(Role::CheckBox)
-        .accessibility_id(selector.clone())
-        .aria_label(name.to_owned())
-        .aria_toggled(if mixed && !checked {
-            Toggled::Mixed
-        } else {
-            toggled(checked)
-        })
-        .flex_none()
-        .justify_center()
-        .size(metrics.scaled(16.0))
-        .rounded(metrics.radius_sm())
-        .cursor_pointer()
-        .bg(if on { theme.accent } else { theme.surface })
-        .border_1()
-        .border_color(if on {
+#[derive(Debug)]
+#[must_use]
+pub struct Checkbox<'a> {
+    style: &'a Style,
+    id: ElementId,
+    name: &'a str,
+    state: Toggled,
+    enabled: bool,
+}
+
+impl<'a> Checkbox<'a> {
+    pub fn new(style: &'a Style, id: impl Into<ElementId>, name: &'a str, checked: bool) -> Self {
+        Self {
+            style,
+            id: id.into(),
+            name,
+            state: toggled(checked),
+            enabled: true,
+        }
+    }
+
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        if mixed && self.state == Toggled::False {
+            self.state = Toggled::Mixed;
+        }
+        self
+    }
+
+    pub fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = enabled;
+        self
+    }
+
+    pub fn on_activate(
+        self,
+        on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        let Self {
+            style,
+            id,
+            name,
+            state,
+            enabled,
+        } = self;
+        let Style { theme, metrics } = style;
+        let on = state != Toggled::False;
+        let selector = id.to_string();
+        let fill = if on { theme.accent } else { field_fill(theme) };
+        let edge = if on {
             theme.accent
         } else {
-            theme.border_solid()
-        })
-        .when(checked, |checkbox| {
-            checkbox.child(IconGlyph::new(
-                Icon::Check,
-                metrics.icon_sm(),
-                theme.accent_foreground,
-            ))
-        })
-        .when(mixed && !checked, |checkbox| {
-            checkbox.child(
-                div()
-                    .w(metrics.scaled(8.0))
-                    .h(metrics.scaled(2.0))
-                    .rounded_full()
-                    .bg(theme.accent_foreground),
-            )
-        })
-        .focus(choice_focus(theme, on))
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
-    Stack::from_element(style, element)
-        .test_selector(|| selector)
-        .on_activate(on_click)
+            theme.border_solid().blend(theme.fg_alpha(0.22))
+        };
+        let group = SharedString::from(selector.clone());
+        let mark = h_flex()
+            .id("mark")
+            .flex_none()
+            .justify_center()
+            .size(metrics.scaled(16.0))
+            .rounded(metrics.scaled(3.0))
+            .bg(fill)
+            .border_1()
+            .border_color(edge)
+            .when(enabled, |mark| {
+                mark.group_hover(group.clone(), |hover| {
+                    hover.border_color(edge.blend(theme.fg_alpha(0.25)))
+                })
+                .group_active(group.clone(), |active| {
+                    active.bg(fill.blend(pressed(theme)))
+                })
+            })
+            .when(on, |mark| {
+                mark.child(IconGlyph::new(
+                    if state == Toggled::Mixed {
+                        Icon::Minus
+                    } else {
+                        Icon::Check
+                    },
+                    metrics.icon_sm(),
+                    theme.accent_foreground,
+                ))
+            });
+        let element = h_flex()
+            .id(id)
+            .group(group)
+            .role(Role::CheckBox)
+            .accessibility_id(selector.clone())
+            .aria_label(name.to_owned())
+            .aria_toggled(state)
+            .aria_disabled(!enabled)
+            .flex_none()
+            .justify_center()
+            .rounded(metrics.radius_sm())
+            .when(!enabled, |control| control.opacity(DISABLED))
+            .when(enabled, |control| {
+                control
+                    .cursor_pointer()
+                    .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            })
+            .child(mark);
+        Stack::from_element(style, element)
+            .test_selector(|| selector)
+            .when(enabled, |control| control.on_activate(on_click))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -744,75 +798,137 @@ impl IconButton {
     }
 }
 
-pub fn picker_trigger(
-    style: &Style,
-    id: &str,
-    name: &str,
-    label: &str,
-    width: Option<f32>,
+#[derive(Debug)]
+#[must_use]
+pub struct PickerTrigger<'a> {
+    style: &'a Style,
+    id: &'a str,
+    name: &'a str,
+    label: &'a str,
+    width: Option<Pixels>,
+    size: ControlSize,
     open: bool,
-    on_toggle: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
-    let Style { theme, metrics } = style;
-    crate::accessibility::value(
-        div()
-            .id(SharedString::from(format!("settings-picker-{id}")))
-            .role(Role::ComboBox)
-            .accessibility_id(format!("settings-picker-{id}"))
-            .aria_label(name.to_owned())
-            .aria_expanded(open),
-        label.to_owned(),
-    )
-    .flex()
-    .flex_row()
-    .items_center()
-    .justify_between()
-    .gap(metrics.spacing3())
-    .map(|field| {
-        if let Some(width) = width {
-            field.w(metrics.scaled(width))
-        } else {
-            field.w_full()
+    placeholder: bool,
+}
+
+impl<'a> PickerTrigger<'a> {
+    pub fn new(style: &'a Style, id: &'a str, name: &'a str, label: &'a str) -> Self {
+        Self {
+            style,
+            id,
+            name,
+            label,
+            width: None,
+            size: ControlSize::Medium,
+            open: false,
+            placeholder: false,
         }
-    })
-    .h(metrics.control_medium())
-    .px(metrics.spacing4())
-    .rounded(metrics.radius_sm())
-    .cursor_pointer()
-    .bg(theme.surface)
-    .border_1()
-    .border_color(if open { theme.accent } else { theme.border })
-    .hover(|hover| hover.bg(theme.hover))
-    .child(
-        div()
-            .flex_grow(1.)
+    }
+
+    pub fn width(mut self, width: Option<Pixels>) -> Self {
+        self.width = width;
+        self
+    }
+
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn open(mut self, open: bool) -> Self {
+        self.open = open;
+        self
+    }
+
+    pub fn placeholder(mut self, placeholder: bool) -> Self {
+        self.placeholder = placeholder;
+        self
+    }
+
+    pub fn on_toggle(
+        self,
+        on_toggle: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        let Self {
+            style,
+            id,
+            name,
+            label,
+            width,
+            size,
+            open,
+            placeholder,
+        } = self;
+        let Style { theme, metrics } = style;
+        let highlight = focus_color(theme);
+        let id = SharedString::from(format!("settings-picker-{id}"));
+        let field = crate::accessibility::value(
+            h_flex()
+                .id(id.clone())
+                .accessibility_id(id.to_string())
+                .debug_selector(move || id.to_string())
+                .role(Role::ComboBox)
+                .aria_label(name.to_owned())
+                .aria_expanded(open),
+            label.to_owned(),
+        );
+        let field = field_surface(field, style, size, open, false)
+            .justify_between()
+            .gap(metrics.spacing3())
             .min_w(px(0.0))
-            .truncate()
-            .text_size(metrics.font_footnote())
-            .text_color(theme.fg)
-            .child(SharedString::from(label.to_owned())),
-    )
-    .child(IconGlyph::new(
-        Icon::ChevronsUpDown,
-        metrics.icon_xs(),
-        theme.fg_muted,
-    ))
-    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-    .focus(|focus| focus.border_color(theme.accent))
-    .button_interaction(on_toggle)
-    .into_any_element()
+            .map(|field| match width {
+                Some(width) => field.flex_none().w(width),
+                None => field.w_full(),
+            })
+            .h(style.length(size.height()))
+            .cursor_pointer()
+            .active(|active| active.bg(field_fill(theme).blend(pressed(theme))))
+            .focus_visible(|focus| {
+                focus
+                    .border_color(highlight)
+                    .shadow(field_ring(style, highlight))
+            })
+            .child(
+                style
+                    .apply_text(div(), size.text())
+                    .flex_grow(1.)
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_color(if placeholder {
+                        theme.fg_muted
+                    } else {
+                        theme.fg
+                    })
+                    .child(SharedString::from(label.to_owned())),
+            )
+            .child(IconGlyph::new(
+                Icon::ChevronsUpDown,
+                style.length(size.icon()),
+                if open { highlight } else { theme.fg_muted },
+            ))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+        Stack::from_element(style, field).on_activate(on_toggle)
+    }
 }
 
 pub fn segmented(
     style: &Style,
+    size: ControlSize,
     id: &str,
     name: &str,
     choices: &[Choice],
     selected: &str,
     on_select: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+) -> Stack<Identified> {
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
+    let compact = size == ControlSize::Small;
+    let selected_fill = if theme.bg.l >= 0.5 {
+        theme.bg
+    } else {
+        theme.raised().blend(theme.surface)
+    };
+    let edge = theme.border_solid().blend(theme.fg_alpha(0.08));
     let mut group = h_flex()
         .id(SharedString::from(format!("settings-segmented-{id}")))
         .role(Role::RadioGroup)
@@ -820,10 +936,11 @@ pub fn segmented(
         .aria_label(name.to_owned())
         .flex_row()
         .flex_none()
-        .gap(px(1.0))
-        .p(px(1.0))
-        .rounded(metrics.radius_sm())
-        .bg(theme.surface)
+        .h(style.length(size.height()))
+        .gap(metrics.spacing1())
+        .p(metrics.spacing1())
+        .rounded(metrics.radius_md())
+        .bg(theme.sunken())
         .border_1()
         .border_color(theme.border);
 
@@ -848,39 +965,53 @@ pub fn segmented(
                 })
                 .flex_none()
                 .justify_center()
-                .h(metrics.control_medium() - px(4.0))
-                .px(metrics.spacing4())
+                .h_full()
+                .px(if compact {
+                    metrics.spacing3()
+                } else {
+                    metrics.spacing4()
+                })
                 .rounded(metrics.radius_sm())
                 .border_1()
                 .border_color(gpui::transparent_black())
-                .text_size(metrics.font_footnote())
-                .font_weight(if is_selected {
-                    FontWeight::MEDIUM
+                .text_size(if compact {
+                    metrics.font_body()
                 } else {
-                    FontWeight::NORMAL
+                    metrics.font_emphasis()
                 })
-                .text_color(if is_selected {
-                    theme.accent_foreground
-                } else {
-                    theme.fg
-                })
-                .when(is_selected, |element| element.bg(theme.accent))
-                .when(!choice.enabled, |element| element.opacity(0.4))
-                .when(choice.enabled && !is_selected, |element| {
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(theme.fg_muted)
+                .when(is_selected, |element| {
                     element
-                        .cursor_pointer()
-                        .hover(|hover| hover.bg(theme.hover))
+                        .text_color(theme.fg)
+                        .bg(selected_fill)
+                        .border_color(edge)
+                        .shadow(lift(theme.fg_alpha(0.08), px(0.0)))
                 })
+                .when(!choice.enabled, |element| element.opacity(DISABLED))
                 .when(choice.enabled, |element| {
                     element
-                        .focus(choice_focus(theme, is_selected))
+                        .cursor_pointer()
+                        .hover(|hover| hover.text_color(theme.fg))
+                        .active(|active| {
+                            active.bg(if is_selected {
+                                selected_fill.blend(theme.hover)
+                            } else {
+                                pressed(theme)
+                            })
+                        })
+                        .focus_visible(|focus| {
+                            focus
+                                .border_color(focus_color(theme))
+                                .shadow(focus_ring(style, false))
+                        })
                         .button_interaction(move |_, window, cx| handler(&value, window, cx))
                 })
                 .child(SharedString::from(choice.label.clone())),
         );
     }
 
-    group.into_any_element()
+    Stack::from_element(style, group)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -925,22 +1056,24 @@ pub fn slider(
     range: (f32, f32),
     on_grab: impl Fn(&Grab, &mut Window, &mut App) + 'static,
     on_step: impl Fn(&f32, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+) -> Stack<Identified> {
     let Style { theme, metrics } = style;
     let span = (range.1 - range.0).max(f32::EPSILON);
     let fraction = ((value - range.0) / span).clamp(0.0, 1.0);
     let track: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
     let recorder = track.clone();
-    let width = metrics.scaled(SLIDER_WIDTH);
-    let knob = metrics.scaled(12.0);
-    let rail = metrics.scaled(4.0);
+    let knob = metrics.icon_md();
+    let rail = metrics.spacing2();
+    let group = SharedString::from(format!("settings-slider-{id}"));
+    let fill = emphasis(theme, theme.accent, theme.sunken());
     let on_step = Rc::new(on_step);
     let on_decrement = on_step.clone();
     let step = span * SLIDER_STEP;
     let (min, max) = range;
 
     let control = h_flex()
-        .id(SharedString::from(format!("settings-slider-{id}")))
+        .id(group.clone())
+        .group(group.clone())
         .role(Role::Slider)
         .accessibility_id(format!("settings-slider-{id}"))
         .aria_label(name.to_owned())
@@ -955,8 +1088,8 @@ pub fn slider(
         })
         .relative()
         .flex_none()
-        .w(width)
-        .h(metrics.control_medium())
+        .w(metrics.scaled(SLIDER_WIDTH))
+        .h(style.length(ControlSize::Medium.height()))
         .cursor_pointer()
         .child(
             div()
@@ -965,26 +1098,35 @@ pub fn slider(
                 .w_full()
                 .h(rail)
                 .rounded_full()
-                .bg(theme.border),
+                .bg(theme.bg.blend(theme.fg_alpha(0.20))),
         )
         .child(
             div()
                 .absolute()
                 .left_0()
-                .w(width * fraction)
+                .w(relative(fraction))
                 .h(rail)
                 .rounded_full()
-                .bg(theme.accent),
+                .bg(fill),
         )
         .child(
             div()
+                .id("thumb")
                 .absolute()
-                .left((width - knob) * fraction)
+                .left(relative(fraction))
+                .ml(-knob * fraction)
                 .size(knob)
                 .rounded_full()
-                .bg(theme.accent_foreground)
+                .bg(if theme.bg.l >= 0.5 {
+                    theme.bg
+                } else {
+                    theme.fg
+                })
                 .border_1()
-                .border_color(theme.border),
+                .border_color(fill)
+                .shadow(lift(theme.backdrop, metrics.spacing1()))
+                .group_hover(group.clone(), |hover| hover.shadow(field_ring(style, fill)))
+                .group_active(group, |active| active.shadow(focus_ring(style, false))),
         )
         .on_mouse_down(
             MouseButton::Left,
@@ -1004,52 +1146,34 @@ pub fn slider(
         );
     Stack::<Identified>::from_element(style, control)
         .gesture(move |_, bounds, _| recorder.set(Some(bounds)))
-        .into_any_element()
 }
 
-fn input_focus(style: &Style, input: &Entity<TextInput>) -> impl IntoElement {
-    let input = input.clone();
-    let color = style.theme.accent;
-    let radius = style.metrics.radius_sm();
-    canvas(
-        |_, _, _| (),
-        move |bounds, (), window, cx| {
-            if input.focus_handle(cx).is_focused(window) {
-                window.paint_quad(
-                    gpui::outline(bounds.dilate(px(1.0)), color, gpui::BorderStyle::Solid)
-                        .corner_radii(radius),
-                );
-            }
-        },
-    )
-    .absolute()
-    .inset_0()
+#[derive(Debug)]
+enum FieldKind {
+    SingleLine,
+    Search,
+    Area(Option<Pixels>),
 }
 
 pub fn text_area(
     style: &Style,
     id: &str,
     input: &Entity<TextInput>,
-    content_height: Option<f32>,
-) -> AnyElement {
-    let Style { theme, metrics } = style;
-    v_flex()
-        .id(SharedString::from(format!("settings-area-{id}")))
-        .min_h(px(0.0))
-        .p(metrics.spacing4())
-        .rounded(metrics.radius_sm())
-        .bg(theme.surface)
-        .border_1()
-        .border_color(theme.border)
-        .map(|element| match content_height {
-            Some(height) => element
-                .flex_none()
-                .h(metrics.scaled(height) + metrics.spacing4() * 2.0 + px(2.0)),
-            None => element.flex_grow(1.),
-        })
-        .child(input.clone())
-        .child(input_focus(style, input))
-        .into_any_element()
+    inner_height: Option<Pixels>,
+) -> TextField {
+    TextField {
+        id: format!("settings-area-{id}").into(),
+        kind: FieldKind::Area(inner_height),
+        ..TextField::new(style, id, input)
+    }
+}
+
+pub fn search(style: &Style, id: &'static str, input: &Entity<TextInput>) -> TextField {
+    TextField {
+        id: id.into(),
+        kind: FieldKind::Search,
+        ..TextField::new(style, id, input)
+    }
 }
 
 pub fn text_field(
@@ -1069,6 +1193,7 @@ pub struct TextField {
     style: Style,
     id: SharedString,
     input: Entity<TextInput>,
+    kind: FieldKind,
     width: Option<Pixels>,
     size: ControlSize,
     invalid: bool,
@@ -1080,6 +1205,7 @@ impl TextField {
             style: style.clone(),
             id: format!("settings-field-{id}").into(),
             input: input.clone(),
+            kind: FieldKind::SingleLine,
             width: None,
             size: ControlSize::Medium,
             invalid: false,
@@ -1108,109 +1234,75 @@ impl RenderOnce for TextField {
             style,
             id,
             input,
+            kind,
             width,
             size,
             invalid,
         } = self;
-        let theme = &style.theme;
         let input_style = size.input_style(&style);
         if input.read(cx).style() != input_style {
             input.update(cx, |input, cx| input.set_style(input_style, cx));
         }
         let focus = input.focus_handle(cx);
-        let focused = focus.is_focused(window);
-        let edge = theme.border_solid().blend(theme.fg_alpha(0.1));
-        let highlight = if invalid {
-            emphasis(theme, theme.danger, theme.bg)
+        let container = if matches!(kind, FieldKind::Area(_)) {
+            v_flex()
         } else {
-            focus_color(theme)
+            h_flex()
         };
+        let field = field_surface(
+            container
+                .id(id.clone())
+                .debug_selector(move || id.to_string()),
+            &style,
+            size,
+            focus.is_focused(window),
+            invalid,
+        );
+        if let FieldKind::Area(height) = kind {
+            return field
+                .min_h(px(0.0))
+                .py(style.space(Space::S3))
+                .map(|field| match height {
+                    Some(height) => field.flex_none().h(height + px(2.0)),
+                    None => field.flex_grow(1.),
+                })
+                .child(input);
+        }
         let height = style.length(size.height());
-        h_flex()
-            .id(id.clone())
-            .debug_selector(move || id.to_string())
+        field
             .h(height)
             .min_h(height)
             .max_h(height)
-            .px(style.space(if size == ControlSize::Small {
-                Space::S3
-            } else {
-                Space::S4
-            }))
-            .rounded(style.radius(size.radius()))
-            .bg(if theme.bg.l >= 0.5 {
-                theme.bg
-            } else {
-                theme.sunken()
-            })
-            .border_1()
-            .border_color(if focused || invalid { highlight } else { edge })
-            .when(!focused && !invalid, |field| {
-                field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.18))))
-            })
-            .when(focused, |field| {
-                field.shadow(vec![gpui::BoxShadow {
-                    color: highlight.opacity(0.14),
-                    offset: gpui::point(px(0.), px(0.)),
-                    blur_radius: px(0.),
-                    spread_radius: style.metrics.scaled(3.0),
-                    inset: false,
-                }])
-            })
             .map(|element| match width {
                 Some(width) => element.flex_none().w(width),
                 None => element.flex_grow(1.).min_w(px(0.0)),
             })
-            .on_mouse_down_out(move |_, window, cx| {
-                let focus = focus.clone();
-                window.defer(cx, move |window, cx| {
-                    if focus.is_focused(window) {
-                        window.blur(cx);
-                    }
-                });
+            .when(matches!(kind, FieldKind::Search), |field| {
+                field.gap(style.space(Space::S3)).child(IconGlyph::new(
+                    Icon::Search,
+                    style.metrics.icon_md(),
+                    style.theme.fg_muted,
+                ))
+            })
+            .when(matches!(kind, FieldKind::SingleLine), |field| {
+                field.on_mouse_down_out(move |_, window, cx| {
+                    let focus = focus.clone();
+                    window.defer(cx, move |window, cx| {
+                        if focus.is_focused(window) {
+                            window.blur(cx);
+                        }
+                    });
+                })
             })
             .child(crate::text_input::growing_input(&input))
     }
-}
-
-pub fn search(
-    style: &Style,
-    id: impl Into<ElementId>,
-    input: &Entity<TextInput>,
-) -> Stack<Identified> {
-    Stack::from_element(style, search_field(style, id, input))
-}
-
-fn search_field(
-    style: &Style,
-    id: impl Into<ElementId>,
-    input: &Entity<TextInput>,
-) -> gpui::Stateful<gpui::Div> {
-    let Style { theme, metrics } = style;
-    h_flex()
-        .id(id)
-        .flex_none()
-        .gap(metrics.spacing4())
-        .h(metrics.control_large())
-        .px(metrics.spacing4())
-        .bg(theme.bg)
-        .border_1()
-        .border_color(theme.border_solid())
-        .rounded(metrics.radius_sm())
-        .child(IconGlyph::new(
-            Icon::Search,
-            metrics.icon_md(),
-            theme.fg_muted,
-        ))
-        .child(crate::text_input::growing_input(input))
-        .child(input_focus(style, input))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::shortcuts;
-    use crate::theme::{ColorScheme, Metrics};
+    use crate::theme::{ColorScheme, Metrics, Theme};
     use gpui::{Context, Render, TestAppContext};
     use std::cell::RefCell;
 
@@ -1331,6 +1423,27 @@ mod tests {
             let (_, node) = node_of(&icon);
             assert_eq!(node.label(), Some("Add"));
             assert!(node.is_disabled());
+        });
+    }
+
+    #[gpui::test]
+    fn mixed_checkboxes_keep_their_state_when_activation_is_disabled(cx: &mut TestAppContext) {
+        cx.update(|_| {
+            let style = Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            );
+            for enabled in [true, false] {
+                let control = Checkbox::new(&style, "all", "Select all", false)
+                    .mixed(true)
+                    .enabled(enabled)
+                    .on_activate(|_, _, _| {});
+                let (role, node) = node_of(&control);
+                assert_eq!(role, Some(Role::CheckBox));
+                assert_eq!(node.toggled(), Some(Toggled::Mixed));
+                assert_eq!(node.is_disabled(), !enabled);
+                assert_eq!(node.supports_action(AccessibleAction::Click), enabled);
+            }
         });
     }
 

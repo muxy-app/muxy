@@ -6,7 +6,7 @@ use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement,
     MouseButton, Role, SharedString, Subscription, Window, px,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::Metrics;
 use muxy_ui::{
     Align, BorderWidth, ClickInfo, Cursor, Direction, Length, LiveRegion, Paint, PressInfo, Radius,
@@ -112,7 +112,7 @@ impl AppModel {
         if self.servers_page.search.is_some() {
             return;
         }
-        let style = InputStyle::compact(&self.theme, &self.servers_page.metrics);
+        let style = controls::ControlSize::Medium.input_style(&self.style());
         let input = cx.new(|cx| {
             TextInput::new(style, cx)
                 .with_placeholder_key(tr_key!("Search servers…"))
@@ -294,13 +294,12 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .gap(Space::S4)
         .padding_on(Sides::TOP, Space::S4)
         .children(model.servers_page.search_input().map(|input| {
-            Stack::block(&style(model))
+            Stack::new(&style(model))
                 .flexible()
+                .height(Length::CONTROL_LARGE)
+                .align(Align::Center)
                 .min_width(Length::scaled(200.0))
-                .child(
-                    controls::search(&style(model), "servers-search", input)
-                        .test_selector(|| "servers-search".into()),
-                )
+                .child(controls::search(&model.style(), "servers-search", input))
         }))
         .child(
             Stack::new(&style(model))
@@ -358,6 +357,12 @@ fn select_bar(
     let theme = &model.theme;
     let any = !selected.is_empty();
     let all = any && selected.len() >= shown;
+    let select_all = tr!("Select all");
+    let id = "checkbox-servers-select-all";
+    let checkbox = controls::Checkbox::new(&model.style(), id, &select_all, all)
+        .mixed(any && !all)
+        .on_activate(cx.listener(|model, _, _, cx| model.tick_all_servers(cx)))
+        .size(m.icon_lg());
     let offline = selected
         .iter()
         .any(|server| server.status == ServerStatus::Disconnected);
@@ -389,14 +394,7 @@ fn select_bar(
         } else {
             theme.surface
         })
-        .child(controls::checkbox(
-            &style(model),
-            "checkbox-servers-select-all",
-            &tr!("Select all"),
-            all,
-            any && !all,
-            cx.listener(|model, _, _, cx| model.tick_all_servers(cx)),
-        ))
+        .child(checkbox)
         .child(
             Stack::block(&style(model))
                 .id("servers-select-all-label")
@@ -416,7 +414,7 @@ fn select_bar(
                 .child(if any {
                     tr!("%lld selected", selected.len())
                 } else {
-                    tr!("Select all")
+                    select_all
                 }),
         )
         .when(any, |bar| {
@@ -662,16 +660,18 @@ fn row(
                 .fixed()
                 .height(m.control_small())
                 .gap(Space::S5)
-                .child(controls::checkbox(
-                    &style(model),
-                    format!("checkbox-server-{id}"),
-                    &tr!("Select %@", server.entry.name.as_str()),
-                    selected,
-                    false,
-                    cx.listener(move |model, event: &ClickInfo, _, cx| {
+                .child(
+                    controls::Checkbox::new(
+                        &model.style(),
+                        format!("checkbox-server-{id}"),
+                        &tr!("Select %@", server.entry.name.as_str()),
+                        selected,
+                    )
+                    .on_activate(cx.listener(move |model, event: &ClickInfo, _, cx| {
                         model.tick_server(id, event.modifiers.shift, cx);
-                    }),
-                ))
+                    }))
+                    .size(m.icon_lg()),
+                )
                 .child(dot(status_color(server, model), model)),
         )
         .child(row_text(server, model))

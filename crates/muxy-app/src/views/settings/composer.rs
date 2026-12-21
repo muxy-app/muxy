@@ -36,7 +36,8 @@ pub(super) fn images(
 ) -> AnyElement {
     let settings = &view.snapshot.settings.composer;
     controls::segmented(
-        &view.style(),
+        &view.layout_style(),
+        controls::ControlSize::Medium,
         id,
         label,
         &[
@@ -61,4 +62,6 @@ pub(super) fn images(
             )));
         }),
     )
+    .max_height(view.metrics.control_medium())
+    .into_any_element()
 }

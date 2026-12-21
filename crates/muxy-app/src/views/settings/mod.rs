@@ -36,7 +36,7 @@ use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
     Focusable, IntoElement, Render, Subscription, Window,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
     BorderWidth, FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint,
@@ -197,6 +197,7 @@ pub(crate) struct SettingsView {
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
     compact: bool,
+    active_picker: Option<PickerKind>,
     picker_anchors: HashMap<PickerKind, PickerAnchor>,
     subscriptions: Vec<Subscription>,
     _recorder: KeystrokeRecorder,
@@ -238,9 +239,13 @@ impl SettingsView {
     ) -> Self {
         let metrics = content_metrics(layout_metrics);
         let search = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&theme, &metrics), cx)
-                .with_placeholder_key(tr_key!("Search settings…"))
-                .with_accessibility_id("settings-search")
+            TextInput::new(
+                controls::ControlSize::Medium
+                    .input_style(&Style::new(theme.clone(), layout_metrics)),
+                cx,
+            )
+            .with_placeholder_key(tr_key!("Search settings…"))
+            .with_accessibility_id("settings-search")
         });
         let search_subscription = cx.subscribe(&search, |pane: &mut Self, _, event, cx| {
             if matches!(event, InputEvent::Changed) {
@@ -303,6 +308,7 @@ impl SettingsView {
             file_rule_editor: None,
             focus_initialized: false,
             compact: false,
+            active_picker: None,
             picker_anchors: [
                 PickerKind::Theme(false),
                 PickerKind::Theme(true),
@@ -332,17 +338,9 @@ impl SettingsView {
         pane
     }
 
-    fn input_style(&self, multiline: bool) -> InputStyle {
-        if multiline {
-            InputStyle::field(&self.theme, &self.metrics)
-        } else {
-            controls::ControlSize::Medium.input_style(&self.layout_style())
-        }
-    }
-
     fn create_fields(&mut self, cx: &mut Context<Self>) {
+        let style = controls::ControlSize::Medium.input_style(&self.layout_style());
         for (id, multiline) in field_ids() {
-            let style = self.input_style(multiline);
             let input = cx.new(|cx| {
                 let mut input =
                     TextInput::new(style, cx).with_accessibility_id(format!("settings-field-{id}"));
@@ -421,12 +419,9 @@ impl SettingsView {
                 view.sync_appearance(self.theme.clone(), self.layout_metrics, cx);
             });
         }
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        self.search
-            .update(cx, |input, cx| input.set_style(style, cx));
-        for (id, multiline) in field_ids() {
-            let style = self.input_style(multiline);
-            self.fields[id].update(cx, |input, cx| input.set_style(style, cx));
+        let style = controls::ControlSize::Medium.input_style(&self.layout_style());
+        for input in std::iter::once(&self.search).chain(self.fields.values()) {
+            input.update(cx, |input, cx| input.set_style(style, cx));
         }
         self.sync_fields(cx);
         cx.notify();
@@ -892,6 +887,38 @@ mod tests {
                 "{id} has no name"
             );
         }
+    }
+
+    #[muxy_ui::test]
+    fn refreshing_settings_keeps_the_pasted_prompt_and_its_focus(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        let input = view.update(cx, |view, cx| {
+            view.show_page(Category::Ai, cx);
+            view.fields["ai-commit-prompt"].clone()
+        });
+        cx.run_until_parked();
+        let draft = "First line\nSecond line";
+        cx.update(|window, cx| {
+            input.focus_handle(cx).focus(window, cx);
+            input.update(cx, TextInput::select_all_text);
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(draft.to_owned()));
+        });
+        cx.dispatch_action(muxy_ui::text_input::Paste);
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            view.sync(
+                view.snapshot.clone(),
+                view.theme.clone(),
+                Metrics::new(1.4),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.simulate_input("!");
+        cx.update(|window, cx| {
+            assert!(input.focus_handle(cx).is_focused(window));
+            assert_eq!(input.read(cx).text(), format!("{draft}!"));
+        });
     }
 
     #[muxy_ui::test]

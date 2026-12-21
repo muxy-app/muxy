@@ -193,29 +193,33 @@ fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> Sta
     Popover::new(style)
         .body()
         .gap(Space::S6)
-        .child(Form::new(style).labeled(
-            &tr!("Type"),
-            controls::segmented(
-                style,
-                "proxy-kind",
+        .child(
+            Form::new(style).labeled(
                 &tr!("Type"),
-                &[Choice::new("http", "HTTP"), Choice::new("socks5", "SOCKS5")],
-                match form.kind {
-                    ProxyKind::Http => "http",
-                    ProxyKind::Socks5 => "socks5",
-                },
-                cx.listener(|model, selected: &SharedString, _, cx| {
-                    model.set_proxy_form_kind(
-                        if selected.as_ref() == "socks5" {
-                            ProxyKind::Socks5
-                        } else {
-                            ProxyKind::Http
-                        },
-                        cx,
-                    );
-                }),
+                controls::segmented(
+                    style,
+                    controls::ControlSize::Small,
+                    "proxy-kind",
+                    &tr!("Type"),
+                    &[Choice::new("http", "HTTP"), Choice::new("socks5", "SOCKS5")],
+                    match form.kind {
+                        ProxyKind::Http => "http",
+                        ProxyKind::Socks5 => "socks5",
+                    },
+                    cx.listener(|model, selected: &SharedString, _, cx| {
+                        model.set_proxy_form_kind(
+                            if selected.as_ref() == "socks5" {
+                                ProxyKind::Socks5
+                            } else {
+                                ProxyKind::Http
+                            },
+                            cx,
+                        );
+                    }),
+                )
+                .into_any_element(),
             ),
-        ))
+        )
         .child(
             Stack::new(style)
                 .gap(Space::S4)

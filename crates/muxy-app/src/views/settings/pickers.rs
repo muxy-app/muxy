@@ -81,6 +81,7 @@ impl PickerKind {
 pub(crate) struct PickerRequest {
     pub(crate) kind: PickerKind,
     pub(crate) anchor: PickerAnchor,
+    pub(super) return_focus: Option<runtime::FocusHandle>,
 }
 
 impl SettingsView {
@@ -97,18 +98,16 @@ impl SettingsView {
         } else {
             controls::CONTROL_WIDTH
         };
-        muxy_ui::field::picker(
-            &self.style(),
-            kind.id(),
-            name,
-            value,
-            (!self.compact).then_some(width),
-            anchor.clone(),
-            cx.listener(move |pane, _, _, cx| {
+        let target = anchor.clone();
+        let trigger = controls::PickerTrigger::new(&self.layout_style(), kind.id(), name, value)
+            .width((!self.compact).then(|| self.metrics.scaled(width)))
+            .open(self.active_picker == Some(kind))
+            .on_toggle(cx.listener(move |pane, _, _, cx| {
                 pane.recording = None;
-                cx.emit(SettingsEvent::Picker(kind, anchor.clone()));
-            }),
-        )
+                cx.emit(SettingsEvent::Picker(kind, target.clone()));
+            }))
+            .max_height(self.metrics.control_medium());
+        muxy_ui::field::picker(trigger, anchor)
     }
 }
 
