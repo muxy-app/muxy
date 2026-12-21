@@ -16,7 +16,7 @@ use gpui::{
 use std::rc::Rc;
 
 pub fn selected_fill(theme: &Theme) -> Hsla {
-    theme.bg.blend(theme.fg_alpha(0.12))
+    theme.bg.blend(theme.fg_alpha(0.13))
 }
 
 fn slot(style: &Style) -> Stack {
