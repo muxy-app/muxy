@@ -345,7 +345,7 @@ fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
             form.focused_input(window, cx)
         })
     };
-    let check = |cx: &mut VisualTestContext, trigger, expected| {
+    let check = |cx: &mut VisualTestContext, trigger| {
         for target in [None, Some("git-cancel"), Some(trigger)] {
             click_form(cx, trigger);
             assert_eq!(focus(cx), Some("chooser"));
@@ -357,13 +357,23 @@ fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
                 cx.simulate_keystrokes("escape");
                 cx.run_until_parked();
             }
-            assert_eq!(focus(cx), Some(expected), "{trigger} via {target:?}");
             assert!(cx.debug_bounds("worktree-branch").is_none());
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert_eq!(focus(cx), Some("chooser"), "{trigger} via {target:?}");
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("worktree-branch").is_none());
+            assert!(
+                muxy_ui::testing::accessibility_tree(cx)
+                    .iter()
+                    .any(|node| node["role"] == "ComboBox" && node["focused"] == true)
+            );
         }
     };
-    check(cx, "settings-picker-git-base", "branch");
+    check(cx, "settings-picker-git-base");
     click_form(cx, "settings-segment-worktree-branch-mode-existing");
-    check(cx, "settings-picker-git-existing", "name");
+    check(cx, "settings-picker-git-existing");
 }
 
 #[muxy_ui::test]

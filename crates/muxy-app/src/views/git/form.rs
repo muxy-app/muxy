@@ -163,15 +163,11 @@ fn branch_picker(
         &label,
         placeholder.as_ref().map_or(value, SharedString::as_str),
     )
-    .size(controls::ControlSize::Small)
     .placeholder(placeholder.is_some())
     .open(form.chooser.is_some())
     .on_toggle(cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)));
     let mut field = FormLayout::new(style)
-        .labeled(
-            &label,
-            muxy_ui::field::picker(control, form.branch_anchor.clone()),
-        )
+        .labeled(&label, muxy_ui::field::picker(control, &form.branch_anchor))
         .relative();
     if let Some((chooser, _)) = &form.chooser {
         let dropdown = Stack::block(style)
@@ -184,7 +180,7 @@ fn branch_picker(
         let owner = cx.weak_entity();
         field = field.child(Stack::block(style).absolute().order(2).child(
             muxy_ui::popover::anchored_popover(
-                form.branch_anchor.clone(),
+                form.branch_anchor.bounds.clone(),
                 dropdown.into_any_element(),
                 move |_, cx| {
                     let _ = owner.update(cx, AppModel::dismiss_worktree_branch);

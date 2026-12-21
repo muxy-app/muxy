@@ -60,7 +60,7 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
-    branch_anchor: muxy_ui::popover::PopoverAnchor,
+    branch_anchor: muxy_ui::field::PickerAnchor,
     chooser: Option<(Entity<Picker>, runtime::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
@@ -544,7 +544,7 @@ impl AppModel {
             project,
             worktree,
             existing: false,
-            branch_anchor: muxy_ui::popover::PopoverAnchor::default(),
+            branch_anchor: muxy_ui::field::PickerAnchor::new(cx),
             chooser: None,
             name,
             branch,
@@ -612,12 +612,7 @@ impl AppModel {
         if form.chooser.take().is_none() {
             return;
         }
-        let input = if form.existing {
-            &form.name
-        } else {
-            &form.branch
-        };
-        let focus = input.focus_handle(cx);
+        let focus = form.branch_anchor.focus.clone();
         let handle = self.window;
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, cx| focus.focus(window, cx));
@@ -641,7 +636,10 @@ impl AppModel {
                 self.metrics,
                 cx,
             )
-            .with_dropdown_anchor(form.branch_anchor.clone(), DropdownWidth::MatchTrigger)
+            .with_dropdown_anchor(
+                form.branch_anchor.bounds.clone(),
+                DropdownWidth::MatchTrigger,
+            )
         });
         let target = if base {
             form.base.clone()

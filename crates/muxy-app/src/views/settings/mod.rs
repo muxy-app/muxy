@@ -124,7 +124,7 @@ pub(crate) enum SettingsEvent {
     Change(Change),
     PreviewTerminal(&'static str, String),
     ResetTerminal,
-    Picker(PickerKind, PickerAnchor),
+    Picker(PickerRequest),
     ServerControl { restart: bool },
     OpenLoginItems,
     ReadServer,
@@ -325,7 +325,7 @@ impl SettingsView {
             .into_iter()
             .chain(pickers::FontSlot::ALL.map(PickerKind::Font))
             .chain(fields::terminal_pickers())
-            .map(|kind| (kind, PickerAnchor::default()))
+            .map(|kind| (kind, PickerAnchor::new(cx)))
             .collect(),
             subscriptions: vec![search_subscription],
             _recorder: recorder,

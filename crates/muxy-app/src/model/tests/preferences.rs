@@ -839,6 +839,7 @@ fn settings_dropdown_dismissal_clears_the_open_picker(cx: &mut TestAppContext) {
         });
         cx.run_until_parked();
         for target in [None, Some(trigger), Some("settings-search")] {
+            click(cx, "settings-search");
             click(cx, trigger);
             assert!(open(cx), "{trigger} failed to open");
             if category == Category::Appearance {
@@ -859,6 +860,12 @@ fn settings_dropdown_dismissal_clears_the_open_picker(cx: &mut TestAppContext) {
             }
             assert!(!open(cx), "{trigger} remained open after {target:?}");
             assert!(cx.debug_bounds("settings-dropdown").is_none());
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(open(cx), "{trigger} lost focus after {target:?}");
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            assert!(!open(cx));
         }
     }
 }

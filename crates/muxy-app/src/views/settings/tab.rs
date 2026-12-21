@@ -201,10 +201,8 @@ impl SettingsTab {
                 cx.notify();
             });
             let source = overlay.source();
-            if source.anchor.get().is_some()
-                && let Some(focus) = &source.return_focus
-            {
-                focus.focus(window, cx);
+            if source.anchor.bounds.get().is_some() {
+                source.anchor.focus.focus(window, cx);
             }
         }
         self.focus(window, cx);
@@ -216,7 +214,7 @@ impl SettingsTab {
             self.dismiss_overlay(window, cx);
             return;
         }
-        if request.anchor.get().is_none() {
+        if request.anchor.bounds.get().is_none() {
             return;
         }
         let _ = self.model.update(cx, AppModel::flush_preferences);
@@ -601,17 +599,7 @@ impl SettingsTab {
                     model.confirm_terminal_reset(window.window_handle(), cx);
                 });
             }
-            SettingsEvent::Picker(kind, anchor) => {
-                self.open_picker(
-                    PickerRequest {
-                        kind: *kind,
-                        anchor: anchor.clone(),
-                        return_focus: window.focused(cx),
-                    },
-                    window,
-                    cx,
-                );
-            }
+            SettingsEvent::Picker(request) => self.open_picker(request.clone(), window, cx),
             SettingsEvent::ServerControl { restart } => {
                 let _ = self.model.update(cx, |model, cx| {
                     model.confirm_server_control(

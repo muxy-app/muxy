@@ -6,6 +6,7 @@ use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField,
 };
+use muxy_ui::field::PickerAnchor;
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
@@ -13,7 +14,7 @@ use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::picker::{
     DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
 };
-use muxy_ui::popover::{self, Popover, PopoverAnchor};
+use muxy_ui::popover::{self, Popover};
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
     Render, Window, WindowOptions, application, px,
@@ -80,7 +81,7 @@ struct Gallery {
     checks: [bool; 2],
     mode: runtime::SharedString,
     branch: runtime::SharedString,
-    branch_anchor: PopoverAnchor,
+    branch_anchor: PickerAnchor,
     picker: Option<GalleryPicker>,
     return_focus: Option<FocusHandle>,
     drag: SliderDrag,
@@ -159,7 +160,7 @@ impl Gallery {
             checks: [true, false],
             mode: "local".into(),
             branch: "main".into(),
-            branch_anchor: PopoverAnchor::default(),
+            branch_anchor: PickerAnchor::new(cx),
             picker: None,
             return_focus: None,
             drag: SliderDrag::default(),
@@ -681,7 +682,7 @@ impl Gallery {
                 Metrics::of_window(window),
                 cx,
             )
-            .with_dropdown_anchor(self.branch_anchor.clone(), DropdownWidth::Natural)
+            .with_dropdown_anchor(self.branch_anchor.bounds.clone(), DropdownWidth::Natural)
         });
         self.branches(&picker, cx);
         cx.subscribe_in(
@@ -700,7 +701,7 @@ impl Gallery {
             },
         )
         .detach();
-        self.return_focus = window.focused(cx);
+        self.return_focus = Some(self.branch_anchor.focus.clone());
         self.picker = Some(GalleryPicker::Branches(picker));
         cx.notify();
     }
@@ -711,7 +712,7 @@ impl Gallery {
             GalleryPicker::Branches(picker) => {
                 let owner = cx.weak_entity();
                 popover::anchored_popover(
-                    self.branch_anchor.clone(),
+                    self.branch_anchor.bounds.clone(),
                     picker.clone().into_any_element(),
                     move |window, cx| {
                         let _ = owner.update(cx, |gallery, cx| gallery.close_picker(window, cx));
@@ -748,7 +749,7 @@ impl Gallery {
                             .width(Some(style.metrics.scaled(160.0)))
                             .open(matches!(self.picker, Some(GalleryPicker::Branches(_))))
                             .on_toggle(cx.listener(Self::toggle_branches)),
-                        self.branch_anchor.clone(),
+                        &self.branch_anchor,
                     ))
                     .child(
                         Button::new(style, "commands", "Commands")

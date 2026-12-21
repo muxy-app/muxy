@@ -1,5 +1,5 @@
 use muxy_desktop_core::repository_actions::Action as AiAction;
-pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
+pub(crate) use muxy_ui::field::PickerAnchor;
 use muxy_ui::runtime::{self, Context, IntoElement};
 use muxy_ui::{Stack, controls};
 
@@ -81,7 +81,6 @@ impl PickerKind {
 pub(crate) struct PickerRequest {
     pub(crate) kind: PickerKind,
     pub(crate) anchor: PickerAnchor,
-    pub(super) return_focus: Option<runtime::FocusHandle>,
 }
 
 impl SettingsView {
@@ -92,19 +91,22 @@ impl SettingsView {
         value: &str,
         cx: &mut Context<Self>,
     ) -> runtime::AnyElement {
-        let anchor = self.picker_anchors[&kind].clone();
+        let anchor = &self.picker_anchors[&kind];
         let width = if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
             100.0
         } else {
             controls::CONTROL_WIDTH
         };
-        let target = anchor.clone();
+        let request = PickerRequest {
+            kind,
+            anchor: anchor.clone(),
+        };
         let trigger = controls::PickerTrigger::new(&self.layout_style(), kind.id(), name, value)
             .width((!self.compact).then(|| self.metrics.scaled(width)))
             .open(self.active_picker == Some(kind))
             .on_toggle(cx.listener(move |pane, _, _, cx| {
                 pane.recording = None;
-                cx.emit(SettingsEvent::Picker(kind, target.clone()));
+                cx.emit(SettingsEvent::Picker(request.clone()));
             }))
             .max_height(self.metrics.control_medium());
         muxy_ui::field::picker(trigger, anchor)
@@ -119,7 +121,7 @@ pub(crate) fn dropdown(
 ) -> runtime::AnyElement {
     let model = cx.weak_entity();
     muxy_ui::popover::anchored_popover(
-        source.anchor,
+        source.anchor.bounds,
         Stack::block(style)
             .test_selector(|| "settings-dropdown".into())
             .child(picker)

@@ -1675,9 +1675,12 @@ impl Picker {
                 })
                 .child(text_input::growing_input(&self.input));
         } else {
-            header = header.child(
-                controls::search(&style, "picker-search", &self.input).size(ControlSize::Small),
-            );
+            let search = controls::search(&style, "picker-search", &self.input);
+            header = header.child(if self.config.compact {
+                search.size(ControlSize::Small)
+            } else {
+                search
+            });
         }
         header.when(layout.inline_tabs && self.config.tabs.len() > 1, |header| {
             header.child(self.render_tab_strip(layout, cx))
