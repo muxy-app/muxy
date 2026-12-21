@@ -1,4 +1,4 @@
-use super::appearance::{button_fill, focus_color, tint};
+use super::appearance::{button_fill, emphasis, tint};
 use super::{ControlSize, DISABLED, card, focus_ring, pressed, toggled};
 use crate::components::{IconGlyph, h_flex};
 use crate::icon::Icon;
@@ -144,6 +144,7 @@ impl Entry {
         let theme = &style.theme;
         let fill = theme.raised();
         let hover = fill.blend(theme.hover);
+        let active = fill.blend(pressed(theme));
         let item = match self {
             Self::Card => card(style)
                 .flex_layout(Direction::Column)
@@ -152,7 +153,7 @@ impl Entry {
                     card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
                         .background(hover)
                 })
-                .focused(|card| card.border_paint(focus_color(theme))),
+                .focused(|card| card.border_paint(emphasis(theme, theme.accent, active))),
             Self::Row { separator } => divided(row(style), separator)
                 .padding_on(Sides::HORIZONTAL, Space::S7)
                 .padding_on(Sides::VERTICAL, Space::S6)
@@ -160,7 +161,7 @@ impl Entry {
                 .hover(|row| row.background(hover))
                 .focused(|row| row.background(selection_fill(style))),
         };
-        item.active(|item| item.background(fill.blend(pressed(theme))))
+        item.active(|item| item.background(active))
             .role(Role::Button)
             .accessibility_id(id.clone())
             .test_selector(move || id.to_string())
@@ -180,6 +181,7 @@ pub fn artwork_button(
 ) -> Stack<Identified> {
     let theme = &style.theme;
     let fill = theme.raised();
+    let active = fill.blend(pressed(theme));
     Stack::new(style)
         .align(Align::Center)
         .justify(Justify::Center)
@@ -195,8 +197,8 @@ pub fn artwork_button(
         .border_paint(Paint::Border)
         .cursor(Cursor::PointingHand)
         .hover(|button| button.background(fill.blend(theme.hover)))
-        .active(|button| button.background(fill.blend(pressed(theme))))
-        .focused(|button| button.border_paint(focus_color(theme)))
+        .active(|button| button.background(active))
+        .focused(|button| button.border_paint(emphasis(theme, theme.accent, active)))
         .child(IconGlyph::new(icon, style.metrics.icon_sm(), theme.fg))
 }
 

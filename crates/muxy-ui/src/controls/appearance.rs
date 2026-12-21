@@ -199,14 +199,15 @@ impl ButtonColors {
                 }
             }
             ButtonKind::Link => {
-                let label = tint(theme, theme.accent, theme.raised(), 4.5);
+                let pressed = pressed(theme);
+                let label = tint(theme, theme.accent, theme.raised().blend(pressed), 4.5);
                 Self {
                     fill: clear,
                     edge: clear,
                     label,
                     icon: label,
                     hover: theme.hover,
-                    pressed: pressed(theme),
+                    pressed,
                     raised: false,
                 }
             }
