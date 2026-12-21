@@ -118,7 +118,7 @@ fn editor_buttons(
         .gap(Space::S3)
         .child(
             controls::Button::new(
-                &pane.style(),
+                &pane.layout_style(),
                 format!("settings-button-{field}-save"),
                 &tr!("Save"),
             )
@@ -126,7 +126,7 @@ fn editor_buttons(
         )
         .child(
             controls::Button::new(
-                &pane.style(),
+                &pane.layout_style(),
                 format!("settings-button-{field}-cancel"),
                 &tr!("Cancel"),
             )
@@ -237,7 +237,7 @@ pub(super) fn codepoint_maps(
                 row.clone(),
                 [
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         format!("settings-button-codepoint-edit-{index}"),
                         &tr!("Edit"),
                     )
@@ -264,7 +264,7 @@ pub(super) fn codepoint_maps(
         })
         .collect();
     let add = controls::Button::new(
-        &pane.style(),
+        &pane.layout_style(),
         "settings-button-codepoint-add",
         &tr!("Add Map"),
     )
@@ -332,7 +332,7 @@ pub(super) fn bindings(
                 row.clone(),
                 [
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         format!("settings-button-keybind-edit-{index}"),
                         &tr!("Edit"),
                     )
@@ -359,7 +359,7 @@ pub(super) fn bindings(
         })
         .collect();
     let add = controls::Button::new(
-        &pane.style(),
+        &pane.layout_style(),
         "settings-button-keybind-add",
         &tr!("Add Binding"),
     )
@@ -407,7 +407,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
                 &tr!("Key"),
                 None,
                 controls::Button::new(
-                    &pane.style(),
+                    &pane.layout_style(),
                     format!("settings-button-{BINDING_CHORD}"),
                     &key,
                 )

@@ -174,6 +174,7 @@ fn render(
                 .child(tr!("Proxy"))
                 .child(
                     controls::Button::new(style, "settings-button-close-proxy", &tr!("Close"))
+                        .size(controls::ControlSize::Small)
                         .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 ),
         )
@@ -184,7 +185,11 @@ fn render(
 
 fn fields(form: &ProxyForm, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let style = &model.style();
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
+    let text = |id: &str, input: &Entity<TextInput>| {
+        controls::TextField::new(style, id, input)
+            .size(controls::ControlSize::Small)
+            .into_any_element()
+    };
     Popover::new(style)
         .body()
         .gap(Space::S6)
@@ -297,6 +302,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .when(model.proxy.settings.is_some(), |footer| {
             footer.child(
                 controls::Button::new(style, "settings-button-proxy-remove", &tr!("Remove Proxy"))
+                    .size(controls::ControlSize::Small)
                     .on_activate(cx.listener(|model, _, _, cx| model.remove_proxy(cx)))
                     .test_selector(|| "proxy-remove".into()),
             )
@@ -304,6 +310,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .child(Spacer::new(style))
         .child(
             controls::Button::new(style, "settings-button-proxy-save", &tr!("Save"))
+                .size(controls::ControlSize::Small)
                 .kind(controls::ButtonKind::Primary)
                 .on_activate(cx.listener(|model, _, _, cx| model.submit_proxy_form(cx)))
                 .test_selector(|| "proxy-save".into()),
@@ -337,30 +344,32 @@ impl AppModel {
         } else {
             current.port.to_string()
         };
-        let host = form::input(self, "proxy-host", tr_key!("Host"), cx, |input| {
+        let host = form::small_input(self, "proxy-host", tr_key!("Host"), cx, |input| {
             input
                 .with_placeholder_key("127.0.0.1")
                 .with_text(current.host)
         });
-        let port = form::input(self, "proxy-port", tr_key!("Port"), cx, |input| {
+        let port = form::small_input(self, "proxy-port", tr_key!("Port"), cx, |input| {
             input.with_placeholder_key("8080").with_text(port)
         });
-        let username = form::input(self, "proxy-username", tr_key!("User"), cx, |input| {
+        let username = form::small_input(self, "proxy-username", tr_key!("User"), cx, |input| {
             input
                 .with_placeholder_key(tr_key!("optional"))
                 .with_text(current.username)
         });
-        let password = form::input(self, "proxy-password", tr_key!("Password"), cx, |input| {
-            input
-                .secure()
-                .with_placeholder_key(tr_key!("optional"))
-                .with_text(current.password)
-        });
-        let bypass = form::input(self, "proxy-bypass", tr_key!("No proxy for"), cx, |input| {
-            input
-                .with_placeholder_key(DEFAULT_PROXY_BYPASS)
-                .with_text(current.bypass)
-        });
+        let password =
+            form::small_input(self, "proxy-password", tr_key!("Password"), cx, |input| {
+                input
+                    .secure()
+                    .with_placeholder_key(tr_key!("optional"))
+                    .with_text(current.password)
+            });
+        let bypass =
+            form::small_input(self, "proxy-bypass", tr_key!("No proxy for"), cx, |input| {
+                input
+                    .with_placeholder_key(DEFAULT_PROXY_BYPASS)
+                    .with_text(current.bypass)
+            });
         let subscriptions = [&host, &port, &username, &password, &bypass]
             .map(|input| {
                 form::bind(

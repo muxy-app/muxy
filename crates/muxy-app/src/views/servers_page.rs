@@ -87,7 +87,7 @@ fn shown<'a>(
 impl AppModel {
     pub(crate) fn ensure_servers_search(&mut self, cx: &mut Context<Self>) {
         if self.servers_page.port.is_none() {
-            let style = InputStyle::field(&self.theme, &self.servers_page.metrics);
+            let style = controls::ControlSize::Medium.input_style(&self.style());
             let port = self
                 .client_access()
                 .state
@@ -266,11 +266,10 @@ fn icon_button(
         })
         .child(
             controls::IconButton::compact(
-                &style(model),
+                &model.style(),
                 SharedString::from(id),
                 tooltip,
                 icon,
-                model.servers_page.metrics.icon_sm(),
                 theme.fg_muted,
             )
             .label(name)
@@ -308,7 +307,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 .gap(Space::S3)
                 .child(
                     controls::Button::new(
-                        &style(model),
+                        &model.style(),
                         "settings-button-servers-pair",
                         &tr!("Pair with Link…"),
                     )
@@ -317,7 +316,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 )
                 .child(
                     controls::Button::new(
-                        &style(model),
+                        &model.style(),
                         "settings-button-servers-add",
                         &tr!("Add Server…"),
                     )
@@ -366,7 +365,7 @@ fn select_bar(
         .iter()
         .any(|server| model.can_disconnect_remote(server.entry.id));
     let button = |id: &'static str, label: SharedString, enabled: bool, action: Action| {
-        controls::Button::new(&style(model), format!("settings-button-{id}"), &label)
+        controls::Button::new(&model.style(), format!("settings-button-{id}"), &label)
             .enabled(enabled)
             .on_activate(cx.listener(move |model, _, window, cx| {
                 let position = window.mouse_position();
@@ -435,7 +434,7 @@ fn select_bar(
             ))
             .child(
                 controls::Button::new(
-                    &style(model),
+                    &model.style(),
                     "settings-button-servers-move",
                     &tr!("Move to Group…"),
                 )
@@ -494,7 +493,7 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .when(none, |empty| {
             empty.child(
                 controls::Button::new(
-                    &style(model),
+                    &model.style(),
                     "settings-button-servers-empty-add",
                     &tr!("Add Server…"),
                 )
@@ -595,7 +594,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                 .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
                     controls::Button::new(
-                        &style(model),
+                        &model.style(),
                         format!("settings-button-servers-group-connect-{key}"),
                         &connect,
                     )

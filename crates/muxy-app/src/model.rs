@@ -317,7 +317,7 @@ impl AppModel {
         if let Some(input) = self.servers_page.port_input() {
             input.update(cx, |input, cx| {
                 input.set_style(
-                    muxy_ui::text_input::InputStyle::field(&self.theme, &self.servers_page.metrics),
+                    muxy_ui::controls::ControlSize::Medium.input_style(&self.style()),
                     cx,
                 );
             });

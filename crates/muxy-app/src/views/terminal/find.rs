@@ -427,7 +427,7 @@ pub(crate) fn bar(
             style,
             id,
             tooltip,
-            Glyph::new(icon, metrics.icon_sm()).colors(theme.fg_muted, theme.fg),
+            Glyph::new(icon, metrics.icon_md()).colors(theme.fg_muted, theme.fg),
             metrics.control_medium(),
             shortcut,
         )

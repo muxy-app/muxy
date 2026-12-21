@@ -527,17 +527,9 @@ fn rows(
 }
 
 fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) -> [AnyElement; 3] {
-    let m = model.metrics;
     let theme = &model.theme;
     let button = |id: &'static str, icon: Icon, tooltip: SharedString| {
-        muxy_ui::controls::IconButton::compact(
-            &model.style(),
-            id,
-            tooltip,
-            icon,
-            m.icon_sm(),
-            theme.fg_muted,
-        )
+        muxy_ui::controls::IconButton::compact(&model.style(), id, tooltip, icon, theme.fg_muted)
     };
     let right = model.appearance.agents_panel_dock == AgentsPanelDock::Right;
     let move_dock = button(

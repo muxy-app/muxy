@@ -1,21 +1,352 @@
-mod support;
-
-use muxy_ui::controls::{self, Button, ButtonKind, IconButton, Switch};
+use muxy_ui::assets::Assets;
+use muxy_ui::controls::{
+    self, Button, ButtonKind, ControlSize, Glyph, IconButton, Switch, TextField,
+};
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::popover::Popover;
-use muxy_ui::runtime::{IntoElement, Point, px};
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
+    Render, Window, WindowOptions, application, px,
+};
 use muxy_ui::scrollbar::{ScrollGrab, Scrollbar};
-use muxy_ui::{Drawing, Grid, Length, Paint, Scroll, ScrollState, Space, Stack, navigation};
+use muxy_ui::text_input::TextInput;
+use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::{
+    Align, Direction, Drawing, Grid, Length, Paint, Scroll, ScrollState, Space, Spacer, Stack,
+    Style, TextStyle, navigation, shortcuts,
+};
 use std::cell::Cell;
+use std::io::Write;
 use std::rc::Rc;
 use std::time::Duration;
 
+type Themes = Vec<(String, Rc<Theme>)>;
+
+fn themes(assets: &Assets) -> runtime::Result<Themes> {
+    let schemes = assets.themes()?;
+    let mut themes = Vec::new();
+    for name in [
+        "GitHub Light Default",
+        "GitHub Dark Default",
+        "Nord",
+        "Catppuccin Latte",
+    ] {
+        if let Some((_, scheme)) = schemes.iter().find(|(key, _)| key == name) {
+            themes.push((name.to_owned(), Rc::new(Theme::from_scheme(scheme))));
+        }
+    }
+    if themes.is_empty() {
+        return Err(std::io::Error::other("Gallery themes are missing").into());
+    }
+    Ok(themes)
+}
+
+struct Gallery {
+    themes: Themes,
+    theme: usize,
+    huge: bool,
+    focus: FocusHandle,
+    name: Entity<TextInput>,
+    password: Entity<TextInput>,
+    port: Entity<TextInput>,
+    switches: [bool; 4],
+    activations: usize,
+    drawing: Box<dyn Fn(&Style) -> Stack>,
+}
+
+impl Gallery {
+    fn new(themes: Themes, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let style = Style::new(themes[0].1.clone(), Metrics::of_window(window));
+        let medium = ControlSize::Medium.input_style(&style);
+        let name = cx.new(|cx| {
+            TextInput::new(medium, cx)
+                .with_placeholder("Server name")
+                .with_text("Build server")
+        });
+        name.update(cx, TextInput::select_all_text);
+        name.focus_handle(cx).focus(window, cx);
+        Self {
+            themes,
+            theme: 0,
+            huge: false,
+            focus: cx.focus_handle(),
+            name,
+            password: cx.new(|cx| {
+                TextInput::new(medium, cx)
+                    .secure()
+                    .with_placeholder("Password")
+                    .with_text("example")
+            }),
+            port: cx.new(|cx| {
+                TextInput::new(ControlSize::Small.input_style(&style), cx).with_placeholder("Port")
+            }),
+            switches: [true, false, true, false],
+            activations: 0,
+            drawing: Box::new(drawing_demo()),
+        }
+    }
+
+    fn header(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        row(style)
+            .child(
+                Stack::block(style)
+                    .text_style(TextStyle::DISPLAY.weight(FontWeight::SEMIBOLD))
+                    .child("Controls"),
+            )
+            .child(Spacer::new(style))
+            .child(
+                Button::new(style, "theme", &self.themes[self.theme].0)
+                    .icon(if style.theme.bg.l >= 0.5 {
+                        Icon::Sun
+                    } else {
+                        Icon::Moon
+                    })
+                    .preserve_focus()
+                    .on_activate(cx.listener(|gallery, _, _, cx| {
+                        gallery.theme = (gallery.theme + 1) % gallery.themes.len();
+                        cx.notify();
+                    }))
+                    .tooltip("Next theme"),
+            )
+            .child(
+                Button::new(style, "scale", if self.huge { "Huge" } else { "Regular" })
+                    .kind(ButtonKind::Outlined)
+                    .preserve_focus()
+                    .on_activate(cx.listener(|gallery, _, window, cx| {
+                        gallery.huge = !gallery.huge;
+                        Metrics::new(if gallery.huge { 1.4 } else { 1.0 }).apply_to_window(window);
+                        cx.notify();
+                    }))
+                    .tooltip("Change interface size"),
+            )
+    }
+
+    fn count(&mut self, _: &muxy_ui::ClickInfo, _: &mut Window, cx: &mut Context<Self>) {
+        self.activations += 1;
+        cx.notify();
+    }
+
+    fn buttons(style: &Style, cx: &Context<Self>) -> Stack {
+        let mut rows = column(style);
+        for (name, size, enabled) in [
+            ("Standard", ControlSize::Medium, true),
+            ("Small", ControlSize::Small, true),
+            ("Disabled", ControlSize::Medium, false),
+        ] {
+            let mut buttons = row(style).child(label(style, name));
+            for (kind, text) in [
+                (ButtonKind::Primary, "Save"),
+                (ButtonKind::Secondary, "Cancel"),
+                (ButtonKind::Danger, "Delete"),
+                (ButtonKind::Outlined, "Edit"),
+            ] {
+                buttons = buttons.child(
+                    Button::new(style, format!("{name}-{text}"), text)
+                        .kind(kind)
+                        .size(size)
+                        .enabled(enabled)
+                        .on_activate(cx.listener(Self::count)),
+                );
+            }
+            rows = rows.child(buttons);
+        }
+        rows.child(
+            row(style)
+                .child(label(style, "With icons"))
+                .child(
+                    Button::new(style, "add", "Add server")
+                        .kind(ButtonKind::Primary)
+                        .size(ControlSize::Large)
+                        .icon(Icon::Plus)
+                        .on_activate(cx.listener(Self::count)),
+                )
+                .child(
+                    Button::new(style, "browse", "Browse…")
+                        .icon(Icon::Folder)
+                        .on_activate(cx.listener(Self::count)),
+                )
+                .child(
+                    Button::new(style, "remove", "")
+                        .kind(ButtonKind::Danger)
+                        .named("Remove")
+                        .icon(Icon::Trash)
+                        .on_activate(cx.listener(Self::count))
+                        .tooltip("Remove"),
+                ),
+        )
+    }
+
+    fn icons(style: &Style, cx: &Context<Self>) -> Stack {
+        let mut actions = row(style).child(label(style, "Icon actions"));
+        for (name, icon, size) in [
+            ("Add", Icon::Plus, ControlSize::Medium),
+            ("Refresh", Icon::Refresh, ControlSize::Small),
+            ("Dismiss", Icon::X, ControlSize::ExtraSmall),
+        ] {
+            actions = actions.child(
+                IconButton::glyph(
+                    style,
+                    name,
+                    name,
+                    Glyph::new(icon, size.icon()),
+                    size.height(),
+                    None,
+                )
+                .on_activate(cx.listener(Self::count)),
+            );
+        }
+        actions.child(
+            IconButton::glyph(
+                style,
+                "unavailable",
+                "Unavailable",
+                Glyph::new(Icon::Pencil, ControlSize::Small.icon()).enabled(false),
+                ControlSize::Small.height(),
+                None,
+            )
+            .on_activate(cx.listener(Self::count)),
+        )
+    }
+
+    fn fields(&self, style: &Style) -> Stack {
+        column(style)
+            .child(
+                row(style)
+                    .child(label(style, "Name"))
+                    .child(TextField::new(style, "name", &self.name)),
+            )
+            .child(
+                row(style)
+                    .child(label(style, "Password"))
+                    .child(TextField::new(style, "password", &self.password)),
+            )
+            .child(
+                row(style).child(label(style, "Port")).child(
+                    TextField::new(style, "port", &self.port)
+                        .size(ControlSize::Small)
+                        .width(style.metrics.scaled(96.0)),
+                ),
+            )
+    }
+
+    fn switches(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let mut switches = row(style).child(label(style, "Switches"));
+        for (index, label) in ["Autosave", "Sync", "Locked", "Unavailable"]
+            .into_iter()
+            .enumerate()
+        {
+            let checked = self.switches[index];
+            switches = switches.child(
+                Stack::new(style)
+                    .align(Align::Center)
+                    .gap(Space::S3)
+                    .child(
+                        Switch::new(style, label, label, checked)
+                            .enabled(index < 2)
+                            .on_activate(cx.listener(move |gallery, _, _, cx| {
+                                gallery.switches[index] = !checked;
+                                cx.notify();
+                            })),
+                    )
+                    .child(label),
+            );
+        }
+        switches
+    }
+}
+
+fn column(style: &Style) -> Stack {
+    Stack::new(style)
+        .direction(Direction::Column)
+        .fixed()
+        .gap(Space::S6)
+}
+
+fn row(style: &Style) -> Stack {
+    Stack::new(style)
+        .align(Align::Center)
+        .fixed()
+        .wrap(true)
+        .gap(Space::S4)
+}
+
+fn label(style: &Style, text: &'static str) -> Stack {
+    Stack::block(style)
+        .fixed()
+        .width(Length::scaled(96.0))
+        .text_paint(Paint::FgMuted)
+        .child(text)
+}
+
+impl Render for Gallery {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let style = &Style::new(
+            self.themes[self.theme].1.clone(),
+            Metrics::of_window(window),
+        );
+        Scroll::new(style, "gallery")
+            .contain_focus(&self.focus)
+            .fill()
+            .background(Paint::Bg)
+            .text_style(TextStyle::EMPHASIS)
+            .text_paint(Paint::Fg)
+            .align(Align::Center)
+            .padding(Space::S9)
+            .child(
+                column(style)
+                    .width(Length::FULL)
+                    .max_width(Length::scaled(580.0))
+                    .gap(Space::S8)
+                    .child(self.header(style, cx))
+                    .child(Stack::block(style).text_paint(Paint::FgMuted).child(
+                        "Use Tab and Shift-Tab to move focus. Press Space or Enter to activate.",
+                    ))
+                    .child(Self::buttons(style, cx))
+                    .child(Self::icons(style, cx))
+                    .child(self.fields(style))
+                    .child(self.switches(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_paint(Paint::FgMuted)
+                            .child(format!("Button activations  ·  {}", self.activations)),
+                    )
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Scrolling and drawing"),
+                    )
+                    .child((self.drawing)(style)),
+            )
+    }
+}
+
+fn main() -> runtime::Result<()> {
+    let assets = Assets::default();
+    let themes = themes(&assets)?;
+    application().with_assets(assets).run(move |cx| {
+        shortcuts::register(shortcuts::defaults(), cx);
+        cx.on_window_closed(|cx, _| cx.quit()).detach();
+        let open = cx.open_window(WindowOptions::default(), move |window, cx| {
+            cx.new(|cx| Gallery::new(themes, window, cx))
+        });
+        cx.spawn(async move |cx| {
+            if let Err(error) = open.await {
+                let _ = writeln!(std::io::stderr(), "{error}");
+                cx.update(|cx| cx.quit());
+            }
+        })
+        .detach();
+        cx.activate(true);
+    });
+    Ok(())
+}
+
 fn scroll_track(
-    style: &muxy_ui::Style,
+    style: &Style,
     scroll: &ScrollState,
-    drag: &Rc<Cell<Option<(ScrollGrab, muxy_ui::runtime::Pixels)>>>,
+    drag: &Rc<Cell<Option<(ScrollGrab, runtime::Pixels)>>>,
 ) -> impl IntoElement {
     let start = drag.clone();
     let active = drag.clone();
@@ -47,11 +378,11 @@ fn scroll_track(
         .height(Length::FULL)
 }
 
-fn main() {
+fn drawing_demo() -> impl Fn(&Style) -> Stack {
     let scroll = ScrollState::new();
     let drag = Rc::new(Cell::new(None));
     let filled = Rc::new(Cell::new(false));
-    support::run(move |style| {
+    move |style| {
         let toggle = filled.clone();
         let enabled = filled.get();
         let reset = scroll.clone();
@@ -119,8 +450,8 @@ fn main() {
             .width(Length::scaled(420.0))
             .child(
                 controls::card(style)
-                    .flex_layout(muxy_ui::Direction::Row)
-                    .align(muxy_ui::Align::Center)
+                    .flex_layout(Direction::Row)
+                    .align(Align::Center)
                     .child(header)
                     .child(controls::badge(style, enabled).child(if enabled {
                         "Filled"
@@ -139,5 +470,5 @@ fn main() {
                     .child(scroll_track(style, &scroll, &drag)),
             )
             .child(Drawing::matrix(style, 9, 1, |x, y| x == y || x + y == 8).size(px(44.0)))
-    });
+    }
 }

@@ -409,7 +409,6 @@ fn merge_removal(
         .gap(Space::S3)
         .text_style(TextStyle::FOOTNOTE)
         .text_paint(Paint::FgMuted)
-        .when(!enabled, |row| row.opacity(0.4))
         .child(
             controls::Switch::new(
                 style,
@@ -417,10 +416,9 @@ fn merge_removal(
                 &tr!("Remove worktree after merge"),
                 popover.remove_worktree,
             )
+            .enabled(enabled)
             .on_activate(cx.listener(move |model, _, _, cx| {
-                if enabled {
-                    model.toggle_merge_removal(project, cx);
-                }
+                model.toggle_merge_removal(project, cx);
             })),
         )
         .child(tr!("Remove worktree after merge"))
@@ -649,6 +647,7 @@ fn render_pr(
         )
         .child(
             controls::Button::new(style, "settings-button-pr-open", &tr!("Open on GitHub"))
+                .size(controls::ControlSize::Small)
                 .icon(Icon::External)
                 .on_activate(
                     cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
@@ -666,6 +665,7 @@ fn render_pr(
                                 "settings-button-pr-update-branch",
                                 &tr!("Update from %@", &pr.base_branch),
                             )
+                            .size(controls::ControlSize::Small)
                             .icon(Icon::CircleArrowDown)
                             .enabled(!busy && !has_local_changes)
                             .on_activate(cx.listener(
@@ -697,6 +697,7 @@ fn render_pr(
                         "settings-button-pr-merge",
                         &merge_action_label(merge_method),
                     )
+                    .size(controls::ControlSize::Small)
                     .kind(controls::ButtonKind::Primary)
                     .icon(Icon::Merge)
                     .enabled(can_merge(pr) && !busy)
@@ -715,6 +716,7 @@ fn render_pr(
                 )
                 .child(
                     controls::Button::new(style, "settings-button-pr-close", &tr!("Close PR"))
+                        .size(controls::ControlSize::Small)
                         .kind(controls::ButtonKind::Danger)
                         .icon(Icon::XCircle)
                         .enabled(!busy)

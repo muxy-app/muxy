@@ -131,6 +131,7 @@ pub(crate) struct ExtensionsView {
     model: WeakEntity<AppModel>,
     theme: Rc<Theme>,
     metrics: Metrics,
+    layout_metrics: Metrics,
     tab: Tab,
     search: Entity<TextInput>,
     marketplace_input: Entity<TextInput>,
@@ -168,9 +169,10 @@ impl ExtensionsView {
     pub(crate) fn new(
         model: WeakEntity<AppModel>,
         theme: Rc<Theme>,
-        metrics: Metrics,
+        layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
+        let metrics = super::content_metrics(layout_metrics);
         let search = cx.new(|cx| {
             TextInput::new(InputStyle::field(&theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Search extensions…"))
@@ -188,7 +190,8 @@ impl ExtensionsView {
             }
         });
         let marketplace_input = cx.new(|cx| {
-            let mut input = TextInput::new(InputStyle::field(&theme, &metrics), cx)
+            let style = Style::new(theme.clone(), layout_metrics);
+            let mut input = TextInput::new(controls::ControlSize::Medium.input_style(&style), cx)
                 .with_placeholder_key(tr_key!("owner/repo"))
                 .with_accessibility_id("extension-marketplace-input");
             input.set_accessible_name(tr!("Marketplace repository").to_string());
@@ -212,6 +215,7 @@ impl ExtensionsView {
             model,
             theme,
             metrics,
+            layout_metrics,
             tab: Tab::Installed,
             search,
             marketplace_input,
@@ -249,23 +253,24 @@ impl ExtensionsView {
     pub(crate) fn sync_appearance(
         &mut self,
         theme: Rc<Theme>,
-        metrics: Metrics,
+        layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
         self.theme = theme;
-        self.metrics = metrics;
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        for input in [&self.search, &self.marketplace_input]
-            .into_iter()
-            .chain(self.setting_inputs.values())
-        {
+        self.metrics = super::content_metrics(layout_metrics);
+        self.layout_metrics = layout_metrics;
+        let search = InputStyle::field(&self.theme, &self.metrics);
+        self.search
+            .update(cx, |input, cx| input.set_style(search, cx));
+        let style = controls::ControlSize::Medium.input_style(&self.layout_style());
+        for input in std::iter::once(&self.marketplace_input).chain(self.setting_inputs.values()) {
             input.update(cx, |input, cx| input.set_style(style, cx));
         }
         cx.notify();
     }
 
-    fn layout_scale(&self) -> Metrics {
-        super::layout_metrics(self.metrics)
+    fn layout_style(&self) -> Style {
+        Style::new(self.theme.clone(), self.layout_metrics)
     }
 
     fn active_install<'a>(&self, cx: &'a runtime::App) -> Option<&'a ActiveInstall> {
@@ -848,7 +853,7 @@ impl ExtensionsView {
         } else {
             controls::ButtonKind::Secondary
         };
-        controls::Button::new(&self.style(), format!("settings-button-{id}"), &text)
+        controls::Button::new(&self.layout_style(), format!("settings-button-{id}"), &text)
             .kind(kind)
             .enabled(!self.busy(cx))
             .on_activate(cx.listener(move |view, _, window, cx| {
@@ -1225,7 +1230,7 @@ impl ExtensionsView {
 
     fn compact(&self) -> bool {
         let width = self.width.get();
-        width > px(0.0) && width < self.layout_scale().scaled(720.0)
+        width > px(0.0) && width < self.layout_metrics.scaled(720.0)
     }
 
     fn icon_button(
@@ -1246,7 +1251,7 @@ impl ExtensionsView {
         } else {
             translate(self.button_label(id, label, cx))
         };
-        controls::Button::new(&self.style(), format!("settings-button-{id}"), "")
+        controls::Button::new(&self.layout_style(), format!("settings-button-{id}"), "")
             .kind(if danger {
                 controls::ButtonKind::Danger
             } else {
@@ -1263,8 +1268,6 @@ impl ExtensionsView {
                     cx.notify();
                 }
             }))
-            .size(self.metrics.control_medium())
-            .padding(Space::ZERO)
             .tooltip(label)
     }
 
@@ -1486,7 +1489,7 @@ impl ExtensionsView {
             .child(
                 Stack::block(&self.style())
                     .fixed()
-                    .width(self.layout_scale().scaled(64.0))
+                    .width(self.layout_metrics.scaled(64.0))
                     .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
                     .text_paint(color)
                     .child(decision),
@@ -1494,7 +1497,7 @@ impl ExtensionsView {
             .child(
                 Stack::block(&self.style())
                     .fixed()
-                    .width(self.layout_scale().scaled(130.0))
+                    .width(self.layout_metrics.scaled(130.0))
                     .truncate()
                     .child(rule.gate.name()),
             )

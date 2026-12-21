@@ -368,7 +368,6 @@ fn edit_button(
                 SharedString::from(format!("remote-server-edit-{id}")),
                 tr!("Edit…"),
                 Icon::Pencil,
-                model.metrics.icon_sm(),
                 theme.fg_muted,
             )
             .label(tr!("Edit %@", name))

@@ -53,7 +53,7 @@ pub(super) fn prompt(
     let input = &view.fields[id];
     let edited = input.read(cx).text().trim() != default_prompt;
     let restore = controls::Button::new(
-        &view.style(),
+        &view.layout_style(),
         format!("settings-button-{id}-restore"),
         &tr!("Restore Default"),
     )

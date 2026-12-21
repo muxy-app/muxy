@@ -1552,37 +1552,36 @@ impl Picker {
     fn render_footer_action(&self, action: &PickerAction, cx: &mut Context<Self>) -> AnyElement {
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
+        let label = if action.icon_only || action.shortcut.is_some() {
+            ""
+        } else {
+            &action.label
+        };
+        let button = if action.destructive {
+            controls::Button::danger(label)
+        } else {
+            controls::Button::secondary(label)
+        };
         controls::button(
             &Style::new(self.theme.clone(), self.metrics),
             &id,
-            controls::Button::secondary(if action.icon_only || action.shortcut.is_some() {
-                ""
-            } else {
-                &action.label
-            })
-            .named(&action.label)
-            .enabled(!action.disabled),
+            button
+                .named(&action.label)
+                .size(if self.config.footer_style == PickerFooterStyle::Compact {
+                    controls::ControlSize::ExtraSmall
+                } else {
+                    controls::ControlSize::Small
+                })
+                .enabled(!action.disabled),
             cx.listener(move |_, _, _, cx| {
                 cx.emit(PickerEvent::FooterAction(action_id.clone()));
             }),
         )
         .debug_selector(move || id.clone())
         .gap(self.metrics.spacing2())
-        .text_color(if action.destructive {
-            self.theme.danger
-        } else {
-            self.theme.fg
-        })
         .when(
-            self.config.footer_style == PickerFooterStyle::Compact,
-            |button| {
-                button
-                    .h(self.metrics.control_small())
-                    .px(self.metrics.spacing3())
-                    .when(!action.icon_only, |button| {
-                        button.flex_initial().min_w(px(0.0))
-                    })
-            },
+            self.config.footer_style == PickerFooterStyle::Compact && !action.icon_only,
+            |button| button.flex_initial().min_w(px(0.0)),
         )
         .when_some(action.shortcut.as_ref(), |button, shortcut| {
             button

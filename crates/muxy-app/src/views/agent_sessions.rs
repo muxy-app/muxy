@@ -178,8 +178,7 @@ fn icon_button(
     color: Color,
     model: &AppModel,
 ) -> Stack<Identified> {
-    let m = model.metrics;
-    muxy_ui::controls::IconButton::compact(&model.style(), id, tooltip, icon, m.icon_xs(), color)
+    muxy_ui::controls::IconButton::compact(&model.style(), id, tooltip, icon, color)
 }
 
 fn chrome(model: &AppModel, cx: &mut Context<AppModel>) -> PanelChrome {

@@ -80,38 +80,33 @@ impl AppModel {
 
     fn item_button(&self, item: Item, cx: &mut Context<Self>) -> AnyElement {
         let anchor = self.extensions.items.anchor(&item.key);
-        let icon = self.extension_icon(
-            &item.root,
-            &item.icon,
-            self.metrics.icon_lg(),
-            self.theme.fg_muted,
-        );
         let rail = item.placement == Placement::Rail;
         let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));
         let tooltip = item_tooltip(&item, cx);
         let style = self.style();
-        IconButton::toolbar_surface(&style, element_id, tooltip)
-            .label(item.tooltip.clone())
-            .test_selector(move || {
-                if rail {
-                    "rail-item".into()
-                } else {
-                    "extension-toolbar-item".into()
-                }
-            })
-            .when(rail, |button| button.margin(Sides::RIGHT, Space::ZERO))
-            .on_activate(cx.listener(move |model, _, window, cx| {
-                cx.stop_propagation();
-                model.click_extension_item(&item, window, cx);
-            }))
-            .child(
-                Measure::new(&style, move |bounds| anchor.set(Some(bounds)))
-                    .into_element()
-                    .inset(Sides::ALL, Length::auto())
-                    .fill(),
-            )
-            .child(icon)
-            .into_any_element()
+        IconButton::toolbar_surface(&style, element_id, tooltip, |size, color| {
+            self.extension_icon(&item.root, &item.icon, size, color)
+        })
+        .label(item.tooltip.clone())
+        .test_selector(move || {
+            if rail {
+                "rail-item".into()
+            } else {
+                "extension-toolbar-item".into()
+            }
+        })
+        .when(rail, |button| button.margin(Sides::RIGHT, Space::ZERO))
+        .on_activate(cx.listener(move |model, _, window, cx| {
+            cx.stop_propagation();
+            model.click_extension_item(&item, window, cx);
+        }))
+        .child(
+            Measure::new(&style, move |bounds| anchor.set(Some(bounds)))
+                .into_element()
+                .inset(Sides::ALL, Length::auto())
+                .fill(),
+        )
+        .into_any_element()
     }
 
     pub(crate) fn extension_status_items(

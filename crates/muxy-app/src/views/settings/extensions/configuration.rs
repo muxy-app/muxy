@@ -5,7 +5,7 @@ use muxy_ui::runtime::{AppContext, Context, FluentBuilder, IntoElement};
 use muxy_ui::task::then;
 use muxy_ui::{
     Align, Direction, FontFamily, Paint, Space, Stack, TextStyle, controls,
-    text_input::{InputEvent, InputStyle, TextInput},
+    text_input::{InputEvent, TextInput},
 };
 use serde_json::{Map, Value};
 
@@ -47,12 +47,15 @@ impl ExtensionsView {
             }
             let value = stored.get(&setting.key).unwrap_or(&setting.default_value);
             let input = cx.new(|cx| {
-                let mut input = TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                    .with_accessibility_id(format!(
-                        "settings-field-{}",
-                        setting_id(&extension.name, &setting.key)
-                    ))
-                    .with_text(display(value));
+                let mut input = TextInput::new(
+                    controls::ControlSize::Medium.input_style(&self.layout_style()),
+                    cx,
+                )
+                .with_accessibility_id(format!(
+                    "settings-field-{}",
+                    setting_id(&extension.name, &setting.key)
+                ))
+                .with_text(display(value));
                 input.set_accessible_name(setting.title.clone());
                 input
             });
@@ -115,7 +118,7 @@ impl ExtensionsView {
                     .unwrap_or(false);
                 let (owner, key) = (extension.name.clone(), setting.key.clone());
                 controls::Switch::new(
-                    &self.style(),
+                    &self.layout_style(),
                     format!("settings-toggle-{id}"),
                     &setting.title,
                     on,
@@ -128,7 +131,9 @@ impl ExtensionsView {
                 .setting_inputs
                 .get(&(extension.name.clone(), setting.key.clone()))
             {
-                controls::text_field(&self.style(), &id, input, Some(controls::CONTROL_WIDTH))
+                controls::TextField::new(&self.layout_style(), &id, input)
+                    .width(self.metrics.scaled(controls::CONTROL_WIDTH))
+                    .into_any_element()
             } else {
                 continue;
             };

@@ -52,11 +52,14 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 _ => continue,
             };
             let label = translate(field.setting.label);
-            let button =
-                controls::Button::new(&view.style(), format!("settings-button-{id}"), &value)
-                    .named(&tr!("%@: %@", &label, &value))
-                    .enabled(false)
-                    .on_activate(|_, _, _| {});
+            let button = controls::Button::new(
+                &view.layout_style(),
+                format!("settings-button-{id}"),
+                &value,
+            )
+            .named(&tr!("%@: %@", &label, &value))
+            .enabled(false)
+            .on_activate(|_, _, _| {});
             rows.push(field.control_row(
                 view,
                 &label,
@@ -106,7 +109,7 @@ pub(super) fn shortcut(
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
     buttons = buttons.child(
         controls::Button::new(
-            &view.style(),
+            &view.layout_style(),
             "settings-button-quick-unassigned",
             &tr!("No Shortcut"),
         )
@@ -123,7 +126,7 @@ pub(super) fn shortcut(
     );
     buttons = buttons.child(
         controls::Button::new(
-            &view.style(),
+            &view.layout_style(),
             "settings-button-quick-record",
             &if view.quick_recording.is_some() {
                 tr!("Cancel Recording")
@@ -206,7 +209,7 @@ pub(super) fn size(
         .child(
             Stack::new(&view.layout_style()).child(
                 controls::Button::new(
-                    &view.style(),
+                    &view.layout_style(),
                     "settings-button-quick-size-reset",
                     &tr!("Reset"),
                 )
@@ -240,7 +243,7 @@ pub(super) fn blur(
         .child(slider)
         .child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 "settings-button-quick-appearance-reset",
                 &tr!("Reset"),
             )

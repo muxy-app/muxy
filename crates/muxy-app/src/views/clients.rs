@@ -62,7 +62,9 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                         .servers_page
                         .port_input()
                         .map_or_else(muxy_ui::empty, |input| {
-                            controls::text_field(&style(model), "clients-port", input, Some(96.0))
+                            controls::TextField::new(&model.style(), "clients-port", input)
+                                .width(model.servers_page.metrics.scaled(96.0))
+                                .into_any_element()
                         }),
                     false,
                     model,
@@ -140,7 +142,7 @@ fn access_row(enabled: bool, model: &AppModel, cx: &Context<AppModel>) -> AnyEle
             "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
         )),
         controls::Switch::new(
-            &style(model),
+            &model.style(),
             "settings-toggle-clients-access",
             &tr!("Allow clients"),
             enabled,
@@ -159,7 +161,7 @@ fn push_row(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>)
         tr!("Push notifications"),
         Some(push_description(state, now())),
         controls::Switch::new(
-            &style(model),
+            &model.style(),
             "settings-toggle-clients-push",
             &tr!("Push notifications"),
             on,
@@ -314,7 +316,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         return Stack::new(&style(model))
             .child(
                 controls::Button::new(
-                    &style(model),
+                    &model.style(),
                     "settings-button-clients-show-code",
                     &tr!("Show Pairing Code"),
                 )
@@ -341,7 +343,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                 .gap(Space::S4)
                 .child(
                     controls::Button::new(
-                        &style(model),
+                        &model.style(),
                         "settings-button-clients-copy-link",
                         &tr!("Copy Link"),
                     )
@@ -349,7 +351,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                 )
                 .child(
                     controls::Button::new(
-                        &style(model),
+                        &model.style(),
                         "settings-button-clients-cancel-code",
                         &tr!("Cancel"),
                     )
@@ -454,7 +456,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                             |buttons| {
                                 buttons.child(
                                     controls::Button::new(
-                                        &style(model),
+                                        &model.style(),
                                         format!("settings-button-clients-reset-push-{id}"),
                                         &tr!("Reset Notifications"),
                                     )
@@ -468,7 +470,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                         )
                         .child(
                             controls::Button::new(
-                                &style(model),
+                                &model.style(),
                                 format!("settings-button-clients-revoke-{id}"),
                                 &tr!("Revoke"),
                             )

@@ -6,7 +6,7 @@ use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
 
 pub(super) fn browse_languages(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     controls::Button::new(
-        &pane.style(),
+        &pane.layout_style(),
         "settings-button-browse-languages",
         &tr!("Browse language extensions…"),
     )

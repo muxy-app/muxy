@@ -36,7 +36,7 @@ pub(super) fn body(
 ) -> Stack {
     let action = if rules {
         controls::Button::new(
-            &pane.style(),
+            &pane.layout_style(),
             "settings-button-add-file-rule",
             &tr!("Add Rule"),
         )
@@ -118,7 +118,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 .gap(Space::S3)
                 .child(
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         "settings-button-save-file-rule",
                         &tr!("Save"),
                     )
@@ -127,7 +127,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 )
                 .child(
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         "settings-button-cancel-file-rule",
                         &tr!("Cancel"),
                     )
@@ -167,7 +167,7 @@ fn rule_row(
     ] {
         buttons = buttons.child(
             controls::Button::new(
-                &pane.style(),
+                &pane.layout_style(),
                 format!("settings-button-file-rule-{action}-{index}"),
                 &label,
             )
@@ -181,7 +181,7 @@ fn rule_row(
     let edit = rule.clone();
     buttons = buttons.child(
         controls::Button::new(
-            &pane.style(),
+            &pane.layout_style(),
             format!("settings-button-edit-file-rule-{index}"),
             &tr!("Edit"),
         )

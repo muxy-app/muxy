@@ -9,7 +9,7 @@ use gpui::{
 use super::{Answer, Request};
 use crate::{
     controls::{self, Style},
-    text_input::{InputEvent, InputStyle, TextInput},
+    text_input::{InputEvent, TextInput},
     theme::Metrics,
 };
 
@@ -63,7 +63,7 @@ impl Dialog {
         let input = request.input.as_ref().map(|(value, placeholder)| {
             cx.new(|cx| {
                 let mut field = TextInput::new(
-                    InputStyle::field(&request.style.theme, &request.style.metrics),
+                    controls::ControlSize::Medium.input_style(&request.style),
                     cx,
                 );
                 field.set_text(value.clone(), cx);
@@ -224,7 +224,6 @@ impl Render for Dialog {
             body = body.child(
                 h_flex()
                     .gap(metrics.spacing4())
-                    .when(!enabled, |row| row.opacity(0.5))
                     .child(
                         controls::Switch::new(
                             style,
@@ -234,21 +233,23 @@ impl Render for Dialog {
                             &checkbox.label,
                             checked,
                         )
+                        .enabled(enabled)
                         .on_activate(move |_, _, cx| {
-                            if enabled {
-                                let _ = weak.update(cx, |view, cx| {
-                                    if let Some(checkbox) =
-                                        view.request.choices.checkboxes.get_mut(index)
-                                    {
-                                        checkbox.checked = !checkbox.checked;
-                                    }
-                                    cx.notify();
-                                });
-                            }
-                        })
-                        .disabled(!enabled),
+                            let _ = weak.update(cx, |view, cx| {
+                                if let Some(checkbox) =
+                                    view.request.choices.checkboxes.get_mut(index)
+                                {
+                                    checkbox.checked = !checkbox.checked;
+                                }
+                                cx.notify();
+                            });
+                        }),
                     )
-                    .child(checkbox.label.clone()),
+                    .child(
+                        div()
+                            .when(!enabled, |label| label.opacity(controls::DISABLED))
+                            .child(checkbox.label.clone()),
+                    ),
             );
         }
         let mut buttons = div()

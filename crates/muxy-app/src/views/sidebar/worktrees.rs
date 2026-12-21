@@ -128,7 +128,7 @@ pub(super) fn disclosure(
                     } else {
                         Icon::ChevronRight
                     },
-                    Length::ICON_XS,
+                    Length::ICON_MD,
                 ),
                 Length::CONTROL_SMALL,
                 None,
