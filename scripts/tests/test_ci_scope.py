@@ -237,7 +237,7 @@ class WorkflowTests(unittest.TestCase):
         fixtures = next(index for index, step in enumerate(steps) if "append-only" in step)
         setup = next(index for index, step in enumerate(steps) if "Swatinem/rust-cache" in step)
         self.assertLess(setup, min(fixtures, lint, test))
-        self.assertRegex(steps[test], r"if: \$\{\{ !cancelled\(\)")
+        self.assertIn("if: ${{ !cancelled() && steps.rust-cache.outcome == 'success' }}\n", steps[test])
         last_release = next(step for step in steps if "last-release" in step)
         self.assertIn("!cancelled() && steps.test.outcome == 'success' && env.SCOPE != 'desktop'", last_release)
 
