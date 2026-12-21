@@ -1,18 +1,16 @@
 use muxy_app_core::settings::{DEFAULT_PROXY_BYPASS, ProxyKind, ProxySettings};
+use muxy_ui::bars::StatusItem;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    self, AnyElement, Context, Entity, FluentBuilder, Focusable, FontWeight, IntoElement,
-    MouseButton, Role, SharedString, Subscription, Window, px,
+    self, AnyElement, Context, Entity, FluentBuilder, Focusable, IntoElement, MouseButton, Role,
+    SharedString, Subscription, Window, px,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::{
-    Align, BorderWidth, Cursor, Justify, Length, Measure, Paint, Sides, Space, Spacer, Stack,
-    TextStyle, accessibility,
-};
+use muxy_ui::{Justify, Length, Paint, Space, Spacer, Stack, TextStyle, accessibility};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
@@ -62,58 +60,27 @@ impl ProxyForm {
 }
 
 pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let anchor = model.proxy.anchor.clone();
     let global = model.proxy.global();
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id("proxy-status")
-        .role(Role::Button)
-        .accessibility_id("proxy-status")
-        .label(if global {
-            tr!("Proxy · On")
-        } else {
-            tr!("Proxy")
-        })
-        .expanded(matches!(model.overlay, Some(Overlay::Proxy(_))))
-        .test_selector(|| "proxy-status".into())
-        .relative()
-        .fixed()
-        .height(Length::FULL)
+    let label = if global {
+        tr!("Proxy · On")
+    } else {
+        tr!("Proxy")
+    };
+    let glyph = |color| IconGlyph::new(Icon::Network, model.metrics.icon_sm(), color);
+    let item = StatusItem::new(&model.style(), "proxy-status", label.clone())
+        .anchor(model.proxy.anchor.clone())
+        .label(label)
         .gap(Space::scaled(5.0))
-        .padding_on(Sides::LEFT, Space::S4)
-        .border_width(Sides::LEFT, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
-        .text_paint(if global { theme.fg } else { theme.fg_muted })
-        .cursor(Cursor::PointingHand)
-        .hover(|style| style.text_paint(Paint::Fg))
-        .focused(|style| style.background(Paint::Hover))
+        .open(matches!(model.overlay, Some(Overlay::Proxy(_))))
         .on_activate(cx.listener(|model, _, window, cx| {
             model.toggle_proxy_popover(window, cx);
-        }))
-        .child(
-            Measure::new(&model.style(), move |bounds| {
-                anchor.set(Some(bounds));
-            })
-            .into_element()
-            .inset(Sides::ALL, Length::auto())
-            .fill(),
-        )
-        .child(IconGlyph::new(
-            Icon::Network,
-            m.icon_sm(),
-            if global { theme.accent } else { theme.fg_muted },
-        ))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                .child(if global {
-                    tr!("Proxy · On")
-                } else {
-                    tr!("Proxy")
-                }),
-        )
+        }));
+    if global {
+        item.mark(glyph(theme.accent)).tone(Paint::Fg)
+    } else {
+        item.template(glyph(theme.fg))
+    }
 }
 
 impl OverlayView for ProxyForm {

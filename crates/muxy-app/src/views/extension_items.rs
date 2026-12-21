@@ -1,8 +1,9 @@
 use muxy_app_core::extensions::{Icon, Side};
+use muxy_ui::bars::StatusItem;
 use muxy_ui::components::{SymbolGlyph, TemplateGlyph};
 use muxy_ui::controls::IconButton;
 use muxy_ui::runtime::{self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels};
-use muxy_ui::{Align, Cursor, Length, Measure, Paint, Sides, Space, Stack, TextStyle};
+use muxy_ui::{Align, Length, Measure, Sides, Space, Stack};
 use std::path::Path;
 
 use crate::model::{
@@ -54,6 +55,13 @@ impl AppModel {
         }
     }
 
+    fn extension_item_open(&self, item: &Item) -> bool {
+        self.webviews
+            .popover
+            .as_ref()
+            .is_some_and(|popover| popover.anchor_key == item.key)
+    }
+
     pub(crate) fn extension_toolbar_width(&self) -> f32 {
         f32::from(u16::try_from(self.topbar_items().len()).unwrap_or(u16::MAX))
             * f32::from(self.metrics.control_medium() + self.metrics.spacing2())
@@ -84,7 +92,9 @@ impl AppModel {
         let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));
         let tooltip = item_tooltip(&item, cx);
         let style = self.style();
-        IconButton::toolbar_surface(&style, element_id, tooltip, |size, color| {
+        let open = self.extension_item_open(&item);
+        let fill = open.then_some(self.theme.hover);
+        IconButton::toolbar_surface(&style, element_id, tooltip, fill, |size, color| {
             self.extension_icon(&item.root, &item.icon, size, color)
         })
         .label(item.tooltip.clone())
@@ -96,6 +106,7 @@ impl AppModel {
             }
         })
         .when(rail, |button| button.margin(Sides::RIGHT, Space::ZERO))
+        .when(open, |button| button.expanded(true))
         .on_activate(cx.listener(move |model, _, window, cx| {
             cx.stop_propagation();
             model.click_extension_item(&item, window, cx);
@@ -115,53 +126,29 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let style = &self.style();
-        let metrics = style.metrics;
-        let mut elements = Vec::new();
-        for item in self.status_items(side) {
-            let anchor = self.extensions.items.anchor(&item.key);
-            let tooltip = item_tooltip(&item, cx);
-            let icon = self.extension_icon(
-                &item.root,
-                &item.icon,
-                metrics.font_caption(),
-                self.theme.fg_muted,
-            );
-            let text = item.text.clone();
-            let element_id =
-                runtime::SharedString::from(format!("extension-status-{}-{}", item.owner, item.id));
-            elements.push(
-                Stack::new(style)
-                    .align(Align::Center)
-                    .test_selector(|| "extension-status-item".into())
-                    .id(element_id)
-                    .relative()
-                    .fixed()
-                    .gap(Space::S2)
-                    .height(Length::FULL)
-                    .padding_on(Sides::HORIZONTAL, Space::S2)
-                    .text_paint(Paint::FgMuted)
-                    .cursor(Cursor::PointingHand)
-                    .hover(|style| style.text_paint(Paint::Fg))
-                    .tooltip(tooltip)
-                    .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        self.status_items(side)
+            .into_iter()
+            .map(|item| {
+                let icon = self.extension_icon(
+                    &item.root,
+                    &item.icon,
+                    style.metrics.font_caption(),
+                    self.theme.fg,
+                );
+                let id = format!("extension-status-{}-{}", item.owner, item.id);
+                let open = self.extension_item_open(&item);
+                StatusItem::new(style, id, item.tooltip.clone())
+                    .test_selector("extension-status-item")
+                    .tooltip(item_tooltip(&item, cx))
+                    .anchor(self.extensions.items.anchor(&item.key))
+                    .template(icon)
+                    .when_some(item.text.clone(), StatusItem::label)
+                    .when(open, |status| status.open(true))
                     .on_activate(cx.listener(move |model, _, window, cx| {
                         model.click_extension_item(&item, window, cx);
                     }))
-                    .child(
-                        Measure::new(style, move |bounds| anchor.set(Some(bounds)))
-                            .into_element()
-                            .inset(Sides::ALL, Length::auto())
-                            .fill(),
-                    )
-                    .child(icon)
-                    .children(text.map(|text| {
-                        Stack::block(style)
-                            .text_style(TextStyle::FOOTNOTE.weight(runtime::FontWeight::MEDIUM))
-                            .child(text)
-                    }))
-                    .into_any_element(),
-            );
-        }
-        elements
+                    .into_any_element()
+            })
+            .collect()
     }
 }

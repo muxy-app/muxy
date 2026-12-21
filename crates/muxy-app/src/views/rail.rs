@@ -1,7 +1,9 @@
-use muxy_ui::controls::{Glyph, IconButton};
+use muxy_ui::bars::selected_fill;
+use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::IconButton;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{AnyElement, Context, IntoElement, MouseButton, px};
-use muxy_ui::{Align, BorderWidth, Justify, Length, Paint, Sides, Space, Stack};
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, px};
+use muxy_ui::{Align, BorderWidth, Length, Paint, Sides, Space, Stack};
 
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -10,32 +12,24 @@ pub(super) fn toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Any
     if model.rail_items().is_empty() {
         return None;
     }
-    let m = model.metrics;
+    let expanded = model.appearance.rail_expanded;
+    let name = tr!("Toggle Rail");
     Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .test_selector(|| "toggle-rail".into())
-            .fixed()
-            .justify(Justify::Center)
-            .size(m.control_medium())
-            .margin(Sides::RIGHT, Space::S2)
-            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(
-                IconButton::glyph(
-                    &model.style(),
-                    "toggle-rail",
-                    tr!("Toggle Rail"),
-                    Glyph::new(Icon::PanelRight, Length::ICON_LG),
-                    Length::scaled(22.0),
-                    None,
-                )
-                .expanded(model.appearance.rail_expanded)
-                .on_accessible_click(cx.listener(|model, _, _, cx| {
-                    cx.stop_propagation();
-                    model.toggle_rail(cx);
-                })),
-            )
-            .into_any_element(),
+        IconButton::toolbar_surface(
+            &model.style(),
+            "toggle-rail",
+            name,
+            expanded.then(|| selected_fill(&model.theme)),
+            |size, color| IconGlyph::new(Icon::PanelRight, size, color),
+        )
+        .accessibility_id("toggle-rail")
+        .test_selector(|| "toggle-rail".into())
+        .expanded(expanded)
+        .on_accessible_click(cx.listener(|model, _, _, cx| {
+            cx.stop_propagation();
+            model.toggle_rail(cx);
+        }))
+        .into_any_element(),
     )
 }
 

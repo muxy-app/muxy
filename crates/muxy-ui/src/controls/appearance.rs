@@ -30,7 +30,7 @@ impl ControlSize {
         }
     }
 
-    pub(super) fn radius(self) -> Radius {
+    pub(crate) fn radius(self) -> Radius {
         match self {
             Self::ExtraSmall | Self::Small => Radius::SM,
             Self::Medium | Self::Large => Radius::MD,

@@ -727,7 +727,7 @@ impl IconButton {
         name: impl Into<SharedString>,
         icon: Icon,
     ) -> Stack<Identified> {
-        Self::toolbar_surface(style, id, name, |size, color| {
+        Self::toolbar_surface(style, id, name, None, |size, color| {
             IconGlyph::new(icon, size, color)
         })
     }
@@ -736,13 +736,14 @@ impl IconButton {
         style: &Style,
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
+        fill: Option<Hsla>,
         icon: impl FnOnce(Pixels, Hsla) -> I,
     ) -> Stack<Identified> {
         let name = name.into();
         let id = id.into();
         let group = SharedString::from(id.to_string());
         let size = ControlSize::Small;
-        let button = ghost_surface(style, h_flex().id(id), size.radius(), None);
+        let button = ghost_surface(style, h_flex().id(id), size.radius(), fill);
         Stack::from_element(style, button)
             .role(Role::Button)
             .label(name.clone())
@@ -757,7 +758,7 @@ impl IconButton {
             .child(
                 div()
                     .flex_none()
-                    .opacity(style.theme.fg_muted.a)
+                    .opacity(fill.map_or(style.theme.fg_muted.a, |_| 1.0))
                     .group_hover(group, |hover| hover.opacity(1.0))
                     .child(icon(style.metrics.icon_md(), style.theme.fg)),
             )
@@ -1024,6 +1025,32 @@ pub fn segmented(
     selected: &str,
     on_select: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
 ) -> Stack<Identified> {
+    segments(style, size, id, name, choices, selected, false, on_select)
+}
+
+pub fn segmented_fill(
+    style: &Style,
+    size: ControlSize,
+    id: &str,
+    name: &str,
+    choices: &[Choice],
+    selected: &str,
+    on_select: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+) -> Stack<Identified> {
+    segments(style, size, id, name, choices, selected, true, on_select)
+}
+
+#[allow(clippy::too_many_arguments, reason = "Shared by both segmented widths")]
+fn segments(
+    style: &Style,
+    size: ControlSize,
+    id: &str,
+    name: &str,
+    choices: &[Choice],
+    selected: &str,
+    fill: bool,
+    on_select: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
+) -> Stack<Identified> {
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
     let compact = size == ControlSize::Small;
@@ -1064,6 +1091,7 @@ pub fn segmented(
                     move || selector.clone()
                 })
                 .flex_none()
+                .when(fill, Styled::flex_1)
                 .justify_center()
                 .h_full()
                 .px(if compact {

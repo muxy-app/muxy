@@ -1,14 +1,11 @@
+use muxy_ui::bars::StatusItem;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    AnyElement, Color, Context, FontWeight, IntoElement, MouseButton, Role, SharedString, Window,
-    px,
+    AnyElement, Color, Context, IntoElement, MouseButton, Role, SharedString, Window, px,
 };
-use muxy_ui::{
-    Align, BorderWidth, Cursor, Justify, Length, Measure, Paint, Sides, Space, Stack, TextStyle,
-    accessibility, controls,
-};
+use muxy_ui::{Justify, Paint, Space, Stack, accessibility, controls};
 
-use super::overlays::{Mark, OverlayView, Placement};
+use super::overlays::{Mark, Overlay, OverlayView, Placement};
 use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ServerStatus};
 
@@ -53,46 +50,21 @@ fn control_text(remote: Option<&str>, status: ServerStatus) -> SharedString {
 
 pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let status = model.server_status();
-    let anchor = model.server_anchor();
     let server = model.status_server();
     let remote = (!server.is_local()).then(|| model.server_label(server));
     let text = control_text(remote.as_deref(), status);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id("project-server-status")
-        .role(Role::Button)
+    StatusItem::new(&model.style(), "project-server-status", text.clone())
         .accessibility_id("project-connection-status")
-        .label(text.clone())
-        .test_selector(|| "project-connection-status".into())
-        .relative()
-        .fixed()
-        .height(Length::FULL)
-        .gap(Space::S3)
-        .padding_on(Sides::LEFT, Space::S4)
-        .border_width(Sides::LEFT, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
-        .text_paint(Paint::FgMuted)
-        .cursor(Cursor::PointingHand)
-        .hover(|style| style.text_paint(Paint::Fg))
-        .focused(|style| style.background(Paint::Hover))
-        .on_activate(cx.listener(|model, _, window, cx| model.toggle_server_popover(window, cx)))
-        .child(
-            Measure::new(&model.style(), move |bounds| {
-                anchor.set(Some(bounds));
-            })
-            .into_element()
-            .inset(Sides::ALL, Length::auto())
-            .fill(),
-        )
-        .child(super::remote_servers::dot(
+        .test_selector("project-connection-status")
+        .anchor(model.server_anchor())
+        .mark(super::remote_servers::dot(
             status_color(status, model),
             model,
         ))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                .child(text),
-        )
+        .label(text)
+        .gap(Space::S3)
+        .open(matches!(model.overlay, Some(Overlay::Server)))
+        .on_activate(cx.listener(|model, _, window, cx| model.toggle_server_popover(window, cx)))
 }
 
 fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {

@@ -1,7 +1,10 @@
 use muxy_ui::activity::{LampSize, Spinners, lamp, progress_ring};
 use muxy_ui::assets::Assets;
+use muxy_ui::bars::{
+    StatusItem, fact, split_action, split_button, split_chevron, split_status, status_text,
+};
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
-use muxy_ui::components::{Separator, covering_tooltip};
+use muxy_ui::components::{IconGlyph, Separator, covering_tooltip};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField, collection,
@@ -14,7 +17,7 @@ use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::picker::{
     DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
 };
-use muxy_ui::popover::{self, Popover};
+use muxy_ui::popover::{self, Popover, PopoverAnchor};
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
     Render, Window, WindowOptions, application, px,
@@ -675,6 +678,61 @@ impl Gallery {
             .child(progress)
     }
 
+    fn bars(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let item = |id: &'static str, name: &'static str| {
+            StatusItem::new(style, id, name)
+                .label(name)
+                .on_activate(cx.listener(Self::count))
+        };
+        let separator = || Separator::themed(style);
+        let status = Stack::new(style)
+            .align(Align::Center)
+            .wrap(true)
+            .gap(Space::S1)
+            .child(item("status-branch", "main").icon(Icon::Branch))
+            .child(separator().height(Length::CONTROL_SMALL))
+            .child(
+                item("status-changes", "3 Changes")
+                    .icon(Icon::ArrowUpDown)
+                    .tone(Paint::Warning)
+                    .open(self.menu.is_some()),
+            )
+            .child(separator().height(Length::CONTROL_SMALL))
+            .child(split_status(
+                style,
+                PopoverAnchor::default(),
+                item("status-commit", "Commit").icon(Icon::Commit),
+                StatusItem::new(style, "status-provider", "Choose provider")
+                    .on_activate(cx.listener(Self::count)),
+            ))
+            .child(separator().height(Length::CONTROL_SMALL))
+            .child(
+                item("status-offline", "PR #42")
+                    .icon(Icon::PullRequest)
+                    .enabled(false),
+            )
+            .child(separator().height(Length::CONTROL_SMALL))
+            .child(status_text(style).child("Updating main"));
+        let launcher = split_button(
+            style,
+            PopoverAnchor::default(),
+            split_action(style, "launch", "Open in editor", false)
+                .on_activate(cx.listener(Self::count))
+                .child(IconGlyph::new(
+                    Icon::Code,
+                    style.metrics.icon_md(),
+                    style.theme.fg,
+                )),
+            split_action(style, "launch-menu", "Choose editor", false)
+                .on_activate(cx.listener(Self::count))
+                .child(split_chevron(style, "launch-menu", false)),
+        );
+        column(style)
+            .child(status)
+            .child(row(style).child(label(style, "Launcher")).child(launcher))
+            .child(fact(style, "Checks", "2 failing", Paint::Danger))
+    }
+
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
         if let Some(focus) = self.return_focus.take() {
@@ -1069,6 +1127,12 @@ impl Render for Gallery {
                             .child("Hints and activity"),
                     )
                     .child(self.indicators(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Bars"),
+                    )
+                    .child(self.bars(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
