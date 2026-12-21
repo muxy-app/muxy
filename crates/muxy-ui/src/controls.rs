@@ -558,8 +558,7 @@ fn button_surface(
                     .aria_toggled(toggled(recording))
                     .when(size == ControlSize::Medium, |row| {
                         row.min_w(style.metrics.scaled(144.0))
-                    })
-                    .justify_end(),
+                    }),
                 ButtonKind::Link => row.underline().flex_row_reverse(),
                 _ => row,
             }
