@@ -322,6 +322,20 @@ fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.open_git_form(project, true, cx);
+        let branches = ["main", "feature"].map(|name| muxy_protocol::GitBranch {
+            name: name.into(),
+            current: name == "main",
+            checked_out: name == "main",
+            default: name == "main",
+        });
+        model.receive_git(
+            &GitRequest {
+                project,
+                action: GitAction::Branches,
+            },
+            Ok(GitReply::Branches(branches.into())),
+            cx,
+        );
     });
     let focus = |cx: &mut VisualTestContext| {
         cx.update(|window, cx| {
@@ -331,19 +345,25 @@ fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
             form.focused_input(window, cx)
         })
     };
-    let trigger = "settings-picker-git-base";
-    for target in [None, Some("settings-field-git-name"), Some(trigger)] {
-        click_form(cx, trigger);
-        assert_eq!(focus(cx), Some("chooser"));
-        if let Some(target) = target {
-            click_form(cx, target);
-        } else {
-            cx.simulate_keystrokes("escape");
+    let check = |cx: &mut VisualTestContext, trigger, expected| {
+        for target in [None, Some("git-cancel"), Some(trigger)] {
+            click_form(cx, trigger);
+            assert_eq!(focus(cx), Some("chooser"));
+            cx.simulate_input("feat");
             cx.run_until_parked();
+            if let Some(target) = target {
+                click_form(cx, target);
+            } else {
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
+            }
+            assert_eq!(focus(cx), Some(expected), "{trigger} via {target:?}");
+            assert!(cx.debug_bounds("worktree-branch").is_none());
         }
-        assert_eq!(focus(cx), Some("branch"), "{target:?}");
-        assert!(cx.debug_bounds("worktree-branch").is_none());
-    }
+    };
+    check(cx, "settings-picker-git-base", "branch");
+    click_form(cx, "settings-segment-worktree-branch-mode-existing");
+    check(cx, "settings-picker-git-existing", "name");
 }
 
 #[muxy_ui::test]
