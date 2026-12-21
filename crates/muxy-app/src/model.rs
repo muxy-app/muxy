@@ -212,8 +212,6 @@ pub(crate) struct AppModel {
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
     #[cfg(test)]
     pub(crate) window_moves_begun: usize,
-    #[cfg(test)]
-    pub(crate) window_move_cancels: usize,
     pub(crate) picker_search: SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
     pub(crate) configuration_error: Option<String>,
@@ -814,8 +812,6 @@ impl AppModel {
             window_drag: muxy_ui::window_drag::WindowDrag::new(window),
             #[cfg(test)]
             window_moves_begun: 0,
-            #[cfg(test)]
-            window_move_cancels: 0,
             picker_search: SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
             configuration_error,

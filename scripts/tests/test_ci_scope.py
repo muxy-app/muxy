@@ -228,6 +228,19 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(
                     "if: github.ref == 'refs/heads/main' && steps.zig-cache.outputs.cache-hit != 'true'", job)
 
+    def test_one_macos_job_still_reports_the_tests_when_lint_fails(self):
+        job = self.job("macos")
+        self.assertNotIn("matrix", job)
+        steps = job.split("\n      - ")
+        lint = next(index for index, step in enumerate(steps) if "--part lint" in step)
+        test = next(index for index, step in enumerate(steps) if "--part test" in step)
+        fixtures = next(index for index, step in enumerate(steps) if "append-only" in step)
+        setup = next(index for index, step in enumerate(steps) if "Swatinem/rust-cache" in step)
+        self.assertLess(setup, min(fixtures, lint, test))
+        self.assertIn("if: ${{ !cancelled() && steps.rust-cache.outcome == 'success' }}\n", steps[test])
+        last_release = next(step for step in steps if "last-release" in step)
+        self.assertIn("!cancelled() && steps.test.outcome == 'success' && env.SCOPE != 'desktop'", last_release)
+
     def test_ci_and_releases_build_on_the_same_pinned_macos_image(self):
         labels = set(re.findall(r"macos-[\w.-]+", "\n".join(
             line for line in (WORKFLOW + RELEASE_WORKFLOW).splitlines() if "runs-on:" in line or "runner:" in line)))

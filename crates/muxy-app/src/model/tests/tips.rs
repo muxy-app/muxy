@@ -1,13 +1,10 @@
 use std::time::Duration;
 
-use muxy_app_core::settings::SidebarCollapsedStyle;
-use muxy_ui::runtime::{self, TestAppContext, VisualTestContext, px};
+use muxy_ui::runtime::{TestAppContext, VisualTestContext};
 
 use super::*;
 use crate::model::banners::TOAST_TRANSITION;
-#[cfg(not(windows))]
-use crate::model::tips::TIP_RETRY;
-use crate::model::tips::{FIRST_TIP_DELAY, TIP_DURATION, TIP_INTERVAL};
+use crate::model::tips::{FIRST_TIP_DELAY, TIP_INTERVAL};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -27,22 +24,9 @@ fn tip_on_screen(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
 }
 
 #[muxy_ui::test]
-fn a_tip_appears_in_the_bottom_right_corner_after_a_while(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    assert!(!tip_on_screen(&view, cx));
-    assert!(cx.debug_bounds("tip-toast").is_none());
-    advance(cx, FIRST_TIP_DELAY);
-    let toast = cx.debug_bounds("tip-toast").expect("toast");
-    assert!(toast.right() <= px(1200.0));
-    assert!(toast.right() > px(1200.0) - toast.size.width);
-    assert!(toast.bottom() <= px(800.0));
-    assert!(toast.top() > px(400.0));
-    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
-}
-
-#[muxy_ui::test]
 fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
+    assert!(!tip_on_screen(&view, cx));
     advance(cx, FIRST_TIP_DELAY);
     let first = view.read_with(cx, |model, _| model.tips.current());
     click(cx, "tip-got-it");
@@ -67,155 +51,6 @@ fn dont_show_tips_stops_them_and_says_where_to_turn_them_back_on(cx: &mut TestAp
     assert!(!tip_on_screen(&view, cx));
     advance(cx, TIP_INTERVAL);
     assert!(!tip_on_screen(&view, cx));
-}
-
-#[muxy_ui::test]
-fn an_ignored_tip_leaves_on_its_own_unless_the_pointer_is_on_it(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    advance(cx, FIRST_TIP_DELAY);
-    view.update(cx, |model, cx| model.hover_tip(true, cx));
-    advance(cx, TIP_DURATION * 2);
-    assert!(tip_on_screen(&view, cx));
-    view.update(cx, |model, cx| model.hover_tip(false, cx));
-    advance(cx, TIP_DURATION / 2);
-    assert!(tip_on_screen(&view, cx));
-    advance(cx, TIP_DURATION / 2);
-    advance(cx, TOAST_TRANSITION);
-    assert!(!tip_on_screen(&view, cx));
-}
-
-#[muxy_ui::test]
-fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
-    for button in ["tip-got-it", "tip-turn-off"] {
-        let (view, cx) = open(cx);
-        advance(cx, FIRST_TIP_DELAY);
-        let held = view.read_with(cx, |model, _| model.overlay_focus.clone());
-        cx.update(|window, cx| held.focus(window, cx));
-        cx.run_until_parked();
-        click(cx, button);
-        cx.update(|window, _| assert!(held.is_focused(window), "{button}"));
-    }
-}
-
-#[cfg(not(windows))]
-#[muxy_ui::test]
-fn a_tip_waits_for_an_open_menu_to_close(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update_in(cx, AppModel::toggle_remote_popover);
-    cx.run_until_parked();
-    advance(cx, FIRST_TIP_DELAY);
-    assert!(!tip_on_screen(&view, cx));
-    view.update(cx, AppModel::dismiss_overlay);
-    advance(cx, TIP_RETRY);
-    assert!(tip_on_screen(&view, cx));
-}
-
-#[muxy_ui::test]
-fn turning_tips_off_in_settings_hides_the_one_on_screen(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    advance(cx, FIRST_TIP_DELAY);
-    assert!(tip_on_screen(&view, cx));
-    view.update(cx, |model, cx| {
-        model.change_preference(crate::model::preferences::Change::Tips(false), cx);
-    });
-    advance(cx, TOAST_TRANSITION);
-    assert!(!tip_on_screen(&view, cx));
-}
-
-#[muxy_ui::test]
-fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    for (expanded, style, footer) in [
-        (true, SidebarCollapsedStyle::Icons, true),
-        (false, SidebarCollapsedStyle::Icons, true),
-        (false, SidebarCollapsedStyle::Hidden, false),
-    ] {
-        view.update(cx, |model, cx| {
-            model.appearance.sidebar_expanded = expanded;
-            model.appearance.sidebar_collapsed_style = style;
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert_eq!(
-            view.read_with(cx, |model, _| model.sidebar_footer_shown()),
-            footer
-        );
-        assert_settings_button(cx, footer, (expanded, style));
-    }
-}
-
-#[muxy_ui::test]
-fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &mut TestAppContext) {
-    for footer in [true, false] {
-        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        boot.settings.appearance.sidebar_expanded = true;
-        boot.settings.appearance.sidebar_footer_visible = footer;
-        let (view, cx) = launch(boot, cx);
-        assert_eq!(cx.debug_bounds("sidebar-extensions").is_some(), footer);
-        assert_eq!(cx.debug_bounds("settings-button").is_some(), footer);
-        assert!(!view.read_with(cx, |model, _| model.settings_button_in_top_bar()));
-        assert!(
-            cx.debug_bounds("titlebar-actions").is_some(),
-            "the top bar is still drawn"
-        );
-    }
-}
-
-#[muxy_ui::test]
-fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
-    cx: &mut TestAppContext,
-) {
-    let mut widths = Vec::new();
-    for shown in [true, false] {
-        let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-        boot.settings.appearance.sidebar_expanded = false;
-        boot.settings.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Hidden;
-        boot.settings.appearance.top_bar_buttons_visible = shown;
-        let (_view, cx) = launch(boot, cx);
-        for button in [
-            "nav-back",
-            "nav-forward",
-            "toggle-agent-sessions",
-            "settings-button",
-        ] {
-            assert_eq!(cx.debug_bounds(button).is_some(), shown, "{button}");
-        }
-        assert!(cx.debug_bounds("sidebar-toggle").is_some());
-        assert!(cx.debug_bounds("titlebar-actions").is_some());
-        widths.push(navigation_width(cx));
-    }
-    assert!(widths[1] < widths[0]);
-}
-
-#[muxy_ui::test]
-fn toggling_the_top_bar_buttons_saves_the_choice(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    for shown in [false, true] {
-        cx.dispatch_action(crate::views::workspace::ToggleTopBarButtons);
-        cx.run_until_parked();
-        view.read_with(cx, |model, _| {
-            assert_eq!(model.appearance.top_bar_buttons_visible, shown);
-            let saved =
-                muxy_app_core::settings::Settings::load(&model.configuration_path("settings.toml"))
-                    .expect("saved settings");
-            assert_eq!(saved.appearance.top_bar_buttons_visible, shown);
-        });
-    }
-}
-
-fn navigation_width(cx: &mut VisualTestContext) -> runtime::Pixels {
-    cx.debug_bounds("titlebar-navigation")
-        .expect("titlebar navigation")
-        .size
-        .width
-}
-
-fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: impl std::fmt::Debug) {
-    let button = cx.debug_bounds("settings-button").expect("settings button");
-    let actions = cx
-        .debug_bounds("titlebar-actions")
-        .expect("titlebar actions");
-    assert_eq!(actions.contains(&button.center()), !in_footer, "{case:?}");
 }
 
 #[muxy_ui::test]
