@@ -13,9 +13,10 @@ use muxy_ui::runtime::{
     Point, Role, SharedString, Window, px, size,
 };
 use muxy_ui::{
-    Align, Cursor, Justify, Length, LiveRegion, Paint, Radius, Space, Stack, accessibility,
+    Length, LiveRegion, Paint, Space, Stack, accessibility,
     components::IconGlyph,
     icon::{Icon, Orbit},
+    navigation::{self, State},
     text_input::TextInput,
 };
 
@@ -235,35 +236,22 @@ fn icon_button(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let icon = entry.icon;
-    let name = entry.name;
     let active = selected.and_then(project_icons::from_value) == Some(icon);
-    let id = SharedString::from(format!("project-symbol-{name}"));
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id)
-        .label(translate(entry.title))
-        .selected(active)
-        .test_selector(move || format!("project-symbol-{name}"))
-        .size(m.control_large())
-        .fixed()
-        .justify(Justify::Center)
-        .radius(Radius::SM)
-        .cursor(Cursor::PointingHand)
-        .when(active, |button| button.background(Paint::AccentSoft))
-        .hover(|style| style.background(Paint::Hover))
-        .tooltip(translate(entry.title))
-        .child(IconGlyph::new(
-            icon,
-            m.font_title_large(),
-            if active { theme.accent } else { theme.fg },
-        ))
-        .on_activate(cx.listener(move |model, _, _, cx| {
-            model.choose_project_icon(Some(icon), cx);
-        }))
-        .into_any_element()
+    let id = SharedString::from(format!("project-symbol-{}", entry.name));
+    navigation::tile(
+        style,
+        id,
+        translate(entry.title),
+        model.metrics.control_large(),
+        State::current(active),
+    )
+    .selected(active)
+    .tooltip(translate(entry.title))
+    .child(navigation::choice_glyph(style, icon, active))
+    .on_activate(cx.listener(move |model, _, _, cx| {
+        model.choose_project_icon(Some(icon), cx);
+    }))
+    .into_any_element()
 }

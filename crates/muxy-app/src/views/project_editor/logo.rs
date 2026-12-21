@@ -8,8 +8,8 @@ use muxy_ui::runtime::{
     point, px,
 };
 use muxy_ui::{
-    Align, BorderWidth, Justify, Length, LiveRegion, Paint, Radius, ScrollInfo, Sides, Space,
-    Stack, TextStyle,
+    Align, BorderWidth, Justify, Length, LiveRegion, Paint, ScrollInfo, Sides, Space, Stack,
+    TextStyle, navigation,
 };
 use std::{
     collections::HashMap,
@@ -486,16 +486,17 @@ fn crop_surface(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> impl IntoElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let radius = side * (f32::from(m.radius_md()) / f32::from(m.icon_xxl()));
+    let radius = model
+        .style()
+        .radius(navigation::mark_radius(&model.style(), side));
     let owner = cx.weak_entity();
     preview(&model.style(), cropper, side, radius, theme.raised(), cx)
         .child(
             Stack::block(&model.style())
                 .absolute()
                 .inset(Sides::ALL, Length::ZERO)
-                .radius(Radius::px(f32::from(radius)))
+                .radius(navigation::mark_radius(&model.style(), side))
                 .border_width(Sides::ALL, BorderWidth::Hairline)
                 .border_paint(Paint::Border),
         )

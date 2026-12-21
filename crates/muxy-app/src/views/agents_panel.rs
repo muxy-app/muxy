@@ -309,12 +309,7 @@ fn project_icon(entry: &Entry, model: &AppModel) -> Option<AnyElement> {
         Stack::block(&model.style())
             .test_selector(move || format!("agents-panel-project-{key}"))
             .fixed()
-            .child(super::sidebar::project_tile(
-                root,
-                model,
-                icon_size(model),
-                None,
-            ))
+            .child(super::sidebar::project_tile(root, model, icon_size(model)))
             .into_any_element(),
     )
 }

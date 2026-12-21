@@ -787,29 +787,6 @@ impl IconButton {
             )
     }
 
-    pub fn tile(
-        style: &Style,
-        id: impl Into<ElementId>,
-        name: impl Into<SharedString>,
-        size: impl Into<Length>,
-    ) -> Stack<Identified> {
-        let name = name.into();
-        let id = id.into();
-        let selector = SharedString::from(id.to_string());
-        let button = ghost_surface(style, h_flex().id(id), ControlSize::Medium.radius(), None);
-        Stack::from_element(style, button)
-            .role(Role::Button)
-            .accessibility_id(selector.clone())
-            .label(name.clone())
-            .test_selector(|| selector.to_string())
-            .group(selector)
-            .relative()
-            .shrink(0.0)
-            .justify(crate::Justify::Center)
-            .size(size)
-            .tooltip(name)
-    }
-
     pub fn glyph(
         style: &Style,
         id: impl Into<ElementId>,

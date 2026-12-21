@@ -1,6 +1,6 @@
 use muxy_ui::{
-    Align, ClickInfo, Cursor, Direction, Identified, Justify, Length, Paint, PressInfo, Radius,
-    Sides, Space, Spacer, Stack, TextStyle,
+    Align, ClickInfo, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space,
+    Spacer, Stack, TextStyle,
 };
 mod background;
 mod island;
@@ -34,6 +34,7 @@ use muxy_desktop_core::picker::path_service::natural_compare;
 use muxy_ui::color::{Rgb, contrasting_foreground};
 use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
+use muxy_ui::navigation::{self, State};
 use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
 use crate::model::{AppModel, project_icons};
@@ -245,19 +246,15 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 
 fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-host-filter";
-    let theme = &model.theme;
     let label = tr!(
         "Workspace: %@, Servers: %@",
         model.sidebar_filter_label().as_ref(),
         model.host_filter_label().as_ref()
     );
     let anchor = model.host_filter_anchor.clone();
-    let open = model.menu_rises_from(&anchor);
-    let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
-    footer_control(ID, &label, model)
-        .when(!open, |button| button.tooltip_view(tooltip))
-        .expanded(open)
-        .when(open, |button| button.background(Paint::Hover))
+    let state = State::open(model.menu_rises_from(&anchor));
+    footer_control(ID, label, state, model)
+        .expanded(state.open)
         .on_activate(cx.listener(|model, _, window, cx| {
             model.open_host_filter(window, cx);
         }))
@@ -267,13 +264,7 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
                 .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
                 .fill(),
         )
-        .child(footer_icon(
-            ID,
-            Icon::ListFilter,
-            theme.fg_muted,
-            None,
-            model,
-        ))
+        .child(footer_icon(ID, Icon::ListFilter, state, None, model))
         .into_any_element()
 }
 
@@ -289,47 +280,37 @@ pub(super) fn collapsed_item_size(model: &AppModel) -> Pixels {
     model.metrics.scaled(34.0)
 }
 
-pub(super) fn footer_button(
+pub(super) fn footer_control(
     id: &'static str,
     label: impl Into<SharedString>,
+    state: State,
     model: &AppModel,
 ) -> Stack<Identified> {
     let label = label.into();
-    let tooltip = muxy_ui::components::tooltip(label.to_string(), &model.theme);
-    footer_control(id, &label, model).tooltip_view(tooltip)
-}
-
-fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> Stack<Identified> {
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .label(label.clone())
-        .test_selector(move || id.into())
-        .group(id)
-        .relative()
-        .fixed()
-        .justify(Justify::Center)
-        .size(footer_button_size(model))
-        .radius(Radius::MD)
-        .cursor(Cursor::PointingHand)
-        .hover(|style| style.background(Paint::Hover))
-        .focused(|style| style.background(Paint::Hover))
+    let tooltip = muxy_ui::components::tooltip(label.clone(), &model.theme);
+    navigation::tile(&model.style(), id, label, footer_button_size(model), state)
+        .when(!state.open, |button| button.tooltip_view(tooltip))
 }
 
 pub(super) fn footer_icon(
     group: &'static str,
     icon: Icon,
-    color: Color,
+    state: State,
     dot: Option<(&'static str, Color)>,
     model: &AppModel,
 ) -> Stack {
     let m = model.metrics;
-    Stack::block(&model.style())
+    let style = &model.style();
+    Stack::block(style)
         .relative()
         .fixed()
-        .child(IconGlyph::new(icon, m.icon_md(), color).hover_in_group(group, model.theme.fg))
+        .child(navigation::tile_glyph(
+            style,
+            group,
+            icon,
+            Length::ICON_MD,
+            state,
+        ))
         .children(dot.map(|(selector, color)| {
             super::remote_servers::dot(color, model)
                 .test_selector(move || selector.into())
@@ -351,12 +332,9 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
     let dot =
         (model.extension_update_count() > 0).then_some(("sidebar-extensions-dot", theme.accent));
     let anchor = model.extensions_anchor.clone();
-    let open = model.menu_rises_from(&anchor);
-    let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
-    footer_control(ID, &label.into(), model)
-        .when(!open, |button| button.tooltip_view(tooltip))
-        .expanded(open)
-        .when(open, |button| button.background(Paint::Hover))
+    let state = State::open(model.menu_rises_from(&anchor));
+    footer_control(ID, label, state, model)
+        .expanded(state.open)
         .on_activate(cx.listener(|model, _, window, cx| {
             model.open_extensions_menu(window, cx);
         }))
@@ -366,88 +344,77 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
                 .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
                 .fill(),
         )
-        .child(footer_icon(ID, Icon::Puzzle, theme.fg_muted, dot, model))
+        .child(footer_icon(ID, Icon::Puzzle, state, dot, model))
         .into_any_element()
 }
 
 fn settings_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "settings-button";
-    footer_button(ID, super::tab_strip::settings_tooltip(model), model)
+    let state = State::default();
+    footer_control(ID, super::tab_strip::settings_tooltip(model), state, model)
         .label(tr!("Settings"))
         .on_activate(cx.listener(|model, _, window, cx| model.open_settings(window, cx)))
-        .child(footer_icon(
-            ID,
-            Icon::Settings,
-            model.theme.fg_muted,
-            None,
-            model,
-        ))
+        .child(footer_icon(ID, Icon::Settings, state, None, model))
         .into_any_element()
 }
 
 fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let wide = model.appearance.sidebar_expanded;
     let id = add_project_id(server);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id.clone())
-        .label(tr!("Add Project"))
-        .test_selector(move || id.to_string())
-        .fixed()
-        .radius(Radius::MD)
-        .cursor(Cursor::PointingHand)
-        .hover(|style| style.background(Paint::Hover))
-        .focused(|style| style.background(Paint::Hover))
-        .when(wide, |row| {
-            row.padding(Space::S2)
-                .height(row_height(model))
-                .gap(Space::S3)
-        })
-        .when(!wide, |row| {
-            row.justify(Justify::Center)
-                .size(collapsed_item_size(model))
-                .tooltip(if model.status_server() == server {
-                    model.tooltip(
-                        tr!("Add Project"),
-                        muxy_core::shortcuts::ShortcutId::AddProject,
-                    )
-                } else {
-                    tr!("Add Project")
-                })
-        })
-        .on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
-            model.choose_project_source(server, event.position, window, cx);
-        }))
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .justify(Justify::Center)
-                .size(tile_size(model))
-                .radius(Radius::MD)
-                .background(Paint::Surface)
-                .child(IconGlyph::new(Icon::Plus, m.font_body(), theme.fg_muted)),
-        )
-        .when(wide, |row| {
-            row.child(
-                Stack::block(&model.style())
-                    .flexible()
-                    .min_width(Length::ZERO)
-                    .truncate()
-                    .text_style(TextStyle::BODY.weight(FontWeight::MEDIUM))
-                    .text_paint(Paint::FgMuted)
-                    .child(tr!("Add Project")),
+    let state = State::open(model.menu_opened_from(&id));
+    let size = tile_size(model);
+    let row = if wide {
+        let selector = id.clone();
+        navigation::action_row(style, id.clone(), tr!("Add Project"), state)
+            .accessibility_id(id.clone())
+            .test_selector(move || selector.to_string())
+            .group(id.clone())
+    } else {
+        let tooltip = if model.status_server() == server {
+            model.tooltip(
+                tr!("Add Project"),
+                muxy_core::shortcuts::ShortcutId::AddProject,
             )
-        })
-        .into_any_element()
-}
-
-pub(super) fn row_height(model: &AppModel) -> Pixels {
-    model.metrics.control_small() + model.metrics.spacing2() * 2.0
+        } else {
+            tr!("Add Project")
+        };
+        navigation::tile(
+            style,
+            id.clone(),
+            tr!("Add Project"),
+            collapsed_item_size(model),
+            state,
+        )
+        .when(!state.open, |row| row.tooltip(tooltip))
+    };
+    let source = id.clone();
+    row.on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
+        model.choose_project_source(server, event.position, window, cx);
+        model.mark_menu_source(&source);
+    }))
+    .child(
+        navigation::mark(style, size)
+            .background(Paint::Surface)
+            .child(navigation::tile_glyph(
+                style,
+                id,
+                Icon::Plus,
+                Length::ICON_SM,
+                state,
+            )),
+    )
+    .when(wide, |row| {
+        row.child(
+            Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .truncate()
+                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                .child(tr!("Add Project")),
+        )
+    })
+    .into_any_element()
 }
 
 pub(super) fn describe(
@@ -484,6 +451,31 @@ impl AppModel {
         matches!(
             &self.overlay,
             Some(Overlay::Menu(menu)) if menu.popup.rises_from.is_some() && menu.popup.rises_from == anchor.get()
+        )
+    }
+
+    pub(super) fn mark_menu_source(&mut self, source: &SharedString) {
+        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
+            menu.source = Some(source.clone());
+        }
+    }
+
+    pub(super) fn open_menu_from(
+        &mut self,
+        source: &SharedString,
+        items: Vec<Item>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_menu(items, position, window, cx);
+        self.mark_menu_source(source);
+    }
+
+    pub(crate) fn menu_opened_from(&self, source: &SharedString) -> bool {
+        matches!(
+            &self.overlay,
+            Some(Overlay::Menu(menu)) if menu.source.as_ref() == Some(source)
         )
     }
 
@@ -807,6 +799,7 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         id.clone()
     };
     let group = id.clone();
+    let source = server_menu_id(server);
     Stack::new(&model.style())
         .align(Align::Center)
         .id(id.clone())
@@ -820,15 +813,13 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         .height(m.control_small())
         .padding_on(Sides::LEFT, Space::S2)
         .gap(Space::S2)
-        .child(
-            IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted)
-                .hover_in_group(group.clone(), theme.fg),
-        )
+        .child(IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted))
         .on_press(
             runtime::MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
                 model.open_sidebar_server_menu(server, event.position, window, cx);
+                model.mark_menu_source(&source);
             }),
         )
         .child(
@@ -838,69 +829,56 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
                 .truncate()
                 .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
                 .text_paint(Paint::FgMuted)
-                .group_hover(group.clone(), |style| style.text_paint(Paint::Fg))
                 .child(name.clone()),
         )
-        .child(
-            Stack::block(&model.style())
-                .fixed()
-                .opacity(0.0)
-                .group_hover(group, |style| style.opacity(1.0))
-                .child(server_menu_button(server, &name, model, cx)),
-        )
+        .child(server_menu_button(server, &name, group, model, cx))
         .into_any_element()
+}
+
+fn server_menu_id(server: ServerId) -> SharedString {
+    format!("sidebar-server-menu-{server}").into()
 }
 
 fn server_menu_button(
     server: ServerId,
     name: &SharedString,
+    row: SharedString,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
-    let id = SharedString::from(format!("sidebar-server-menu-{server}"));
-    let group = id.clone();
+    let id = server_menu_id(server);
+    let open = model.menu_opened_from(&id);
+    let source = id.clone();
     let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
     let anchor = bounds.clone();
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id.clone())
-        .label(tr!("Server Actions for %@", name.as_ref()))
-        .test_selector(move || id.to_string())
-        .group(group.clone())
-        .relative()
-        .fixed()
-        .justify(Justify::Center)
-        .size(m.control_small())
-        .radius(Radius::SM)
-        .cursor(Cursor::PointingHand)
-        .focused(|style| style.background(Paint::Hover))
-        .tooltip(tr!("Server Actions"))
-        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_activate_at(
-            cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
-                cx.stop_propagation();
-                let position = position
-                    .is_none()
-                    .then(|| anchor.get().map(|b| b.bottom_left()))
-                    .flatten()
-                    .unwrap_or_else(|| window.mouse_position());
-                model.open_sidebar_server_menu(server, position, window, cx);
-            }),
-        )
-        .child(
-            Measure::new(&model.style(), move |b| bounds.set(Some(b)))
-                .into_element()
-                .inset(Sides::ALL, Length::auto())
-                .fill(),
-        )
-        .child(
-            IconGlyph::new(Icon::More, m.icon_xs(), theme.fg_dim).hover_in_group(group, theme.fg),
-        )
-        .into_any_element()
+    navigation::row_action(
+        &model.style(),
+        id,
+        tr!("Server Actions for %@", name.as_ref()),
+        Icon::More,
+        row,
+        open,
+    )
+    .when(!open, |button| button.tooltip(tr!("Server Actions")))
+    .on_activate_at(
+        cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
+            cx.stop_propagation();
+            let position = position
+                .is_none()
+                .then(|| anchor.get().map(|b| b.bottom_left()))
+                .flatten()
+                .unwrap_or_else(|| window.mouse_position());
+            model.open_sidebar_server_menu(server, position, window, cx);
+            model.mark_menu_source(&source);
+        }),
+    )
+    .child(
+        Measure::new(&model.style(), move |b| bounds.set(Some(b)))
+            .into_element()
+            .inset(Sides::ALL, Length::auto())
+            .fill(),
+    )
+    .into_any_element()
 }
 
 fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
@@ -940,93 +918,79 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     if !model.appearance.sidebar_expanded || !model.appearance.sidebar_header_visible {
         return muxy_ui::empty();
     }
-    let m = model.metrics;
-    let theme = &model.theme;
     Stack::new(&model.style())
         .align(Align::Center)
         .gap(Space::S2)
         .padding_on(Sides::HORIZONTAL, Space::S3)
         .padding_on(Sides::TOP, Space::S2)
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .id("sidebar-project-filter")
-                .role(Role::Button)
-                .accessibility_id("sidebar-project-filter")
-                .label(tr!(
-                    "Workspace Filter: %@",
-                    model.sidebar_filter_label().as_ref()
-                ))
-                .test_selector(|| "sidebar-project-filter".into())
-                .flexible()
-                .min_width(Length::ZERO)
-                .justify(Justify::SpaceBetween)
-                .padding_on(Sides::HORIZONTAL, Space::S4)
-                .height(m.control_medium())
-                .radius(Radius::MD)
-                .background(Paint::Surface)
-                .cursor(Cursor::PointingHand)
-                .hover(|style| style.background(Paint::Hover))
-                .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
-                .text_paint(Paint::FgMuted)
-                .on_click(cx.listener(|model, event: &ClickInfo, window, cx| {
-                    model.open_menu(filter_items(model), event.position, window, cx);
-                }))
-                .child(
-                    Stack::block(&model.style())
-                        .flexible()
-                        .min_width(Length::ZERO)
-                        .truncate()
-                        .child(model.sidebar_filter_label()),
-                )
-                .child(IconGlyph::new(
-                    Icon::ChevronDown,
-                    m.font_caption(),
-                    theme.fg_muted,
-                )),
-        )
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .id("sidebar-project-sort")
-                .role(Role::Button)
-                .accessibility_id("sidebar-project-sort")
-                .label(tr!("Sort Projects"))
-                .test_selector(|| "sidebar-project-sort".into())
-                .justify(Justify::Center)
-                .size(m.control_medium())
-                .radius(Radius::MD)
-                .background(Paint::Surface)
-                .cursor(Cursor::PointingHand)
-                .hover(|style| style.background(Paint::Hover))
-                .on_click(cx.listener(|model, event: &ClickInfo, window, cx| {
-                    model.open_menu(
-                        [
-                            (tr!("Manual Order"), ProjectOrder::Manual),
-                            (tr!("Name (A–Z)"), ProjectOrder::Name),
-                            (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
-                            (tr!("Recently Active"), ProjectOrder::RecentlyActive),
-                            (tr!("Date Added"), ProjectOrder::DateAdded),
-                        ]
-                        .into_iter()
-                        .map(|(title, order)| {
-                            Item::action(title, Command::SortProjects(order))
-                                .checked_if(model.appearance.sidebar_project_order == order)
-                        })
-                        .collect(),
-                        event.position,
-                        window,
-                        cx,
-                    );
-                }))
-                .child(IconGlyph::new(
-                    Icon::ArrowUpDown,
-                    m.font_body(),
-                    theme.fg_muted,
-                )),
-        )
+        .child(project_filter(model, cx))
+        .child(project_sort(model, cx))
         .child(agents_panel_toggle(model, cx))
         .into_any_element()
+}
+
+fn project_filter(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+    const ID: &str = "sidebar-project-filter";
+    let style = &model.style();
+    let source = SharedString::from(ID);
+    let state = State::open(model.menu_opened_from(&source));
+    let label = tr!(
+        "Workspace Filter: %@",
+        model.sidebar_filter_label().as_ref()
+    );
+    navigation::header_button(style, ID, label, state)
+        .flexible()
+        .min_width(Length::ZERO)
+        .justify(Justify::SpaceBetween)
+        .padding_on(Sides::HORIZONTAL, Space::S4)
+        .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
+            model.open_menu_from(&source, filter_items(model), event.position, window, cx);
+        }))
+        .child(
+            Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .truncate()
+                .child(model.sidebar_filter_label()),
+        )
+        .child(navigation::tile_glyph(
+            style,
+            ID,
+            Icon::ChevronDown,
+            Length::ICON_XS,
+            state,
+        ))
+}
+
+fn project_sort(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+    const ID: &str = "sidebar-project-sort";
+    let style = &model.style();
+    let source = SharedString::from(ID);
+    let state = State::open(model.menu_opened_from(&source));
+    navigation::header_button(style, ID, tr!("Sort Projects"), state)
+        .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
+            let items = [
+                (tr!("Manual Order"), ProjectOrder::Manual),
+                (tr!("Name (A–Z)"), ProjectOrder::Name),
+                (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
+                (tr!("Recently Active"), ProjectOrder::RecentlyActive),
+                (tr!("Date Added"), ProjectOrder::DateAdded),
+            ]
+            .into_iter()
+            .map(|(title, order)| {
+                Item::action(title, Command::SortProjects(order))
+                    .checked_if(model.appearance.sidebar_project_order == order)
+            })
+            .collect();
+            model.open_menu_from(&source, items, event.position, window, cx);
+        }))
+        .child(navigation::tile_glyph(
+            style,
+            ID,
+            Icon::ArrowUpDown,
+            Length::ICON_SM,
+            state,
+        ))
 }
 
 fn current_parent(model: &AppModel) -> Option<ProjectId> {
@@ -1086,29 +1050,16 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
     items
 }
 
-fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let visible = model.appearance.agents_panel_visible;
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id("agents-panel-toggle")
-        .role(Role::Button)
-        .accessibility_id("agents-panel-toggle")
-        .label(if visible {
-            tr!("Hide agents panel")
-        } else {
-            tr!("Show agents panel")
-        })
-        .test_selector(|| "agents-panel-toggle".into())
-        .group("agents-panel-toggle")
-        .fixed()
-        .justify(Justify::Center)
-        .size(m.control_medium())
-        .radius(Radius::MD)
-        .background(Paint::Surface)
-        .hover(|style| style.background(Paint::Hover))
-        .cursor(Cursor::PointingHand)
+fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+    const ID: &str = "agents-panel-toggle";
+    let style = &model.style();
+    let label = if model.appearance.agents_panel_visible {
+        tr!("Hide agents panel")
+    } else {
+        tr!("Show agents panel")
+    };
+    let state = State::default();
+    navigation::header_button(style, ID, label, state)
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_activate(cx.listener(|model, _, window, cx| {
             cx.stop_propagation();
@@ -1118,11 +1069,13 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
                 model.toggle_agents_panel(window, cx);
             }
         }))
-        .child(
-            IconGlyph::new(Icon::Grid, m.font_body(), theme.fg_muted)
-                .hover_in_group("agents-panel-toggle", theme.fg),
-        )
-        .into_any_element()
+        .child(navigation::tile_glyph(
+            style,
+            ID,
+            Icon::Grid,
+            Length::ICON_SM,
+            state,
+        ))
 }
 
 struct DraggedProject {
@@ -1296,7 +1249,7 @@ fn project_row(
     });
     let hinted = hint.is_some();
     let tile = hint.map_or_else(
-        || project_tile(project, model, tile_size(model), Some(group.clone())),
+        || project_tile(project, model, tile_size(model)),
         |label| {
             Stack::block(&model.style())
                 .test_selector(move || format!("project-shortcut-{id}"))
@@ -1322,20 +1275,30 @@ fn project_row(
         id,
         last_target: Cell::new(None),
     };
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(group.clone())
-        .role(Role::TreeItem)
-        .accessibility_id(format!("project-row-{}", project.name))
+    let state = State {
+        current: active,
+        open: model.menu_opened_from(&group),
+        disabled: missing,
+    };
+    let source = group.clone();
+    let row = if wide {
+        navigation::tree_row(&model.style(), group.clone(), state)
+    } else {
+        navigation::tree_tile(
+            &model.style(),
+            group.clone(),
+            collapsed_item_size(model),
+            state,
+        )
+        .when(!state.open, |row| row.tooltip(name.clone()))
+    };
+    row.accessibility_id(format!("project-row-{}", project.name))
         .label(name.clone())
-        .selected(active)
         .level(project_level(project))
-        .disabled(missing)
         .when_some(expanded, Stack::expanded)
         .when_some(description, Stack::description)
         .test_selector(|| format!("project-row-{index}"))
         .group(group)
-        .relative()
         .when(!missing, |row| {
             row.child(super::move_drag::zone(
                 &model.style(),
@@ -1344,42 +1307,27 @@ fn project_row(
                 super::move_drag::ZoneKind::Project(id),
             ))
         })
-        .fixed()
         .when(wide && project.parent_id.is_some(), |row| {
             row.margin(Sides::LEFT, Space::S5)
         })
-        .when(wide, |row| {
-            row.padding(Space::S2)
-                .height(row_height(model))
-                .gap(Space::S3)
-                .radius(Radius::MD)
-                .when(active, |row| row.background(Paint::Surface))
-                .hover(|style| style.background(if active { theme.surface } else { theme.hover }))
-        })
-        .when(!wide, |row| {
-            row.justify(Justify::Center)
-                .size(collapsed_item_size(model))
-                .tooltip(name.clone())
-        })
-        .when(missing, |row| row.opacity(0.5))
         .when(!missing, |row| {
             let opens_worktrees = active && has_worktrees;
-            row.cursor(Cursor::PointingHand)
-                .on_click(cx.listener(move |model, _, window, cx| {
+            row.on_click(cx.listener(move |model, _, window, cx| {
+                press_project(model, id, opens_worktrees, wide, window, cx);
+            }))
+            .on_accessible_action(
+                AccessibleAction::Click,
+                muxy_ui::accessibility::press(cx, move |model, window, cx| {
                     press_project(model, id, opens_worktrees, wide, window, cx);
-                }))
-                .on_accessible_action(
-                    AccessibleAction::Click,
-                    muxy_ui::accessibility::press(cx, move |model, window, cx| {
-                        press_project(model, id, opens_worktrees, wide, window, cx);
-                    }),
-                )
+                }),
+            )
         })
         .on_press(
             runtime::MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 if let Some(project) = model.state.project(id) {
-                    model.open_menu(model.project_menu(project), event.position, window, cx);
+                    let items = model.project_menu(project);
+                    model.open_menu_from(&source, items, event.position, window, cx);
                 }
             }),
         )
@@ -1397,8 +1345,7 @@ fn project_row(
                     .flexible()
                     .min_width(Length::ZERO)
                     .truncate()
-                    .text_style(TextStyle::BODY.weight(FontWeight::MEDIUM))
-                    .text_paint(Paint::Fg)
+                    .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
                     .child(name),
             )
         })
@@ -1410,11 +1357,7 @@ fn project_row(
                     .inset(Sides::ALL, Length::ZERO)
                     .justify(Justify::Center)
                     .child(
-                        Stack::new(&model.style())
-                            .align(Align::Center)
-                            .justify(Justify::Center)
-                            .size(tile_size(model))
-                            .radius(Radius::MD)
+                        navigation::mark(&model.style(), tile_size(model))
                             .background(theme.bg.opacity(0.6))
                             .child(tab_activity::status_glyph(
                                 format!("project-activity-{id}"),
@@ -1423,16 +1366,6 @@ fn project_row(
                                 model,
                             )),
                     ),
-            )
-        })
-        .when(!wide && active, |row| {
-            row.child(
-                Stack::block(&model.style())
-                    .absolute()
-                    .inset(Sides::ALL, Length::ZERO)
-                    .radius(Radius::scaled(9.0))
-                    .border_width(Sides::ALL, muxy_ui::BorderWidth::Thin)
-                    .border_paint(Paint::Accent),
             )
         })
         .when(activity != tab_activity::Status::None && !dimmed, |row| {
@@ -1500,13 +1433,15 @@ fn project_actions(
     cx: &Context<AppModel>,
 ) -> Stack<Identified> {
     let id = project.id;
+    let source = SharedString::from(format!("project-{id}"));
     muxy_ui::accessibility::action(
         &model.style(),
         SharedString::from(format!("project-actions-{}", project.name)),
         tr!("Actions for %@", title),
         cx.listener(move |model, position, window, cx| {
             if let Some(project) = model.state.project(id) {
-                model.open_menu(model.project_menu(project), *position, window, cx);
+                let items = model.project_menu(project);
+                model.open_menu_from(&source, items, *position, window, cx);
             }
         }),
     )
@@ -1559,20 +1494,16 @@ fn draws_project_icon(icon: &str) -> bool {
     }
 }
 
-pub(crate) fn project_tile(
-    project: &Project,
-    model: &AppModel,
-    size: Pixels,
-    group: Option<SharedString>,
-) -> AnyElement {
+pub(crate) fn project_tile(project: &Project, model: &AppModel, size: Pixels) -> AnyElement {
     let m = model.metrics;
     let id = project.id;
-    let scale = f32::from(size) / f32::from(m.icon_xxl());
+    let scale = size / m.icon_xxl();
+    let radius = navigation::mark_radius(&model.style(), size);
     let (background, foreground) = tile_colors(project_color(project), &model.theme);
     let glyph = if let Some((_, logo)) = model.project_logos.get(&project.id) {
         Image::encoded(&model.style(), logo.clone())
             .size(size)
-            .radius(Radius::px(f32::from(m.radius_md() * scale)))
+            .radius(radius)
             .fit(ImageFit::Cover)
             .into_any_element()
     } else if let Some(icon) = project
@@ -1594,7 +1525,7 @@ pub(crate) fn project_tile(
     } else if let Some(image) = model.project_icons.image(project) {
         Image::bitmap(&model.style(), image)
             .size(size)
-            .radius(Radius::px(f32::from(m.radius_md() * scale)))
+            .radius(radius)
             .fit(ImageFit::Contain)
             .into_any_element()
     } else {
@@ -1605,19 +1536,10 @@ pub(crate) fn project_tile(
             .child(muxy_app_core::initial(&project.name).to_uppercase())
             .into_any_element()
     };
-    Stack::new(&model.style())
-        .align(Align::Center)
+    navigation::mark(&model.style(), size)
         .test_selector(move || format!("project-tile-{id}"))
-        .fixed()
-        .justify(Justify::Center)
-        .size(size)
-        .radius(Radius::px(f32::from(m.radius_md() * scale)))
         .when(!model.project_logos.contains_key(&project.id), |tile| {
             tile.background(background)
-        })
-        .clip(true)
-        .when_some(group, |tile, group| {
-            tile.group_hover(group, |style| style.opacity(0.85))
         })
         .child(glyph)
         .into_any_element()

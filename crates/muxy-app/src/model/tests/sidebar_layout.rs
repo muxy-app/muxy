@@ -78,6 +78,89 @@ fn project_and_worktree_rows_share_one_height(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn expanding_worktrees_leaves_the_current_project_alone(cx: &mut TestAppContext) {
+    let (mut state, root, [worktree, ..], _directory) = pruning_fixture();
+    let other = state
+        .add_project(ServerId::local(), crate::test_support::project_directory())
+        .expect("project");
+    state.select_project(other).expect("current");
+    let (view, cx) = open(state, cx);
+    let toggle: &'static str = format!("project-worktrees-toggle-{root}").leak();
+    let worktree: &'static str = format!("worktree-{worktree}").leak();
+    let current = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| model.state.current_project_id())
+    };
+
+    click(cx, toggle);
+    assert!(cx.debug_bounds(worktree).is_some());
+    assert_eq!(current(cx), Some(other));
+    click(cx, toggle);
+    assert!(cx.debug_bounds(worktree).is_none());
+    assert_eq!(current(cx), Some(other));
+}
+
+#[muxy_ui::test]
+fn a_row_shows_its_menu_as_open_until_the_menu_closes(cx: &mut TestAppContext) {
+    let (state, [first, ..], _) = three_projects();
+    let (view, cx) = open(state, cx);
+    let source = muxy_ui::runtime::SharedString::from(format!("project-{first}"));
+    let shown =
+        |cx: &mut VisualTestContext| view.read_with(cx, |model, _| model.menu_opened_from(&source));
+    let row = row(cx, format!("project-tile-{first}"))
+        .expect("row")
+        .center();
+    cx.simulate_mouse_down(row, runtime::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(row, runtime::MouseButton::Right, Modifiers::none());
+    assert!(shown(cx));
+    view.update(cx, AppModel::dismiss_overlay);
+    assert!(!shown(cx));
+
+    click(cx, "sidebar-host-filter");
+    view.read_with(cx, |model, _| assert!(model.overlay.is_some()));
+    assert!(!shown(cx));
+}
+
+#[muxy_ui::test]
+fn dragging_a_project_reorders_it_without_selecting_it(cx: &mut TestAppContext) {
+    let (state, [first, second, third], _) = three_projects();
+    let current = state.current_project_id();
+    let (view, cx) = open(state, cx);
+    let order = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            let ids = model.navigation_projects();
+            ids.into_iter()
+                .filter(|id| [first, second, third].contains(id))
+                .collect::<Vec<_>>()
+        })
+    };
+    let drag = |cx: &mut VisualTestContext, from: ProjectId, to: ProjectId| {
+        let left = runtime::MouseButton::Left;
+        let [from, to] =
+            [from, to].map(|id| row(cx, format!("project-tile-{id}")).expect("row").center());
+        cx.simulate_mouse_down(from, left, Modifiers::none());
+        for at in [from + runtime::point(px(0.0), px(6.0)), to, to] {
+            cx.simulate_mouse_move(at, left, Modifiers::none());
+        }
+        cx.simulate_mouse_up(to, left, Modifiers::none());
+        cx.run_until_parked();
+    };
+
+    assert_eq!(order(cx), [first, second, third]);
+    drag(cx, first, third);
+    assert_eq!(order(cx), [second, third, first]);
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_expanded = false;
+        cx.notify();
+    });
+    redraw(cx);
+    drag(cx, first, second);
+    assert_eq!(order(cx), [first, second, third]);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project_id(), current);
+    });
+}
+
+#[muxy_ui::test]
 fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContext) {
     let (state, _, _) = three_projects();
     let (view, cx) = open(state, cx);

@@ -106,7 +106,7 @@ impl Placement {
 
 pub(crate) enum Dismissal {
     Close,
-    Reopen(Overlay),
+    Reopen(Box<Overlay>),
     Stay,
 }
 
@@ -221,7 +221,7 @@ impl AppModel {
             Dismissal::Reopen(next) => {
                 view.on_close(self, cx);
                 self.overlay_closed(returns_to.as_ref(), cx);
-                self.overlay = Some(next);
+                self.overlay = Some(*next);
             }
             Dismissal::Stay => self.overlay = Some(overlay),
         }
