@@ -785,9 +785,16 @@ pub(super) fn label(moving: Moving, model: &AppModel, cx: &App) -> SharedString 
     }
 }
 
+pub(super) fn tint(moving: Moving, model: &AppModel) -> Option<Color> {
+    let Moving::Tab(tab) = moving else {
+        return None;
+    };
+    super::tab_strip::tint(model.tab(tab)?)
+}
+
 pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
     let size = model.metrics.icon_md();
-    let color = model.theme.fg_muted;
+    let color = model.theme.fg;
     let fallback = |pane: Option<&muxy_app_core::Pane>| {
         IconGlyph::new(
             pane.map_or(Icon::Terminal, |pane| pane_icon(&pane.content)),
@@ -1059,11 +1066,7 @@ fn chip(
     let occlusions = model.webviews.occlusions.clone();
     let body = Stack::block(&model.style())
         .relative()
-        .child(ghost::chip_body(
-            label(gesture.moving, model, cx),
-            glyph(gesture.moving, model, cx),
-            &model.style(),
-        ))
+        .child(ghost::chip_body(gesture.moving, &model.style(), model, cx))
         .when(main, |body| {
             body.child(Measure::new(&model.style(), move |bounds| {
                 occlusions.borrow_mut().push((None, bounds.into()));

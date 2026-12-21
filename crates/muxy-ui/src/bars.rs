@@ -35,7 +35,7 @@ pub fn bar_button<I: IntoElement>(
         BarState::Open => Some(fills.hover),
         BarState::Current => Some(fills.current),
     };
-    IconButton::toolbar_state(style, id, name, fill, [fills.hover, fills.pressed], icon)
+    IconButton::toolbar_state(style, id, name, fill, icon)
 }
 
 fn slot(style: &Style) -> Stack {

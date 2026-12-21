@@ -5,12 +5,11 @@ pub(crate) use drag::{TabDragState, TabDrop};
 
 use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
 use muxy_ui::runtime::{
-    AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
-    MouseButton, Role, SharedString, Window,
+    AccessibleAction, AnyElement, Color, Context, FluentBuilder, IntoElement, MouseButton, Role,
+    SharedString, Window,
 };
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Identified, Justify, Length, Paint, PressInfo, Radius, Sides,
-    Space, Stack, Style, TextStyle, color,
+    Align, Identified, Justify, Length, Paint, PressInfo, Sides, Space, Stack, Style, color,
 };
 
 use super::titlebar;
@@ -20,6 +19,7 @@ use crate::views::move_drag;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::IconButton;
 use muxy_ui::icon::Icon;
+use muxy_ui::tabs::{self, TabDrag, TabState};
 use muxy_ui::{Measure, Scroll, ScrollAxis};
 
 pub(crate) fn tab_strip(
@@ -344,51 +344,19 @@ pub(super) fn zoom_control(
 
 fn close_control(
     id: TabId,
-    active: bool,
-    shows_title: bool,
     group: SharedString,
+    titled: bool,
+    shown: bool,
     style: &Style,
     cx: &mut Context<AppModel>,
 ) -> Stack<Identified> {
-    let size = Length::scaled(14.0);
-    Stack::new(style)
-        .id(SharedString::from(format!("close-{id}")))
+    tabs::close_button(style, format!("close-{id}"), group, titled, shown)
         .test_selector(|| "close-tab-button".into())
-        .absolute()
-        .top(Length::ZERO)
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .width(size)
-        .height(Length::FULL)
-        .when(shows_title, |button| button.right(Space::S5))
-        .when(!shows_title, |button| {
-            button
-                .left(Length::relative(0.5))
-                .margin(Sides::LEFT, -Space::scaled(7.0))
-        })
-        .opacity(if active { 1.0 } else { 0.0 })
-        .group_hover(group, |button| button.opacity(1.0))
-        .cursor(Cursor::PointingHand)
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(cx.listener(move |model, _, window, cx| {
             cx.stop_propagation();
             model.close_tab(id, cx);
             model.focus_active(window, cx);
         }))
-        .child(
-            Stack::new(style)
-                .align(Align::Center)
-                .justify(Justify::Center)
-                .width(size)
-                .height(size)
-                .radius(Radius::SM)
-                .hover(|icon| icon.background(Paint::Hover))
-                .child(IconGlyph::new(
-                    Icon::X,
-                    style.metrics.icon_xs(),
-                    style.paint(Paint::FgMuted),
-                )),
-        )
 }
 
 #[allow(
@@ -425,21 +393,30 @@ fn tab_cell(
     } else {
         title.clone()
     };
-    let color = tab
-        .color
-        .as_ref()
-        .and_then(|color| color::hex(color.as_str()));
     let settings = pane.is_some_and(|pane| pane.content == muxy_app_core::PaneContent::Settings);
     let shows_title = width >= f32::from(style.metrics.scaled(80.0));
     let id = tab.id;
     let group = SharedString::from(format!("tab-{id}"));
-    let show_close = active && shows_title;
-    let close = close_control(id, show_close, shows_title, group.clone(), &style, cx);
-    let foreground = if active { Paint::Fg } else { Paint::FgMuted };
+    let close = close_control(
+        id,
+        group.clone(),
+        shows_title,
+        active && shows_title,
+        &style,
+        cx,
+    );
     let status = super::tab_activity::tab_status(tab, model);
     let description = tab_description(tab.pinned, status, bell);
-    let dragging = model.tab_drag.is_active();
-    let lifted = model.tab_drag.lifted() == Some(id);
+    let state = TabState {
+        current: active,
+        open: model.menu_opened_from(&group),
+        drag: match model.tab_drag.lifted() {
+            None => TabDrag::Idle,
+            Some(lifted) if lifted == id => TabDrag::Lifted,
+            Some(_) => TabDrag::Other,
+        },
+        tint: tint(tab),
+    };
     let shortcut = ShortcutId::TABS
         .get(index)
         .filter(|_| shortcuts)
@@ -451,30 +428,25 @@ fn tab_cell(
             .child(muxy_ui::shortcuts::KeyHint::new(&style, label, size))
             .into_any_element()
     } else {
-        let foreground = style.paint(foreground);
-        let icon = model
-            .webview_glyph(tab, size, foreground, cx)
-            .unwrap_or_else(|| {
-                let glyph = if bell {
-                    Glyph::Bell
-                } else if tab.pinned {
-                    Glyph::Pin
-                } else if settings {
-                    Glyph::Settings
-                } else if tab.uses_proxy() {
-                    Glyph::Proxy
-                } else {
-                    Glyph::Terminal
-                };
-                tab_glyph(glyph, foreground, model)
-            });
+        let glyph = if bell {
+            Glyph::Bell
+        } else if tab.pinned {
+            Glyph::Pin
+        } else if settings {
+            Glyph::Settings
+        } else if tab.uses_proxy() {
+            Glyph::Proxy
+        } else {
+            Glyph::Terminal
+        };
+        let icon = tabs::tab_glyph(&style, group.clone(), active || state.open, |foreground| {
+            model
+                .webview_glyph(tab, size, foreground, cx)
+                .unwrap_or_else(|| tab_glyph(glyph, foreground, model))
+        });
         super::tab_activity::glyph(tab, model, size, icon)
     };
-    Stack::new(&style)
-        .id(group.clone())
-        .role(Role::Tab)
-        .label(spoken.clone())
-        .selected(active)
+    tabs::tab(&style, group.clone(), spoken.clone(), width, state)
         .when_some(description, Stack::description)
         .on_accessible_action(
             AccessibleAction::Click,
@@ -490,28 +462,7 @@ fn tab_cell(
                 format!("tab-cell-{index}")
             }
         })
-        .when(!dragging, |cell| cell.group(group.clone()))
         .occlude(cfg!(windows))
-        .relative()
-        .align(Align::Center)
-        .shrink(0.0)
-        .width(Length::px(width))
-        .height(Length::FULL)
-        .clip(true)
-        .border_width(Sides::RIGHT, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
-        .cursor(Cursor::PointingHand)
-        .text_style(TextStyle::BODY)
-        .text_paint(foreground)
-        .when(active, |cell| cell.background(Paint::Surface))
-        .when_some(color, |cell, color| {
-            let background = color.opacity(if active { 0.18 } else { 0.04 });
-            let hover = color.opacity(if active { 0.18 } else { 0.08 });
-            cell.background(background).when(!dragging, |cell| {
-                cell.hover(|state| state.background(hover))
-            })
-        })
-        .when(lifted, |cell| cell.opacity(0.4))
         .on_press(
             MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
@@ -560,26 +511,22 @@ fn tab_cell(
                 }),
             ))
         })
-        .child(tab_label(
-            &title,
+        .child(tabs::tab_label(
             &style,
-            shows_title,
-            active,
             group,
-            tab.pinned,
             glyph,
+            shows_title.then(|| title.into()),
+            active,
+            !tab.pinned,
         ))
         .when(!tab.pinned, |cell| cell.child(close))
         .when(focused, |cell| {
-            cell.child(
-                Stack::new(&style)
-                    .test_selector(move || format!("tab-focused-{id}"))
-                    .absolute()
-                    .inset(Sides::HORIZONTAL | Sides::BOTTOM, Length::ZERO)
-                    .height(Length::px(2.0))
-                    .background(Paint::Accent),
-            )
+            cell.child(tabs::active_edge(&style).test_selector(move || format!("tab-focused-{id}")))
         })
+}
+
+pub(super) fn tint(tab: &Tab) -> Option<Color> {
+    color::hex(tab.color.as_ref()?.as_str())
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -611,50 +558,6 @@ fn tab_glyph(glyph: Glyph, foreground: Color, model: &AppModel) -> AnyElement {
             },
         ))
         .into_any_element()
-}
-
-fn tab_label(
-    title: &str,
-    style: &Style,
-    shows_title: bool,
-    active: bool,
-    group: SharedString,
-    pinned: bool,
-    glyph: AnyElement,
-) -> impl IntoElement {
-    Stack::new(style)
-        .align(Align::Center)
-        .flexible()
-        .min_width(Length::ZERO)
-        .gap(Space::S3)
-        .height(Length::FULL)
-        .when(shows_title, |row| {
-            row.padding_on(Sides::LEFT, Space::S6)
-                .padding_on(Sides::RIGHT, Space::scaled(28.0))
-        })
-        .when(!shows_title, |row| row.justify(Justify::Center))
-        .child(
-            Stack::new(style)
-                .fixed()
-                .when(!shows_title && !pinned, |icon| {
-                    icon.group_hover(group, |style| style.opacity(0.0))
-                })
-                .child(glyph),
-        )
-        .when(shows_title, |row| {
-            row.child(
-                Stack::block(style)
-                    .flexible()
-                    .min_width(Length::ZERO)
-                    .text_style(TextStyle::default().weight(if active {
-                        FontWeight::MEDIUM
-                    } else {
-                        FontWeight::NORMAL
-                    }))
-                    .truncate()
-                    .child(title.to_owned()),
-            )
-        })
 }
 
 fn tab_description(

@@ -3,13 +3,11 @@ use muxy_ui::accessibility;
 use muxy_ui::controls::ButtonKind;
 use muxy_ui::empty_state;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{
-    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Window, px,
-};
+use muxy_ui::runtime::{self, App, Context, FluentBuilder, IntoElement, Render, Window, px};
 use muxy_ui::shortcuts::{self, Binding};
 use muxy_ui::{
     Align, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Sides, Space, Stack,
-    TextStyle,
+    TextStyle, tabs,
 };
 
 use super::{overlays, sidebar, status_bar, tab_strip, titlebar};
@@ -632,15 +630,13 @@ fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: Stack) -> runti
             ),
         )
         .child(
-            Stack::block(&model.style())
-                .test_selector(|| "project-title".into())
-                .flexible()
-                .min_width(Length::ZERO)
-                .truncate()
-                .text_style(TextStyle::default().size(Length::scaled(12.0)))
-                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                .text_paint(Paint::FgMuted)
-                .child(project.map_or_else(String::new, |project| project.name.clone())),
+            tabs::title(
+                &model.style(),
+                project.map_or_else(String::new, |project| project.name.clone()),
+            )
+            .test_selector(|| "project-title".into())
+            .flexible()
+            .text_paint(Paint::FgMuted),
         )
         .child(actions)
         .into_any_element()

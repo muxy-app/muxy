@@ -2,12 +2,12 @@ use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, Color, Context, FluentBuilder, FocusHandle, FontWeight, IntoElement,
-    MouseButton, Render, Role, SharedString, Subscription, WeakEntity, Window,
+    self, AnyElement, Context, FluentBuilder, FocusHandle, IntoElement, Render, SharedString,
+    Subscription, WeakEntity, Window,
 };
 use muxy_ui::{
-    Align, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Radius, Sides, Space,
-    Stack, TextStyle,
+    Align, ClickInfo, Direction, FontFamily, Length, Paint, Sides, Space, Stack, TextStyle,
+    controls::IconButton, tabs,
 };
 
 use super::overlays::Overlay;
@@ -288,32 +288,12 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
         .tab_project(tab.id)
         .map_or_default(|project| project.name.clone());
     let title = SharedString::from(model.webview_title(tab, cx).to_owned());
-    let color = tab
-        .color
-        .as_ref()
-        .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
-        .map(Color::from);
     Stack::new(&model.style())
         .align(Align::Center)
         .gap(Space::S3)
         .min_width(Length::ZERO)
-        .when_some(color, |row, color| {
-            row.child(
-                Stack::block(&model.style())
-                    .size(Length::scaled(8.0))
-                    .fixed()
-                    .radius(Radius::FULL)
-                    .background(color),
-            )
-        })
-        .child(
-            Stack::block(&model.style())
-                .test_selector(|| "tab-window-title".into())
-                .truncate()
-                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                .text_style(TextStyle::BODY)
-                .child(title),
-        )
+        .children(super::tab_strip::tint(tab).map(|color| tabs::title_mark(&model.style(), color)))
+        .child(tabs::title(&model.style(), title).test_selector(|| "tab-window-title".into()))
         .child(
             Stack::block(&model.style())
                 .test_selector(|| "tab-window-project".into())
@@ -333,26 +313,11 @@ pub(crate) fn button(
     model: &AppModel,
     on_click: impl Fn(&ClickInfo, &mut Window, &mut runtime::App) + 'static,
 ) -> AnyElement {
-    let m = model.metrics;
-    let hover = model.theme.fg.opacity(0.08);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id)
-        .test_selector(move || id.into())
-        .role(Role::Button)
+    let tooltip = shortcut.map_or_else(|| label.clone(), |id| model.tooltip(label.clone(), id));
+    IconButton::toolbar(&model.style(), id, tooltip, icon)
         .label(label.clone())
-        .justify(Justify::Center)
-        .size(m.control_medium())
-        .radius(Radius::MD)
-        .cursor(Cursor::PointingHand)
-        .hover(move |style| style.background(hover))
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .test_selector(move || id.into())
+        .margin(Sides::RIGHT, Space::ZERO)
         .on_click(on_click)
-        .child(muxy_ui::components::IconGlyph::new(
-            icon,
-            m.icon_md(),
-            model.theme.fg_muted,
-        ))
-        .tooltip(shortcut.map_or_else(|| label.clone(), |id| model.tooltip(label.clone(), id)))
         .into_any_element()
 }

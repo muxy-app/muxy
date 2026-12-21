@@ -2,6 +2,7 @@ mod appearance;
 pub mod collection;
 
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
+use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
@@ -739,19 +740,9 @@ impl IconButton {
         name: impl Into<SharedString>,
         icon: Icon,
     ) -> Stack<Identified> {
-        Self::toolbar_surface(style, id, name, |size, color| {
+        Self::toolbar_state(style, id, name, None, |size, color| {
             IconGlyph::new(icon, size, color)
         })
-    }
-
-    pub fn toolbar_surface<I: IntoElement>(
-        style: &Style,
-        id: impl Into<ElementId>,
-        name: impl Into<SharedString>,
-        icon: impl FnOnce(Pixels, Hsla) -> I,
-    ) -> Stack<Identified> {
-        let theme = &style.theme;
-        Self::toolbar_state(style, id, name, None, [theme.hover, pressed(theme)], icon)
     }
 
     pub(crate) fn toolbar_state<I: IntoElement>(
@@ -759,14 +750,21 @@ impl IconButton {
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         fill: Option<Hsla>,
-        [hover, pressed]: [Hsla; 2],
         icon: impl FnOnce(Pixels, Hsla) -> I,
     ) -> Stack<Identified> {
+        let fills = Fills::new(&style.theme);
         let name = name.into();
         let id = id.into();
         let group = SharedString::from(id.to_string());
         let size = ControlSize::Small;
-        let button = state_surface(style, h_flex().id(id), size.radius(), fill, hover, pressed);
+        let button = state_surface(
+            style,
+            h_flex().id(id),
+            size.radius(),
+            fill,
+            fills.hover,
+            fills.pressed,
+        );
         Stack::from_element(style, button)
             .role(Role::Button)
             .label(name.clone())

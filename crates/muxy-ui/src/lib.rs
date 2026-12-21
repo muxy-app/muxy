@@ -63,6 +63,7 @@ pub use split::{SplitAxis, SplitPane};
 mod stack;
 mod style;
 mod sync;
+pub mod tabs;
 pub mod task;
 pub mod terminal;
 #[cfg(feature = "test-support")]
