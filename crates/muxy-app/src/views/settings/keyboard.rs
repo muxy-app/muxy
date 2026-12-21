@@ -41,11 +41,15 @@ pub(super) fn extension_row(
     };
     let focus = &pane.results.extension_focus[&id];
     let (record, reset, unassign) = (id.clone(), id.clone(), id.clone());
-    let control = Stack::new(&pane.layout_style())
+    let style = &pane.layout_style();
+    let control = Stack::new(style)
+        .min_height(pane.metrics.control_medium())
+        .align(muxy_ui::Align::Center)
         .wrap(true)
         .gap(Space::S3)
         .child(
-            controls::Button::new(&pane.style(), format!("settings-button-{id}"), &label)
+            controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", &shortcut.title, &label))
                 .on_activate(cx.listener(move |pane, _, window, cx| {
                     pane.begin_recording(&record, window, cx);
@@ -53,24 +57,22 @@ pub(super) fn extension_row(
                 .track_focus(&focus[0]),
         )
         .child(
-            controls::Button::new(
-                &pane.style(),
-                format!("settings-button-reset-{id}"),
-                &tr!("Reset"),
-            )
-            .named(&tr!("Reset %@", &shortcut.title))
-            .on_activate(cx.listener(move |pane, _, _, cx| {
-                pane.recording = None;
-                cx.emit(SettingsEvent::Change(Change::Binding(reset.clone(), None)));
-            }))
-            .track_focus(&focus[1]),
+            controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
+                .size(controls::ControlSize::Small)
+                .named(&tr!("Reset %@", &shortcut.title))
+                .on_activate(cx.listener(move |pane, _, _, cx| {
+                    pane.recording = None;
+                    cx.emit(SettingsEvent::Change(Change::Binding(reset.clone(), None)));
+                }))
+                .track_focus(&focus[1]),
         )
         .child(
             controls::Button::new(
-                &pane.style(),
+                style,
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
+            .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &shortcut.title))
             .on_activate(cx.listener(move |pane, _, _, cx| {
                 pane.recording = None;
@@ -106,11 +108,15 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     };
     let name = muxy_core::l10n::translate(&pane.shortcut_names[index]);
     let name = name.as_ref();
-    let control = Stack::new(&pane.layout_style())
+    let style = &pane.layout_style();
+    let control = Stack::new(style)
+        .min_height(pane.metrics.control_medium())
+        .align(muxy_ui::Align::Center)
         .wrap(true)
         .gap(Space::S3)
         .child(
-            controls::Button::new(&pane.style(), format!("settings-button-{id}"), &label)
+            controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", name, &label))
                 .on_activate(cx.listener(move |pane, _, window, cx| {
                     pane.begin_recording(id, window, cx);
@@ -118,17 +124,14 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                 .track_focus(&pane.results.shortcut_focus[index][0]),
         )
         .child(
-            controls::Button::new(
-                &pane.style(),
-                format!("settings-button-reset-{id}"),
-                &tr!("Reset"),
-            )
-            .named(&tr!("Reset %@", name))
-            .on_activate(cx.listener(move |pane, _, _, cx| {
-                pane.recording = None;
-                cx.emit(SettingsEvent::Change(Change::Binding(id.into(), None)));
-            }))
-            .track_focus(&pane.results.shortcut_focus[index][1]),
+            controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
+                .size(controls::ControlSize::Small)
+                .named(&tr!("Reset %@", name))
+                .on_activate(cx.listener(move |pane, _, _, cx| {
+                    pane.recording = None;
+                    cx.emit(SettingsEvent::Change(Change::Binding(id.into(), None)));
+                }))
+                .track_focus(&pane.results.shortcut_focus[index][1]),
         );
     pane.text_row(
         id,

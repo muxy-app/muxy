@@ -229,10 +229,6 @@ pub(crate) fn content_metrics(metrics: Metrics) -> Metrics {
     metrics.times(CONTENT_SCALE)
 }
 
-fn layout_metrics(content: Metrics) -> Metrics {
-    Metrics::new(content.multiplier() / CONTENT_SCALE)
-}
-
 impl SettingsView {
     pub(crate) fn new(
         snapshot: Snapshot,
@@ -336,12 +332,20 @@ impl SettingsView {
         pane
     }
 
+    fn input_style(&self, multiline: bool) -> InputStyle {
+        if multiline {
+            InputStyle::field(&self.theme, &self.metrics)
+        } else {
+            controls::ControlSize::Medium.input_style(&self.layout_style())
+        }
+    }
+
     fn create_fields(&mut self, cx: &mut Context<Self>) {
-        let (theme, metrics) = (self.theme.clone(), self.metrics);
         for (id, multiline) in field_ids() {
+            let style = self.input_style(multiline);
             let input = cx.new(|cx| {
-                let mut input = TextInput::new(InputStyle::field(&theme, &metrics), cx)
-                    .with_accessibility_id(format!("settings-field-{id}"));
+                let mut input =
+                    TextInput::new(style, cx).with_accessibility_id(format!("settings-field-{id}"));
                 if let Some(label) = catalog::control_label(id) {
                     input = input.with_accessible_label(label);
                 } else if let Some(index) = palette_index(id) {
@@ -414,14 +418,15 @@ impl SettingsView {
         self.metrics = content_metrics(layout_metrics);
         if let Some(extensions) = &self.extensions {
             extensions.update(cx, |view, cx| {
-                view.sync_appearance(self.theme.clone(), self.metrics, cx);
+                view.sync_appearance(self.theme.clone(), self.layout_metrics, cx);
             });
         }
         let style = InputStyle::field(&self.theme, &self.metrics);
         self.search
             .update(cx, |input, cx| input.set_style(style, cx));
-        for input in self.fields.values() {
-            input.update(cx, |input, cx| input.set_style(style, cx));
+        for (id, multiline) in field_ids() {
+            let style = self.input_style(multiline);
+            self.fields[id].update(cx, |input, cx| input.set_style(style, cx));
         }
         self.sync_fields(cx);
         cx.notify();
@@ -704,12 +709,14 @@ impl SettingsView {
     }
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
-        controls::text_field(
-            &self.style(),
-            id,
-            &self.fields[id],
-            (!self.compact).then_some(width),
-        )
+        self.text_field(id, (!self.compact).then_some(width))
+    }
+
+    fn text_field(&self, id: &'static str, width: Option<f32>) -> AnyElement {
+        controls::TextField::new(&self.layout_style(), id, &self.fields[id])
+            .width(width.map(|width| self.metrics.scaled(width)))
+            .invalid(self.errors.contains_key(id))
+            .into_any_element()
     }
 
     fn toggle(
@@ -720,11 +727,16 @@ impl SettingsView {
         change: Change,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        controls::Switch::new(&self.style(), format!("settings-toggle-{id}"), label, value)
-            .on_activate(cx.listener(move |_, _, _, cx| {
-                cx.emit(SettingsEvent::Change(change.clone()));
-            }))
-            .into_any_element()
+        controls::Switch::new(
+            &self.layout_style(),
+            format!("settings-toggle-{id}"),
+            label,
+            value,
+        )
+        .on_activate(cx.listener(move |_, _, _, cx| {
+            cx.emit(SettingsEvent::Change(change.clone()));
+        }))
+        .into_any_element()
     }
 }
 

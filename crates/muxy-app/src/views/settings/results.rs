@@ -336,7 +336,7 @@ impl SettingsView {
                 if self.matches(Category::Extensions, tr_key!("Manage extensions marketplace installed unpacked")) {
                     vec![
                         muxy_ui::controls::Button::new(
-                            &self.style(),
+                            &self.layout_style(),
                             "settings-button-manage-extensions",
                             &tr!("Manage Extensions"),
                         )
@@ -389,7 +389,7 @@ impl SettingsView {
         }
         vec![
             muxy_ui::controls::Button::new(
-                &self.style(),
+                &self.layout_style(),
                 format!("settings-button-{id}"),
                 &translate(label),
             )

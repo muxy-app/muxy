@@ -187,6 +187,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                         "settings-button-close-server-status",
                         &tr!("Close"),
                     )
+                    .size(controls::ControlSize::Small)
                     .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 ),
         )
@@ -204,6 +205,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     ) {
         actions = actions.child(
             controls::Button::new(style, "settings-button-connect-server", &tr!("Connect"))
+                .size(controls::ControlSize::Small)
                 .enabled(model.server_connect_enabled())
                 .on_activate(cx.listener(|model, _, _, cx| {
                     if model.server_connect_enabled() {
@@ -226,6 +228,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
                     "settings-button-update-project-server",
                     &tr!("Update Muxy…"),
                 )
+                .size(controls::ControlSize::Small)
                 .on_activate(cx.listener(|model, _, window, cx| {
                     model.confirm_update_server(model.status_server(), window.window_handle(), cx);
                 }))
@@ -242,6 +245,7 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
         {
             actions = actions.child(
                 controls::Button::new(style, format!("settings-button-{id}"), &label)
+                    .size(controls::ControlSize::Small)
                     .enabled(model.server_control_enabled())
                     .on_activate(cx.listener(move |model, _, window, cx| {
                         model.confirm_server_control(

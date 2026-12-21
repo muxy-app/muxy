@@ -142,7 +142,7 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let input = form::input(self, "project-editor", title(target), cx, |input| {
+        let input = form::small_input(self, "project-editor", title(target), cx, |input| {
             input.with_text(text)
         });
         input.update(cx, TextInput::select_all_text);
@@ -266,12 +266,11 @@ fn render(
         .child(
             Popover::new(style)
                 .body()
-                .child(controls::text_field(
-                    style,
-                    "project-editor",
-                    &editor.input,
-                    None,
-                ))
+                .child(
+                    controls::TextField::new(style, "project-editor", &editor.input)
+                        .size(controls::ControlSize::Small)
+                        .invalid(editor.error.is_some()),
+                )
                 .children(editor.error.as_ref().map(|error| {
                     Form::new(style).message(
                         "project-editor-error",
@@ -290,6 +289,7 @@ fn render(
                         "settings-button-project-editor-cancel",
                         &tr!("Cancel"),
                     )
+                    .size(controls::ControlSize::Small)
                     .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 )
                 .child(
@@ -305,6 +305,7 @@ fn render(
                             tr!("Save")
                         },
                     )
+                    .size(controls::ControlSize::Small)
                     .kind(controls::ButtonKind::Primary)
                     .on_activate(cx.listener(|model, _, _, cx| model.submit_project_editor(cx))),
                 ),

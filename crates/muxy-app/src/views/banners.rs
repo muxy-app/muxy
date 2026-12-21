@@ -3,8 +3,7 @@ use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Window};
 use muxy_ui::toast::Banner;
 use muxy_ui::{
-    Align, Cursor, Direction, Identified, Justify, Length, Measure, Paint, Radius, Sides, Space,
-    Stack, Style,
+    Align, Cursor, Direction, Identified, Justify, Length, Measure, Sides, Space, Stack, Style,
 };
 
 use crate::l10n::tr;
@@ -53,8 +52,6 @@ fn dismiss_button(style: &Style, cx: &mut Context<AppModel>) -> Stack<Identified
         }))
         .test_selector(|| id.into())
         .margin(Sides::TOP, Space::S1)
-        .radius(Radius::MD)
-        .hover(|button| button.background(Paint::Hover))
         .tooltip(tr!("Dismiss"))
 }
 

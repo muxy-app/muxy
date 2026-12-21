@@ -95,7 +95,7 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
             .child(view.field("browser-profile-name"))
             .child(
                 controls::Button::new(
-                    &view.style(),
+                    &view.layout_style(),
                     "settings-button-browser-add-profile",
                     &tr!("Add Profile"),
                 )
@@ -125,7 +125,7 @@ fn profile_row(
         let chosen = id.clone();
         buttons = buttons.child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 format!("settings-button-browser-default-{id}"),
                 &tr!("Make Default"),
             )
@@ -140,7 +140,7 @@ fn profile_row(
     let (renamed, new_name) = (id.clone(), name.to_owned());
     buttons = buttons.child(
         controls::Button::new(
-            &view.style(),
+            &view.layout_style(),
             format!("settings-button-browser-rename-{id}"),
             &tr!("Rename to Name Below"),
         )
@@ -156,7 +156,7 @@ fn profile_row(
     let (cleared, label) = (id.clone(), profile.name.clone());
     buttons = buttons.child(
         controls::Button::new(
-            &view.style(),
+            &view.layout_style(),
             format!("settings-button-browser-clear-{id}"),
             &tr!("Clear Data"),
         )
@@ -179,7 +179,7 @@ fn profile_row(
         let (deleted, label) = (id.clone(), profile.name.clone());
         buttons = buttons.child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 format!("settings-button-browser-delete-{id}"),
                 &tr!("Delete"),
             )
@@ -258,7 +258,7 @@ pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> An
         {
             buttons = buttons.child(
                 controls::Button::new(
-                    &view.style(),
+                    &view.layout_style(),
                     format!("settings-button-browser-import-{index}-{cookies}"),
                     &label,
                 )

@@ -1,8 +1,9 @@
+use muxy_ui::controls::ControlSize;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FontWeight, SharedString, Subscription, Window,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::{Length, Scroll, Text, TextStyle};
 
 use crate::model::AppModel;
@@ -14,7 +15,28 @@ pub(super) fn input(
     cx: &mut Context<AppModel>,
     configure: impl FnOnce(TextInput) -> TextInput,
 ) -> Entity<TextInput> {
-    let style = InputStyle::field(&model.theme, &model.metrics);
+    sized_input(model, id, label, ControlSize::Medium, cx, configure)
+}
+
+pub(super) fn small_input(
+    model: &AppModel,
+    id: &str,
+    label: &'static str,
+    cx: &mut Context<AppModel>,
+    configure: impl FnOnce(TextInput) -> TextInput,
+) -> Entity<TextInput> {
+    sized_input(model, id, label, ControlSize::Small, cx, configure)
+}
+
+fn sized_input(
+    model: &AppModel,
+    id: &str,
+    label: &'static str,
+    size: ControlSize,
+    cx: &mut Context<AppModel>,
+    configure: impl FnOnce(TextInput) -> TextInput,
+) -> Entity<TextInput> {
+    let style = size.input_style(&model.style());
     cx.new(|cx| {
         configure(TextInput::new(style, cx))
             .with_accessible_label(label)

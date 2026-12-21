@@ -6,7 +6,7 @@ use muxy_ui::runtime::{
     self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, MouseButton, Role,
     Toggled, Window, px,
 };
-use muxy_ui::{Identified, Length, Paint, Stack, TextStyle};
+use muxy_ui::{Identified, Length, Paint, Stack, TextStyle, controls};
 
 use super::{AppModel, icon_button, provider_icon};
 use crate::l10n::tr;
@@ -173,21 +173,21 @@ fn provider_actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     Popover::new(style)
         .footer()
         .child(
-            muxy_ui::controls::Button::new(
-                style,
-                "settings-button-session-select-none",
-                &tr!("Clear"),
-            )
-            .enabled(!model.appearance.agent_sessions_providers.is_empty())
-            .on_activate(cx.listener(|model, _, _, cx| model.set_session_providers(Vec::new(), cx)))
-            .test_selector(|| "session-select-none".into()),
+            controls::Button::new(style, "settings-button-session-select-none", &tr!("Clear"))
+                .size(controls::ControlSize::Small)
+                .enabled(!model.appearance.agent_sessions_providers.is_empty())
+                .on_activate(
+                    cx.listener(|model, _, _, cx| model.set_session_providers(Vec::new(), cx)),
+                )
+                .test_selector(|| "session-select-none".into()),
         )
         .child(
-            muxy_ui::controls::Button::new(
+            controls::Button::new(
                 style,
                 "settings-button-session-select-all",
                 &tr!("Select all"),
             )
+            .size(controls::ControlSize::Small)
             .enabled(!all_selected(model))
             .on_activate(cx.listener(|model, _, _, cx| model.all_session_providers(cx)))
             .test_selector(|| "session-select-all".into()),

@@ -1,0 +1,182 @@
+use super::ButtonKind;
+use crate::text_input::InputStyle;
+use crate::theme::{Theme, contrast_ratio};
+use crate::{Length, Radius, Space, Style, TextStyle};
+use gpui::{BoxShadow, Hsla, Pixels, point, px};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ControlSize {
+    ExtraSmall,
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl ControlSize {
+    pub fn height(self) -> Length {
+        match self {
+            Self::ExtraSmall => Length::CONTROL_SMALL,
+            Self::Small => Length::CONTROL_MEDIUM,
+            Self::Medium => Length::scaled(28.0),
+            Self::Large => Length::scaled(36.0),
+        }
+    }
+
+    pub fn icon(self) -> Length {
+        match self {
+            Self::ExtraSmall | Self::Small => Length::ICON_MD,
+            Self::Medium | Self::Large => Length::ICON_LG,
+        }
+    }
+
+    pub(super) fn radius(self) -> Radius {
+        match self {
+            Self::ExtraSmall | Self::Small => Radius::SM,
+            Self::Medium | Self::Large => Radius::MD,
+        }
+    }
+
+    pub(super) fn text(self) -> TextStyle {
+        match self {
+            Self::ExtraSmall => TextStyle::FOOTNOTE,
+            Self::Small => TextStyle::EMPHASIS,
+            Self::Medium | Self::Large => TextStyle::HEADLINE,
+        }
+    }
+
+    pub(super) fn padding(self) -> Space {
+        match self {
+            Self::ExtraSmall => Space::S3,
+            Self::Small => Space::S4,
+            Self::Medium => Space::S5,
+            Self::Large => Space::scaled(14.0),
+        }
+    }
+
+    pub(super) fn gap(self) -> Space {
+        match self {
+            Self::ExtraSmall => Space::S2,
+            Self::Small => Space::scaled(5.0),
+            Self::Medium => Space::S3,
+            Self::Large => Space::S4,
+        }
+    }
+
+    pub fn input_style(self, style: &Style) -> InputStyle {
+        let Style { theme, metrics } = style;
+        let mut input = InputStyle::field(theme, metrics);
+        if matches!(self, Self::Medium | Self::Large) {
+            input.font_size = metrics.font_headline();
+            input.line_height = metrics.scaled(20.0);
+        }
+        input.selection = theme.accent.opacity(0.23);
+        input
+    }
+}
+
+pub(crate) const DISABLED: f32 = 0.45;
+
+pub(super) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
+    for strength in [0.0, 0.2, 0.4, 0.6, 0.8] {
+        let candidate = color.blend(theme.fg_alpha(strength));
+        if contrast_ratio(candidate, fill) >= 3.0 {
+            return candidate;
+        }
+    }
+    theme.fg
+}
+
+pub(super) fn focus_color(theme: &Theme) -> Hsla {
+    emphasis(theme, theme.accent, theme.bg)
+}
+
+pub(super) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: focus_color(&style.theme).opacity(0.8),
+        offset: point(px(0.), px(0.)),
+        blur_radius: px(0.),
+        spread_radius: style.space(Space::S1),
+        inset,
+    }]
+}
+
+pub(super) fn lift(color: Hsla, blur_radius: Pixels) -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color,
+        offset: point(px(0.), px(1.)),
+        blur_radius,
+        spread_radius: px(0.),
+        inset: false,
+    }]
+}
+
+pub(super) fn pressed(theme: &Theme) -> Hsla {
+    theme.fg_alpha(0.13)
+}
+
+pub(super) struct ButtonColors {
+    pub fill: Hsla,
+    pub edge: Hsla,
+    pub label: Hsla,
+    pub icon: Hsla,
+    pub hover: Hsla,
+    pub pressed: Hsla,
+    pub raised: bool,
+}
+
+impl ButtonColors {
+    pub(super) fn new(theme: &Theme, kind: ButtonKind) -> Self {
+        let clear = gpui::transparent_black();
+        let light = theme.bg.l >= 0.5;
+        match kind {
+            ButtonKind::Primary => Self {
+                fill: theme.accent,
+                edge: clear,
+                label: theme.accent_foreground,
+                icon: theme.accent_foreground.opacity(0.8),
+                hover: theme.accent.blend(theme.fg_alpha(0.09)),
+                pressed: theme.accent.blend(theme.fg_alpha(0.18)),
+                raised: light,
+            },
+            ButtonKind::Secondary => {
+                let fill = if light {
+                    theme.bg
+                } else {
+                    theme.raised().blend(theme.surface)
+                };
+                Self {
+                    fill,
+                    edge: if light { theme.border } else { clear },
+                    label: theme.fg,
+                    icon: theme.fg_muted,
+                    hover: fill.blend(theme.hover),
+                    pressed: fill.blend(pressed(theme)),
+                    raised: light,
+                }
+            }
+            ButtonKind::Danger => {
+                let pressed = theme.danger.opacity(0.26);
+                let label = emphasis(theme, theme.danger, theme.raised().blend(pressed));
+                Self {
+                    fill: theme.danger.opacity(0.13),
+                    edge: clear,
+                    label,
+                    icon: label,
+                    hover: theme.danger.opacity(0.2),
+                    pressed,
+                    raised: false,
+                }
+            }
+            ButtonKind::Outlined => Self {
+                fill: clear,
+                edge: theme.border_solid().blend(theme.hover),
+                label: theme.fg_muted,
+                icon: theme.fg_muted,
+                hover: theme.hover,
+                pressed: pressed(theme),
+                raised: false,
+            },
+        }
+    }
+}

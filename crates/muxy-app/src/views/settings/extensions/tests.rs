@@ -7,6 +7,7 @@ use muxy_app_core::AppState;
 use muxy_app_core::extensions::Extension;
 use muxy_ui::runtime::{self, AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_ui::text_input::{InputStyle, TextInput};
+use muxy_ui::{Style, controls};
 
 use super::cards::{self, Entry};
 use super::detail::Section;
@@ -80,7 +81,7 @@ fn open_view(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Ext
     let view = model.update(cx, |model, cx| {
         let weak = cx.weak_entity();
         let theme = model.theme.clone();
-        cx.new(|cx| ExtensionsView::new(weak, theme, muxy_ui::theme::Metrics::new(1.15), cx))
+        cx.new(|cx| ExtensionsView::new(weak, theme, muxy_ui::theme::Metrics::new(1.0), cx))
     });
     cx.run_until_parked();
     view
@@ -373,18 +374,25 @@ fn a_live_size_change_restyles_every_extension_field(cx: &mut TestAppContext) {
     let theme = model.read_with(cx, |model, _| model.theme.clone());
     let metrics = muxy_ui::theme::Metrics::new(2.0);
     let input = view.update(cx, |view, cx| {
-        let style = InputStyle::field(&view.theme, &view.metrics);
-        let input = cx.new(|cx| TextInput::new(style, cx));
+        let style = controls::ControlSize::Medium.input_style(&view.layout_style());
+        let input = cx.new(|cx| TextInput::new(style, cx).with_text("draft"));
         view.setting_inputs
             .insert(("sample".into(), "field".into()), input.clone());
         view.sync_appearance(theme.clone(), metrics, cx);
         input
     });
-    let expected = InputStyle::field(&theme, &metrics);
-    assert_eq!(input.read_with(cx, |input, _| input.style()), expected);
+    let expected = controls::ControlSize::Medium.input_style(&Style::new(theme.clone(), metrics));
+    input.read_with(cx, |input, _| {
+        assert_eq!(input.style(), expected);
+        assert_eq!(input.text(), "draft");
+    });
+    assert_eq!(
+        view.read_with(cx, |view, cx| view.marketplace_input.read(cx).style()),
+        expected
+    );
     assert_eq!(
         view.read_with(cx, |view, cx| view.search.read(cx).style()),
-        expected
+        InputStyle::field(&theme, &crate::views::settings::content_metrics(metrics))
     );
 }
 

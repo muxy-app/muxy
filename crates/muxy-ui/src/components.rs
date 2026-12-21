@@ -160,7 +160,13 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
         self
     }
 
-    pub(crate) fn into_button(self) -> gpui::Stateful<gpui::Div> {
+    pub(crate) fn into_button(
+        self,
+        style: &crate::Style,
+        radius: crate::Radius,
+        enabled: bool,
+        selected: Option<Hsla>,
+    ) -> gpui::Stateful<gpui::Div> {
         let group = SharedString::from(format!("icon-button-{}", self.id));
         let accessibility_id = self.id.to_string();
         let mut button = h_flex()
@@ -171,12 +177,17 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
             .group(group.clone())
             .flex_none()
             .justify_center()
-            .size(self.box_size.into())
-            .cursor_pointer()
-            .child(
-                IconGlyph::new(self.icon, self.glyph_size, self.color)
-                    .hover_in_group(group, self.hover_color),
-            );
+            .size(self.box_size.into());
+        let icon = IconGlyph::new(self.icon, self.glyph_size, self.color);
+        button = if enabled {
+            crate::controls::ghost_surface(style, button, radius, selected)
+                .child(icon.hover_in_group(group, self.hover_color))
+        } else {
+            button
+                .aria_disabled(true)
+                .opacity(crate::controls::DISABLED)
+                .child(icon)
+        };
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
                 tooltip.text = crate::shortcuts::with_key(&tooltip.text, &key);

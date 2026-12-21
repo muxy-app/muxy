@@ -16,7 +16,7 @@ use muxy_ui::{
     Align, Cursor, Justify, Length, LiveRegion, Paint, Radius, Space, Stack, accessibility,
     components::IconGlyph,
     icon::{Icon, Orbit},
-    text_input::{InputStyle, TextInput},
+    text_input::TextInput,
 };
 
 pub(crate) struct Icons {
@@ -37,9 +37,12 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let input = cx.new(|cx| {
-            TextInput::new(InputStyle::compact(&self.theme, &self.metrics), cx)
-                .with_placeholder_key(tr_key!("Search icons…"))
-                .with_accessibility_id("settings-field-project-symbol-search")
+            TextInput::new(
+                muxy_ui::controls::ControlSize::Small.input_style(&self.style()),
+                cx,
+            )
+            .with_placeholder_key(tr_key!("Search icons…"))
+            .with_accessibility_id("settings-field-project-symbol-search")
         });
         input.focus_handle(cx).focus(window, cx);
         let events = form::bind(
@@ -151,12 +154,14 @@ fn render(
                 .body()
                 .flexible()
                 .min_height(Length::ZERO)
-                .child(muxy_ui::controls::text_field(
-                    &model.style(),
-                    "project-symbol-search",
-                    &picker.input,
-                    None,
-                ))
+                .child(
+                    muxy_ui::controls::TextField::new(
+                        &model.style(),
+                        "project-symbol-search",
+                        &picker.input,
+                    )
+                    .size(muxy_ui::controls::ControlSize::Small),
+                )
                 .child(symbols(picker, selected, model, cx))
                 .children(picker.error.as_ref().map(|error| {
                     Stack::block(&model.style())

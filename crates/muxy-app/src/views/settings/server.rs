@@ -57,7 +57,7 @@ pub(super) fn server_controls(
     let enabled = !pane.snapshot.server_busy;
     if !pane.snapshot.connected {
         return controls::Button::new(
-            &pane.style(),
+            &pane.layout_style(),
             "settings-button-server-connect",
             &tr!("Connect"),
         )
@@ -67,7 +67,7 @@ pub(super) fn server_controls(
     }
     let control = |label: &'static str, restart: bool, cx: &mut Context<SettingsView>| {
         controls::Button::new(
-            &pane.style(),
+            &pane.layout_style(),
             format!("settings-button-{label}"),
             &translate(label),
         )
@@ -91,7 +91,7 @@ pub(super) fn background_activity(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     controls::Button::new(
-        &pane.style(),
+        &pane.layout_style(),
         format!("settings-button-{id}"),
         &translate(crate::views::confirm::OPEN_LOGIN_ITEMS),
     )

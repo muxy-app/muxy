@@ -33,7 +33,7 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
         .child(
             Stack::new(&pane.layout_style()).child(
                 controls::Button::new(
-                    &pane.style(),
+                    &pane.layout_style(),
                     "settings-button-add-command",
                     &tr!("Add Command"),
                 )
@@ -83,7 +83,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 .gap(Space::S3)
                 .child(
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         "settings-button-save-command",
                         &tr!("Save"),
                     )
@@ -92,7 +92,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                 )
                 .child(
                     controls::Button::new(
-                        &pane.style(),
+                        &pane.layout_style(),
                         "settings-button-cancel-command",
                         &tr!("Cancel"),
                     )
@@ -119,15 +119,19 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     let enabled = pane.command_editor.is_none();
     let (record, unassign, edit, delete) =
         (id.clone(), id.clone(), command.clone(), command.id.clone());
-    let controls = Stack::new(&pane.layout_style())
+    let style = &pane.layout_style();
+    let controls = Stack::new(style)
         .test_selector({
             let id = id.clone();
             move || format!("settings-command-actions-{id}")
         })
+        .min_height(pane.metrics.control_medium())
+        .align(muxy_ui::Align::Center)
         .wrap(true)
         .gap(Space::S3)
         .child(
-            controls::Button::new(&pane.style(), format!("settings-button-{id}"), &label)
+            controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", &command.name, &label))
                 .enabled(enabled)
                 .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -141,10 +145,11 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::Button::new(
-                &pane.style(),
+                style,
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
+            .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &command.name))
             .enabled(enabled && chord.is_some())
             .on_activate(cx.listener(move |pane, _, _, cx| {
@@ -157,28 +162,26 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
             .track_focus(&focus[1]),
         )
         .child(
-            controls::Button::new(
-                &pane.style(),
-                format!("settings-button-edit-{id}"),
-                &tr!("Edit"),
-            )
-            .named(&tr!("Edit %@", &command.name))
-            .enabled(enabled)
-            .on_activate(cx.listener(move |pane, _, window, cx| {
-                pane.edit_command(Some(edit.clone()), window, cx);
-            }))
-            .track_focus(&focus[2])
-            .test_selector({
-                let id = id.clone();
-                move || format!("settings-edit-{id}")
-            }),
+            controls::Button::new(style, format!("settings-button-edit-{id}"), &tr!("Edit"))
+                .size(controls::ControlSize::Small)
+                .named(&tr!("Edit %@", &command.name))
+                .enabled(enabled)
+                .on_activate(cx.listener(move |pane, _, window, cx| {
+                    pane.edit_command(Some(edit.clone()), window, cx);
+                }))
+                .track_focus(&focus[2])
+                .test_selector({
+                    let id = id.clone();
+                    move || format!("settings-edit-{id}")
+                }),
         )
         .child(
             controls::Button::new(
-                &pane.style(),
+                style,
                 format!("settings-button-delete-{id}"),
                 &tr!("Delete"),
             )
+            .size(controls::ControlSize::Small)
             .named(&tr!("Delete %@", &command.name))
             .enabled(enabled)
             .on_activate(cx.listener(move |pane, _, _, cx| {

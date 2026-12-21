@@ -338,6 +338,7 @@ fn render_provider_menu(
                         "settings-button-ai-project-prompt-reset",
                         &tr!("Use Global Prompt"),
                     )
+                    .size(controls::ControlSize::Small)
                     .enabled(overridden)
                     .on_activate(
                         cx.listener(|model, _, _, cx| model.save_project_pr_prompt(true, cx)),
@@ -351,6 +352,7 @@ fn render_provider_menu(
                         "settings-button-ai-project-prompt-cancel",
                         &tr!("Cancel"),
                     )
+                    .size(controls::ControlSize::Small)
                     .on_activate(cx.listener(|model, _, window, cx| {
                         model.cancel_project_pr_prompt(window, cx);
                     })),
@@ -361,6 +363,7 @@ fn render_provider_menu(
                         "settings-button-ai-project-prompt-save",
                         &tr!("Save"),
                     )
+                    .size(controls::ControlSize::Small)
                     .enabled(!input.read(cx).text().trim().is_empty())
                     .on_activate(
                         cx.listener(|model, _, _, cx| model.save_project_pr_prompt(false, cx)),

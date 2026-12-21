@@ -129,7 +129,7 @@ impl ExtensionsView {
                     .flexible()
                     .min_width(Length::scaled(180.0))
                     .child(controls::text_field(
-                        &self.style(),
+                        &self.layout_style(),
                         "extension-marketplace-input",
                         &self.marketplace_input,
                         None,

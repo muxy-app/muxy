@@ -295,6 +295,7 @@ impl SettingsView {
     ) -> Stack<Identified> {
         controls::Button::new(&self.layout_style(), id, label)
             .kind(controls::ButtonKind::Outlined)
+            .size(controls::ControlSize::Small)
             .test_selector(move || id.into())
             .on_activate(on_click)
     }

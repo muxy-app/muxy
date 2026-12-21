@@ -407,7 +407,7 @@ impl Render for QuickTerminalView {
                             style,
                             "quick-terminal-settings",
                             tr!("Settings"),
-                            Glyph::new(Icon::Settings, Length::ICON_SM)
+                            Glyph::new(Icon::Settings, Length::ICON_MD)
                                 .colors(bridge_muted, bridge_foreground),
                             Length::CONTROL_MEDIUM,
                             None,
@@ -422,14 +422,16 @@ impl Render for QuickTerminalView {
                             style,
                             "quick-terminal-pin",
                             if pinned { tr!("Unpin") } else { tr!("Pin") },
-                            Glyph::new(Icon::Pin, Length::ICON_SM).colors(
-                                if pinned {
-                                    bridge_foreground
-                                } else {
-                                    bridge_muted
-                                },
-                                bridge_foreground,
-                            ),
+                            Glyph::new(Icon::Pin, Length::ICON_MD)
+                                .colors(
+                                    if pinned {
+                                        bridge_foreground
+                                    } else {
+                                        bridge_muted
+                                    },
+                                    bridge_foreground,
+                                )
+                                .selected(pinned.then_some(bridge_control)),
                             Length::CONTROL_MEDIUM,
                             None,
                         )
@@ -439,9 +441,6 @@ impl Render for QuickTerminalView {
                             tr!("Pin Quick Terminal")
                         })
                         .selected(pinned)
-                        .when(pinned, |button| {
-                            button.background(bridge_control).radius(Radius::SM)
-                        })
                         .on_accessible_click(move |_, _, cx| {
                             dispatch_bridge_action(&owner_pin, BridgeAction::TogglePin, cx);
                         }),
@@ -451,7 +450,7 @@ impl Render for QuickTerminalView {
                             style,
                             "quick-terminal-close",
                             tr!("Close"),
-                            Glyph::new(Icon::X, Length::ICON_SM)
+                            Glyph::new(Icon::X, Length::ICON_MD)
                                 .colors(bridge_muted, bridge_foreground),
                             Length::CONTROL_MEDIUM,
                             None,

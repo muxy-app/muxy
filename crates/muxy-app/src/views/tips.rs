@@ -93,10 +93,12 @@ fn actions(style: &Style, cx: &mut Context<AppModel>) -> Stack {
         "settings-button-tip-turn-off",
         &tr!("Don't Show Tips"),
     )
+    .size(muxy_ui::controls::ControlSize::Small)
     .preserve_focus()
     .test_selector(|| "tip-turn-off".into())
     .on_activate(cx.listener(|model, _, _, cx| model.turn_off_tips(cx)));
     let got_it = Button::new(style, "settings-button-tip-got-it", &tr!("Got It"))
+        .size(muxy_ui::controls::ControlSize::Small)
         .kind(ButtonKind::Primary)
         .preserve_focus()
         .test_selector(|| "tip-got-it".into())

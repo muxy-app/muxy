@@ -60,17 +60,21 @@ pub(super) fn actions(
     for (index, &(ref label, action)) in actions.iter().enumerate() {
         let selector = format!("{id}-{index}");
         control = control.child(
-            controls::Button::new(&view.style(), format!("settings-button-{selector}"), label)
-                .named(&tr!("%@: %@", row, label))
-                .enabled(!view.backup_busy)
-                .on_activate(cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))))
-                .test_selector(move || selector.clone()),
+            controls::Button::new(
+                &view.layout_style(),
+                format!("settings-button-{selector}"),
+                label,
+            )
+            .named(&tr!("%@: %@", row, label))
+            .enabled(!view.backup_busy)
+            .on_activate(cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Backup(action))))
+            .test_selector(move || selector.clone()),
         );
     }
     if id == "backup-restore" {
         control = control.child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 "settings-button-backup-confirm",
                 &tr!("Restore on next launch"),
             )
@@ -81,7 +85,7 @@ pub(super) fn actions(
         );
         control = control.child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 "settings-button-backup-cancel",
                 &tr!("Cancel import"),
             )
@@ -102,7 +106,7 @@ pub(super) fn files(
     for name in ["settings.toml", "terminal.toml", "server.toml"] {
         control = control.child(
             controls::Button::new(
-                &view.style(),
+                &view.layout_style(),
                 format!("settings-button-backup-edit-{name}"),
                 name,
             )

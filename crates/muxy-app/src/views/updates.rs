@@ -71,6 +71,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .child(tr!("Muxy updates"))
                 .child(
                     Button::new(style, "settings-button-close-updates", &tr!("Close"))
+                        .size(muxy_ui::controls::ControlSize::Small)
                         .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 ),
         );
@@ -142,6 +143,7 @@ fn action_button(
         format!("settings-button-{id}"),
         &translate(label),
     )
+    .size(muxy_ui::controls::ControlSize::Small)
     .enabled(model.update_action_enabled(action))
     .test_selector(move || id.into())
     .on_activate(cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)))

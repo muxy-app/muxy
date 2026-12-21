@@ -341,14 +341,8 @@ impl AppModel {
         let snapshot = self.preferences_snapshot();
         self.refresh_theme(cx);
         let model = cx.weak_entity();
-        let extensions = cx.new(|cx| {
-            ExtensionsView::new(
-                model,
-                self.theme.clone(),
-                crate::views::settings::content_metrics(self.metrics),
-                cx,
-            )
-        });
+        let extensions =
+            cx.new(|cx| ExtensionsView::new(model, self.theme.clone(), self.metrics, cx));
         let servers = crate::views::cached::CachedView::new(
             |model, _, cx| crate::views::servers_page::render(model, cx),
             cx,

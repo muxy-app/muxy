@@ -65,7 +65,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 .padding_on(Sides::VERTICAL, Space::S7)
                 .child(
                     controls::Button::new(
-                        &view.style(),
+                        &view.layout_style(),
                         "settings-button-about-check-for-updates",
                         &tr!("Check for Updates…"),
                     )

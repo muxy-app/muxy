@@ -29,14 +29,7 @@ pub(super) fn render(
             &view.style(),
             id,
             tooltip,
-            Glyph::new(icon, Length::ICON_MD).colors(
-                if enabled {
-                    Paint::FgMuted
-                } else {
-                    Paint::FgDim
-                },
-                if enabled { Paint::Fg } else { Paint::FgDim },
-            ),
+            Glyph::new(icon, Length::ICON_MD).enabled(enabled),
             Length::CONTROL_MEDIUM,
             shortcut,
         )
@@ -420,7 +413,7 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
             &view.style(),
             id,
             tooltip,
-            Glyph::new(icon, Length::ICON_SM),
+            Glyph::new(icon, Length::ICON_MD),
             Length::CONTROL_MEDIUM,
             shortcut,
         )
