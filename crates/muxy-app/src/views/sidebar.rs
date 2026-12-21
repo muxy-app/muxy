@@ -942,7 +942,7 @@ fn project_filter(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identif
         .flexible()
         .min_width(Length::ZERO)
         .justify(Justify::SpaceBetween)
-        .padding_on(Sides::HORIZONTAL, Space::S3)
+        .padding_on(Sides::HORIZONTAL, Space::S4)
         .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
             model.open_menu_from(&source, filter_items(model), event.position, window, cx);
         }))
@@ -957,7 +957,7 @@ fn project_filter(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identif
             style,
             ID,
             Icon::ChevronDown,
-            Length::ICON_SM,
+            Length::ICON_XS,
             state,
         ))
 }
@@ -988,7 +988,7 @@ fn project_sort(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identifie
             style,
             ID,
             Icon::ArrowUpDown,
-            Length::ICON_MD,
+            Length::ICON_SM,
             state,
         ))
 }
@@ -1073,7 +1073,7 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Id
             style,
             ID,
             Icon::Grid,
-            Length::ICON_MD,
+            Length::ICON_SM,
             state,
         ))
 }

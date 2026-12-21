@@ -299,7 +299,7 @@ pub fn header_button(
         .text_color(if state.open { theme.fg } else { theme.fg_muted });
     Stack::from_element(style, interactive(style, element, state, Fill::Surface))
         .test_selector(move || id.into())
-        .text_style(TextStyle::EMPHASIS.weight(FontWeight::MEDIUM))
+        .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
 }
 
 pub fn row_action(

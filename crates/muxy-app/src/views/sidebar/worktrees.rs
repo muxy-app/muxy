@@ -4,10 +4,10 @@ use muxy_ui::runtime::{
     SharedString,
 };
 use muxy_ui::{
-    Align, Direction, Justify, Length, Paint, PressInfo, Sides, Space, Stack, TextStyle,
+    Align, Direction, Justify, Length, Paint, PressInfo, Radius, Sides, Space, Stack, TextStyle,
 };
 use muxy_ui::{
-    controls::{self, Glyph, IconButton},
+    controls,
     icon::Icon,
     navigation::{self, State},
 };
@@ -109,37 +109,43 @@ pub(super) fn disclosure(
 ) -> AnyElement {
     let id = project.id;
     let expanded = model.expanded_worktrees.contains(&id);
-    Stack::block(&model.style())
-        .test_selector(move || format!("project-worktrees-toggle-{id}"))
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(
-            IconButton::glyph(
-                &model.style(),
-                SharedString::from(format!("project-worktrees-toggle-{id}")),
-                if expanded {
-                    tr!("Collapse Worktrees")
-                } else {
-                    tr!("Expand Worktrees")
-                },
-                Glyph::new(
-                    if expanded {
-                        Icon::ChevronDown
-                    } else {
-                        Icon::ChevronRight
-                    },
-                    Length::ICON_MD,
-                ),
-                Length::CONTROL_SMALL,
-                None,
-            )
-            .accessibility_id(format!("project-worktrees-toggle-{}", project.name))
-            .expanded(expanded)
-            .on_accessible_click(cx.listener(move |model, _, _, cx| {
-                cx.stop_propagation();
-                model.toggle_worktree_list(id, cx);
-            })),
-        )
-        .into_any_element()
+    let style = &model.style();
+    let key = SharedString::from(format!("project-worktrees-toggle-{id}"));
+    let state = State::default();
+    let label = if expanded {
+        tr!("Collapse Worktrees")
+    } else {
+        tr!("Expand Worktrees")
+    };
+    let icon = if expanded {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    navigation::tile(
+        style,
+        key.clone(),
+        label.clone(),
+        model.metrics.control_small(),
+        state,
+    )
+    .radius(Radius::SM)
+    .accessibility_id(format!("project-worktrees-toggle-{}", project.name))
+    .expanded(expanded)
+    .tooltip(label)
+    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    .on_accessible_click(cx.listener(move |model, _, _, cx| {
+        cx.stop_propagation();
+        model.toggle_worktree_list(id, cx);
+    }))
+    .child(navigation::tile_glyph(
+        style,
+        key,
+        icon,
+        Length::ICON_MD,
+        state,
+    ))
+    .into_any_element()
 }
 
 pub(super) fn group(
