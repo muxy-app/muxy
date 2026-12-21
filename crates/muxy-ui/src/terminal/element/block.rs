@@ -1,4 +1,4 @@
-use muxy_ui::runtime::{Bounds, Color, Pixels, point, px};
+use crate::runtime::{Bounds, Color, Pixels, point, px};
 
 pub(super) fn quads(
     text: &str,
@@ -56,9 +56,7 @@ pub(super) fn quads(
                 };
                 let quad = Bounds::from_corners(point(x(left), y(top)), point(x(right), y(bottom)));
                 (quad.size.width > px(0.0) && quad.size.height > px(0.0)).then_some((quad, color))
-            })
-            .collect::<Vec<_>>()
-            .into_iter(),
+            }),
     )
 }
 

@@ -303,7 +303,7 @@ impl AppModel {
                 continue;
             }
             pane.view.update(cx, |pane, cx| {
-                pane.palette = self.palette;
+                pane.set_palette(&self.palette);
                 pane.update_find_appearance(&self.theme, self.metrics, cx);
                 pane.update_insert_path_appearance(&self.theme, self.metrics, cx);
                 cx.notify();
@@ -2331,7 +2331,7 @@ impl AppModel {
             .flatten()
             .map_or(self.palette, |(_, palette)| palette);
         let view = cx.new(|cx| {
-            let mut pane = TerminalPane::new(palette, terminal, cx);
+            let mut pane = TerminalPane::with_style(palette, terminal, self.style(), cx);
             pane.native_vibrancy =
                 self.terminal_background.available && !self.is_quick_terminal(id);
             pane.configured_font_size = self.terminal.font_size;

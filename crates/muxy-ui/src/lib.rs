@@ -58,6 +58,7 @@ mod stack;
 mod style;
 mod sync;
 pub mod task;
+pub mod terminal;
 #[cfg(feature = "test-support")]
 pub mod testing;
 pub mod text_input;
@@ -129,3 +130,6 @@ impl From<&str> for ServiceError {
         Self::Unavailable(error.to_owned())
     }
 }
+
+#[cfg(test)]
+extern crate self as muxy_ui;

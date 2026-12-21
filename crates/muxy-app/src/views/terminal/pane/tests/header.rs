@@ -57,13 +57,16 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
 fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, _| {
-        use crate::views::terminal::contrast::contrast;
-        pane.palette.foreground = 0xee_dd_cc;
-        pane.palette.background = 0x11_22_33;
+        use muxy_ui::terminal::contrast::contrast;
+        pane.appearance.palette.foreground = 0xee_dd_cc;
+        pane.appearance.palette.background = 0x11_22_33;
         for background in [0xff_ff_ff, 0x00_00_00] {
             pane.header_background = Some(background);
             let text = pane.header_colors().1;
-            let [first, second] = [pane.palette.foreground, pane.palette.background];
+            let [first, second] = [
+                pane.appearance.palette.foreground,
+                pane.appearance.palette.background,
+            ];
             let (chosen, other) = if text == muxy_ui::color::rgb(first) {
                 (first, second)
             } else {
@@ -92,5 +95,32 @@ fn the_header_names_the_shell_instead_of_its_folder(cx: &mut TestAppContext) {
         assert_eq!(pane.header_title().as_deref(), Some("zsh"));
         pane.metadata(MetadataEvent::Title("~/muxy".into()), cx);
         assert_eq!(pane.header_title().as_deref(), Some("~/muxy"));
+    });
+}
+
+#[test]
+fn the_header_and_grid_share_the_current_palette_across_style_refreshes() {
+    let mut cx = TestAppContext::single();
+    let mut initial = Palette::new(true);
+    initial.cursor_opacity = 0.5;
+    let pane = cx.new(|cx| {
+        TerminalPane::new(
+            initial,
+            muxy_app_core::settings::TerminalSettings::default(),
+            cx,
+        )
+    });
+    pane.update(&mut cx, |pane, _| {
+        assert_eq!(pane.appearance.palette, initial.surface());
+        let next = Palette::new(false);
+        pane.set_palette(&next);
+        assert_eq!(pane.appearance.palette, next.surface());
+        let update = pane.appearance.palette;
+        pane.refresh_style();
+        assert_eq!(pane.appearance.palette, update);
+        assert_eq!(
+            pane.header_colors().0,
+            muxy_ui::color::rgb(update.background)
+        );
     });
 }

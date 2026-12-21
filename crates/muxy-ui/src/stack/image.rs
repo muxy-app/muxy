@@ -14,6 +14,10 @@ use std::sync::Arc;
 pub struct Bitmap(Arc<RenderImage>);
 
 impl Bitmap {
+    pub(crate) fn into_texture(self) -> Arc<RenderImage> {
+        self.0
+    }
+
     pub fn from_rgba(width: u32, height: u32, mut rgba: Vec<u8>) -> Option<Self> {
         let pixels = u64::from(width) * u64::from(height);
         if pixels == 0 || pixels.checked_mul(4)? != rgba.len() as u64 {

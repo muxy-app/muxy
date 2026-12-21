@@ -445,7 +445,7 @@ impl AppModel {
             let palette = palette.unwrap_or(self.palette);
             pane.update(cx, |pane, cx| {
                 pane.background_opacity = alpha;
-                pane.palette = palette;
+                pane.set_palette(&palette);
                 pane.update_find_appearance(&model.theme, model.metrics, cx);
                 pane.update_insert_path_appearance(&model.theme, model.metrics, cx);
                 cx.notify();

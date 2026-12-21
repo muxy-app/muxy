@@ -57,13 +57,11 @@ pub(crate) fn mix(top: u32, bottom: u32, alpha: f64) -> u32 {
     }))
 }
 
-#[cfg(test)]
-pub(crate) fn contrast(foreground: u32, background: u32) -> f64 {
+pub fn contrast(foreground: u32, background: u32) -> f64 {
     ratio(luminance(rgb(foreground)), luminance(rgb(background)))
 }
 
-#[cfg(test)]
-pub(crate) fn is_dark(background: u32) -> bool {
+pub fn is_dark(background: u32) -> bool {
     luminance(rgb(background)) < 0.18
 }
 

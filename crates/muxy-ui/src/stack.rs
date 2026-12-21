@@ -1164,6 +1164,30 @@ leaf!(Responsive);
 leaf!(Spacer);
 leaf!(Measure);
 
+impl Stack<Identified> {
+    pub fn stop_mouse_buttons(mut self) -> Self {
+        for button in MouseButton::all() {
+            self.element = self
+                .element
+                .on_mouse_down(button, |_, _, cx| cx.stop_propagation())
+                .on_mouse_up(button, |_, _, cx| cx.stop_propagation());
+        }
+        self
+    }
+
+    pub(crate) fn release_inside_or_outside(
+        mut self,
+        button: MouseButton,
+        handler: impl Fn(&gpui::MouseUpEvent, &mut Window, &mut App) + 'static + Clone,
+    ) -> Self {
+        self.element = self
+            .element
+            .on_mouse_up(button, handler.clone())
+            .on_mouse_up_out(button, handler);
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

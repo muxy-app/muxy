@@ -1,8 +1,8 @@
-use muxy_protocol::{Style, Underline};
-use muxy_ui::color::rgb;
-use muxy_ui::runtime::{Bounds, Color, Pixels, point, px, size};
+use super::super::{CellStyle as Style, PaletteColor, Underline};
+use crate::color::rgb;
+use crate::runtime::{Bounds, Color, Pixels, point, px, size};
 
-use crate::views::terminal::colors::Palette;
+use super::Palette;
 
 pub(super) fn prepare(
     quads: &mut Vec<(Bounds<Pixels>, Color)>,
@@ -29,7 +29,7 @@ pub(super) fn prepare(
     if style.overline {
         line(snap(bounds.top()), foreground);
     }
-    let mut color: Color = if style.underline_color == muxy_protocol::Color::Default {
+    let mut color: Color = if style.underline_color == PaletteColor::Default {
         foreground
     } else {
         rgb(palette.resolve(style.underline_color, palette.foreground))

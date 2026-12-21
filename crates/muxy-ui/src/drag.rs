@@ -173,6 +173,23 @@ impl Capture {
     }
 }
 
+pub(crate) fn observe_grab(
+    window: &mut Window,
+    lost: impl Fn(&mut Window, &mut App) + 'static,
+    released: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
+) {
+    Capture(Rc::new(move |_, window, cx| {
+        lost(window, cx);
+        false
+    }))
+    .cancel(window, true);
+    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+            released(event, window, cx);
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

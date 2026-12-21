@@ -1223,7 +1223,7 @@ impl AppModel {
                     pane.terminal.font_size = zoom;
                 }
                 if palette_changed && !quick {
-                    pane.palette = self.palette;
+                    pane.set_palette(&self.palette);
                 }
                 cx.notify();
             });

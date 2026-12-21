@@ -1,8 +1,15 @@
-use muxy_ui::components::v_flex;
+mod grid;
+#[cfg(test)]
+pub(super) use grid::cell_style;
+pub(super) use grid::{graphics, shape};
+use muxy_ui::terminal::{
+    PointerHost, ScrollbarHost, TerminalGrid, TerminalMouse, TerminalScrollbar as Scrollbar,
+    TerminalState,
+};
+use muxy_ui::{Cursor, Radius, Sides};
 use std::path::PathBuf;
 use std::time::Duration;
 
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div};
 use muxy_app_core::ServerId;
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_client::{AttachedTerminal, Attachment, RunGrid};
@@ -14,14 +21,13 @@ use muxy_ui::runtime::{
     self, Bounds, Color, Context, EventEmitter, FluentBuilder, FocusHandle, IntoElement,
     MouseButton, Render, Task, Window, px,
 };
-use muxy_ui::task::{after, then};
+use muxy_ui::task::after;
 
 use super::{
     clipboard,
     colors::Palette,
-    element, find, input,
+    find, input,
     scroll::{Scroll, output_changed},
-    scrollbar::Scrollbar,
     selection::{Point, SelectedRow, Selection},
     slide::Slide,
     swipe::{Swipe, SwipeTracker},
@@ -55,8 +61,6 @@ pub(crate) enum PaneEvent {
 
 gpui::actions!(terminal, [CloseFind]);
 
-const SHORTEST_IMAGE_FRAME: Duration = Duration::from_millis(8);
-const IMAGE_RETRY: Duration = Duration::from_secs(1);
 const SCROLL_SETTLE: Duration = Duration::from_millis(200);
 const TITLE_HOLD: Duration = Duration::from_millis(500);
 pub(crate) const TITLE_HOLD_LIMIT: Duration = Duration::from_secs(2);
@@ -126,12 +130,12 @@ pub(crate) struct TerminalPane {
     #[cfg(test)]
     pub(crate) render_count: usize,
     pub(crate) sent_cell_size: Option<(ChannelId, muxy_protocol::CellSize)>,
-    pub(crate) images: element::images::Textures,
-    image_animation: Option<(std::time::Instant, Task<()>)>,
-    image_retry: Option<Task<()>>,
+    renderer: TerminalState<muxy_protocol::Run>,
+    appearance: muxy_ui::terminal::TerminalStyle,
+    font_snapshot: Option<muxy_app_core::settings::FontOptions>,
+    graphics: Option<muxy_ui::terminal::Graphics>,
+    pub(super) style: muxy_ui::Style,
     unacked: Option<(ChannelId, u64)>,
-    pub(crate) rows: std::cell::RefCell<element::Rows>,
-    pub(crate) shades: element::shade::Textures,
     pub(crate) grid: Option<Screen>,
     pub(crate) copy_on_select: bool,
     pub(crate) open_context: Option<muxy_app_core::opener::OpenContext>,
@@ -150,7 +154,7 @@ pub(crate) struct TerminalPane {
     scroll_settle: Option<Task<()>>,
     pub(crate) input_modes: InputModes,
     input_modes_reported: bool,
-    pub(crate) composition: super::ime::Composition,
+    pub(crate) composition: muxy_ui::terminal::Composition,
     pub(super) keyboard: input::Keyboard,
     server_input: bool,
     held_buttons: Vec<MouseButton>,
@@ -159,12 +163,6 @@ pub(crate) struct TerminalPane {
     pub(crate) geometry: Option<(Bounds<runtime::Pixels>, runtime::Size<runtime::Pixels>)>,
     pub(crate) cell_height: f32,
     pub(crate) native_visible: bool,
-    #[cfg(target_os = "macos")]
-    pub(crate) native_scroll: Option<muxy_ui::native_scroll::NativeScrollView>,
-    #[cfg(target_os = "macos")]
-    native_scroll_window: Option<runtime::WindowId>,
-    #[cfg(target_os = "macos")]
-    native_sequence: u64,
     pub(super) scrollbar: Scrollbar,
     saved_history: Option<HistoryRequest>,
     pub(crate) focus: FocusHandle,
@@ -174,7 +172,6 @@ pub(crate) struct TerminalPane {
     pub(crate) below_header: bool,
     viewport: Option<Size>,
     session_size: Option<Size>,
-    pub(crate) palette: Palette,
     header_background: Option<u32>,
     pub(crate) background_opacity: f32,
     pub(crate) native_vibrancy: bool,
@@ -188,7 +185,7 @@ pub(crate) struct TerminalPane {
     title_deadline: Option<std::time::Instant>,
     pub(crate) bell_flashing: bool,
     bell_expiry: Option<Task<()>>,
-    _keybindings: runtime::Subscription,
+
     pub(crate) configured_font_size: f32,
 }
 
@@ -211,18 +208,26 @@ impl TerminalPane {
         }
     }
 
+    pub(crate) fn set_palette(&mut self, palette: &Palette) {
+        self.appearance.palette = palette.surface();
+    }
+
     pub(crate) fn header_colors(&self) -> (Color, Color) {
-        let background = self.header_background.unwrap_or(self.palette.background);
+        let background = self
+            .header_background
+            .unwrap_or(self.appearance.palette.background);
         let foreground = super::colors::readable_on(
             background,
-            [self.palette.foreground, self.palette.background],
+            [
+                self.appearance.palette.foreground,
+                self.appearance.palette.background,
+            ],
         );
         (
-            gpui::Rgba {
+            Color {
                 a: self.background_alpha(),
-                ..gpui::rgb(background)
-            }
-            .into(),
+                ..muxy_ui::color::rgb(background)
+            },
             muxy_ui::color::rgb(foreground),
         )
     }
@@ -294,44 +299,57 @@ impl TerminalPane {
         clippy::large_types_passed_by_value,
         reason = "Each pane owns its palette snapshot"
     )]
-    pub(crate) fn new(
+    #[cfg(test)]
+    fn new(
         palette: Palette,
         terminal: muxy_app_core::settings::TerminalSettings,
         cx: &mut Context<Self>,
     ) -> Self {
-        cx.on_release(|pane, cx| {
-            for image in pane.images.drain().chain(pane.shades.drain()) {
-                cx.drop_image(image, None);
-            }
-        })
-        .detach();
-        let weak = cx.entity().downgrade();
-        let keybindings = cx.intercept_keystrokes(move |event, window, cx| {
-            let _ = weak.update(cx, |pane, cx| {
-                if pane.focus.is_focused(window) {
-                    pane.keyboard.pending = None;
-                }
-                pane.key_binding(&event.keystroke, false, window, cx);
-            });
-        });
+        Self::with_style(
+            palette,
+            terminal,
+            muxy_ui::Style::new(
+                std::rc::Rc::new(muxy_ui::theme::Theme::from_scheme(
+                    &muxy_ui::theme::ColorScheme::default(),
+                )),
+                muxy_ui::theme::Metrics::new(1.0),
+            ),
+            cx,
+        )
+    }
+
+    #[allow(
+        clippy::large_types_passed_by_value,
+        reason = "Each pane owns its palette snapshot"
+    )]
+    pub(crate) fn with_style(
+        palette: Palette,
+        terminal: muxy_app_core::settings::TerminalSettings,
+        style: muxy_ui::Style,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let renderer = TerminalState::new(cx);
+        let slide = Slide::new(renderer.slide_clock());
         Self {
             #[cfg(test)]
             render_count: 0,
-            _keybindings: keybindings,
+            style,
             configured_font_size: terminal.font_size,
             grid: None,
             sent_cell_size: None,
-            images: element::images::Textures::default(),
-            image_animation: None,
-            image_retry: None,
+            renderer,
             unacked: None,
-            rows: std::cell::RefCell::default(),
-            shades: element::shade::Textures::default(),
+            appearance: muxy_ui::terminal::TerminalStyle {
+                palette: palette.surface(),
+                ..Default::default()
+            },
+            graphics: None,
+            font_snapshot: None,
             copy_on_select: false,
             open_context: None,
             link_hover: super::links::Hover::default(),
             scroll: Scroll::default(),
-            slide: Slide::default(),
+            slide,
             agent_running: false,
             find: None,
             insert_path: None,
@@ -344,7 +362,7 @@ impl TerminalPane {
             scroll_settle: None,
             input_modes: InputModes::default(),
             input_modes_reported: false,
-            composition: super::ime::Composition::default(),
+            composition: muxy_ui::terminal::Composition::default(),
             keyboard: input::Keyboard::default(),
             server_input: false,
             held_buttons: Vec::new(),
@@ -353,12 +371,6 @@ impl TerminalPane {
             geometry: None,
             cell_height: 16.0,
             native_visible: true,
-            #[cfg(target_os = "macos")]
-            native_scroll: None,
-            #[cfg(target_os = "macos")]
-            native_scroll_window: None,
-            #[cfg(target_os = "macos")]
-            native_sequence: 0,
             scrollbar: Scrollbar::new(cx.background_executor().now()),
             saved_history: None,
             focus: cx.focus_handle(),
@@ -368,7 +380,6 @@ impl TerminalPane {
             below_header: false,
             viewport: None,
             session_size: None,
-            palette,
             header_background: None,
             background_opacity: 1.0,
             native_vibrancy: false,
@@ -433,11 +444,11 @@ impl TerminalPane {
         self.detach();
         self.reset_input();
         self.scroll.reset();
-        self.slide = Slide::default();
+        self.slide = Slide::new(self.renderer.slide_clock());
         self.saved_history = None;
         self.state = state;
         if state == PaneState::Disconnected {
-            self.images.reset();
+            self.renderer.reset();
         }
         self.cursor_blink.reset();
         self.restart_find(cx);
@@ -459,9 +470,10 @@ impl TerminalPane {
         };
         self.reset_input();
         self.scroll.reset();
-        self.slide = Slide::default();
+        self.slide = Slide::new(self.renderer.slide_clock());
         self.saved_history = None;
         self.grid = Some(Screen::Detached(RunGrid::from_saved(screen)));
+        self.refresh_images(cx);
         self.prepare_saved_history(cx);
         self.restart_find(cx);
         cx.notify();
@@ -485,7 +497,7 @@ impl TerminalPane {
             None
         };
         self.saved_history = None;
-        self.slide = Slide::default();
+        self.slide = Slide::new(self.renderer.slide_clock());
         self.sent_cell_size = None;
         self.server_input = attachment.server_input;
         self.state = PaneState::Live;
@@ -514,6 +526,7 @@ impl TerminalPane {
         if let Some(request) = history {
             self.request_history(request, cx);
         }
+        self.refresh_images(cx);
         cx.notify();
         resized
     }
@@ -556,6 +569,7 @@ impl TerminalPane {
             && frame.size == terminal.grid.size
             && slides)
             .then(|| terminal.grid.rows.clone());
+        let graphics_changed = frame.graphics.is_some() || frame.reset;
         let seq = terminal.apply(frame);
         match (before, growth) {
             (Some(before), Some(growth)) => self.slide.observe(
@@ -569,11 +583,12 @@ impl TerminalPane {
             _ => {}
         }
         self.session_size = Some(frame.size);
-        let shown: Vec<_> = std::iter::once(&terminal.grid.graphics)
-            .chain(self.scroll.view.as_ref().map(|view| &view.graphics))
-            .collect();
-        let conversions = self.images.convert(&shown);
         let channel = terminal.channel();
+        let idle = if graphics_changed || self.graphics.is_none() {
+            self.refresh_images(cx)
+        } else {
+            self.update_images(cx)
+        };
         if output_changed && self.terminal.options.scroll_on_output {
             self.scroll.bottom();
         }
@@ -584,34 +599,27 @@ impl TerminalPane {
                 self.refresh_find(cx);
             }
         }
-        self.validate_selection();
+        if frame.reset || following != self.scroll.view.is_none() {
+            self.validate_selection();
+        } else if following
+            && self.selection.is_some()
+            && !frame.rows.is_empty()
+            && let Some(grid) = self.grid.as_ref()
+        {
+            let changed = frame
+                .rows
+                .iter()
+                .map(|row| grid.history.len() + usize::from(row.index));
+            self.renderer.rows_changed(self, changed);
+            self.check_selection();
+        }
         cx.notify();
-        if conversions.is_empty() && self.images.idle() {
+        if idle {
             return Some(seq);
         }
         self.unacked = Some((channel, seq));
-        Self::convert_images(conversions, cx);
-        None
-    }
 
-    pub(crate) fn convert_images(
-        conversions: Vec<element::images::Conversion>,
-        cx: &mut Context<Self>,
-    ) {
-        for conversion in conversions {
-            let made = cx
-                .background_executor()
-                .spawn(async move { conversion.run() });
-            then(cx, made, move |pane, converted, cx| {
-                if pane.images.converted(converted)
-                    && let Some((channel, seq)) = pane.unacked.take()
-                {
-                    cx.emit(PaneEvent::Ack(channel, seq));
-                }
-                cx.notify();
-            })
-            .detach();
-        }
+        None
     }
 
     pub(crate) fn scroll_rows(&mut self, delta: f32, cx: &mut Context<Self>) {
@@ -683,44 +691,18 @@ impl TerminalPane {
         frames: Option<Vec<muxy_protocol::ImageFrame>>,
         cx: &mut Context<Self>,
     ) {
-        if !self.images.receive(image, keys, frames) {
-            cx.notify();
-            return;
-        }
-        if self.image_retry.is_some() {
-            return;
-        }
-        self.image_retry = Some(after(cx, IMAGE_RETRY, move |pane, cx| {
-            pane.images.retry();
-            pane.image_retry = None;
-            cx.notify();
-        }));
-    }
-
-    pub(crate) fn animate_images(
-        &mut self,
-        next: Option<std::time::Instant>,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(due) = next else {
-            self.image_animation = None;
-            return;
-        };
-        if self
-            .image_animation
-            .as_ref()
-            .is_some_and(|(scheduled, _)| *scheduled == due)
-        {
-            return;
-        }
-        let wait = due
-            .saturating_duration_since(cx.background_executor().now())
-            .max(SHORTEST_IMAGE_FRAME);
-        let task = after(cx, wait, move |pane, cx| {
-            pane.image_animation = None;
-            cx.notify();
+        let frames = frames.map(|frames| {
+            frames
+                .into_iter()
+                .map(|frame| muxy_ui::terminal::ImageFrame {
+                    key: frame.key,
+                    width: frame.width,
+                    height: frame.height,
+                    rgba: frame.rgba,
+                })
+                .collect()
         });
-        self.image_animation = Some((due, task));
+        self.renderer.receive(image, keys, frames, cx);
     }
 
     pub(crate) fn request_history(&mut self, request: HistoryRequest, cx: &mut Context<Self>) {
@@ -750,45 +732,13 @@ impl TerminalPane {
         }
     }
 
-    #[cfg(target_os = "macos")]
-    fn setup_native_scroll(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let here = window.window_handle().window_id();
-        if self.native_scroll_window != Some(here)
-            && let Some(scroll) = &mut self.native_scroll
-            && scroll.move_to_window(window).is_ok()
-        {
-            self.native_scroll_window = Some(here);
-        }
-        if self.native_scroll.is_none() {
-            self.native_scroll_window = Some(here);
-            let weak = cx.entity().downgrade();
-            let app = cx.to_async();
-            self.native_scroll =
-                muxy_ui::native_scroll::NativeScrollView::new(window, move |position| {
-                    let weak = weak.clone();
-                    app.spawn(async move |cx| {
-                        let _ = weak.update(cx, |pane, cx| pane.native_position(position, cx));
-                    })
-                    .detach();
-                });
-        }
-        self.sync_native_scroll();
-    }
-
     pub(crate) fn set_native_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
         if self.native_visible != visible {
             self.native_visible = visible;
             cx.notify();
         }
-        #[cfg(target_os = "macos")]
-        self.sync_native_scroll();
-    }
-
-    #[cfg(target_os = "macos")]
-    fn sync_native_scroll(&self) {
-        if let Some(scroll) = &self.native_scroll {
-            scroll.set_visible(self.scrolls_history() && self.grid.is_some());
-        }
+        self.renderer
+            .set_native_visible(self.scrolls_history() && self.grid.is_some());
     }
 
     pub(super) fn scrolls_history(&self) -> bool {
@@ -806,10 +756,11 @@ impl TerminalPane {
         if !self.scrolls_history() {
             return;
         }
-        if position.revision != self.scroll.revision || position.sequence <= self.native_sequence {
+        if position.revision != self.scroll.revision
+            || !self.renderer.accept_native_sequence(position.sequence)
+        {
             return;
         }
-        self.native_sequence = position.sequence;
         self.scroll_to(position.from_bottom / f64::from(self.cell_height), cx);
     }
 
@@ -836,6 +787,7 @@ impl TerminalPane {
             self.saved_history = None;
             if let (Ok(page), Some(grid)) = (&result, &mut self.grid) {
                 grid.replace_history(page.clone());
+                self.refresh_images(cx);
             }
             if self.scroll.view.is_none() {
                 self.validate_selection();
@@ -851,15 +803,7 @@ impl TerminalPane {
         if let Some(request) = self.scroll.receive(request, result, height) {
             cx.emit(PaneEvent::History(request));
         }
-        let shown: Vec<_> = self
-            .grid
-            .as_deref()
-            .map(|grid| &grid.graphics)
-            .into_iter()
-            .chain(self.scroll.view.as_ref().map(|view| &view.graphics))
-            .collect();
-        let conversions = self.images.convert(&shown);
-        Self::convert_images(conversions, cx);
+        self.update_images(cx);
         if failed {
             if let Some(find) = &mut self.find {
                 find.results.loading_history = false;
@@ -1091,6 +1035,7 @@ impl TerminalPane {
         if let Some(grid) = &mut self.grid {
             grid.resize(size);
         }
+        self.refresh_images(cx);
         self.validate_selection();
         cx.emit(PaneEvent::Viewport(size));
         self.restart_find(cx);
@@ -1148,6 +1093,7 @@ impl TerminalPane {
 
     fn clear_selection(&mut self) {
         self.selection = None;
+        self.renderer.source_changed(self);
         self.selection_rows.clear();
         self.stop_selecting();
     }
@@ -1160,8 +1106,10 @@ impl TerminalPane {
     }
 
     fn reset_input(&mut self) {
+        self.unacked = None;
+        self.renderer.source_changed(self);
         self.stop_selecting();
-        self.composition = super::ime::Composition::default();
+        self.composition = muxy_ui::terminal::Composition::default();
         self.keyboard = input::Keyboard::default();
         self.server_input = false;
         self.link_hover = super::links::Hover::default();
@@ -1195,7 +1143,7 @@ impl TerminalPane {
         if active {
             self.reclaim_size(cx);
         } else {
-            self.composition = super::ime::Composition::default();
+            self.composition = muxy_ui::terminal::Composition::default();
             if let Some(channel) = self.channel() {
                 for event in self.keyboard.release_all() {
                     cx.emit(PaneEvent::TerminalInput(
@@ -1247,72 +1195,33 @@ impl TerminalPane {
         }
     }
 
-    pub(super) fn contains_mouse(&self, position: runtime::Point<runtime::Pixels>) -> bool {
-        self.geometry
-            .zip(self.grid.as_ref())
-            .is_some_and(|((bounds, cell), grid)| {
-                let size = self.viewport.unwrap_or(grid.size);
-                Bounds::new(
-                    bounds.origin,
-                    runtime::size(
-                        cell.width * f32::from(size.cols),
-                        cell.height * f32::from(size.rows),
-                    ),
-                )
-                .contains(&position)
-            })
-    }
-
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     fn send_mouse(
         &mut self,
         action: MouseAction,
         button: Option<MouseButton>,
         scroll: Option<ScrollDirection>,
-        position: runtime::Point<runtime::Pixels>,
+        report: Option<muxy_ui::terminal::MouseCell>,
         modifiers: runtime::Modifiers,
         cx: &mut Context<Self>,
     ) {
         if self.state != PaneState::Live {
             return;
         }
-        let (Some(channel), Some((bounds, cell)), Some(grid)) =
-            (self.channel(), self.geometry, &self.grid)
-        else {
+        let (Some(channel), Some(report)) = (self.channel(), report) else {
             return;
         };
-        let size = self.viewport.unwrap_or(grid.size);
-        let columns = (position.x - bounds.origin.x) / cell.width;
-        let rows = (position.y - bounds.origin.y) / cell.height;
-        let pixel = self
-            .sent_cell_size
-            .filter(|(sent, _)| *sent == channel && self.input_modes.mouse_pixels)
-            .map(|(_, physical)| {
-                let axis = |cells: f32, count: u16, cell: u16| {
-                    let end = f32::from(count.max(1)) * f32::from(cell) - 1.0;
-                    (cells * f32::from(cell)).floor().clamp(0.0, end.max(0.0)) as u32
-                };
-                [
-                    axis(columns, size.cols, physical.width),
-                    axis(rows, size.rows, physical.height),
-                ]
-            });
         let event = MouseEvent {
             action,
             button: button.map(mouse_button),
-            column: columns
-                .floor()
-                .clamp(0.0, f32::from(size.cols.saturating_sub(1))) as u16,
-            row: rows
-                .floor()
-                .clamp(0.0, f32::from(size.rows.saturating_sub(1))) as u16,
+            column: report.cell.column,
+            row: report.cell.row,
             scroll,
             modifiers: muxy_protocol::Modifiers {
                 shift: modifiers.shift,
                 alt: modifiers.alt,
                 ctrl: modifiers.control,
             },
-            pixel,
+            pixel: report.pixel,
         };
         if action == MouseAction::Motion && self.last_mouse == Some(event) {
             return;
@@ -1321,7 +1230,7 @@ impl TerminalPane {
         cx.emit(PaneEvent::Mouse(channel, event));
     }
 
-    fn swipe_navigate(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) -> bool {
+    fn swipe_navigate(&mut self, event: &muxy_ui::ScrollInfo, cx: &mut Context<Self>) -> bool {
         if !self.terminal.options.swipe_switches_tabs {
             return false;
         }
@@ -1330,7 +1239,7 @@ impl TerminalPane {
         };
         let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
         let tracker = cx.default_global::<SwipeTracker>();
-        let swipe = tracker.feed(dx, dy, event.touch_phase, std::time::Instant::now());
+        let swipe = tracker.feed(dx, dy, event.phase, std::time::Instant::now());
         let consumed = tracker.fired();
         if let Some(swipe) = swipe {
             cx.emit(PaneEvent::Navigate(swipe == Swipe::Next));
@@ -1338,7 +1247,7 @@ impl TerminalPane {
         consumed
     }
 
-    fn mouse_wheel(&mut self, event: &gpui::ScrollEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, event: &muxy_ui::ScrollInfo, cx: &mut Context<Self>) {
         if self.swipe_navigate(event, cx) {
             cx.stop_propagation();
             return;
@@ -1370,7 +1279,7 @@ impl TerminalPane {
                     MouseAction::Scroll,
                     None,
                     Some(direction),
-                    event.position,
+                    self.pointer_at(event.position).report,
                     event.modifiers,
                     cx,
                 );
@@ -1384,10 +1293,7 @@ impl TerminalPane {
         #[cfg(target_os = "macos")]
         if !self.reports_wheel()
             && multiplier.to_bits() == 1.0_f32.to_bits()
-            && let Some(position) = self
-                .native_scroll
-                .as_ref()
-                .and_then(muxy_ui::native_scroll::NativeScrollView::forward_wheel)
+            && let Some(position) = self.renderer.forward_wheel()
         {
             self.native_position(position, cx);
             cx.stop_propagation();
@@ -1399,7 +1305,12 @@ impl TerminalPane {
         }
     }
 
-    fn validate_selection(&mut self) {
+    pub(super) fn validate_selection(&mut self) {
+        self.renderer.source_changed(self);
+        self.check_selection();
+    }
+
+    fn check_selection(&mut self) {
         if let Some(selection) = self.selection
             && !self
                 .displayed_grid()
@@ -1412,40 +1323,20 @@ impl TerminalPane {
     fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
         self.scroll.cancel_prompt();
         self.selection = (!selection.normalized().is_empty()).then_some(selection);
+        self.renderer.source_changed(self);
         self.selection_rows = self
             .displayed_grid()
             .map_or_else(Vec::new, |grid| selection.rows(grid));
         cx.notify();
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub(super) fn point_at(
         &self,
         position: runtime::Point<runtime::Pixels>,
         nearest: bool,
     ) -> Option<Point> {
-        let (bounds, cell) = self.geometry?;
-        let grid = self.displayed_grid()?;
-        let x = (position.x - bounds.origin.x) / cell.width;
-        let column = if nearest { x.round() } else { x.floor() }
-            .clamp(0.0, f32::from(grid.size.cols)) as u16;
-        let remainder = self.scroll.pixel_remainder(f32::from(cell.height));
-        let slide = self.slide.sampled();
-        let y = (position.y - bounds.origin.y - px(remainder) - cell.height * slide) / cell.height;
-        if slide > 0.0 && y < 0.0 && position.y >= bounds.origin.y {
-            return None;
-        }
-        let height = self.viewport.unwrap_or(grid.size).rows;
-        let last = height.saturating_sub(1) + u16::from(remainder < 0.0);
-        let visible = y.floor().clamp(0.0, f32::from(last)) as usize;
-        let index = self
-            .visible_start(grid)
-            .saturating_add(visible)
-            .min(grid.history.len() + grid.rows.len().saturating_sub(1));
-        Some(Point {
-            row: isize::try_from(index).ok()? - isize::try_from(grid.history.len()).ok()?,
-            column,
-        })
+        let mapped = self.pointer_at(position);
+        if nearest { mapped.nearest } else { mapped.text }
     }
 
     pub(crate) fn command_click(
@@ -1454,72 +1345,62 @@ impl TerminalPane {
         cx: &mut Context<Self>,
     ) {
         self.hover_link(position, true, cx);
+        self.open_hovered(cx);
+    }
+    fn open_hovered(&mut self, cx: &mut Context<Self>) -> bool {
         if let Some(target) = self.link_hover.target.clone() {
             self.stop_selecting();
             cx.emit(PaneEvent::OpenLink(target));
+            return true;
         }
+        false
     }
 
-    fn mouse_down(
+    fn press(
         &mut self,
-        event: &gpui::MouseDownEvent,
-        window: &mut Window,
+        event: TerminalMouse,
+        button: MouseButton,
+        clicks: usize,
         cx: &mut Context<Self>,
     ) {
-        if matches!(event.button, MouseButton::Navigate(_)) {
-            return;
-        }
-        self.focus.focus(window, cx);
-        cx.emit(PaneEvent::Focused);
-        self.reclaim_size(cx);
-        if event.button == MouseButton::Left && self.press_scrollbar(event.position, cx) {
-            self.stop_selecting();
-            cx.stop_propagation();
-            return;
-        }
-        if event.button == MouseButton::Left && event.modifiers.secondary(cx) {
-            self.hover_link(event.position, true, cx);
-            if let Some(target) = self.link_hover.target.clone() {
-                self.stop_selecting();
-                cx.emit(PaneEvent::OpenLink(target));
-                cx.stop_propagation();
-                return;
-            }
-        }
         if self.reports_mouse(event.modifiers.shift) {
             self.clear_selection();
             self.scroll.bottom();
-            if !self.held_buttons.contains(&event.button) {
-                self.held_buttons.push(event.button);
+            if !self.held_buttons.contains(&button) {
+                self.held_buttons.push(button);
             }
             self.send_mouse(
                 MouseAction::Press,
-                Some(event.button),
+                Some(button),
                 None,
-                event.position,
+                event.report,
                 event.modifiers,
                 cx,
             );
             cx.notify();
             return;
         }
-        if event.button == MouseButton::Right {
+        if button == MouseButton::Right {
             self.stop_selecting();
             cx.emit(PaneEvent::ContextMenu(event.position));
             cx.stop_propagation();
             return;
         }
-        if event.button != MouseButton::Left {
+        if button != MouseButton::Left {
             return;
         }
         self.clear_selection();
-        let Some(point) = self.point_at(event.position, event.click_count < 2) else {
+        let Some(point) = (if clicks < 2 {
+            event.nearest
+        } else {
+            event.text
+        }) else {
             return;
         };
         let Some(grid) = self.displayed_grid() else {
             return;
         };
-        let selection = match event.click_count {
+        let selection = match clicks {
             0 | 1 => Selection {
                 anchor: point,
                 head: point,
@@ -1527,55 +1408,31 @@ impl TerminalPane {
             2 => Selection::word(point, grid, &self.terminal.options.selection_word_chars),
             _ => Selection::row(point, grid),
         };
-        self.selecting = Some((selection, event.click_count));
+        self.selecting = Some((selection, clicks));
         self.select(selection, cx);
     }
 
-    pub(crate) fn mouse_move(&mut self, event: &gpui::MouseMoveEvent, cx: &mut Context<Self>) {
-        if !self.native_visible {
-            self.stop_selecting();
-            return;
-        }
-        if self
-            .geometry
-            .is_some_and(|(bounds, _)| bounds.contains(&event.position))
-        {
-            self.reclaim_size(cx);
-        }
-        if self.scrollbar_dragging() {
-            if event.pressed_button == Some(MouseButton::Left) {
-                self.drag_scrollbar(event.position, cx);
-            } else {
-                self.release_scrollbar(cx);
-            }
-            return;
-        }
-        self.hover_scrollbar(event.position, cx);
-        self.hover_link(
-            event.position,
-            event.modifiers.secondary(cx) && event.pressed_button.is_none(),
-            cx,
-        );
+    fn motion(&mut self, event: TerminalMouse, held: Option<MouseButton>, cx: &mut Context<Self>) {
         if self.reports_mouse(event.modifiers.shift) && self.selecting.is_none() {
             if !self.held_buttons.is_empty()
-                || (event.pressed_button.is_none() && self.contains_mouse(event.position))
+                || (held.is_none() && event.report.is_some_and(|r| r.inside))
             {
                 self.send_mouse(
                     MouseAction::Motion,
                     self.held_buttons.last().copied(),
                     None,
-                    event.position,
+                    event.report,
                     event.modifiers,
                     cx,
                 );
             }
             return;
         }
-        if event.pressed_button != Some(MouseButton::Left) {
+        if held != Some(MouseButton::Left) {
             self.stop_selecting();
             return;
         }
-        self.extend_selection(event.position, cx);
+        self.extend_mapped(event, cx);
         self.selection_pointer = self.selecting.map(|_| event.position);
         self.schedule_selection_scroll(cx);
     }
@@ -1585,10 +1442,17 @@ impl TerminalPane {
         position: runtime::Point<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
+        self.extend_mapped(self.pointer_at(position), cx);
+    }
+    fn extend_mapped(&mut self, event: TerminalMouse, cx: &mut Context<Self>) {
         let Some((anchor, clicks)) = self.selecting else {
             return;
         };
-        let Some(point) = self.point_at(position, clicks < 2) else {
+        let Some(point) = (if clicks < 2 {
+            event.nearest
+        } else {
+            event.text
+        }) else {
             return;
         };
         let Some(grid) = self.displayed_grid() else {
@@ -1686,31 +1550,23 @@ impl TerminalPane {
         changed
     }
 
-    fn mouse_up(&mut self, event: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if self.held_buttons.contains(&event.button) {
-            self.held_buttons.retain(|button| *button != event.button);
+    fn release(&mut self, event: TerminalMouse, button: MouseButton, cx: &mut Context<Self>) {
+        if self.held_buttons.contains(&button) {
+            self.held_buttons.retain(|held| *held != button);
             self.send_mouse(
                 MouseAction::Release,
-                Some(event.button),
+                Some(button),
                 None,
-                event.position,
+                event.report,
                 event.modifiers,
                 cx,
             );
             return;
         }
-        if event.button != MouseButton::Left || self.release_scrollbar(cx) {
+        if button != MouseButton::Left {
             return;
         }
         let completed_selection = self.selecting.is_some();
-        self.mouse_move(
-            &gpui::MouseMoveEvent {
-                position: event.position,
-                pressed_button: Some(MouseButton::Left),
-                modifiers: event.modifiers,
-            },
-            cx,
-        );
         self.stop_selecting();
         self.settle_scroll(cx);
         if completed_selection
@@ -2143,75 +1999,51 @@ impl TerminalPane {
 
 impl Render for TerminalPane {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let _span = crate::profiler::span(crate::profiler::Metric::TerminalRender);
+        let _span = <grid::Profiler as muxy_ui::terminal::TerminalProfiler>::span(
+            muxy_ui::terminal::ProfileSpan::TerminalRender,
+        );
         #[cfg(test)]
         {
             self.render_count += 1;
         }
-        #[cfg(target_os = "macos")]
-        self.setup_native_scroll(window, cx);
-        let secondary = window.modifiers().secondary(cx);
-        self.hover_link(window.mouse_position(), secondary, cx);
-        let palette = self.palette;
-        v_flex()
-            .id("terminal-pane")
+        self.refresh_style();
+        if self.graphics.is_none() && self.grid.is_some() {
+            self.refresh_images(cx);
+        }
+        let style = self.style.clone();
+        let radius = Radius::px(f32::from(self.corner_radius));
+        let background = Color {
+            a: if self.terminal.options.background_opacity_cells {
+                0.0
+            } else {
+                self.background_alpha()
+            },
+            ..muxy_ui::color::rgb(self.appearance.palette.background)
+        };
+        TerminalGrid::new(&style, "terminal-pane", self, window, cx)
+            .children(find::bar(self, cx))
+            .children(super::insert_path::popover(self, cx))
+            .finish()
             .role(runtime::Role::MultilineTextInput)
-            .aria_label(tr!("Terminal"))
-            .aria_read_only(true)
-            .debug_selector(|| "terminal-pane".to_owned())
-            .track_focus(&self.focus)
-            .size_full()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
-            .overflow_hidden()
-            .rounded_b(self.corner_radius)
+            .label(tr!("Terminal"))
+            .read_only(true)
+            .test_selector(|| "terminal-pane".to_owned())
+            .fill()
+            .min_width(px(0.0))
+            .min_height(px(0.0))
+            .clip(true)
+            .radius_on(Sides::BOTTOM, radius)
             .when(!self.below_header, |pane| {
-                pane.rounded_t(self.corner_radius)
+                pane.radius_on(Sides::TOP, radius)
             })
-            .bg(gpui::Rgba {
-                a: if self.terminal.options.background_opacity_cells {
-                    0.0
-                } else {
-                    self.background_alpha()
-                },
-                ..gpui::rgb(palette.background)
-            })
-            .map(|mut pane| {
-                for button in MouseButton::all() {
-                    pane = pane
-                        .on_mouse_down(button, cx.listener(Self::mouse_down))
-                        .on_mouse_up(button, cx.listener(Self::mouse_up))
-                        .on_mouse_up_out(button, cx.listener(Self::mouse_up));
-                }
-                pane
-            })
+            .background(background)
             .key_context(self.key_context())
             .on_action(cx.listener(|pane, _: &CloseFind, window, cx| {
                 pane.close_find(window, cx);
                 cx.stop_propagation();
             }))
             .when(self.link_hover.target.is_some(), |pane| {
-                pane.cursor_pointer()
-            })
-            .on_modifiers_changed(cx.listener(
-                |pane, event: &runtime::ModifiersChangedEvent, window, cx| {
-                    pane.hover_link(window.mouse_position(), event.modifiers.secondary(cx), cx);
-                },
-            ))
-            .when(self.state == PaneState::Live, |pane| {
-                pane.drag_over::<runtime::ExternalPaths>(move |style, _, _, _| {
-                    style
-                        .border_1()
-                        .border_color(muxy_ui::color::rgb(palette.cursor))
-                })
-                .on_drop(cx.listener(
-                    |pane, paths: &runtime::ExternalPaths, window, cx| {
-                        pane.focus.focus(window, cx);
-                        cx.emit(PaneEvent::Focused);
-                        pane.drop_paths(paths.paths(), cx);
-                        cx.stop_propagation();
-                    },
-                ))
+                pane.cursor(Cursor::PointingHand)
             })
             .on_action(
                 cx.listener(|pane, _: &muxy_ui::text_input::SelectAll, _, cx| {
@@ -2221,25 +2053,11 @@ impl Render for TerminalPane {
             )
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::paste))
-            .on_scroll(cx.listener(|pane, event: &gpui::ScrollEvent, _, cx| {
-                pane.mouse_wheel(event, cx);
-            }))
             .on_action(
                 cx.listener(|pane, _: &crate::views::workspace::ScrollToBottom, _, cx| {
                     pane.scroll_to_bottom(cx);
                     cx.stop_propagation();
                 }),
-            )
-            .on_key_down(cx.listener(Self::terminal_key_down))
-            .on_key_up(cx.listener(Self::terminal_key_up))
-            .children(find::bar(self, cx))
-            .children(super::insert_path::popover(self, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
-                    .child(element::terminal(cx.entity(), &palette)),
             )
     }
 }

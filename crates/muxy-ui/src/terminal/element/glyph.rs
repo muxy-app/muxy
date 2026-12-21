@@ -1,5 +1,5 @@
+use crate::runtime::{Bounds, Color, Pixels, point, px};
 use gpui::PathBuilder;
-use muxy_ui::runtime::{Bounds, Color, Pixels, point, px};
 
 use super::{box_drawing::STROKES, dots, layers::Paths};
 
@@ -241,8 +241,8 @@ fn strokes(
 
 #[cfg(test)]
 mod tests {
-    use muxy_ui::color::hsla;
-    use muxy_ui::runtime::{Bounds, point, px, size};
+    use crate::color::hsla;
+    use crate::runtime::{Bounds, point, px, size};
 
     use super::{Paths, prepare};
 

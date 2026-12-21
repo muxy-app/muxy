@@ -298,7 +298,7 @@ fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
 
 #[gpui::test]
 fn composition_preedit_stays_local_and_commit_sends_utf8_once(cx: &mut TestAppContext) {
-    use gpui::EntityInputHandler;
+    use muxy_ui::terminal::TerminalInput as _;
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let pane = live_pane(cx);
         pane.focus.focus(window, cx);
@@ -1197,4 +1197,134 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
         vec![muxy_app_core::opener::Target::Url("https://example.com/".into()); 2],
         "only the valid link opens, with or without mouse reporting"
     );
+}
+
+#[cfg(target_os = "macos")]
+impl TerminalPane {
+    pub(crate) fn check_picture(&self) {
+        assert!(self.renderer.has_frame(9, 2));
+        assert_eq!(
+            self.displayed_grid()
+                .expect("grid")
+                .graphics
+                .placements
+                .len(),
+            1
+        );
+    }
+
+    pub(crate) fn check_thumb(&self, cx: &runtime::App) {
+        assert!(
+            self.scrollbar_thumb(cx.background_executor().now())
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn refreshing_find_discards_a_history_selection_before_the_page_arrives() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    let requests = record(&pane, cx, history_request);
+    pane.update(cx, |pane, cx| {
+        attach_screen(pane, ServerId::local());
+        pane.terminal.options.scroll_on_output = false;
+        pane.scroll_to(2.0, cx);
+        pane.select(
+            Selection {
+                anchor: Point { row: -1, column: 0 },
+                head: Point { row: 0, column: 2 },
+            },
+            cx,
+        );
+        assert!(pane.selection.is_some());
+        cx.write_to_clipboard(runtime::ClipboardItem::new_string("keep".into()));
+    });
+    cx.simulate_input("alpha");
+    cx.run_until_parked();
+    let request = *requests.borrow().last().expect("replacement page");
+    pane.update(cx, |pane, cx| {
+        assert!(pane.scroll.expects(request));
+        assert!(pane.displayed_grid().unwrap().history.is_empty());
+        assert!(pane.selection.is_none());
+        let grid = pane.grid.as_ref().unwrap();
+        pane.apply(
+            &ScreenFrame {
+                size: grid.size,
+                cursor: grid.cursor,
+                seq: 1,
+                reset: false,
+                graphics: None,
+                rows: vec![row(0, "new output")],
+                modes: Modes::default(),
+            },
+            cx,
+        );
+        assert!(pane.scroll.expects(request));
+        pane.copy_selection(cx);
+        assert_eq!(
+            cx.read_from_clipboard().unwrap().text().as_deref(),
+            Some("keep")
+        );
+        assert!(pane.selection.is_none());
+    });
+}
+
+#[test]
+fn the_motion_that_ends_a_shift_selection_is_not_reported() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(|_, cx| live_pane(cx));
+    cx.run_until_parked();
+    let reported = record(&pane, cx, mouse_event);
+    let (bounds, cell) = pane.update(cx, |pane, _| {
+        pane.input_modes.mouse_tracking = true;
+        pane.geometry.unwrap()
+    });
+    let at = |x| bounds.origin + point(cell.width * x, cell.height * 0.5);
+    cx.simulate_mouse_down(
+        at(1.),
+        MouseButton::Left,
+        runtime::Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    assert!(pane.read_with(cx, |pane, _| pane.selecting.is_some()));
+    cx.simulate_mouse_move(at(3.), None, runtime::Modifiers::default());
+    assert!(pane.read_with(cx, |pane, _| pane.selecting.is_none()));
+    assert_eq!(*reported.borrow(), []);
+    cx.simulate_mouse_move(at(4.), None, runtime::Modifiers::default());
+    assert_eq!(reported.borrow().len(), 1);
+    assert_eq!(reported.borrow()[0].action, MouseAction::Motion);
+}
+
+#[test]
+fn jumping_to_a_match_drops_selection_if_the_frozen_view_omits_stale_history() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    pane.update(cx, |pane, cx| {
+        pane.select(
+            Selection {
+                anchor: Point { row: -1, column: 0 },
+                head: Point { row: 0, column: 2 },
+            },
+            cx,
+        );
+        assert!(pane.selection.is_some());
+        let grid = pane.grid.as_mut().unwrap();
+        grid.history_fresh = false;
+        let results = &mut pane.find.as_mut().unwrap().results;
+        results.total_rows = grid.history_total;
+        results.matches = vec![muxy_protocol::SearchMatch {
+            row: 0,
+            start: 0,
+            end: 1,
+        }];
+        results.current = Some(0);
+        pane.reveal_match(cx);
+        assert!(pane.scroll.view.as_ref().unwrap().history.is_empty());
+        assert!(pane.selection.is_none());
+    });
 }

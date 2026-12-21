@@ -1,8 +1,8 @@
-use muxy_protocol::{Run, Size};
-use muxy_ui::color::rgb;
-use muxy_ui::runtime::{self, Bounds, Color, Pixels, point, px, size};
+use super::{GridLimits, Size, TerminalStyle, cache::Raw as Run};
+use crate::color::rgb;
+use crate::runtime::{self, Bounds, Color, Pixels, point, px, size};
 
-use super::{Palette, TerminalPane, push_quad, viewport_size};
+use super::{Palette, push_quad, viewport_size};
 
 #[derive(Clone, Copy)]
 pub(super) struct Frame {
@@ -11,24 +11,25 @@ pub(super) struct Frame {
     pub(super) grid: Bounds<Pixels>,
     pub(super) viewport: Size,
     cell: runtime::Size<Pixels>,
-    color: muxy_app_core::settings::PaddingColor,
+    color: super::super::PaddingColor,
 }
 
 impl Frame {
     pub(super) fn configured(
         outer: Bounds<Pixels>,
         cell: runtime::Size<Pixels>,
-        options: &muxy_app_core::settings::TerminalOptions,
+        options: &TerminalStyle,
+        limits: GridLimits,
         scale: f32,
     ) -> Self {
         let mut content = Bounds::new(
-            outer.origin + point(px(options.padding_x[0]), px(options.padding_y[0])),
+            outer.origin + point(options.padding_x[0], options.padding_y[0]),
             size(
-                (outer.size.width - px(options.padding_x.iter().sum())).max(px(0.0)),
-                (outer.size.height - px(options.padding_y.iter().sum())).max(px(0.0)),
+                (outer.size.width - (options.padding_x[0] + options.padding_x[1])).max(px(0.0)),
+                (outer.size.height - (options.padding_y[0] + options.padding_y[1])).max(px(0.0)),
             ),
         );
-        let viewport = viewport_size(content.size, cell);
+        let viewport = viewport_size(content.size, cell, limits);
         if options.padding_balance {
             let remainder = size(
                 (content.size.width - cell.width * f32::from(viewport.cols)).max(px(0.0)),
@@ -54,29 +55,7 @@ impl Frame {
         }
     }
 
-    pub(super) fn backgrounds(
-        self,
-        view: &TerminalPane,
-        palette: &Palette,
-    ) -> Vec<(Bounds<Pixels>, Color)> {
-        let mut quads = Vec::new();
-        if self.color == muxy_app_core::settings::PaddingColor::Background {
-            return quads;
-        }
-        let Some(grid) = view.displayed_grid() else {
-            return quads;
-        };
-        let start = view.visible_start(grid);
-        let remainder = view.scroll.pixel_remainder(f32::from(self.cell.height));
-        for row in 0..=self.viewport.rows {
-            if let Some(runs) = grid.content_row(start + usize::from(row)) {
-                self.extend_row(runs, row, remainder, palette, &mut quads);
-            }
-        }
-        quads
-    }
-
-    fn extend_row(
+    pub(super) fn extend_row(
         self,
         runs: &[Run],
         row: u16,
@@ -84,13 +63,16 @@ impl Frame {
         palette: &Palette,
         quads: &mut Vec<(Bounds<Pixels>, Color)>,
     ) {
+        if self.color == super::super::PaddingColor::Background {
+            return;
+        }
         let top = self.grid.top() + self.cell.height * f32::from(row) + px(remainder);
         let bottom = top + self.cell.height;
         if top >= self.grid.bottom() || bottom <= self.grid.top() {
             return;
         }
         let vertical = (top <= self.grid.top() || bottom >= self.grid.bottom())
-            && (self.color == muxy_app_core::settings::PaddingColor::ExtendAlways
+            && (self.color == super::super::PaddingColor::ExtendAlways
                 || extend_vertical(runs, self.viewport.cols, palette));
         let mut column = 0_u16;
         for run in runs {
@@ -99,11 +81,7 @@ impl Frame {
                 continue;
             }
             let (foreground, background) = palette.style(run.style);
-            let color = if run.text.starts_with('█') {
-                foreground
-            } else {
-                background
-            };
+            let color = if run.block { foreground } else { background };
             if color != palette.background && (vertical || column == 0 || end == self.viewport.cols)
             {
                 let left = if column == 0 {
@@ -166,8 +144,7 @@ fn extend_vertical(runs: &[Run], cols: u16, palette: &Palette) -> bool {
         if run.width == 0 {
             continue;
         }
-        if palette.resolve(run.style.bg, palette.background) == palette.background
-            || has_powerline(run)
+        if palette.resolve(run.style.bg, palette.background) == palette.background || run.powerline
         {
             return false;
         }
@@ -179,33 +156,38 @@ fn extend_vertical(runs: &[Run], cols: u16, palette: &Palette) -> bool {
     false
 }
 
-fn has_powerline(run: &Run) -> bool {
-    run.text.chars().any(|character| {
+pub(super) fn has_powerline(text: &str) -> bool {
+    !text.is_ascii() && text.chars().any(|character| {
         matches!(character, '\u{e0b0}'..='\u{e0c8}' | '\u{e0ca}' | '\u{e0cc}'..='\u{e0d2}' | '\u{e0d4}')
     })
 }
 
-pub(super) fn screen_background<'a>(
-    rows: impl IntoIterator<Item = &'a [Run]>,
-    size: Size,
-    palette: &Palette,
-) -> Option<u32> {
-    let mut edges: Vec<(u32, u32)> = Vec::new();
-    let mut samples = 0_u32;
-    for runs in rows.into_iter().take(usize::from(size.rows)) {
-        for column in [0, size.cols.saturating_sub(1)] {
+#[derive(Default)]
+pub(super) struct Header {
+    edges: Vec<(u32, u32)>,
+    samples: u32,
+}
+impl Header {
+    pub(super) fn sample(&mut self, runs: &[Run], cols: u16, palette: &Palette) {
+        for column in [0, cols.saturating_sub(1)] {
             let color = background_at(runs, column, palette);
-            match edges.iter_mut().find(|(candidate, _)| *candidate == color) {
+            match self
+                .edges
+                .iter_mut()
+                .find(|(candidate, _)| *candidate == color)
+            {
                 Some((_, count)) => *count += 1,
-                None => edges.push((color, 1)),
+                None => self.edges.push((color, 1)),
             }
-            samples += 1;
+            self.samples += 1;
         }
     }
-    edges
-        .into_iter()
-        .find(|&(color, count)| count * 2 > samples && color != palette.background)
-        .map(|(color, _)| color)
+    pub(super) fn finish(self, palette: &Palette) -> Option<u32> {
+        self.edges
+            .into_iter()
+            .find(|&(color, count)| count * 2 > self.samples && color != palette.background)
+            .map(|(color, _)| color)
+    }
 }
 
 fn background_at(runs: &[Run], column: u16, palette: &Palette) -> u32 {
@@ -222,13 +204,14 @@ fn background_at(runs: &[Run], column: u16, palette: &Palette) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use muxy_protocol::{Color, Style};
+    use super::super::{PaletteColor as Color, Style};
 
     use super::*;
 
     fn run(text: &str, style: Style) -> Run {
         Run {
-            text: text.into(),
+            block: text.starts_with('█'),
+            powerline: has_powerline(text),
             width: u16::try_from(text.chars().count()).unwrap_or(u16::MAX),
             style,
         }
@@ -242,17 +225,18 @@ mod tests {
     }
 
     fn background(rows: &[Vec<Run>], cols: u16) -> Option<u32> {
-        let size = Size {
-            cols,
-            rows: u16::try_from(rows.len()).unwrap_or(u16::MAX),
-        };
-        screen_background(rows.iter().map(Vec::as_slice), size, &Palette::new(true))
+        let mut header = Header::default();
+        let palette = Palette::new(true);
+        for row in rows {
+            header.sample(row, cols, &palette);
+        }
+        header.finish(&palette)
     }
 
     #[test]
     fn a_full_screen_app_gives_the_color_its_rows_start_and_end_in() {
-        let main = on(Color::Rgb(0x26, 0x26, 0x24));
-        let panel = on(Color::Rgb(0x1e, 0x1e, 0x1e));
+        let main = on(Color::Rgb(0x26_26_24));
+        let panel = on(Color::Rgb(0x1e_1e_1e));
         let rows = [
             vec![run(" ", main), run(" Greeting     ", panel), run(" ", main)],
             vec![run(" ", main), run("  Hi! a long  ", panel), run(" ", main)],
@@ -265,7 +249,7 @@ mod tests {
     #[test]
     fn inverse_text_counts_its_foreground_as_the_background() {
         let inverse = Style {
-            fg: Color::Rgb(0xaa, 0xbb, 0xcc),
+            fg: Color::Rgb(0xaa_bb_cc),
             inverse: true,
             ..Style::default()
         };
@@ -278,8 +262,8 @@ mod tests {
 
     #[test]
     fn a_screen_whose_edges_are_the_terminal_background_keeps_it() {
-        let blue = on(Color::Rgb(0x10, 0x20, 0x30));
-        let red = on(Color::Rgb(0x90, 0x10, 0x10));
+        let blue = on(Color::Rgb(0x10_20_30));
+        let red = on(Color::Rgb(0x90_10_10));
         for rows in [
             vec![vec![run("$ ls", Style::default())], Vec::new()],
             vec![vec![run("    ", blue)], Vec::new()],
@@ -298,8 +282,8 @@ mod tests {
 
     #[test]
     fn runs_wider_than_the_screen_count_only_what_shows() {
-        let blue = on(Color::Rgb(0x10, 0x20, 0x30));
-        let red = on(Color::Rgb(0x90, 0x10, 0x10));
+        let blue = on(Color::Rgb(0x10_20_30));
+        let red = on(Color::Rgb(0x90_10_10));
         let rows = [vec![run("  ", blue), run("  ", red)]];
         assert_eq!(background(&rows, 2), Some(0x10_20_30));
     }

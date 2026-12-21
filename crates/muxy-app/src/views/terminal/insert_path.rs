@@ -2,7 +2,6 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gpui::{InteractiveElement, ParentElement, deferred, div};
 use muxy_protocol::ServerPath;
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
@@ -13,6 +12,7 @@ use muxy_ui::runtime::{
     AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Task, Window,
 };
 use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::{Stack, terminal::TerminalInput};
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
 use crate::l10n::tr;
@@ -363,7 +363,7 @@ impl TerminalPane {
 pub(super) fn popover(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option<AnyElement> {
     let open = pane.insert_path.as_ref()?;
     open.anchor.set(pane.composition_bounds());
-    let content = div()
+    let content = Stack::block(&pane.style)
         .capture_action(
             cx.listener(|pane, _: &muxy_ui::text_input::Backspace, _, cx| {
                 pane.backspace_in_filter(cx);
@@ -376,5 +376,5 @@ pub(super) fn popover(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Op
         muxy_ui::popover::anchored_popover(open.anchor.clone(), content, move |window, cx| {
             let _ = owner.update(cx, |pane, cx| pane.close_insert_path(true, window, cx));
         });
-    Some(deferred(popover).with_priority(1).into_any_element())
+    Some(muxy_ui::popover::defer(popover, 1))
 }

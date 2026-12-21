@@ -1,8 +1,2 @@
 src/model/tests/commands.rs 1
 src/profiler/element.rs 1
-src/views/terminal/element.rs 20
-src/views/terminal/element/images.rs 2
-src/views/terminal/element/layers.rs 8
-src/views/terminal/element/shade.rs 1
-src/views/terminal/ime.rs 5
-src/views/terminal/pane.rs 1

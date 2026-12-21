@@ -246,7 +246,7 @@ mod tests {
 
     #[test]
     fn every_bundled_theme_meets_the_contrast_standard() -> std::io::Result<()> {
-        use crate::views::terminal::contrast::{contrast, is_dark};
+        use muxy_ui::terminal::contrast::{contrast, is_dark};
         let mut failures = Vec::new();
         for (name, scheme) in assets::themes()? {
             let background = scheme.background.map(|color| u32::from(color) >> 8);

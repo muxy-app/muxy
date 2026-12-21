@@ -486,6 +486,12 @@ impl std::fmt::Debug for PopoverSurface {
     }
 }
 
+pub fn defer(popover: AnyElement, priority: usize) -> AnyElement {
+    gpui::deferred(popover)
+        .with_priority(priority)
+        .into_any_element()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

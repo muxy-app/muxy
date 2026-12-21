@@ -1,3 +1,4 @@
+mod terminal;
 mod web;
 
 use std::collections::VecDeque;
@@ -214,9 +215,13 @@ impl Screens<'_> {
     }
 
     fn capture_window(&mut self, name: &str, handle: runtime::AnyWindowHandle) {
+        self.capture_after(name, handle, Duration::from_millis(500));
+    }
+
+    fn capture_after(&mut self, name: &str, handle: runtime::AnyWindowHandle, delay: Duration) {
         name.clone_into(&mut self.scene);
         self.draw_window(handle);
-        self.cx.advance_clock(Duration::from_millis(500));
+        self.cx.advance_clock(delay);
         self.draw_window(handle);
         let path = self.folder.join(format!("{name}-{}.png", self.scheme));
         let image = self.cx.capture_screenshot(handle).expect("Metal frame");
@@ -676,6 +681,7 @@ impl Screens<'_> {
 }
 
 enum Suite {
+    Terminal(InterfaceSize, &'static str),
     General,
     Shell,
     Scaled(InterfaceSize, &'static str),
@@ -689,6 +695,9 @@ fn render_screens() {
     std::fs::create_dir_all(&folder).expect("screenshot directory");
     for (scheme, suite) in ["dark", "light"].into_iter().flat_map(|scheme| {
         [
+            Suite::Terminal(InterfaceSize::Regular, "regular"),
+            Suite::Terminal(InterfaceSize::Large, "large"),
+            Suite::Terminal(InterfaceSize::Huge, "huge"),
             Suite::Scaled(InterfaceSize::Large, "large"),
             Suite::Scaled(InterfaceSize::Huge, "huge"),
             Suite::General,
@@ -703,7 +712,7 @@ fn render_screens() {
         let mut server = servers::entry(remote, "Build server");
         server.identity_file = Some("/home/dev/.ssh/id_ed25519".into());
         let (mut boot, requests, _remotes) = remote_boot(state, vec![server]);
-        if let Suite::Scaled(size, _) = suite {
+        if let Suite::Scaled(size, _) | Suite::Terminal(size, _) = suite {
             boot.settings.appearance.interface_size = size;
         }
         boot.settings.appearance.agents_panel_visible = false;
@@ -743,6 +752,7 @@ fn render_screens() {
             );
         });
         match suite {
+            Suite::Terminal(_, scale) => screens.terminal_scenes(panes, scale),
             Suite::Shell => screens.shell(tab, panes),
             Suite::Scaled(_, scale) => screens.scaled_shell(tab, scale),
             Suite::Web => screens.browser_and_webview(),

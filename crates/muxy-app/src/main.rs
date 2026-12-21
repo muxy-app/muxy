@@ -70,9 +70,7 @@ mod views {
     pub(crate) mod terminal {
         pub(crate) mod clipboard;
         pub(crate) mod colors;
-        pub(crate) mod contrast;
         pub(crate) mod cursor;
-        pub(crate) mod element;
         pub(crate) mod find;
         pub(crate) mod ime;
         pub(crate) mod input;
@@ -80,7 +78,6 @@ mod views {
         pub(crate) mod links;
         pub(crate) mod pane;
         pub(crate) mod scroll;
-        pub(crate) mod scrollbar;
         pub(crate) mod selection;
         pub(crate) mod slide;
         pub(crate) mod swipe;

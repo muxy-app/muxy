@@ -1,9 +1,11 @@
+use super::{Counter, TerminalProfiler};
+use crate::runtime::{Bounds, Color, Pixels, Window};
 use gpui::{Path, fill};
-use muxy_ui::runtime::{Bounds, Color, Pixels, Window};
 
 #[derive(Default)]
 pub(super) struct Paths {
     groups: Vec<PathGroup>,
+    dots: Vec<(Bounds<Pixels>, Color)>,
 }
 
 struct PathGroup {
@@ -12,8 +14,8 @@ struct PathGroup {
 }
 
 enum Shapes {
-    Paths(Vec<(Path, Color)>),
-    Dots(Vec<(Bounds<Pixels>, Color)>),
+    Path(Path, Color),
+    Dots(std::ops::Range<usize>),
 }
 
 impl Paths {
@@ -25,47 +27,56 @@ impl Paths {
     pub(super) fn push(&mut self, path: (Path, Color)) {
         self.groups.push(PathGroup {
             bounds: None,
-            shapes: Shapes::Paths(vec![path]),
+            shapes: Shapes::Path(path.0, path.1),
         });
     }
 
     pub(super) fn dots(
         &mut self,
         bounds: Option<Bounds<Pixels>>,
-        dots: Vec<(Bounds<Pixels>, Color)>,
+        dots: impl IntoIterator<Item = (Bounds<Pixels>, Color)>,
     ) {
+        let start = self.dots.len();
+        self.dots.extend(dots);
+        let end = self.dots.len();
+        if start == end {
+            return;
+        }
         if let Some(previous) = self.groups.last_mut()
-            && let Shapes::Dots(previous_dots) = &mut previous.shapes
+            && let Shapes::Dots(range) = &mut previous.shapes
             && let Some(previous_bounds) = &mut previous.bounds
             && let Some(bounds) = bounds
             && !previous_bounds.intersects(&bounds)
         {
             *previous_bounds = previous_bounds.union(&bounds);
-            previous_dots.extend(dots);
+            range.end = end;
             return;
         }
         self.groups.push(PathGroup {
             bounds,
-            shapes: Shapes::Dots(dots),
+            shapes: Shapes::Dots(start..end),
         });
     }
 
-    pub(super) fn paint(&self, color: Option<Color>, layered: bool, window: &mut Window) {
+    pub(super) fn paint<P: TerminalProfiler>(
+        &self,
+        color: Option<Color>,
+        layered: bool,
+        window: &mut Window,
+    ) {
         let clip = window.content_mask().bounds;
         for group in &self.groups {
             if group.bounds.is_some_and(|bounds| !bounds.intersects(&clip)) {
                 continue;
             }
             let paint = |window: &mut Window| match &group.shapes {
-                Shapes::Paths(paths) => {
-                    crate::profiler::count(crate::profiler::Metric::PaintPaths, paths.len());
-                    for (path, original) in paths {
-                        window.paint_path(path.clone(), color.unwrap_or(*original));
-                    }
+                Shapes::Path(path, original) => {
+                    P::count(Counter::PaintPaths, 1);
+                    window.paint_path(path.clone(), color.unwrap_or(*original));
                 }
                 Shapes::Dots(dots) => {
                     let mut painted = 0;
-                    for &(bounds, original) in dots {
+                    for &(bounds, original) in &self.dots[dots.clone()] {
                         if !bounds.intersects(&clip) {
                             continue;
                         }
@@ -75,11 +86,11 @@ impl Paths {
                                 .corner_radii(bounds.size.width / 2.0),
                         );
                     }
-                    crate::profiler::count(crate::profiler::Metric::PaintDots, painted);
+                    P::count(Counter::PaintDots, painted);
                 }
             };
             if layered && group.bounds.is_some() {
-                crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
+                P::count(Counter::PaintLayers, 1);
                 window.paint_layer(paint);
             } else {
                 paint(window);
@@ -88,13 +99,13 @@ impl Paths {
     }
 }
 
-pub(super) fn quads(
+pub(super) fn quads<P: TerminalProfiler>(
     mut quads: &[(Bounds<Pixels>, Color)],
     opacity: f32,
     layered: bool,
     window: &mut Window,
 ) {
-    crate::profiler::count(crate::profiler::Metric::PaintQuads, quads.len());
+    P::count(Counter::PaintQuads, quads.len());
     while !quads.is_empty() {
         let count = if layered {
             disjoint_prefix(quads)
@@ -109,7 +120,7 @@ pub(super) fn quads(
             }
         };
         if layered {
-            crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
+            P::count(Counter::PaintLayers, 1);
             window.paint_layer(paint);
         } else {
             paint(window);
@@ -175,14 +186,14 @@ impl QuadLayers {
         }
     }
 
-    pub(super) fn paint(
+    pub(super) fn paint<P: TerminalProfiler>(
         &self,
         quads: &[(Bounds<Pixels>, Color)],
         color: Option<Color>,
         layered: bool,
         window: &mut Window,
     ) {
-        crate::profiler::count(crate::profiler::Metric::PaintQuads, quads.len());
+        P::count(Counter::PaintQuads, quads.len());
         if !layered {
             for &(bounds, original) in quads {
                 window.paint_quad(fill(bounds, color.unwrap_or(original)));
@@ -194,7 +205,7 @@ impl QuadLayers {
             if !layer.bounds.intersects(&clip) {
                 continue;
             }
-            crate::profiler::count(crate::profiler::Metric::PaintLayers, 1);
+            P::count(Counter::PaintLayers, 1);
             window.paint_layer(|window| {
                 for &index in &layer.indices {
                     let (bounds, original) = quads[index];

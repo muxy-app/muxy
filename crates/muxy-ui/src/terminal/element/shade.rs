@@ -1,18 +1,18 @@
 use std::{collections::BTreeMap, sync::Arc};
 
-use muxy_ui::runtime::{self, Bounds, Color, Pixels, RenderImage, Window, px};
+use crate::runtime::{self, Bounds, Pixels, RenderImage, Window, px};
 
 #[derive(Clone, Copy)]
 pub(super) struct Shade {
     pub(super) bounds: Bounds<Pixels>,
-    pub(super) color: Color,
+    pub(super) color: u32,
     pub(super) density: u8,
 }
 
 pub(super) fn prepare(
     text: &str,
     bounds: Bounds<Pixels>,
-    color: Color,
+    color: u32,
     shades: &mut Vec<Shade>,
 ) -> bool {
     let density = match text {
@@ -84,7 +84,7 @@ impl Textures {
                     (f32::from(bounds.left()) * scale).round().rem_euclid(2.0) as u32,
                     (f32::from(bounds.top()) * scale).round().rem_euclid(2.0) as u32,
                 ],
-                color: u32::from(gpui::Rgba::from(shade.color)),
+                color: shade.color,
                 density: shade.density,
             };
             if key.width == 0 || key.height == 0 {
@@ -138,5 +138,46 @@ pub(super) fn paint(sprites: &[Sprite], window: &mut Window) {
             0,
             false,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::{point, size};
+
+    #[test]
+    fn clipped_shades_preserve_packed_channels_and_physical_phase() {
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(2.), px(2.)));
+        let clip = Bounds::new(point(px(0.5), px(0.5)), size(px(1.), px(1.)));
+        let mut textures = Textures::default();
+        for r in 0..=u8::MAX {
+            let [g, b, a] = [
+                r.rotate_left(2),
+                r.wrapping_add(68),
+                if r % 2 == 0 { 255 } else { 127 },
+            ];
+            let mut shades = Vec::new();
+            assert!(prepare(
+                "░",
+                bounds,
+                u32::from_be_bytes([r, g, b, a]),
+                &mut shades
+            ));
+            let full = textures.prepare(&shades, bounds, 2.);
+            let cropped = textures.prepare(&shades, clip, 2.);
+            let pixels = full[0].image.as_bytes(0).expect("full shade");
+            let crop = cropped[0].image.as_bytes(0).expect("clipped shade");
+            let mut opaque = 0;
+            for (i, &pixel) in crop.as_chunks::<4>().0.iter().enumerate() {
+                let offset = ((i / 2 + 1) * 4 + i % 2 + 1) * 4;
+                assert_eq!(pixel, &pixels[offset..offset + 4]);
+                if pixel[3] != 0 {
+                    assert_eq!(pixel, [b, g, r, a]);
+                    opaque += 1;
+                }
+            }
+            assert_eq!(opaque, 1);
+        }
     }
 }

@@ -1,7 +1,7 @@
 use super::*;
-use gpui::EntityInputHandler;
 use muxy_protocol::{KeyAction, TerminalInput};
 use muxy_ui::runtime::{self, ClipboardItem, Image};
+use muxy_ui::terminal::TerminalInput as _;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {

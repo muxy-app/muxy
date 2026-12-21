@@ -2,9 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use super::super::{
+    GraphicImage, Graphics, ImageFrame, ImagePixels, Playback, PlaybackState, SharedPixels,
+};
+use crate::runtime::{self, Bounds, Pixels, Point, RenderImage, Window, point, px, size};
 use gpui::ContentMask;
-use muxy_protocol::{GraphicImage, Graphics, ImageFrame, Playback, PlaybackState};
-use muxy_ui::runtime::{self, Bounds, Pixels, Point, RenderImage, Window, point, px, size};
 
 type FrameKey = (u32, u64);
 
@@ -53,7 +55,7 @@ pub(crate) struct Conversion {
 
 enum Source {
     Inline(Arc<[u8]>),
-    Shared(String),
+    Shared(Arc<dyn SharedPixels>),
 }
 
 pub(crate) struct Converted {
@@ -66,15 +68,9 @@ impl Conversion {
     pub(crate) fn run(self) -> Converted {
         let texture = match &self.source {
             Source::Inline(rgba) => Some(texture(self.width, self.height, rgba)),
-            Source::Shared(name) => (self.width as usize)
-                .checked_mul(self.height as usize)
-                .and_then(|pixels| pixels.checked_mul(4))
-                .and_then(|len| {
-                    muxy_protocol::shared_memory::take(name, len, |rgba| {
-                        texture(self.width, self.height, rgba)
-                    })
-                    .ok()
-                }),
+            Source::Shared(loader) => loader
+                .load(self.width, self.height)
+                .map(crate::Bitmap::into_texture),
         };
         Converted {
             key: self.key,
@@ -119,7 +115,7 @@ impl Textures {
         self.retired.drain(..)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn has_frame(&self, image: u32, key: u64) -> bool {
         self.frames.contains_key(&(image, key))
     }
@@ -150,10 +146,10 @@ impl Textures {
                 continue;
             };
             let frame = (image.id, key);
-            let source = match &image.shared {
-                _ if !image.rgba.is_empty() => Source::Inline(image.rgba.clone()),
-                Some(shared) if !self.unshared.contains(&frame) => {
-                    Source::Shared(shared.name.clone())
+            let source = match &image.pixels {
+                ImagePixels::Inline(bytes) => Source::Inline(bytes.clone()),
+                ImagePixels::Shared(loader) if !self.unshared.contains(&frame) => {
+                    Source::Shared(loader.clone())
                 }
                 _ => continue,
             };
@@ -172,10 +168,10 @@ impl Textures {
     }
 
     pub(crate) fn converted(&mut self, converted: Converted) -> bool {
-        if converted.epoch == self.epoch
-            && self.converting.remove(&converted.key)
-            && self.listed.contains(&converted.key)
-        {
+        if converted.epoch != self.epoch || !self.converting.remove(&converted.key) {
+            return false;
+        }
+        if self.listed.contains(&converted.key) {
             match converted.texture {
                 Some(texture) => {
                     self.frames.entry(converted.key).or_insert(texture);
@@ -503,9 +499,46 @@ pub(super) fn paint(placements: &[Placement], z: std::ops::Range<i64>, window: &
     }
 }
 
+#[cfg(feature = "test-support")]
+#[derive(Default)]
+pub struct ImageProbe(Textures);
+
+#[cfg(feature = "test-support")]
+impl std::fmt::Debug for ImageProbe {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageProbe")
+            .field("frames", &self.0.frames.keys())
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(feature = "test-support")]
+impl ImageProbe {
+    pub fn prepare(&mut self, graphics: &Graphics, now: Instant) -> (usize, Vec<(u32, Vec<u64>)>) {
+        let work = self.0.prepare(
+            graphics,
+            None,
+            Point::default(),
+            size(px(8.0), px(16.0)),
+            now,
+            true,
+        );
+        let count = work.conversions.len();
+        for (index, job) in work.conversions.into_iter().enumerate() {
+            assert_eq!(self.0.converted(job.run()), index + 1 == count);
+        }
+        assert!(self.0.idle());
+        (count, work.wanted)
+    }
+
+    pub fn pixels(&self, id: u32, key: u64) -> Option<&[u8]> {
+        self.0.frames.get(&(id, key))?.as_bytes(0)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use muxy_protocol::{GraphicFrame, GraphicPlacement};
+    use super::super::super::{GraphicFrame, GraphicPlacement};
 
     use super::*;
 
@@ -659,11 +692,11 @@ mod tests {
     }
 
     fn convert(textures: &mut Textures, prepared: Prepared) -> bool {
-        let mut done = true;
+        let mut complete = false;
         for conversion in prepared.conversions {
-            done = textures.converted(conversion.run());
+            complete = textures.converted(conversion.run());
         }
-        done
+        complete
     }
 
     fn still(id: u32, generation: u64, pixels: bool) -> Graphics {
@@ -672,7 +705,7 @@ mod tests {
         graphics.images[0].generation = generation;
         graphics.placements[0].image = id;
         if pixels {
-            graphics.images[0].rgba = vec![0; 4].into();
+            graphics.images[0].pixels = ImagePixels::Inline(vec![0; 4].into());
         }
         graphics
     }
@@ -724,37 +757,46 @@ mod tests {
         assert_eq!(textures.retired().count(), 1);
     }
 
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn shared_pixels_become_a_texture_and_lost_ones_are_asked_for() -> std::io::Result<()> {
+    fn lost_shared_pixels_complete_the_batch_before_requesting_a_replacement() {
+        #[derive(Debug)]
+        struct Missing;
+        impl SharedPixels for Missing {
+            fn load(&self, _: u32, _: u32) -> Option<crate::Bitmap> {
+                None
+            }
+        }
+        let mut graphics = still(1, 1, false);
+        graphics.images[0].pixels = ImagePixels::Shared(Arc::new(Missing));
+        let now = Instant::now();
         let mut textures = Textures::default();
-        let start = Instant::now();
-        let region = muxy_protocol::shared_memory::Region::create(&[1, 2, 3, 255])?;
-        let mut shared = still(1, 1, false);
-        shared.images[0].shared = Some(muxy_protocol::SharedPixels {
-            name: region.name().to_owned(),
-        });
-        let prepared = prepare(&mut textures, &shared, start);
-        assert_eq!(prepared.wanted, []);
+        let prepared = prepare(&mut textures, &graphics, now);
+        assert!(!textures.idle());
         assert!(convert(&mut textures, prepared));
-        let texture = textures
-            .frames
-            .get(&(1, 1))
-            .ok_or(std::io::ErrorKind::NotFound)?;
-        assert_eq!(texture.as_bytes(0), Some([3, 2, 1, 255].as_slice()));
+        assert!(textures.idle());
+        assert_eq!(
+            prepare(&mut textures, &graphics, now).wanted,
+            [(1, vec![1])]
+        );
+    }
 
-        let mut lost = still(2, 2, false);
-        lost.images[0].shared = Some(muxy_protocol::SharedPixels {
-            name: region.name().to_owned(),
-        });
-        let prepared = prepare(&mut textures, &lost, start);
-        assert_eq!(prepared.wanted, []);
-        assert!(convert(&mut textures, prepared));
-        assert!(!textures.has_frame(2, 2));
-        let prepared = prepare(&mut textures, &lost, start);
-        assert!(prepared.conversions.is_empty());
-        assert_eq!(prepared.wanted, [(2, vec![2])]);
-        Ok(())
+    #[test]
+    fn old_conversion_cannot_finish_a_new_attachment() {
+        let mut textures = Textures::default();
+        let image = still(1, 1, true);
+        let old = textures.convert(&[&image]).pop().expect("old conversion");
+        textures.reset();
+        let new = textures.convert(&[&image]).pop().expect("new conversion");
+        assert!(!textures.converted(old.run()));
+        assert!(!textures.idle());
+        assert!(textures.converted(new.run()));
+        let stale = textures
+            .convert(&[&still(2, 2, true)])
+            .pop()
+            .expect("conversion");
+        textures.reset();
+        assert!(!textures.converted(stale.run()));
+        assert!(textures.idle());
     }
 
     #[test]
@@ -844,7 +886,8 @@ mod tests {
         let graphics = still(1, 1, true);
         let prepared = prepare(&mut textures, &graphics, start);
         textures.reset();
-        assert!(convert(&mut textures, prepared));
+        assert!(!convert(&mut textures, prepared));
+        assert!(textures.idle());
         assert!(textures.frames.is_empty());
         let prepared = prepare(&mut textures, &graphics, start);
         assert_eq!(prepared.conversions.len(), 1);
@@ -876,7 +919,7 @@ mod tests {
     fn a_failed_request_is_asked_again_and_few_are_out_at_once() {
         let mut graphics = animated(&[], PlaybackState::Stopped, 0);
         let first = graphics.images[0].clone();
-        let placed = graphics.placements[0].clone();
+        let placed = graphics.placements[0];
         for id in 2..=6 {
             graphics.images.push(GraphicImage {
                 id,
@@ -884,7 +927,7 @@ mod tests {
             });
             graphics.placements.push(GraphicPlacement {
                 image: id,
-                ..placed.clone()
+                ..placed
             });
         }
         let mut textures = Textures::default();

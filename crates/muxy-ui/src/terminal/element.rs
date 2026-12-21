@@ -14,18 +14,20 @@ use std::{rc::Rc, sync::Arc};
 
 pub(crate) use cache::Rows;
 
+use super::{
+    CellAdjustment, CellSize, CellStyle as Style, Counter, CursorShape, FontOptions, FrameRow,
+    GridLimits, GridSize as Size, GridSource, PaletteColor, ProfileSpan, TerminalFrame,
+    TerminalHost, TerminalLayout, TerminalPalette as Palette, TerminalProfiler, TerminalStyle,
+};
+use crate::color::rgb;
+use crate::runtime::{
+    self, App, Bounds, Color, Entity, FontWeight, IntoElement, Pixels, Point, Window, point, px,
+    size,
+};
 use gpui::{
     FontFeatures, FontStyle, LineLayout, Styled, TextRun, WrappedLine, WrappedLineLayout, canvas,
     fill, font,
 };
-use muxy_protocol::{MAX_COLS, MAX_ROWS, Run, Size, Style};
-use muxy_ui::color::rgb;
-use muxy_ui::runtime::{
-    self, App, Bounds, Color, Entity, FontWeight, IntoElement, Pixels, Point, Window, point, px,
-    size,
-};
-
-use super::{colors::Palette, pane::TerminalPane};
 
 #[derive(Default)]
 struct RowPainting {
@@ -49,8 +51,8 @@ struct Painting {
     matches: Vec<(Bounds<Pixels>, bool)>,
     decorations: Vec<(Bounds<Pixels>, Color)>,
     cursor: Option<Bounds<Pixels>>,
-    cursor_shape: muxy_protocol::CursorShape,
-    cursor_thickness: muxy_app_core::settings::CellHeight,
+    cursor_shape: CursorShape,
+    cursor_thickness: CellAdjustment,
     cursor_color: Color,
     cursor_text: Color,
     background_opacity: f32,
@@ -67,163 +69,142 @@ struct PaintGlyph {
     emoji: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run<'a> {
+    text: &'a str,
+    width: u16,
+    style: Style,
+}
+
+struct Surface {
+    layout: padding::Frame,
+    padding: Vec<(Bounds<Pixels>, Color)>,
+    header: padding::Header,
+}
+
 #[allow(
     clippy::too_many_lines,
-    reason = "Keep terminal layout and input registration in the same canvas"
+    reason = "The canvas pairs layout and paint in one closure pair"
 )]
-pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl IntoElement {
+pub(super) fn terminal<H: TerminalHost>(view: Entity<H>, palette: &Palette) -> impl IntoElement {
     let palette = *palette;
     let mouse_view = view.clone();
     canvas(
         move |bounds, window, cx| {
-            let _span = crate::profiler::span(crate::profiler::Metric::TerminalPrepaint);
-            let (base_font, font_size, cell) =
-                typography(&view.read(cx).terminal, &palette, window);
-            let frame = padding::Frame::configured(
+            let _span = H::Profiler::span(ProfileSpan::TerminalPrepaint);
+            let host = view.read(cx);
+            let state = host.terminal_state().clone();
+            let (base_font, font_size, cell) = typography(host.terminal_style(), &palette, window);
+            let layout = padding::Frame::configured(
                 bounds,
                 cell,
-                &view.read(cx).terminal.options,
+                host.terminal_style(),
+                host.grid_limits(),
                 window.scale_factor(),
             );
-            let viewport = frame.viewport;
+            let viewport = layout.viewport;
             #[cfg(target_os = "macos")]
-            if let Some(native) = &view.read(cx).native_scroll {
-                let _span = crate::profiler::span(crate::profiler::Metric::NativeScrollSync);
-                let pane = view.read(cx);
-                native.sync(muxy_ui::native_scroll::ScrollGeometry {
+            if let Some(native) = state.0.native.borrow().as_ref() {
+                let _span = H::Profiler::span(ProfileSpan::NativeScrollSync);
+                let metrics = host.scroll_metrics(viewport.rows);
+                let line_height = f64::from(f32::from(cell.height));
+                native.sync(crate::native_scroll::ScrollGeometry {
                     bounds,
                     content_height: f64::from(f32::from(bounds.size.height))
-                        + pane.scrollable_rows(viewport.rows) * f64::from(f32::from(cell.height)),
-                    from_bottom: pane.scroll.requested_pixels(f32::from(cell.height)),
-                    line_height: f64::from(f32::from(cell.height)),
-                    revision: pane.scroll.revision,
+                        + metrics.scrollable_rows * line_height,
+                    from_bottom: metrics.requested_rows * line_height,
+                    line_height,
+                    revision: metrics.revision,
                     dark: ((palette.background >> 16) & 0xff) * 299
                         + ((palette.background >> 8) & 0xff) * 587
                         + (palette.background & 0xff) * 114
                         < 128_000,
                 });
             }
-            let physical_cell = physical_cell(cell, window.scale_factor());
-            let header = view.read(cx).displayed_grid().and_then(|grid| {
-                let start = view.read(cx).visible_start(grid);
-                padding::screen_background(
-                    (start..).map_while(|row| grid.content_row(row)),
-                    Size {
-                        cols: viewport.cols.min(grid.size.cols),
-                        rows: viewport.rows.min(grid.size.rows),
-                    },
-                    &palette,
-                )
-            });
-            let weak = view.downgrade();
-            window.defer(cx, move |_, cx| {
-                let _ = weak.update(cx, |pane, cx| {
-                    pane.set_header_background(header, cx);
-                    pane.cell_height = f32::from(cell.height);
-                    pane.set_viewport(viewport, cx);
-                    pane.geometry = Some((frame.content, cell));
-                    if let Some(channel) = pane.channel()
-                        && pane.sent_cell_size != Some((channel, physical_cell))
-                    {
-                        pane.sent_cell_size = Some((channel, physical_cell));
-                        cx.emit(super::pane::PaneEvent::CellSize(channel, physical_cell));
-                    }
-                });
-            });
             let now = cx.background_executor().now();
-            let slide = view.update(cx, |pane, cx| {
-                pane.scrollbar.place(bounds);
-                pane.sync_cursor_blink(window, cx);
-                pane.sample_slide(now)
+            view.update(cx, |host, cx| {
+                host.scrollbar_mut().place(bounds);
+                host.prepaint(now, window, cx);
             });
-            if slide > 0.0 {
+            let mut surface = Surface {
+                layout,
+                padding: Vec::new(),
+                header: padding::Header::default(),
+            };
+            let host = view.read(cx);
+            let frame = host.frame(cell);
+            if frame.as_ref().is_some_and(|frame| frame.slide.offset > 0.0) {
                 window.request_animation_frame();
             }
             let mut painting = prepare(
-                view.read(cx),
-                frame.content.origin,
+                host,
+                frame.as_ref(),
+                &mut surface,
                 cell,
-                &palette,
                 &base_font,
                 font_size,
                 window,
             );
-            view.update(cx, |pane, cx| {
+            let header_background = surface.header.finish(&palette);
+            let measured = TerminalLayout {
+                content: layout.content,
+                cell,
+                viewport,
+                physical_cell: physical_cell(cell, window.scale_factor()),
+                header_background,
+            };
+            let images = frame.as_ref().and_then(|frame| {
+                prepare_images(
+                    frame,
+                    layout.content.origin,
+                    cell,
+                    window.scale_factor(),
+                    cx.background_executor().now(),
+                )
+            });
+            let weak = view.downgrade();
+            window.defer(cx, move |window, cx| {
+                let _ = weak.update(cx, |host, cx| {
+                    if super::surface::bound(host, window) {
+                        host.layout_changed(measured, cx);
+                    }
+                });
+            });
+            {
                 let shades: Vec<_> = painting
                     .rows
                     .iter()
                     .flat_map(|row| row.shades.iter().copied())
                     .collect();
+                let mut textures = state.0.shades.borrow_mut();
                 painting.shade_sprites =
-                    pane.shades
-                        .prepare(&shades, frame.content, window.scale_factor());
-                for image in pane.shades.retired() {
+                    textures.prepare(&shades, layout.content, window.scale_factor());
+                for image in textures.retired() {
                     cx.drop_image(image, Some(window));
                 }
-                if let Some(grid) = pane.displayed_grid() {
-                    let history = isize::try_from(grid.history.len()).unwrap_or(isize::MAX);
-                    let start = isize::try_from(pane.visible_start(grid)).unwrap_or(isize::MAX);
-                    if let Ok(offset) = i16::try_from(history - start) {
-                        let origin = (frame.content.origin
-                            + point(
-                                px(0.0),
-                                cell.height * f32::from(offset)
-                                    + px(pane.scroll.pixel_remainder(f32::from(cell.height)))
-                                    + cell.height * slide,
-                            ))
-                        .map(|value| block::snap(value, window.scale_factor()));
-                        let graphics = grid.graphics.clone();
-                        let live = pane
-                            .scroll
-                            .view
-                            .as_ref()
-                            .and(pane.grid.as_deref())
-                            .map(|live| live.graphics.clone());
-                        let now = cx.background_executor().now();
-                        let fetch = pane.state == super::pane::PaneState::Live;
-                        let prepared =
-                            pane.images
-                                .prepare(&graphics, live.as_ref(), origin, cell, now, fetch);
-                        painting.images = prepared.placements;
-                        for image in pane.images.retired() {
-                            cx.drop_image(image, Some(window));
-                        }
-                        pane.animate_images(prepared.next, cx);
-                        TerminalPane::convert_images(prepared.conversions, cx);
-                        for (image, keys) in prepared.wanted {
-                            cx.emit(super::pane::PaneEvent::ImageFrames { image, keys });
-                        }
-                    }
+            }
+            if let Some(prepared) = images {
+                painting.images = prepared.placements;
+                for image in state.0.images.borrow_mut().retired() {
+                    cx.drop_image(image, Some(window));
                 }
-            });
-            let scrollbar = view
-                .read(cx)
-                .scrollbar_thumb(cx.background_executor().now());
-            (
-                painting,
-                frame,
-                frame.backgrounds(view.read(cx), &palette),
-                scrollbar,
-            )
+                view.update(cx, |host, cx| {
+                    state.animate(prepared.next, cx);
+                    super::TerminalState::convert(prepared.conversions, cx);
+                    for (image, keys) in prepared.wanted {
+                        host.event(super::TerminalEvent::RequestFrames { image, keys }, cx);
+                    }
+                });
+            }
+            let scrollbar = super::scrollbar::thumb(view.read(cx), cx.background_executor().now());
+            (painting, layout, surface.padding, scrollbar)
         },
         move |bounds, (painting, frame, padding, scrollbar), window, cx| {
-            let _span = crate::profiler::span(crate::profiler::Metric::TerminalPaint);
-            let focus = mouse_view.read(cx).focus.clone();
-            window.handle_input(
-                &focus,
-                gpui::ElementInputHandler::new(frame.content, mouse_view.clone()),
-                cx,
-            );
-            let event_view = mouse_view.clone();
-            window.on_mouse_event(move |event: &gpui::MouseMoveEvent, phase, _, cx| {
-                if phase.bubble() {
-                    event_view.update(cx, |pane, cx| pane.mouse_move(event, cx));
-                }
-            });
+            let _span = H::Profiler::span(ProfileSpan::TerminalPaint);
+            super::surface::paint(&mouse_view, frame.content, window, cx);
             if mouse_view
                 .read(cx)
-                .terminal
-                .options
+                .terminal_style()
                 .background_opacity_cells
             {
                 let clip = frame.grid.intersect(&frame.content);
@@ -248,7 +229,7 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
                     bounds: frame.grid.intersect(&frame.content),
                 }),
                 |window| {
-                    paint(painting, &palette, window, cx);
+                    paint::<H::Profiler>(painting, &palette, window, cx);
                     super::ime::paint(&mouse_view, window, cx);
                 },
             );
@@ -262,36 +243,72 @@ pub(crate) fn terminal(view: Entity<TerminalPane>, palette: &Palette) -> impl In
     .size_full()
 }
 
+fn prepare_images<H: TerminalHost>(
+    frame: &TerminalFrame<'_, H>,
+    origin: Point<Pixels>,
+    cell: runtime::Size<Pixels>,
+    scale: f32,
+    now: std::time::Instant,
+) -> Option<images::Prepared> {
+    let offset = if frame.graphics.is_some() {
+        let history = isize::try_from(frame.history_rows).ok()?;
+        let start = isize::try_from(frame.first_row).ok()?;
+        i16::try_from(history - start).ok()?
+    } else {
+        0
+    };
+    let origin = (origin
+        + point(
+            px(0.0),
+            cell.height * f32::from(offset)
+                + frame.pixel_remainder
+                + cell.height * frame.slide.offset,
+        ))
+    .map(|value| block::snap(value, scale));
+    Some(frame.source.terminal_state().0.images.borrow_mut().prepare(
+        frame.graphics.unwrap_or(&super::Graphics::default()),
+        frame.live_graphics,
+        origin,
+        cell,
+        now,
+        frame.fetch_images,
+    ))
+}
+
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn viewport_size(bounds: runtime::Size<Pixels>, cell: runtime::Size<Pixels>) -> Size {
+fn viewport_size(
+    bounds: runtime::Size<Pixels>,
+    cell: runtime::Size<Pixels>,
+    limits: GridLimits,
+) -> Size {
     Size {
         cols: (bounds.width / cell.width)
             .floor()
-            .clamp(1.0, f32::from(MAX_COLS)) as u16,
+            .clamp(1.0, f32::from(limits.max_cols)) as u16,
         rows: (bounds.height / cell.height)
             .floor()
-            .clamp(1.0, f32::from(MAX_ROWS)) as u16,
+            .clamp(1.0, f32::from(limits.max_rows)) as u16,
     }
 }
 
 fn typography(
-    terminal: &muxy_app_core::settings::TerminalSettings,
+    terminal: &TerminalStyle,
     palette: &Palette,
     window: &Window,
 ) -> (gpui::Font, Pixels, runtime::Size<Pixels>) {
-    let font_size = px(terminal.font_size);
+    let font_size = terminal.font_size;
     let mut base_font = font(
         terminal
             .font_families
             .first()
-            .map_or_else(|| "Menlo".into(), |family| muxy_ui::font::family(family)),
+            .map_or_else(|| "Menlo".into(), |family| crate::font::family(family)),
     );
     base_font.fallbacks = Some(gpui::FontFallbacks::from_fonts(
         terminal
             .font_families
             .iter()
             .skip(1)
-            .map(|family| muxy_ui::font::family(family).into())
+            .map(|family| crate::font::family(family).into())
             .collect(),
     ));
     base_font.features = FontFeatures(Arc::new(terminal.font.features.clone()));
@@ -324,18 +341,19 @@ fn baseline(cell_height: Pixels, ascent: Pixels, descent: Pixels, scale: f32) ->
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn physical_cell(cell: runtime::Size<Pixels>, scale: f32) -> muxy_protocol::CellSize {
-    muxy_protocol::CellSize {
+fn physical_cell(cell: runtime::Size<Pixels>, scale: f32) -> CellSize {
+    CellSize {
         width: (f32::from(cell.width) * scale).round().clamp(1.0, 4096.0) as u16,
         height: (f32::from(cell.height) * scale).round().clamp(1.0, 4096.0) as u16,
     }
 }
 
 struct RowRenderer<'a> {
-    settings: &'a muxy_app_core::settings::FontOptions,
+    settings: &'a FontOptions,
     cell: runtime::Size<Pixels>,
     palette: &'a Palette,
     base_font: &'a gpui::Font,
+    variants: [std::cell::OnceCell<gpui::Font>; 3],
     font_size: Pixels,
     metrics: (Pixels, Pixels),
     window: &'a mut Window,
@@ -345,39 +363,39 @@ struct RowRenderer<'a> {
     clippy::too_many_lines,
     reason = "Keep preparation of a complete frame together"
 )]
-fn prepare(
-    view: &TerminalPane,
-    origin: Point<Pixels>,
+fn prepare<H: TerminalHost>(
+    host: &H,
+    frame: Option<&TerminalFrame<'_, H>>,
+    surface: &mut Surface,
     cell: runtime::Size<Pixels>,
-    palette: &Palette,
     base_font: &gpui::Font,
     font_size: Pixels,
     window: &mut Window,
 ) -> Painting {
-    let _span = crate::profiler::span(crate::profiler::Metric::TerminalPrepare);
+    let _span = H::Profiler::span(ProfileSpan::TerminalPrepare);
+    let style = host.terminal_style();
+    let palette = &style.palette;
+    let state = &host.terminal_state().0;
+    let mut rows = state.rows.borrow_mut();
     let mut painting = Painting {
         cell,
-        cursor_thickness: view.terminal.options.cursor_thickness,
-        background_opacity: if view.terminal.options.background_opacity_cells {
-            view.background_alpha()
+        background_opacity: if style.background_opacity_cells {
+            host.background_alpha()
         } else {
             1.0
         },
-        thicken: if view.terminal.font.thicken {
-            f32::from(view.terminal.font.thicken_strength) / 255.0
-        } else {
-            0.0
-        },
         ..Painting::default()
     };
-    let Some(grid) = view.displayed_grid() else {
-        view.rows.borrow_mut().clear();
+    let Some(frame) = frame else {
+        rows.clear();
         return painting;
     };
-    let height = view.viewport().map_or(grid.size.rows, |size| size.rows);
-    let start = view.visible_start(grid);
-    let remainder = view.scroll.pixel_remainder(f32::from(cell.height));
-    let slide = view.slide.sampled();
+    painting.cursor_thickness = frame.cursor_thickness;
+    painting.thicken = frame.thicken;
+    let origin = surface.layout.content.origin;
+    let height = frame.viewport.rows;
+    let remainder = f32::from(frame.pixel_remainder);
+    let slide = frame.slide.offset;
     let scale = window.scale_factor();
     let origin = (origin + point(px(0.0), px(remainder) + cell.height * slide))
         .map(|value| block::snap(value, scale));
@@ -388,9 +406,10 @@ fn prepare(
         None,
     );
     let baseline = baseline(cell.height, metrics.ascent, metrics.descent, scale);
-    let painting_thickens = painting.thicken > 0.0;
+
     let mut renderer = RowRenderer {
-        settings: &view.terminal.font,
+        settings: &style.font,
+        variants: Default::default(),
         cell,
         palette,
         base_font,
@@ -399,96 +418,116 @@ fn prepare(
         window,
     };
     let count = usize::from(height) + usize::from(remainder < 0.0);
-    let ghosts: Vec<&[Run]> = if slide > 0.0 {
-        view.slide.ghosts().collect()
-    } else {
-        Vec::new()
-    };
-    let mut rows = view.rows.borrow_mut();
-    rows.begin(&renderer, count + ghosts.len());
-    let mut position = origin;
-    for (above, runs) in ghosts.iter().enumerate() {
-        position.y -= cell.height;
-        painting.rows.push(rows.prepare(
-            count + above,
-            runs,
-            None,
-            position,
-            painting_thickens,
-            &mut renderer,
-        ));
-    }
-    for index in 0..count {
-        let Some(runs) = grid.content_row(start + index) else {
-            continue;
+
+    rows.begin(&renderer, count + usize::from(frame.slide.visible()));
+    let mut ghost = origin;
+    let mut cursor_style = None;
+    let cursor_index = frame
+        .cursor
+        .map(|c| frame.history_rows + usize::from(c.cell.row));
+    for row in frame.rows() {
+        let y = u16::try_from(row.offset).unwrap_or_default();
+        let position = if row.index.is_some() {
+            origin + point(px(0.0), cell.height * f32::from(y))
+        } else {
+            ghost.y -= cell.height;
+            ghost
         };
-        let row = u16::try_from(index).unwrap_or(MAX_ROWS);
-        let position = origin + point(px(0.0), cell.height * f32::from(row));
-        search_highlights(view, start + index, position, cell, &mut painting);
-        link_highlight(view, start + index, position, cell, palette, &mut painting);
-        if let Some(bounds) = selection_bounds(view, start + index, position, cell) {
-            let mut color: Color = rgb(palette
-                .selection_background
-                .map_or(palette.indexed(4), |color| {
-                    color.resolve(palette.foreground, palette.background)
-                }));
-            if palette.selection_background.is_none() {
-                color.a = 0.35;
+        let (prepared, raw) = rows.prepare::<H::Profiler, _>(
+            host,
+            &row,
+            state.revision.get(),
+            position,
+            &mut renderer,
+        );
+        painting.rows.push(prepared);
+        if let Some(index) = row.index {
+            surface.sample(raw, y, remainder, frame.grid, palette);
+            if Some(index) == cursor_index
+                && let Some(cursor) = frame.cursor
+            {
+                let mut column = 0;
+                cursor_style = Some(
+                    raw.iter()
+                        .find(|r| {
+                            column += r.width;
+                            column > cursor.cell.column
+                        })
+                        .map_or_else(Style::default, |r| r.style),
+                );
             }
-            painting.selections.push((bounds, color));
-            let mut column = 0;
-            if let Some(color) = palette.selection_background {
-                for run in runs {
-                    let run_bounds = Bounds::new(
-                        position + point(cell.width * f32::from(column), px(0.0)),
-                        size(cell.width * f32::from(run.width), cell.height),
-                    );
-                    let selected = run_bounds.intersect(&bounds);
-                    if selected.size.width > px(0.0) {
-                        let (fg, bg) = palette.style(run.style);
-                        painting
-                            .selections
-                            .push((selected, rgb(color.resolve(fg, bg))));
+            search_highlights(frame, index, position, cell, &mut painting);
+            link_highlight(frame, index, position, cell, palette, &mut painting);
+            if let Some(columns) = &row.selected {
+                let bounds = Bounds::new(
+                    position + point(cell.width * f32::from(columns.start), px(0.0)),
+                    size(
+                        cell.width * f32::from(columns.end - columns.start),
+                        cell.height,
+                    ),
+                );
+                let mut color: Color = rgb(palette
+                    .selection_background
+                    .map_or(palette.indexed(4), |color| {
+                        color.resolve(palette.foreground, palette.background)
+                    }));
+                if palette.selection_background.is_none() {
+                    color.a = 0.35;
+                }
+                painting.selections.push((bounds, color));
+                let mut column = 0;
+                if let Some(color) = palette.selection_background {
+                    for run in raw {
+                        let run_bounds = Bounds::new(
+                            position + point(cell.width * f32::from(column), px(0.0)),
+                            size(cell.width * f32::from(run.width), cell.height),
+                        );
+                        let selected = run_bounds.intersect(&bounds);
+                        if selected.size.width > px(0.0) {
+                            let (fg, bg) = palette.style(run.style);
+                            painting
+                                .selections
+                                .push((selected, rgb(color.resolve(fg, bg))));
+                        }
+                        column += run.width;
                     }
-                    column += run.width;
                 }
             }
         }
-        let selected = view.selection.and_then(|selection| {
-            let row =
-                isize::try_from(start + index).ok()? - isize::try_from(grid.history.len()).ok()?;
-            let columns = selection.columns(row, grid);
-            (!columns.is_empty()).then(|| (selected_runs(runs, columns.clone(), palette), columns))
-        });
-        painting.rows.push(rows.prepare(
-            index,
-            selected.as_ref().map_or(runs, |(runs, _)| runs),
-            selected.as_ref().map(|(_, columns)| columns),
-            position,
-            painting_thickens || (view.scroll.view.is_none() && row == grid.cursor.row),
-            &mut renderer,
-        ));
     }
-    if view.scroll.view.is_none()
-        && view.focused
-        && view.cursor_blink.visible
-        && grid.cursor.visible
-        && grid.cursor.col < grid.size.cols
-        && grid.cursor.row < height
+    let measured = usize::from(surface.layout.viewport.rows);
+    let partial = remainder < 0.0 && style.padding_color != super::PaddingColor::Background;
+    for offset in count..measured + usize::from(partial) {
+        let Ok(y) = u16::try_from(offset) else { break };
+        let index = frame.first_row + offset;
+        if index >= frame.content_rows {
+            break;
+        }
+        let raw = rows.extra(host, index);
+        surface.sample(raw, y, remainder, frame.grid, palette);
+    }
+    if let Some(cursor) = frame.cursor
+        && cursor.focused
+        && cursor.blink_visible
+        && cursor.visible
+        && cursor.cell.column < frame.grid.cols
+        && cursor.cell.row < height
     {
-        painting.cursor_shape = grid.cursor.shape;
-        let cursor_style = grid
-            .content_row(grid.history.len() + usize::from(grid.cursor.row))
-            .and_then(|runs| {
-                let mut column = 0;
-                runs.iter()
-                    .find(|run| {
-                        column += run.width;
-                        column > grid.cursor.col
-                    })
-                    .map(|run| run.style)
-            })
-            .unwrap_or_default();
+        painting.cursor_shape = cursor.shape;
+        let cursor_style = cursor_style.unwrap_or_else(|| {
+            let index = frame.history_rows + usize::from(cursor.cell.row);
+            if index >= frame.content_rows {
+                return Style::default();
+            }
+            let mut column = 0;
+            host.row(index)
+                .iter()
+                .find(|run| {
+                    column += host.run_width(run);
+                    column > cursor.cell.column
+                })
+                .map_or_else(Style::default, |run| host.run_style(run))
+        });
         let (foreground, background) = palette.style(cursor_style);
         painting.cursor_color = rgb(palette.cursor_color.map_or(palette.cursor, |color| {
             color.resolve(foreground, background)
@@ -500,8 +539,8 @@ fn prepare(
         painting.cursor = Some(Bounds::new(
             origin
                 + point(
-                    cell.width * f32::from(grid.cursor.col),
-                    cell.height * f32::from(grid.cursor.row),
+                    cell.width * f32::from(cursor.cell.column),
+                    cell.height * f32::from(cursor.cell.row),
                 ),
             cell,
         ));
@@ -511,7 +550,7 @@ fn prepare(
 
 fn text_color(
     palette: &Palette,
-    run: &Run,
+    run: &Run<'_>,
     column: u16,
     selected: Option<&std::ops::Range<u16>>,
 ) -> u32 {
@@ -520,76 +559,114 @@ fn text_color(
     if selected.is_some_and(|columns| columns.start < end && column < columns.end) {
         foreground
     } else {
-        palette.readable(foreground, background, &run.text)
+        palette.readable(foreground, background, run.text)
     }
 }
 
-fn selected_runs(runs: &[Run], selected: std::ops::Range<u16>, palette: &Palette) -> Vec<Run> {
-    let mut result = Vec::new();
-    let mut column = 0;
-    for run in runs {
-        let end = column + run.width;
-        let start_selected = selected.start.max(column).min(end);
-        let end_selected = selected.end.max(column).min(end);
-        if start_selected >= end_selected {
-            result.push(run.clone());
-        } else {
-            let (foreground, background) = palette.style(run.style);
-            let rgb = |color: u32| {
-                let [_, r, g, b] = color.to_be_bytes();
-                muxy_protocol::Color::Rgb(r, g, b)
-            };
-            let backdrop = palette.selection_background.map_or_else(
-                || super::contrast::mix(palette.indexed(4), background, 0.35),
-                |color| color.resolve(foreground, background),
-            );
-            let style = Style {
-                fg: rgb(palette.readable(
-                    palette
-                        .selection_foreground
-                        .map_or(foreground, |color| color.resolve(foreground, background)),
-                    backdrop,
-                    &run.text,
-                )),
-                bg: if run.style.inverse {
-                    rgb(background)
-                } else {
-                    run.style.bg
-                },
-                inverse: false,
-                ..run.style
-            };
-            if run.text.is_ascii() && run.text.len() == usize::from(run.width) {
-                for (start, end, style) in [
-                    (column, start_selected, run.style),
-                    (start_selected, end_selected, style),
-                    (end_selected, end, run.style),
-                ] {
-                    if start < end {
-                        result.push(Run {
-                            text: run.text[usize::from(start - column)..usize::from(end - column)]
-                                .into(),
-                            width: end - start,
-                            style,
-                        });
-                    }
-                }
-            } else {
-                result.push(Run {
-                    style,
-                    ..run.clone()
-                });
-            }
+impl Surface {
+    fn sample(
+        &mut self,
+        raw: &[cache::Raw],
+        y: u16,
+        remainder: f32,
+        grid: Size,
+        palette: &Palette,
+    ) {
+        if y < self.layout.viewport.rows.min(grid.rows) {
+            self.header
+                .sample(raw, self.layout.viewport.cols.min(grid.cols), palette);
         }
-        column = end;
+        if y <= self.layout.viewport.rows {
+            self.layout
+                .extend_row(raw, y, remainder, palette, &mut self.padding);
+        }
     }
-    result
+}
+
+fn segments<'a>(
+    run: Run<'a>,
+    column: u16,
+    selected: Option<&std::ops::Range<u16>>,
+    palette: &Palette,
+) -> [Option<Run<'a>>; 3] {
+    let Some(selected) = selected else {
+        return [Some(run), None, None];
+    };
+    let end = column + run.width;
+    let start_selected = selected.start.max(column).min(end);
+    let end_selected = selected.end.max(column).min(end);
+    if start_selected >= end_selected {
+        return [Some(run), None, None];
+    }
+    let (foreground, background) = palette.style(run.style);
+    let rgb = PaletteColor::Rgb;
+    let backdrop = palette.selection_background.map_or_else(
+        || super::contrast::mix(palette.indexed(4), background, 0.35),
+        |color| color.resolve(foreground, background),
+    );
+    let style = Style {
+        fg: rgb(palette.readable(
+            palette
+                .selection_foreground
+                .map_or(foreground, |color| color.resolve(foreground, background)),
+            backdrop,
+            run.text,
+        )),
+        bg: if run.style.inverse {
+            rgb(background)
+        } else {
+            run.style.bg
+        },
+        inverse: false,
+        ..run.style
+    };
+
+    if run.text.is_ascii() && run.text.len() == usize::from(run.width) {
+        [
+            (column, start_selected, run.style),
+            (start_selected, end_selected, style),
+            (end_selected, end, run.style),
+        ]
+        .map(|(a, b, style)| {
+            (a < b).then(|| Run {
+                text: &run.text[usize::from(a - column)..usize::from(b - column)],
+                width: b - a,
+                style,
+            })
+        })
+    } else {
+        [Some(Run { style, ..run }), None, None]
+    }
+}
+#[cfg(test)]
+thread_local! {
+    static VARIANTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl RowRenderer<'_> {
-    fn row(
+    fn face(&self, style: Style) -> &gpui::Font {
+        let (index, families) = match (style.bold, style.italic) {
+            (true, false) => (0, &self.settings.bold),
+            (false, true) => (1, &self.settings.italic),
+            (true, true) => (2, &self.settings.bold_italic),
+            (false, false) => return self.base_font,
+        };
+        let Some((family, fallbacks)) = families.split_first() else {
+            return self.base_font;
+        };
+        self.variants[index].get_or_init(|| {
+            #[cfg(test)]
+            VARIANTS.set(VARIANTS.get() + 1);
+            let mut font = self.base_font.clone();
+            font.family = family.clone().into();
+            font.fallbacks = Some(gpui::FontFallbacks::from_fonts(fallbacks.to_vec()));
+            font
+        })
+    }
+
+    fn row<'a>(
         &mut self,
-        runs: &[Run],
+        runs: impl Iterator<Item = Run<'a>>,
         selected: Option<&std::ops::Range<u16>>,
         position: Point<Pixels>,
         painting: &mut RowPainting,
@@ -601,13 +678,13 @@ impl RowRenderer<'_> {
         let mut columns = Vec::new();
         for run in runs {
             let background = self.palette.style(run.style).1;
-            let foreground_color = text_color(self.palette, run, column, selected);
+            let foreground_color = text_color(self.palette, &run, column, selected);
             let bounds = Bounds::new(
                 position + point(self.cell.width * f32::from(column), px(0.0)),
                 size(self.cell.width * f32::from(run.width), self.cell.height),
             );
             if background != self.palette.background
-                || run.style.bg != muxy_protocol::Color::Default
+                || run.style.bg != PaletteColor::Default
                 || run.style.inverse
             {
                 push_quad(&mut painting.backgrounds, bounds, rgb(background));
@@ -634,15 +711,22 @@ impl RowRenderer<'_> {
                     .any(|ch| (map.start..=map.end).contains(&u32::from(ch)))
             });
             let first_block = painting.blocks.len();
-            if !mapped && shade::prepare(&run.text, bounds, foreground, &mut painting.shades) {
+            if !mapped
+                && shade::prepare(
+                    run.text,
+                    bounds,
+                    (foreground_color << 8) | if run.style.faint { 127 } else { 255 },
+                    &mut painting.shades,
+                )
+            {
             } else if let Some(quads) = (!mapped)
-                .then(|| block::quads(&run.text, bounds, foreground, self.window.scale_factor()))
+                .then(|| block::quads(run.text, bounds, foreground, self.window.scale_factor()))
                 .flatten()
             {
                 painting.blocks.extend(quads);
             } else if !mapped
                 && glyph::prepare(
-                    &run.text,
+                    run.text,
                     bounds,
                     foreground,
                     self.window.scale_factor(),
@@ -651,13 +735,12 @@ impl RowRenderer<'_> {
                 )
             {
             } else {
-                let parts = font_parts(run, self.settings);
                 let mut next_column = column;
-                for part in parts.as_deref().unwrap_or(std::slice::from_ref(run)) {
-                    let mut font = self.base_font.clone();
-                    configure_font(&mut font, part, self.settings);
+                for part in font_parts(run, self.settings) {
+                    let mut font = self.face(part.style).clone();
+                    configure_codepoint(&mut font, &part, self.settings);
                     append_run(
-                        part,
+                        &part,
                         next_column,
                         &mut text,
                         &mut styles,
@@ -742,47 +825,23 @@ impl RowRenderer<'_> {
 }
 
 fn search_highlights(
-    view: &TerminalPane,
+    view: &TerminalFrame<'_, impl GridSource>,
     index: usize,
     position: Point<Pixels>,
     cell: runtime::Size<Pixels>,
     painting: &mut Painting,
 ) {
-    let Some(grid) = view.displayed_grid() else {
-        return;
-    };
-    if let Some(find) = &view.find {
-        for (found, current) in find.results.highlights(grid, index) {
-            painting.matches.push((
-                Bounds::new(
-                    position + point(cell.width * f32::from(found.start), px(0.0)),
-                    size(cell.width * f32::from(found.end - found.start), cell.height),
-                ),
-                current,
-            ));
-        }
-    }
-}
-
-fn selection_bounds(
-    view: &TerminalPane,
-    index: usize,
-    position: Point<Pixels>,
-    cell: runtime::Size<Pixels>,
-) -> Option<Bounds<Pixels>> {
-    let selection = view.selection?;
-    let grid = view.displayed_grid()?;
-    let row = isize::try_from(index).ok()? - isize::try_from(grid.history.len()).ok()?;
-    let columns = selection.columns(row, grid);
-    (!columns.is_empty()).then(|| {
-        Bounds::new(
-            position + point(cell.width * f32::from(columns.start), px(0.0)),
-            size(
-                cell.width * f32::from(columns.end - columns.start),
-                cell.height,
+    for found in view.source.search_highlights(index) {
+        let current = found.current;
+        let found = found.columns;
+        painting.matches.push((
+            Bounds::new(
+                position + point(cell.width * f32::from(found.start), px(0.0)),
+                size(cell.width * f32::from(found.end - found.start), cell.height),
             ),
-        )
-    })
+            current,
+        ));
+    }
 }
 
 fn align_to_cells(
@@ -793,18 +852,14 @@ fn align_to_cells(
     metrics: (Pixels, Pixels),
 ) {
     let mut runs = line.runs().to_vec();
-    let mut anchors = std::collections::HashMap::new();
-    for glyph in runs.iter().flat_map(|run| &run.glyphs) {
-        if let Some(column) = columns.get(glyph.index) {
-            anchors.entry(*column).or_insert(glyph.position.x);
-        }
-    }
+    let last = columns.iter().copied().max().unwrap_or_default();
+    let mut anchors = vec![None; usize::from(last) + 1];
     for run in &mut runs {
         let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
         for glyph in &mut glyphs {
             if let Some(column) = columns.get(glyph.index) {
-                glyph.position.x =
-                    cell_width * f32::from(*column) + glyph.position.x - anchors[column];
+                let anchor = anchors[usize::from(*column)].get_or_insert(glyph.position.x);
+                glyph.position.x = cell_width * f32::from(*column) + glyph.position.x - *anchor;
             }
         }
         run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
@@ -824,7 +879,7 @@ fn align_to_cells(
 }
 
 fn append_run(
-    run: &Run,
+    run: &Run<'_>,
     column: u16,
     text: &mut String,
     styles: &mut Vec<TextRun>,
@@ -836,7 +891,7 @@ fn append_run(
         return;
     }
     let start = text.len();
-    text.push_str(&run.text);
+    text.push_str(run.text);
     text.push('\u{200c}');
     let ascii = run.text.is_ascii();
     columns.extend(run.text.bytes().enumerate().map(|(index, _)| {
@@ -856,70 +911,45 @@ fn append_run(
     ));
 }
 
-fn font_parts(run: &Run, settings: &muxy_app_core::settings::FontOptions) -> Option<Vec<Run>> {
-    if !run.text.is_ascii() || settings.codepoints.is_empty() {
-        return None;
-    }
-    let family = |ch: char| {
+fn font_parts<'a>(run: Run<'a>, settings: &FontOptions) -> impl Iterator<Item = Run<'a>> {
+    let split = run.text.is_ascii() && !settings.codepoints.is_empty();
+    let family = |ch: u8| {
         settings
             .codepoints
             .iter()
             .rev()
-            .find(|map| (map.start..=map.end).contains(&u32::from(ch)))
-            .map(|map| map.family.as_str())
+            .find(|m| (m.start..=m.end).contains(&u32::from(ch)))
+            .map(|m| m.family.as_ref())
     };
-    let mut parts = Vec::<Run>::new();
-    let mut previous = None;
-    for ch in run.text.chars() {
-        let current = family(ch);
-        if current == previous
-            && let Some(part) = parts.last_mut()
-        {
-            part.text.push(ch);
-            part.width += 1;
-        } else {
-            parts.push(Run {
-                text: ch.to_string(),
-                width: 1,
-                style: run.style,
-            });
+    let mut rest = Some(run.text);
+    std::iter::from_fn(move || {
+        let text = rest.take()?;
+        if !split {
+            return Some(run);
         }
-        previous = current;
-    }
-    Some(parts)
+        let first = family(*text.as_bytes().first()?);
+        let end = text
+            .as_bytes()
+            .iter()
+            .skip(1)
+            .position(|ch| family(*ch) != first)
+            .map_or(text.len(), |i| i + 1);
+        rest = Some(&text[end..]);
+        Some(Run {
+            text: &text[..end],
+            width: u16::try_from(end).unwrap_or(u16::MAX),
+            style: run.style,
+        })
+    })
 }
 
-fn configure_font(
-    font: &mut gpui::Font,
-    run: &Run,
-    settings: &muxy_app_core::settings::FontOptions,
-) {
-    let families = match (run.style.bold, run.style.italic) {
-        (true, true) => &settings.bold_italic,
-        (true, false) => &settings.bold,
-        (false, true) => &settings.italic,
-        (false, false) => return configure_codepoint(font, run, settings),
-    };
-    if let Some(family) = families.first() {
-        font.family = family.clone().into();
-        font.fallbacks = Some(gpui::FontFallbacks::from_fonts(
-            families.iter().skip(1).cloned().collect(),
-        ));
-    }
-    configure_codepoint(font, run, settings);
-}
-
-fn configure_codepoint(
-    font: &mut gpui::Font,
-    run: &Run,
-    settings: &muxy_app_core::settings::FontOptions,
-) {
+fn configure_codepoint(font: &mut gpui::Font, run: &Run<'_>, settings: &FontOptions) {
     if let Some(mapping) = settings.codepoints.iter().rev().find(|mapping| {
         run.text
             .chars()
             .any(|ch| (mapping.start..=mapping.end).contains(&u32::from(ch)))
     }) {
-        font.family = mapping.family.clone().into();
+        font.family = mapping.family.clone();
     }
 }
 
@@ -966,11 +996,16 @@ fn push_quad(quads: &mut Vec<(Bounds<Pixels>, Color)>, bounds: Bounds<Pixels>, c
     clippy::too_many_lines,
     reason = "Keep the terminal paint order explicit"
 )]
-fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut App) {
+fn paint<P: TerminalProfiler>(
+    painting: Painting,
+    palette: &Palette,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let layered = true;
     images::paint(&painting.images, i64::MIN..i64::from(i32::MIN / 2), window);
     for row in &painting.rows {
-        layers::quads(
+        layers::quads::<P>(
             &row.backgrounds,
             painting.background_opacity,
             layered,
@@ -994,11 +1029,12 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
         window.paint_quad(fill(bounds, color));
     }
     for row in &painting.rows {
-        row.block_layers.paint(&row.blocks, None, layered, window);
+        row.block_layers
+            .paint::<P>(&row.blocks, None, layered, window);
     }
     shade::paint(&painting.shade_sprites, window);
     for row in &painting.rows {
-        row.paths.paint(None, layered, window);
+        row.paths.paint::<P>(None, layered, window);
     }
     if painting.thicken > 0.0 {
         let amount = px(0.5 / window.scale_factor());
@@ -1031,16 +1067,13 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
             cx,
         ) {
             use std::io::Write;
-            let _ = writeln!(
-                std::io::stderr(),
-                "muxy-app: could not paint terminal text: {error}"
-            );
+            let _ = writeln!(std::io::stderr(), "could not paint terminal text: {error}");
         }
     }
     images::paint(&painting.images, 0..i64::MAX, window);
     if let Some(cursor) = painting.cursor {
         let color = painting.cursor_color;
-        let natural = if painting.cursor_shape == muxy_protocol::CursorShape::Hollow {
+        let natural = if painting.cursor_shape == CursorShape::Hollow {
             1.0
         } else {
             1.0 / window.scale_factor()
@@ -1051,23 +1084,23 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
         .min(cursor.size.width)
         .min(cursor.size.height);
         match painting.cursor_shape {
-            muxy_protocol::CursorShape::Bar => window.paint_quad(fill(
+            CursorShape::Bar => window.paint_quad(fill(
                 Bounds::new(cursor.origin, size(thickness, cursor.size.height)),
                 color,
             )),
-            muxy_protocol::CursorShape::Underline => window.paint_quad(fill(
+            CursorShape::Underline => window.paint_quad(fill(
                 Bounds::new(
                     point(cursor.left(), cursor.bottom() - thickness),
                     size(cursor.size.width, thickness),
                 ),
                 color,
             )),
-            muxy_protocol::CursorShape::Hollow => {
+            CursorShape::Hollow => {
                 let mut quad = gpui::outline(cursor, color, gpui::BorderStyle::Solid);
                 quad.border_widths = runtime::Edges::all(thickness);
                 window.paint_quad(quad);
             }
-            muxy_protocol::CursorShape::Block | muxy_protocol::CursorShape::Unrecognized(_) => {
+            CursorShape::Block | CursorShape::Unrecognized(_) => {
                 window.paint_quad(fill(cursor, color));
                 window.with_content_mask(Some(gpui::ContentMask { bounds: cursor }), |window| {
                     for glyph in painting
@@ -1090,10 +1123,11 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
                         );
                     }
                     for row in &painting.rows {
-                        row.paths.paint(Some(painting.cursor_text), layered, window);
+                        row.paths
+                            .paint::<P>(Some(painting.cursor_text), layered, window);
                     }
                     for row in &painting.rows {
-                        row.block_layers.paint(
+                        row.block_layers.paint::<P>(
                             &row.blocks,
                             Some(painting.cursor_text),
                             layered,
@@ -1107,26 +1141,18 @@ fn paint(painting: Painting, palette: &Palette, window: &mut Window, cx: &mut Ap
 }
 
 fn link_highlight(
-    view: &TerminalPane,
+    view: &TerminalFrame<'_, impl GridSource>,
     index: usize,
     position: Point<Pixels>,
     cell: runtime::Size<Pixels>,
     palette: &Palette,
     painting: &mut Painting,
 ) {
-    let Some(grid) = view.displayed_grid() else {
-        return;
-    };
-    if view.link_hover.target.is_some() {
+    if !view.link.is_empty() {
         let row = isize::try_from(index)
             .ok()
-            .and_then(|index| index.checked_sub(isize::try_from(grid.history.len()).ok()?));
-        for (_, columns) in view
-            .link_hover
-            .spans
-            .iter()
-            .filter(|(span, _)| Some(*span) == row)
-        {
+            .and_then(|index| index.checked_sub(isize::try_from(view.history_rows).ok()?));
+        for (_, columns) in view.link.iter().filter(|(span, _)| Some(*span) == row) {
             painting.decorations.push((
                 Bounds::new(
                     position + point(cell.width * f32::from(columns.start), cell.height - px(2.0)),
@@ -1160,7 +1186,7 @@ mod tests {
                 let start = text.len();
                 append_run(
                     &Run {
-                        text: value.into(),
+                        text: value,
                         width,
                         style: Style::default(),
                     },
@@ -1184,13 +1210,13 @@ mod tests {
 
     #[test]
     fn selected_text_is_readable_against_the_selection_it_is_drawn_on() {
-        use muxy_app_core::settings::TerminalColor;
+        use super::super::OverlayColor as TerminalColor;
         let selection = 0xc3_70_d3;
         let run = Run {
-            text: "ls".into(),
+            text: "ls",
             width: 2,
             style: Style {
-                bg: muxy_protocol::Color::Indexed(0),
+                bg: PaletteColor::Indexed(0),
                 ..Style::default()
             },
         };
@@ -1200,15 +1226,18 @@ mod tests {
             (None, Some(selection)),
             (None, None),
         ] {
-            let mut palette = Palette::new(true)
-                .with_options(&muxy_app_core::settings::TerminalOptions::default());
+            let mut palette = Palette::new(true);
+            palette.minimum_contrast = 3.0;
             palette.selection_foreground = selection_foreground.map(TerminalColor::Rgb);
             palette.selection_background = selection_background.map(TerminalColor::Rgb);
             let backdrop = selection_background.unwrap_or_else(|| {
                 super::super::contrast::mix(palette.indexed(4), palette.indexed(0), 0.35)
             });
             let selected = 0..2;
-            let runs = selected_runs(std::slice::from_ref(&run), selected.clone(), &palette);
+            let runs: Vec<_> = segments(run, 0, Some(&selected), &palette)
+                .into_iter()
+                .flatten()
+                .collect();
             let color = text_color(&palette, &runs[0], 0, Some(&selected));
             assert!(
                 super::super::contrast::contrast(color, backdrop) >= 3.0,
@@ -1222,12 +1251,12 @@ mod tests {
 
     #[test]
     fn glyphs_sit_on_whole_device_pixels() {
-        let mut options = muxy_app_core::settings::TerminalOptions {
+        let mut options = TerminalStyle {
             padding_balance: true,
             ..Default::default()
         };
-        options.padding_x = [2.3, 0.0];
-        options.padding_y = [1.1, 0.0];
+        options.padding_x = [px(2.3), px(0.0)];
+        options.padding_y = [px(1.1), px(0.0)];
         let on_pixel = |value: Pixels, scale: f32| {
             let device = f32::from(value) * scale;
             (device - device.round()).abs() < 1e-3
@@ -1246,10 +1275,22 @@ mod tests {
                 let natural = (cell.height - px(ascent) - px(descent)) / 2.0 + px(ascent);
                 assert!(f32::from((baseline - natural).abs()) * scale <= 0.5);
                 let outer = Bounds::new(point(px(10.0), px(20.0)), size(px(301.7), px(203.9)));
-                let frame = padding::Frame::configured(outer, cell, &options, scale);
+                let frame = padding::Frame::configured(
+                    outer,
+                    cell,
+                    &options,
+                    GridLimits {
+                        max_cols: 4096,
+                        max_rows: 1024,
+                    },
+                    scale,
+                );
                 assert!(on_pixel(frame.content.origin.x, scale));
                 assert!(on_pixel(frame.content.origin.y, scale));
             }
         }
     }
 }
+
+#[cfg(test)]
+mod host_tests;
