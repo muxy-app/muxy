@@ -513,9 +513,9 @@ impl ExtensionsView {
         let count = art.screenshots.len();
         let index = self.screenshot.min(count.saturating_sub(1));
         let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
-            collection::artwork_button(&self.style(), id, name, icon)
+            collection::artwork_button(&self.layout_style(), id, name, icon)
                 .absolute()
-                .top(width * 0.3125 - self.metrics.scaled(14.0))
+                .top(width * 0.3125 - self.layout_metrics.scaled(14.0))
                 .on_activate(cx.listener(move |view, _, _, cx| {
                     view.screenshot = to;
                     cx.notify();

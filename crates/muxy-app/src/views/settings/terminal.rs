@@ -79,15 +79,12 @@ fn swatch(pane: &SettingsView, color: Option<TerminalColor>) -> AnyElement {
 pub(super) fn change_button(
     pane: &SettingsView,
     id: &str,
-    label: &str,
-    name: &str,
-    enabled: bool,
+    button: controls::Button<'_>,
     change: Change,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    controls::Button::new(&pane.layout_style(), format!("settings-button-{id}"), label)
-        .named(name)
-        .enabled(enabled)
+    button
+        .target(&pane.layout_style(), format!("settings-button-{id}"))
         .on_activate(cx.listener(move |pane, _, _, cx| {
             pane.recording = None;
             cx.emit(SettingsEvent::Change(change.clone()));
@@ -110,9 +107,9 @@ pub(super) fn color_control(
         .child(change_button(
             pane,
             &format!("{id}-theme"),
-            &tr!("Use Theme"),
-            &tr!("Use Theme for %@", label),
-            color.is_some(),
+            controls::Button::secondary(&tr!("Use Theme"))
+                .named(&tr!("Use Theme for %@", label))
+                .enabled(color.is_some()),
             Change::Terminal(id, String::new()),
             cx,
         ))
@@ -181,9 +178,8 @@ pub(super) fn style_font(
             row.child(change_button(
                 pane,
                 &format!("{}-default", slot.id()),
-                &tr!("Use Default"),
-                &tr!("Use Default for %@", label),
-                true,
+                controls::Button::secondary(&tr!("Use Default"))
+                    .named(&tr!("Use Default for %@", label)),
                 Change::Terminal(slot.id(), String::new()),
                 cx,
             ))
@@ -324,9 +320,10 @@ pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) 
         .child(Stack::new(&pane.layout_style()).child(change_button(
             pane,
             "dismiss-import-notes",
-            &tr!("Dismiss"),
-            &tr!("Dismiss %@", &super::control_name("terminal-import-notes")),
-            true,
+            controls::Button::secondary(&tr!("Dismiss")).named(&tr!(
+                "Dismiss %@",
+                &super::control_name("terminal-import-notes")
+            )),
             Change::Terminal("dismiss-import-notes", String::new()),
             cx,
         )))

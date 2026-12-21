@@ -180,7 +180,11 @@ pub fn artwork_button(
         .hover(|button| button.background(fill.blend(theme.hover)))
         .active(|button| button.background(active))
         .focused(|button| button.border_paint(emphasis(theme, theme.accent, active)))
-        .child(IconGlyph::new(icon, style.metrics.icon_sm(), theme.fg))
+        .child(IconGlyph::new(
+            icon,
+            style.length(ControlSize::Medium.icon()),
+            theme.fg,
+        ))
 }
 
 pub fn artwork(style: &Style, height: impl Into<Length>) -> Stack {
@@ -241,7 +245,7 @@ pub fn icon_option(
         })
         .child(IconGlyph::new(
             icon,
-            style.length(ControlSize::Medium.icon()),
+            style.length(ControlSize::Small.icon()),
             if selected { theme.fg } else { theme.fg_muted },
         ))
 }

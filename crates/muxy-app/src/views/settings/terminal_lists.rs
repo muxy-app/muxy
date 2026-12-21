@@ -101,6 +101,7 @@ fn list_row(
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> Stack {
     collection::actions(&pane.layout_style())
+        .min_height(controls::ControlSize::Medium.height())
         .child(collection::title(&pane.style()).flexible().child(label))
         .children(controls)
 }
@@ -173,27 +174,29 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-up-{index}"),
-                        "↑",
-                        &tr!("Move %@ Up", name),
-                        index > 0,
+                        controls::Button::ghost("↑")
+                            .named(&tr!("Move %@ Up", name))
+                            .enabled(index > 0)
+                            .size(controls::ControlSize::Small),
                         moved(index.saturating_sub(1)),
                         cx,
                     ),
                     change_button(
                         pane,
                         &format!("fallback-down-{index}"),
-                        "↓",
-                        &tr!("Move %@ Down", name),
-                        index < last,
+                        controls::Button::ghost("↓")
+                            .named(&tr!("Move %@ Down", name))
+                            .enabled(index < last)
+                            .size(controls::ControlSize::Small),
                         moved((index + 1).min(last)),
                         cx,
                     ),
                     change_button(
                         pane,
                         &format!("fallback-remove-{index}"),
-                        &tr!("Remove"),
-                        &tr!("Remove %@", name),
-                        true,
+                        controls::Button::danger(&tr!("Remove"))
+                            .named(&tr!("Remove %@", name))
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::Fallbacks(removed)),
                         cx,
                     ),
@@ -237,7 +240,7 @@ pub(super) fn codepoint_maps(
                         format!("settings-button-codepoint-edit-{index}"),
                         &tr!("Edit"),
                     )
-                    .kind(ButtonKind::Ghost)
+                    .size(controls::ControlSize::Small)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -247,9 +250,10 @@ pub(super) fn codepoint_maps(
                     change_button(
                         pane,
                         &format!("codepoint-delete-{index}"),
-                        &tr!("Delete"),
-                        &tr!("Delete %@", &row),
-                        !editing,
+                        controls::Button::danger(&tr!("Delete"))
+                            .named(&tr!("Delete %@", &row))
+                            .enabled(!editing)
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::CodepointMap {
                             previous: Some(map.clone()),
                             map: None,
@@ -334,7 +338,7 @@ pub(super) fn bindings(
                         format!("settings-button-keybind-edit-{index}"),
                         &tr!("Edit"),
                     )
-                    .kind(ButtonKind::Ghost)
+                    .size(controls::ControlSize::Small)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -344,9 +348,10 @@ pub(super) fn bindings(
                     change_button(
                         pane,
                         &format!("keybind-delete-{index}"),
-                        &tr!("Delete"),
-                        &tr!("Delete %@", &row),
-                        !editing,
+                        controls::Button::danger(&tr!("Delete"))
+                            .named(&tr!("Delete %@", &row))
+                            .enabled(!editing)
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::Binding {
                             previous: Some(chord.clone()),
                             binding: None,

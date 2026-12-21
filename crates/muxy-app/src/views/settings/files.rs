@@ -149,22 +149,25 @@ fn rule_row(
 ) -> AnyElement {
     let mut buttons = collection::actions(&pane.layout_style()).wrap(true);
     let enabled = pane.file_rule_editor.is_none();
-    for (action, label, allowed, change) in [
+    for (action, label, kind, allowed, change) in [
         (
             "up",
             tr!("Move Up"),
+            ButtonKind::Ghost,
             index > 0,
             Change::MoveFileRule(rule.pattern.clone(), true),
         ),
         (
             "down",
             tr!("Move Down"),
+            ButtonKind::Ghost,
             index + 1 < pane.snapshot.settings.openers.file_rules.len(),
             Change::MoveFileRule(rule.pattern.clone(), false),
         ),
         (
             "remove",
             tr!("Remove"),
+            ButtonKind::Danger,
             true,
             Change::RemoveFileRule(rule.pattern.clone()),
         ),
@@ -175,7 +178,7 @@ fn rule_row(
                 format!("settings-button-file-rule-{action}-{index}"),
                 &label,
             )
-            .kind(ButtonKind::Ghost)
+            .kind(kind)
             .size(controls::ControlSize::Small)
             .named(&tr!("%@: %@", &rule.pattern, &label))
             .enabled(enabled && allowed)
