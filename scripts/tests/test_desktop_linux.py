@@ -106,7 +106,8 @@ class DesktopLinuxTests(unittest.TestCase):
 
     def test_ci_runs_lint_and_test_in_parallel_on_x86_64_beside_the_headless_and_macos_jobs(self):
         for expected in [
-            'python3 scripts/check-desktop-macos.py --part "${{ matrix.part }}" --scope "$SCOPE"',
+            'python3 scripts/check-desktop-macos.py --part lint --scope "$SCOPE"',
+            'python3 scripts/check-desktop-macos.py --part test --scope "$SCOPE"',
             "python3 scripts/check-headless.py --target x86_64-unknown-linux-gnu",
             "python3 scripts/check-desktop-linux.py --target x86_64-unknown-linux-gnu\n"
             '          --part "${{ matrix.part }}" --scope "$SCOPE"',
