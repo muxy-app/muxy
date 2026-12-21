@@ -25,7 +25,7 @@ impl Fill {
             Self::Clear => 0.0,
             Self::Surface => theme.surface.a,
         };
-        let current = if state.current {
+        let current = if state.current && !state.child_current {
             strengths.current
         } else {
             0.0

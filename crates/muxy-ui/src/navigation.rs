@@ -15,8 +15,13 @@ use surface::{Fill, interactive};
 pub const ROW_HEIGHT: Length = Length::scaled(28.0);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent row states that can all apply at once"
+)]
 pub struct State {
     pub current: bool,
+    pub child_current: bool,
     pub open: bool,
     pub disabled: bool,
 }
@@ -37,21 +42,27 @@ impl State {
     }
 }
 
+impl From<bool> for State {
+    fn from(current: bool) -> Self {
+        Self::current(current)
+    }
+}
+
 pub fn item(
     style: &Style,
     id: impl Into<ElementId>,
     name: impl Into<SharedString>,
-    selected: bool,
+    state: impl Into<State>,
     on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> Stack<Identified> {
-    Stack::from_element(style, item_surface(style, id, name, selected)).on_activate(on_click)
+    Stack::from_element(style, item_surface(style, id, name, state.into())).on_activate(on_click)
 }
 
 fn item_surface(
     style: &Style,
     id: impl Into<ElementId>,
     name: impl Into<SharedString>,
-    selected: bool,
+    state: State,
 ) -> Stateful<Div> {
     let Style { theme, metrics } = style;
     let id = id.into();
@@ -60,14 +71,18 @@ fn item_surface(
         .role(Role::Tab)
         .accessibility_id(id.to_string())
         .aria_label(name)
-        .aria_selected(selected)
+        .aria_selected(state.current)
         .gap(metrics.spacing6())
         .px(metrics.spacing5())
         .h(metrics.control_large())
         .rounded(metrics.radius_md())
         .text_size(metrics.font_headline())
-        .text_color(if selected { theme.fg } else { theme.fg_muted });
-    interactive(style, element, State::current(selected), Fill::Clear)
+        .text_color(if state.current {
+            theme.fg
+        } else {
+            theme.fg_muted
+        });
+    interactive(style, element, state, Fill::Clear)
 }
 
 pub fn subitem(
@@ -87,7 +102,7 @@ fn subitem_surface(
     selected: bool,
 ) -> Stateful<Div> {
     let metrics = &style.metrics;
-    item_surface(style, id, name, selected)
+    item_surface(style, id, name, State::current(selected))
         .h_auto()
         .pl(metrics.scaled(34.0))
         .py(metrics.scaled(7.0))
