@@ -1,9 +1,62 @@
 #[cfg(target_os = "macos")]
 use crate::spinner::{MotionObserver, NativeSpinner};
-use crate::{Length, Paint, Stack, Style, runtime};
-use gpui::{Bounds, ElementId, PathBuilder, Pixels, Styled, canvas, point, px};
+use crate::{Length, Paint, Radius, Sides, Space, Stack, Style, controls::emphasis, runtime};
+use gpui::{Bounds, ElementId, Hsla, PathBuilder, Pixels, Styled, canvas, point, px};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
+
+#[derive(Clone, Copy, Debug)]
+pub enum LampSize {
+    ExtraSmall,
+    Small,
+    Medium,
+}
+
+pub fn lamp(style: &Style, size: LampSize, color: impl Into<Paint>) -> Stack {
+    let diameter = match size {
+        LampSize::ExtraSmall => 6.0,
+        LampSize::Small => 7.0,
+        LampSize::Medium => 8.0,
+    };
+    let fill = emphasis(&style.theme, style.paint(color), style.theme.raised());
+    Stack::block(style)
+        .fixed()
+        .relative()
+        .size(Length::scaled(diameter))
+        .radius(Radius::FULL)
+        .background(fill)
+        .child(
+            Stack::block(style)
+                .absolute()
+                .inset(Sides::ALL, -Space::S1)
+                .radius(Radius::FULL)
+                .background(fill.opacity(0.15)),
+        )
+}
+
+pub fn corner_badge(style: &Style, inset: Pixels, size: Pixels, surface: Paint) -> Stack {
+    Stack::block(style)
+        .absolute()
+        .inset(Sides::TOP | Sides::RIGHT, inset - size * 0.5)
+        .size(size)
+        .radius(Radius::FULL)
+        .background(surface)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct RingColors {
+    pub track: Hsla,
+    pub arc: Hsla,
+}
+
+impl RingColors {
+    fn new(style: &Style, color: impl Into<Paint>) -> Self {
+        let theme = &style.theme;
+        let track = theme.fg_alpha(0.2);
+        let arc = emphasis(theme, style.paint(color), theme.bg.blend(track));
+        Self { track, arc }
+    }
+}
 
 #[cfg(target_os = "macos")]
 #[derive(Clone, Default)]
@@ -88,7 +141,7 @@ impl<const HEADLESS: bool> Spinners<HEADLESS> {
     ) -> Stack {
         let id = id.into();
         let registry = self.0.clone();
-        let color = style.paint(color);
+        let colors = RingColors::new(style, color);
         let glyph = canvas(
             |_, _, _| (),
             move |bounds, (), window, _| {
@@ -129,7 +182,7 @@ impl<const HEADLESS: bool> Spinners<HEADLESS> {
                         if let Some(spinner) = &native.spinner {
                             spinner.show(
                                 bounds,
-                                color.into(),
+                                colors,
                                 native.visible.get(),
                                 window.scale_factor(),
                             );
@@ -183,7 +236,7 @@ impl<const HEADLESS: bool> Spinners<HEADLESS> {
     ) -> Stack {
         let id = id.into();
         let registry = self.0.clone();
-        let color = style.paint(color);
+        let colors = RingColors::new(style, color);
         let size = size.into();
         let logical_size = absolute_size(style, size);
         let glyph = canvas(
@@ -214,10 +267,10 @@ impl<const HEADLESS: bool> Spinners<HEADLESS> {
                                 (start.elapsed().as_secs_f32() % 0.8) / 0.8 * std::f32::consts::TAU;
                             let (track, arc) = spinner_paths(bounds, logical_size, angle);
                             if let Some(track) = track {
-                                window.paint_path(track, color.opacity(0.25));
+                                window.paint_path(track, colors.track);
                             }
                             if let Some(arc) = arc {
-                                window.paint_path(arc, color);
+                                window.paint_path(arc, colors.arc);
                             }
                             let handle = window.window_handle();
                             if !HEADLESS && !pending.replace(true) {
@@ -283,7 +336,7 @@ pub fn progress_ring(
     fraction: f32,
     color: impl Into<Paint>,
 ) -> Stack {
-    let color = style.paint(color);
+    let colors = RingColors::new(style, color);
     let size = size.into();
     let logical_size = absolute_size(style, size);
     let glyph = canvas(
@@ -297,10 +350,10 @@ pub fn progress_ring(
         },
         move |_, paths, window, _| {
             if let Some(path) = paths.0 {
-                window.paint_path(path, color.opacity(0.25));
+                window.paint_path(path, colors.track);
             }
             if let Some(path) = paths.1 {
-                window.paint_path(path, color);
+                window.paint_path(path, colors.arc);
             }
         },
     )

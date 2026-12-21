@@ -225,6 +225,7 @@ impl SettingsView {
 }
 
 const CONTENT_SCALE: f32 = 1.15;
+const CONTENT_LINE_HEIGHT: f32 = 1.3;
 
 pub(crate) fn content_metrics(metrics: Metrics) -> Metrics {
     metrics.times(CONTENT_SCALE)
@@ -787,7 +788,7 @@ impl Render for SettingsView {
             .text_style(
                 TextStyle::default()
                     .family(FontFamily::Ui)
-                    .line_height(Length::relative(1.3)),
+                    .line_height(Length::relative(CONTENT_LINE_HEIGHT)),
             )
             .on_action(cx.listener(|view, _: &SearchSettings, window, cx| {
                 view.search.focus_handle(cx).focus(window, cx);

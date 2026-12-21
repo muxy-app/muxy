@@ -177,22 +177,56 @@ pub fn card(style: &Style) -> Stack {
 }
 
 pub fn badge(style: &Style, active: bool) -> Stack {
+    let theme = &style.theme;
+    let (fill, edge, label) = if active {
+        let surface = theme.raised().blend(theme.accent_soft);
+        (
+            theme.accent_soft,
+            theme.accent.opacity(0.32),
+            appearance::tint(theme, theme.accent, surface, 4.5),
+        )
+    } else {
+        (theme.surface, theme.border, theme.fg_alpha(0.85))
+    };
+    Stack::new(style)
+        .fixed()
+        .align(crate::Align::Center)
+        .no_wrap()
+        .height(Length::CONTROL_SMALL)
+        .padding_on(crate::Sides::HORIZONTAL, Space::scaled(5.0))
+        .radius(Radius::SM)
+        .background(fill)
+        .border_width(crate::Sides::ALL, BorderWidth::Hairline)
+        .border_paint(edge)
+        .text_style(TextStyle::COMPACT.weight(FontWeight::MEDIUM))
+        .text_paint(label)
+}
+
+pub fn count_on_accent(style: &Style, count: usize) -> Stack {
+    Stack::new(style)
+        .fixed()
+        .align(crate::Align::Center)
+        .justify(crate::Justify::Center)
+        .min_width(Length::CONTROL_SMALL)
+        .height(Length::scaled(18.0))
+        .padding_on(crate::Sides::HORIZONTAL, Space::scaled(5.0))
+        .radius(Radius::SM)
+        .background(Paint::AccentForeground)
+        .text_paint(Paint::Accent)
+        .text_style(TextStyle::COMPACT.weight(FontWeight::SEMIBOLD))
+        .child(count.to_string())
+}
+
+pub fn compact_tag(style: &Style, label: impl Into<SharedString>) -> Stack {
     Stack::block(style)
         .fixed()
-        .padding_on(crate::Sides::HORIZONTAL, Space::S3)
-        .padding_on(crate::Sides::VERTICAL, Space::S1)
+        .no_wrap()
+        .padding_on(crate::Sides::HORIZONTAL, Space::S2)
+        .padding_on(crate::Sides::VERTICAL, Space::scaled(1.0))
         .radius(Radius::SM)
-        .text_style(TextStyle::FOOTNOTE)
-        .text_paint(if active {
-            Paint::Accent
-        } else {
-            Paint::FgMuted
-        })
-        .background(if active {
-            Paint::AccentSoft
-        } else {
-            Paint::Hover
-        })
+        .background(Paint::Surface)
+        .text_style(TextStyle::MICRO.weight(FontWeight::SEMIBOLD))
+        .child(label.into())
 }
 
 #[derive(Debug)]

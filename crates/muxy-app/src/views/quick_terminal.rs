@@ -4,6 +4,7 @@ use crate::model::capabilities::service_error;
 use crate::views::terminal::pane::TerminalPane;
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::controls::{Glyph, IconButton};
 use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, EffectiveAppearance};
 use muxy_ui::icon::Icon;
@@ -240,7 +241,6 @@ impl Render for QuickTerminalView {
         let bridge_foreground = theme.fg;
         let bridge_muted = theme.fg_alpha(0.58);
         let bridge_control = theme.fg_alpha(0.1);
-        let ready = theme.diff_add;
         Stack::new(style)
             .direction(Direction::Column)
             .key_context(if self.confirm_close {
@@ -372,12 +372,7 @@ impl Render for QuickTerminalView {
                     .gap(Space::S4)
                     .padding_on(Sides::HORIZONTAL, Space::S5)
                     .background(bridge_background)
-                    .child(
-                        Stack::block(style)
-                            .size(Length::scaled(6.0))
-                            .radius(Radius::FULL)
-                            .background(ready),
-                    )
+                    .child(lamp(style, LampSize::ExtraSmall, Paint::DiffAdd))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))

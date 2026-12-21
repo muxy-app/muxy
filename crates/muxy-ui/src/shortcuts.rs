@@ -12,23 +12,36 @@ pub struct KeyHint(Stack);
 impl KeyHint {
     pub fn new(style: &Style, label: impl Into<SharedString>, size: Pixels) -> Self {
         let label = label.into();
-        let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
+        let cap = size.min(style.metrics.control_small());
+        let scale = match label.chars().count() {
+            0 | 1 => 0.8,
+            2 => 0.6,
+            _ => 0.45,
+        };
+        let font = (cap * scale).min(style.metrics.font_body());
+        let key = Stack::new(style)
+            .align(Align::Center)
+            .justify(Justify::Center)
+            .fixed()
+            .size(cap)
+            .radius(Radius::SM)
+            .background(Paint::Fg)
+            .text_paint(Paint::Bg)
+            .no_wrap()
+            .text_style(
+                TextStyle::default()
+                    .size(font.into())
+                    .line_height(cap.into())
+                    .weight(FontWeight::SEMIBOLD),
+            )
+            .child(label);
         Self(
             Stack::new(style)
                 .align(Align::Center)
-                .shrink(0.0)
+                .fixed()
                 .justify(Justify::Center)
-                .width(size)
-                .height(size)
-                .radius(Radius::px(f32::from(size) * 0.25))
-                .background(Paint::Accent)
-                .text_paint(Paint::Bg)
-                .text_style(
-                    TextStyle::default()
-                        .size((size * scale).into())
-                        .weight(FontWeight::BOLD),
-                )
-                .child(label),
+                .size(size)
+                .child(key),
         )
     }
 }

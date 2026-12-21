@@ -279,7 +279,7 @@ fn icon_button(
 }
 
 fn badge(server: &RemoteServer, model: &AppModel) -> Stack {
-    controls::badge(&style(model), server.status == ServerStatus::Connected)
+    controls::badge(&model.style(), server.status == ServerStatus::Connected)
         .child(status_label(server))
 }
 

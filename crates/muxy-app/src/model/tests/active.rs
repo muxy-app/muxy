@@ -306,6 +306,65 @@ fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn tab_progress_returns_after_a_missed_shortcut_release_and_clears_on_finish(
+    cx: &mut TestAppContext,
+) {
+    use muxy_protocol::{ProgressState, SessionProgress, TerminalProgress};
+
+    let (mut state, tabs) = tabs(1);
+    let pane = first_project(&state).tabs[0].panes[0].id;
+    let session = SessionId::new(1).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let progress: &'static str = format!("tab-progress-{}", tabs[0]).leak();
+    view.update(cx, |model, cx| {
+        model.receive_progress(
+            ServerId::local(),
+            session,
+            SessionProgress {
+                progress: Some(TerminalProgress {
+                    state: ProgressState::Running,
+                    percent: Some(50),
+                }),
+                completed: 0,
+            },
+            cx,
+        );
+        let chord = model
+            .settings
+            .keymap
+            .chord(ShortcutId::TABS[0])
+            .expect("tab shortcut");
+        let held = Keystroke::parse_with_os(chord.as_str(), crate::OS)
+            .expect("key")
+            .modifiers;
+        model.shortcut_hints.held = held;
+        model.update_shortcut_hints(held, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(progress).is_some());
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-shortcut-0").is_some());
+    assert!(cx.debug_bounds(progress).is_none());
+    view.update(cx, |model, _| {
+        model.shortcut_hints.held = Modifiers::default();
+    });
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-shortcut-0").is_none());
+    assert!(cx.debug_bounds(progress).is_some());
+    view.update(cx, |model, cx| {
+        model.receive_progress(ServerId::local(), session, SessionProgress::default(), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(progress).is_none());
+}
+
+#[muxy_ui::test]
 fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
     use crate::views::workspace::{FindNext, NewTab};

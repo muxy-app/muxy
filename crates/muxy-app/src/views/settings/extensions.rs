@@ -1328,19 +1328,7 @@ impl ExtensionsView {
                     } else {
                         tr!("%@ updates available", updates.to_string())
                     })
-                    .child(
-                        Stack::new(&self.style())
-                            .align(Align::Center)
-                            .justify(Justify::Center)
-                            .min_width(Length::scaled(16.0))
-                            .height(Length::scaled(16.0))
-                            .padding_on(Sides::HORIZONTAL, Space::S2)
-                            .radius(Radius::FULL)
-                            .background(Paint::AccentForeground)
-                            .text_paint(Paint::Accent)
-                            .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
-                            .child(updates.to_string()),
-                    ),
+                    .child(controls::count_on_accent(&self.layout_style(), updates)),
                 )
             })
     }
@@ -1350,7 +1338,12 @@ impl ExtensionsView {
     }
 
     fn badge(&self, text: impl Into<SharedString>, active: bool) -> Stack {
-        controls::badge(&self.style(), active).child(text.into())
+        let line = (self.metrics.font_footnote() * super::CONTENT_LINE_HEIGHT).ceil();
+        Stack::new(&self.style())
+            .fixed()
+            .align(Align::Center)
+            .min_height(line + self.metrics.spacing2())
+            .child(controls::badge(&self.layout_style(), active).child(text.into()))
     }
 
     fn section(&self, title: &str, content: impl IntoElement) -> Stack {

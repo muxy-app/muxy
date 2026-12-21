@@ -6,8 +6,9 @@ use muxy_app_core::{
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::runtime::{self, AnyElement, FluentBuilder, IntoElement, Pixels, SharedString};
-use muxy_ui::{Align, Justify, Length, Paint, Radius, Stack};
+use muxy_ui::{Align, Justify, Length, Paint, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Status {
@@ -261,14 +262,11 @@ fn decorated(
         })
         .when_some(dot, |glyph, color| {
             glyph.child(
-                Stack::block(&model.style())
+                lamp(&model.style(), LampSize::ExtraSmall, color)
                     .test_selector(move || completion.clone())
                     .absolute()
                     .top(Length::scaled(-3.0))
-                    .right(Length::scaled(-3.0))
-                    .size(Length::scaled(6.0))
-                    .radius(Radius::FULL)
-                    .background(color),
+                    .right(Length::scaled(-3.0)),
             )
         })
         .into_any_element()
@@ -361,20 +359,15 @@ pub(super) fn status_glyph_in(
             } else {
                 tr!("Work finished and is ready to review.")
             };
+            let lamp_size = if id.starts_with("tab-") || id.starts_with("agents-panel-") {
+                LampSize::Small
+            } else {
+                LampSize::Medium
+            };
             (
                 if blocked { "blocked" } else { "completion" },
                 tooltip.to_string(),
-                Stack::block(&model.style())
-                    .size(model.metrics.scaled(
-                        if id.starts_with("tab-") || id.starts_with("agents-panel-") {
-                            7.0
-                        } else {
-                            8.0
-                        },
-                    ))
-                    .radius(Radius::FULL)
-                    .background(color)
-                    .into_any_element(),
+                lamp(&model.style(), lamp_size, color).into_any_element(),
             )
         }
         Status::Unread(count) => (
@@ -384,11 +377,7 @@ pub(super) fn status_glyph_in(
             } else {
                 tr!("%lld unread notifications", count).to_string()
             },
-            Stack::block(&model.style())
-                .size(Length::scaled(8.0))
-                .radius(Radius::FULL)
-                .background(Paint::Accent)
-                .into_any_element(),
+            lamp(&model.style(), LampSize::Medium, Paint::Accent).into_any_element(),
         ),
     };
     let selector = if let Some(tab) = id.strip_prefix("tab-") {

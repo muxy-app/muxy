@@ -9,7 +9,7 @@ use muxy_ui::{
 };
 use muxy_ui::{
     components::IconGlyph,
-    controls::{Glyph, IconButton},
+    controls::{self, Glyph, IconButton},
     icon::Icon,
 };
 
@@ -292,16 +292,7 @@ fn row(
                         .child(project.name.clone()),
                 )
                 .when(primary, |label| {
-                    label.child(
-                        Stack::block(&model.style())
-                            .fixed()
-                            .padding_on(Sides::HORIZONTAL, Space::S2)
-                            .padding_on(Sides::VERTICAL, Space::scaled(1.0))
-                            .radius(Radius::FULL)
-                            .background(Paint::Surface)
-                            .text_style(TextStyle::MICRO.weight(FontWeight::BOLD))
-                            .child(tr!("PRIMARY")),
-                    )
+                    label.child(controls::compact_tag(&model.style(), tr!("PRIMARY")))
                 }),
         )
         .into_any_element()

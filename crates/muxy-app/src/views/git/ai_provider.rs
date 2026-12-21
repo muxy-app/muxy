@@ -1,4 +1,5 @@
 use muxy_protocol::ProjectId;
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
@@ -8,7 +9,7 @@ use muxy_ui::runtime::{
     IntoElement, Role, Subscription, Window, px,
 };
 use muxy_ui::text_input::{InputEvent, TextInput};
-use muxy_ui::{Align, Direction, Length, Paint, Radius, Space, Spacer, Stack, TextStyle, controls};
+use muxy_ui::{Align, Direction, Length, Paint, Space, Spacer, Stack, TextStyle, controls};
 
 use crate::ai::{PROVIDERS, Provider};
 use crate::l10n::{tr, tr_key, translate};
@@ -267,12 +268,7 @@ fn render_provider_menu(
                                 )
                                 .child(Stack::block(style).flexible().min_width(Space::S6))
                                 .when(overridden, |row| {
-                                    row.child(
-                                        Stack::block(style)
-                                            .size(Length::scaled(6.0))
-                                            .radius(Radius::FULL)
-                                            .background(Paint::Accent),
-                                    )
+                                    row.child(lamp(style, LampSize::ExtraSmall, Paint::Accent))
                                 })
                         }
                     }
