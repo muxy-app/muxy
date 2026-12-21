@@ -360,7 +360,7 @@ impl SettingsView {
             self.layout_metrics.spacing10()
         };
         for anchor in self.picker_anchors.values() {
-            anchor.set(None);
+            anchor.bounds.set(None);
         }
         if self.category == Category::Extensions
             && self.query.is_empty()

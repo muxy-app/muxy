@@ -315,6 +315,98 @@ fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_git_form(project, true, cx);
+        let branches = ["main", "feature"].map(|name| muxy_protocol::GitBranch {
+            name: name.into(),
+            current: name == "main",
+            checked_out: name == "main",
+            default: name == "main",
+        });
+        model.receive_git(
+            &GitRequest {
+                project,
+                action: GitAction::Branches,
+            },
+            Ok(GitReply::Branches(branches.into())),
+            cx,
+        );
+    });
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let Some(Overlay::GitForm(form)) = &view.read(cx).overlay else {
+                panic!("dismissing the chooser closed the worktree form");
+            };
+            form.focused_input(window, cx)
+        })
+    };
+    let check = |cx: &mut VisualTestContext, trigger| {
+        for target in [None, Some("git-cancel"), Some(trigger)] {
+            click_form(cx, trigger);
+            assert_eq!(focus(cx), Some("chooser"));
+            cx.simulate_input("feat");
+            cx.run_until_parked();
+            if let Some(target) = target {
+                click_form(cx, target);
+            } else {
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
+            }
+            assert!(cx.debug_bounds("worktree-branch").is_none());
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert_eq!(focus(cx), Some("chooser"), "{trigger} via {target:?}");
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(cx.debug_bounds("worktree-branch").is_none());
+            assert!(
+                muxy_ui::testing::accessibility_tree(cx)
+                    .iter()
+                    .any(|node| node["role"] == "ComboBox" && node["focused"] == true)
+            );
+        }
+    };
+    check(cx, "settings-picker-git-base");
+    click_form(cx, "settings-segment-worktree-branch-mode-existing");
+    check(cx, "settings-picker-git-existing");
+}
+
+#[muxy_ui::test]
+fn activating_cancel_without_a_pointer_preserves_the_worktree_draft(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.open_git_form(project, true, cx));
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_keystrokes("shift-tab");
+    let cancel = cx.update(|window, cx| window.focused(cx).expect("cancel is focusable"));
+    let activate_cancel = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| cancel.focus(window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+    };
+
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_input("worktree-draft");
+    click_form(cx, "settings-picker-git-base");
+    assert!(cx.debug_bounds("worktree-branch").is_some());
+    activate_cancel(cx);
+    assert!(cx.debug_bounds("worktree-branch").is_none());
+    assert!(
+        muxy_ui::testing::accessibility_tree(cx)
+            .iter()
+            .any(|node| node["role"] == "TextInput" && node["value"] == "worktree-draft")
+    );
+    activate_cancel(cx);
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+}
+
+#[muxy_ui::test]
 fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, _requests) = stub_boot(state);

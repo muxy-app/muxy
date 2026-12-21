@@ -821,6 +821,56 @@ fn dismissing_a_picker_returns_the_keyboard_to_its_trigger(cx: &mut TestAppConte
 }
 
 #[muxy_ui::test]
+fn settings_dropdown_dismissal_clears_the_open_picker(cx: &mut TestAppContext) {
+    use crate::views::settings::Category;
+
+    let (model, cx) = restored_settings_tab(cx);
+    let open =
+        |cx: &mut VisualTestContext| model.read_with(cx, |model, _| model.settings_picker_open());
+    for (category, section, trigger) in [
+        (Category::Appearance, "Themes", "settings-picker-dark-theme"),
+        (Category::Terminal, "Font", "settings-picker-font-family"),
+        (Category::Terminal, "Cursor", "settings-picker-cursor-style"),
+    ] {
+        cx.update(|window, cx| {
+            settings_view(model.read(cx)).update(cx, |view, cx| {
+                view.select_category(category, Some(section), window, cx);
+            });
+        });
+        cx.run_until_parked();
+        for target in [None, Some(trigger), Some("settings-search")] {
+            click(cx, "settings-search");
+            click(cx, trigger);
+            assert!(open(cx), "{trigger} failed to open");
+            if category == Category::Appearance {
+                cx.simulate_keystrokes("down enter");
+                cx.run_until_parked();
+                assert!(open(cx));
+            }
+            if let Some(target) = target {
+                let position = cx.debug_bounds(target).expect("outside the list").center();
+                cx.simulate_mouse_down(position, runtime::MouseButton::Left, Modifiers::none());
+                cx.run_until_parked();
+                assert!(!open(cx), "{trigger} remained open on press");
+                cx.simulate_mouse_up(position, runtime::MouseButton::Left, Modifiers::none());
+                cx.run_until_parked();
+            } else {
+                cx.simulate_keystrokes("escape");
+                cx.run_until_parked();
+            }
+            assert!(!open(cx), "{trigger} remained open after {target:?}");
+            assert!(cx.debug_bounds("settings-dropdown").is_none());
+            cx.simulate_keystrokes("enter");
+            cx.run_until_parked();
+            assert!(open(cx), "{trigger} lost focus after {target:?}");
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+            assert!(!open(cx));
+        }
+    }
+}
+
+#[muxy_ui::test]
 fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-search");

@@ -16,8 +16,8 @@ use muxy_protocol::{
     GitAction, OperationId, ProjectId, ServerPath, WorktreeAction, WorktreeIntent,
 };
 use muxy_ui::picker::{
-    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
-    PickerStatus,
+    DropdownWidth, Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow,
+    PickerSelectionStyle, PickerStatus,
 };
 use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window,
@@ -60,6 +60,7 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
+    branch_anchor: muxy_ui::field::PickerAnchor,
     chooser: Option<(Entity<Picker>, runtime::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
@@ -543,6 +544,7 @@ impl AppModel {
             project,
             worktree,
             existing: false,
+            branch_anchor: muxy_ui::field::PickerAnchor::new(cx),
             chooser: None,
             name,
             branch,
@@ -603,20 +605,40 @@ impl AppModel {
         cx.notify();
     }
 
+    fn dismiss_worktree_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::GitForm(form)) = &mut self.overlay else {
+            return;
+        };
+        if form.chooser.take().is_none() {
+            return;
+        }
+        let focus = form.branch_anchor.focus.clone();
+        let handle = self.window;
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| focus.focus(window, cx));
+        });
+        cx.notify();
+    }
+
     pub(crate) fn choose_worktree_branch(&mut self, base: bool, cx: &mut Context<Self>) {
         let Some(Overlay::GitForm(form)) = &self.overlay else {
             return;
         };
+        if form.chooser.is_some() {
+            self.dismiss_worktree_branch(cx);
+            return;
+        }
         let project = form.project;
         let chooser = cx.new(|cx| {
             Picker::new(
-                PickerConfig {
-                    width: Some(450.0),
-                    ..PickerConfig::popover("worktree-branch", tr!("Search branches…"))
-                },
+                PickerConfig::popover("worktree-branch", tr!("Search branches…")),
                 self.theme.clone(),
                 self.metrics,
                 cx,
+            )
+            .with_dropdown_anchor(
+                form.branch_anchor.bounds.clone(),
+                DropdownWidth::MatchTrigger,
             )
         });
         let target = if base {
@@ -624,31 +646,14 @@ impl AppModel {
         } else {
             form.existing_branch.clone()
         };
-        let return_focus = if base {
-            form.branch.focus_handle(cx)
-        } else {
-            form.name.focus_handle(cx)
-        };
         let subscription = cx.subscribe(&chooser, move |model, chooser, event, cx| {
             match event {
                 PickerEvent::Confirmed(selection) => {
                     target.update(cx, |input, cx| input.set_text(selection.id.clone(), cx));
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.chooser = None;
-                    }
+                    model.dismiss_worktree_branch(cx);
                     model.git_form_changed(cx);
-                    let _ = model
-                        .window
-                        .update(cx, |_, window, cx| return_focus.focus(window, cx));
                 }
-                PickerEvent::Dismissed => {
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.chooser = None;
-                    }
-                    let _ = model
-                        .window
-                        .update(cx, |_, window, cx| return_focus.focus(window, cx));
-                }
+                PickerEvent::Dismissed => model.dismiss_worktree_branch(cx),
                 PickerEvent::QueryChanged { query, .. } => {
                     model.worktree_branch_choices(project, &chooser, query.as_ref(), base, cx);
                 }

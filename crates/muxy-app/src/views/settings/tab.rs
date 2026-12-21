@@ -131,7 +131,9 @@ impl SettingsTab {
                     SettingsOverlay::Fonts { picker, .. } => {
                         picker.update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
                     }
-                    SettingsOverlay::FieldPicker { .. } => (),
+                    SettingsOverlay::FieldPicker { picker, .. } => {
+                        picker.update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+                    }
                 }
             }
             cx.notify();
@@ -199,10 +201,8 @@ impl SettingsTab {
                 cx.notify();
             });
             let source = overlay.source();
-            if source.anchor.get().is_some()
-                && let Some(focus) = &source.return_focus
-            {
-                focus.focus(window, cx);
+            if source.anchor.bounds.get().is_some() {
+                source.anchor.focus.focus(window, cx);
             }
         }
         self.focus(window, cx);
@@ -210,7 +210,11 @@ impl SettingsTab {
     }
 
     fn open_picker(&mut self, request: PickerRequest, window: &mut Window, cx: &mut Context<Self>) {
-        if request.anchor.get().is_none() {
+        if self.view.read(cx).active_picker == Some(request.kind) {
+            self.dismiss_overlay(window, cx);
+            return;
+        }
+        if request.anchor.bounds.get().is_none() {
             return;
         }
         let _ = self.model.update(cx, AppModel::flush_preferences);
@@ -595,17 +599,7 @@ impl SettingsTab {
                     model.confirm_terminal_reset(window.window_handle(), cx);
                 });
             }
-            SettingsEvent::Picker(kind, anchor) => {
-                self.open_picker(
-                    PickerRequest {
-                        kind: *kind,
-                        anchor: anchor.clone(),
-                        return_focus: window.focused(cx),
-                    },
-                    window,
-                    cx,
-                );
-            }
+            SettingsEvent::Picker(request) => self.open_picker(request.clone(), window, cx),
             SettingsEvent::ServerControl { restart } => {
                 let _ = self.model.update(cx, |model, cx| {
                     model.confirm_server_control(
@@ -726,11 +720,14 @@ impl SettingsTab {
                     .left(Length::ZERO)
                     .fill()
                     .occlude(true)
-                    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(|root, _, window, cx| {
-                        root.dismiss_overlay(window, cx);
-                        cx.stop_propagation();
-                    }))
+                    .on_press(
+                        MouseButton::Left,
+                        cx.listener(|root, _, window, cx| {
+                            window.prevent_default();
+                            root.dismiss_overlay(window, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
                     .on_press(
                         MouseButton::Right,
                         cx.listener(|root, _, window, cx| {

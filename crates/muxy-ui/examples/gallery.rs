@@ -1,15 +1,20 @@
 use muxy_ui::activity::{LampSize, Spinners, lamp, progress_ring};
 use muxy_ui::assets::Assets;
+use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 use muxy_ui::components::{Separator, covering_tooltip};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField,
 };
+use muxy_ui::field::PickerAnchor;
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
-use muxy_ui::popover::Popover;
+use muxy_ui::picker::{
+    DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
+};
+use muxy_ui::popover::{self, Popover};
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
     Render, Window, WindowOptions, application, px,
@@ -55,6 +60,11 @@ enum ViewAction {
     Reset,
 }
 
+enum GalleryPicker {
+    Branches(Entity<Picker>),
+    Commands(Entity<CommandPalette<usize>>),
+}
+
 struct Gallery {
     themes: Themes,
     theme: usize,
@@ -70,7 +80,10 @@ struct Gallery {
     notes: Entity<TextInput>,
     checks: [bool; 2],
     mode: runtime::SharedString,
-    expanded: bool,
+    branch: runtime::SharedString,
+    branch_anchor: PickerAnchor,
+    picker: Option<GalleryPicker>,
+    return_focus: Option<FocusHandle>,
     drag: SliderDrag,
     level: f32,
     progress: u8,
@@ -146,7 +159,10 @@ impl Gallery {
             notes,
             checks: [true, false],
             mode: "local".into(),
-            expanded: false,
+            branch: "main".into(),
+            branch_anchor: PickerAnchor::new(cx),
+            picker: None,
+            return_focus: None,
             drag: SliderDrag::default(),
             level: 0.4,
             progress: 0,
@@ -567,6 +583,160 @@ impl Gallery {
             .child(progress)
     }
 
+    fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.picker = None;
+        if let Some(focus) = self.return_focus.take() {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn open_commands(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let themes = self.themes.clone();
+        let current = self.theme;
+        let mut commands = Registry::default();
+        commands.register(Command::list("themes", "Change theme", move |_| {
+            let mut list = Registry::default();
+            for (index, (name, theme)) in themes.iter().enumerate() {
+                list.register(
+                    Command::new(name.clone(), name.clone(), index)
+                        .swatches(vec![
+                            theme.bg,
+                            theme.fg,
+                            theme.accent,
+                            theme.warning,
+                            theme.danger,
+                        ])
+                        .current(index == current),
+                );
+            }
+            list
+        }));
+        commands.register(Command::new("reset", "Restore default theme", 0).disabled(current == 0));
+        let palette = cx.new(|cx| {
+            CommandPalette::new(
+                commands,
+                self.themes[current].1.clone(),
+                Metrics::of_window(window),
+                cx,
+            )
+        });
+        cx.subscribe_in(&palette, window, |gallery, _, event, window, cx| {
+            if let CommandPaletteEvent::Selected(index) = event {
+                gallery.theme = *index;
+            }
+            gallery.close_picker(window, cx);
+        })
+        .detach();
+        self.return_focus = window.focused(cx);
+        self.picker = Some(GalleryPicker::Commands(palette));
+        cx.notify();
+    }
+
+    fn branches(&self, picker: &Entity<Picker>, cx: &mut Context<Self>) {
+        picker.update(cx, |picker, cx| {
+            let names = match picker.active_tab() {
+                "local" => ["main", "release", "fix/search", "archive"],
+                _ => [
+                    "origin/main",
+                    "origin/release",
+                    "origin/docs",
+                    "origin/archive",
+                ],
+            };
+            let query = picker.query().trim().to_lowercase();
+            let items = names
+                .into_iter()
+                .filter(|name| name.contains(&query))
+                .map(|name| {
+                    let mut row = PickerRow::new(name, name);
+                    row.current = self.branch == name;
+                    row.disabled = name.ends_with("archive");
+                    row.trailing = row.disabled.then(|| "Read only".into());
+                    PickerItem::Row(row)
+                })
+                .collect();
+            picker.set_items(items, cx);
+        });
+    }
+
+    fn toggle_branches(
+        &mut self,
+        _: &muxy_ui::ClickInfo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.picker.is_some() {
+            self.close_picker(window, cx);
+            return;
+        }
+        let mut config = PickerConfig::popover("branches", "Search branches…");
+        config.tabs = vec![
+            PickerTab::new("local", "Local"),
+            PickerTab::new("remote", "Remote"),
+        ];
+        let picker = cx.new(|cx| {
+            Picker::new(
+                config,
+                self.themes[self.theme].1.clone(),
+                Metrics::of_window(window),
+                cx,
+            )
+            .with_dropdown_anchor(self.branch_anchor.bounds.clone(), DropdownWidth::Natural)
+        });
+        self.branches(&picker, cx);
+        cx.subscribe_in(
+            &picker,
+            window,
+            |gallery, picker, event, window, cx| match event {
+                PickerEvent::QueryChanged { .. } | PickerEvent::TabChanged(_) => {
+                    gallery.branches(picker, cx);
+                }
+                PickerEvent::Confirmed(choice) => {
+                    gallery.branch = choice.id.clone();
+                    gallery.close_picker(window, cx);
+                }
+                PickerEvent::Dismissed => gallery.close_picker(window, cx),
+                _ => {}
+            },
+        )
+        .detach();
+        self.return_focus = Some(self.branch_anchor.focus.clone());
+        self.picker = Some(GalleryPicker::Branches(picker));
+        cx.notify();
+    }
+
+    fn picker_layer(&self, style: &Style, cx: &Context<Self>) -> Option<Stack> {
+        let picker = match self.picker.as_ref()? {
+            GalleryPicker::Commands(palette) => palette.clone().into_any_element(),
+            GalleryPicker::Branches(picker) => {
+                let owner = cx.weak_entity();
+                popover::anchored_popover(
+                    self.branch_anchor.bounds.clone(),
+                    picker.clone().into_any_element(),
+                    move |window, cx| {
+                        let _ = owner.update(cx, |gallery, cx| gallery.close_picker(window, cx));
+                    },
+                )
+            }
+        };
+        Some(
+            Stack::block(style)
+                .absolute()
+                .inset(muxy_ui::Sides::ALL, Length::ZERO)
+                .occlude(true)
+                .on_press(
+                    runtime::MouseButton::Left,
+                    cx.listener(|gallery, _, window, cx| {
+                        window.prevent_default();
+                        gallery.close_picker(window, cx);
+                        cx.stop_propagation();
+                    }),
+                )
+                .child(picker),
+        )
+    }
+
     fn forms(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let form = Form::new(style);
         let empty = self.notes.read(cx).text().trim().is_empty();
@@ -574,13 +744,18 @@ impl Gallery {
             .child(
                 row(style)
                     .child(controls::search(style, "search", &self.search))
-                    .child(
-                        PickerTrigger::new(style, "branch", "Base branch", "main")
+                    .child(muxy_ui::field::picker(
+                        PickerTrigger::new(style, "branch", "Base branch", &self.branch)
                             .width(Some(style.metrics.scaled(160.0)))
-                            .open(self.expanded)
-                            .on_toggle(cx.listener(|gallery, _, _, cx| {
-                                gallery.expanded = !gallery.expanded;
-                                cx.notify();
+                            .open(matches!(self.picker, Some(GalleryPicker::Branches(_))))
+                            .on_toggle(cx.listener(Self::toggle_branches)),
+                        &self.branch_anchor,
+                    ))
+                    .child(
+                        Button::new(style, "commands", "Commands")
+                            .test_selector(|| "commands".into())
+                            .on_activate(cx.listener(|gallery, _, window, cx| {
+                                gallery.open_commands(window, cx);
                             })),
                     ),
             )
@@ -695,6 +870,7 @@ impl Render for Gallery {
             .fill()
             .child(content)
             .children(self.menu_layer(style, window, cx))
+            .children(self.picker_layer(style, cx))
             .child(SurfaceRegions::new(&self.covers, &Grips::default()).present(&self.spinners))
     }
 }
