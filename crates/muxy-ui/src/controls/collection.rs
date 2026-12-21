@@ -1,0 +1,296 @@
+use super::appearance::{button_fill, focus_color, tint};
+use super::{ControlSize, DISABLED, card, focus_ring, pressed, toggled};
+use crate::components::{IconGlyph, h_flex};
+use crate::icon::Icon;
+use crate::{
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
+    Space, Stack, Style, TextStyle,
+};
+use gpui::prelude::FluentBuilder;
+use gpui::{
+    FontWeight, InteractiveElement, IntoElement, Role, SharedString, StatefulInteractiveElement,
+    Styled,
+};
+
+pub fn title(style: &Style) -> Stack {
+    Stack::block(style)
+        .min_width(Length::ZERO)
+        .text_style(TextStyle::BODY.weight(FontWeight::MEDIUM))
+        .text_paint(Paint::Fg)
+}
+
+pub fn description(style: &Style) -> Stack {
+    Stack::block(style)
+        .min_width(Length::ZERO)
+        .text_style(TextStyle::FOOTNOTE)
+        .text_paint(Paint::FgMuted)
+}
+
+pub fn labels(style: &Style) -> Stack {
+    Stack::new(style)
+        .direction(Direction::Column)
+        .min_width(Length::ZERO)
+        .gap(Space::S1)
+}
+
+pub fn actions(style: &Style) -> Stack {
+    Stack::new(style).align(Align::Center).gap(Space::S3)
+}
+
+pub fn heading(style: &Style) -> Stack {
+    Stack::block(style)
+        .min_width(Length::ZERO)
+        .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
+        .text_paint(Paint::Fg)
+}
+
+pub fn page_title(style: &Style) -> Stack {
+    Stack::block(style)
+        .text_style(TextStyle::DISPLAY.weight(FontWeight::SEMIBOLD))
+        .text_paint(Paint::Fg)
+}
+
+pub fn section(style: &Style, label: impl IntoElement, end: impl IntoElement) -> Stack {
+    card(style)
+        .fixed()
+        .width(Length::FULL)
+        .padding(Space::S7)
+        .flex_layout(Direction::Column)
+        .gap(Space::S6)
+        .child(
+            Stack::new(style)
+                .align(Align::Center)
+                .wrap(true)
+                .justify(Justify::SpaceBetween)
+                .gap(Space::S6)
+                .child(heading(style).child(label))
+                .child(end),
+        )
+}
+
+pub fn row(style: &Style) -> Stack {
+    Stack::new(style)
+        .align(Align::Center)
+        .min_width(Length::ZERO)
+        .gap(Space::S6)
+}
+
+fn divided(row: Stack, separator: bool) -> Stack {
+    row.when(separator, |row| {
+        row.border_width(Sides::TOP, BorderWidth::Hairline)
+            .border_paint(Paint::Surface)
+    })
+}
+
+pub fn grouped_row(style: &Style, separator: bool) -> Stack {
+    divided(row(style), separator)
+        .justify(Justify::SpaceBetween)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .padding_on(Sides::VERTICAL, Space::S5)
+}
+
+pub fn inset_row(style: &Style) -> Stack {
+    row(style)
+        .padding_on(Sides::HORIZONTAL, Space::S5)
+        .padding_on(Sides::VERTICAL, Space::S3)
+        .radius(Radius::SM)
+        .background(Paint::Surface)
+}
+
+pub fn selectable_row(style: &Style, separator: bool, selected: bool) -> Stack {
+    let theme = &style.theme;
+    let fill = if selected {
+        theme.bg.blend(theme.accent_soft)
+    } else {
+        theme.bg
+    };
+    grouped_row(style, separator)
+        .align(Align::Start)
+        .justify(Justify::Start)
+        .gap(Space::S5)
+        .background(fill)
+        .hover(|row| row.background(fill.blend(theme.hover)))
+}
+
+pub fn selection_bar(style: &Style, selected: bool) -> Stack {
+    let metrics = style.metrics;
+    card(style)
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S3)
+        .min_height(metrics.control_medium() + metrics.spacing3() * 2.0 + gpui::px(2.0))
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .padding_on(Sides::VERTICAL, Space::S3)
+        .when(selected, |bar| {
+            bar.border_paint(style.theme.accent.opacity(0.35))
+                .background(Paint::AccentSoft)
+        })
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Entry {
+    Card,
+    Row { separator: bool },
+}
+
+impl Entry {
+    pub fn button(self, style: &Style, id: impl Into<SharedString>) -> Stack<Identified> {
+        let id = id.into();
+        let theme = &style.theme;
+        let focus = focus_color(theme);
+        let item = match self {
+            Self::Card => card(style)
+                .flex_layout(Direction::Column)
+                .id(id.clone())
+                .hover(|card| {
+                    card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
+                        .background(Paint::Hover)
+                })
+                .active(|card| card.background(pressed(theme)))
+                .focused(|card| card.border_paint(focus)),
+            Self::Row { separator } => divided(row(style), separator)
+                .padding_on(Sides::HORIZONTAL, Space::S7)
+                .padding_on(Sides::VERTICAL, Space::S6)
+                .id(id.clone())
+                .hover(|row| row.background(Paint::Hover))
+                .active(|row| row.background(pressed(theme)))
+                .focused(|row| row.background(Paint::AccentSoft)),
+        };
+        item.role(Role::Button)
+            .accessibility_id(id.clone())
+            .test_selector(move || id.to_string())
+            .cursor(Cursor::PointingHand)
+    }
+}
+
+pub fn artwork(style: &Style, height: impl Into<Length>) -> Stack {
+    Stack::block(style)
+        .fixed()
+        .width(Length::FULL)
+        .height(height)
+        .radius_on(Sides::TOP, Radius::LG)
+        .background(Paint::Sunken)
+        .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+        .border_paint(Paint::Surface)
+}
+
+pub fn icon_group(
+    style: &Style,
+    id: &'static str,
+    label: impl Into<SharedString>,
+) -> Stack<Identified> {
+    Stack::new(style)
+        .align(Align::Center)
+        .id(id)
+        .role(Role::RadioGroup)
+        .label(label)
+        .fixed()
+        .gap(Space::px(1.0))
+        .padding(Space::px(1.0))
+        .radius(Radius::MD)
+        .background(Paint::Sunken)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+}
+
+pub fn icon_option(
+    style: &Style,
+    id: &'static str,
+    name: impl Into<SharedString>,
+    icon: Icon,
+    selected: bool,
+) -> Stack<Identified> {
+    let theme = &style.theme;
+    let choice = super::ghost_surface(
+        style,
+        h_flex().id(id),
+        Radius::SM,
+        selected.then(|| button_fill(theme)),
+    );
+    Stack::from_element(style, choice)
+        .role(Role::RadioButton)
+        .accessibility_id(id)
+        .test_selector(move || id.into())
+        .label(name)
+        .toggled(toggled(selected))
+        .justify(Justify::Center)
+        .size(ControlSize::Small.height())
+        .when(selected, |button| {
+            button
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+        })
+        .child(IconGlyph::new(
+            icon,
+            style.length(ControlSize::Medium.icon()),
+            if selected { theme.fg } else { theme.fg_muted },
+        ))
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum Filter {
+    Chip { enabled: bool },
+    Tab,
+}
+
+impl Filter {
+    pub fn button(
+        self,
+        style: &Style,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        selected: bool,
+    ) -> Stack<Identified> {
+        let theme = &style.theme;
+        let id = id.into();
+        let selector = id.clone();
+        let name = name.into();
+        let enabled = !matches!(self, Self::Chip { enabled: false });
+        let fill = if selected {
+            theme.bg.blend(theme.accent_soft)
+        } else {
+            theme.bg
+        };
+        let surface = h_flex().id(id).when(enabled, |button| {
+            button
+                .cursor_pointer()
+                .hover(|hover| hover.bg(fill.blend(theme.hover)).text_color(theme.fg))
+                .active(|active| active.bg(fill.blend(pressed(theme))))
+                .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
+        });
+        Stack::from_element(style, surface)
+            .accessibility_id(selector.clone())
+            .test_selector(move || selector.to_string())
+            .label(name.clone())
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .text_style(TextStyle::EMPHASIS)
+            .text_paint(Paint::FgMuted)
+            .when(selected, |button| {
+                button
+                    .background(fill)
+                    .text_paint(tint(theme, theme.accent, fill, 4.5))
+                    .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+            })
+            .map(|button| match self {
+                Self::Chip { .. } => button
+                    .role(Role::RadioButton)
+                    .toggled(toggled(selected))
+                    .height(ControlSize::Small.height())
+                    .radius(Radius::FULL)
+                    .border_width(Sides::ALL, BorderWidth::Hairline)
+                    .border_paint(if selected {
+                        theme.accent.opacity(0.5)
+                    } else {
+                        theme.border
+                    })
+                    .when(!enabled, |chip| chip.disabled(true).opacity(DISABLED)),
+                Self::Tab => button
+                    .role(Role::Tab)
+                    .selected(selected)
+                    .height(ControlSize::Medium.height())
+                    .radius(Radius::MD),
+            })
+            .child(name)
+    }
+}

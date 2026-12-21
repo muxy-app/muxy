@@ -1,14 +1,11 @@
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{
-    self, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString, px,
-};
+use muxy_ui::runtime::{self, Context, FluentBuilder, IntoElement, Pixels, SharedString, px};
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, LiveRegion, Paint, Radius,
-    Sides, Space, Stack, TextStyle,
+    Align, Direction, Identified, Justify, Length, LiveRegion, Paint, Radius, Sides, Space, Stack,
     components::IconGlyph,
-    controls::{self, Choice},
+    controls::{self, Choice, collection},
 };
 
 use super::pictures::Art;
@@ -207,54 +204,12 @@ impl ExtensionsView {
 
     fn layout_toggle(&self, cx: &Context<Self>) -> Stack<Identified> {
         let current = self.layout(cx);
-        let option = |layout: ExtensionsLayout, id: &'static str, icon: Icon, name| {
-            let selected = layout == current;
-            Stack::new(&self.style())
-                .align(Align::Center)
-                .id(id)
-                .role(runtime::Role::RadioButton)
-                .accessibility_id(id)
-                .test_selector(move || id.into())
-                .label(name)
-                .toggled(if selected {
-                    runtime::Toggled::True
-                } else {
-                    runtime::Toggled::False
-                })
-                .justify(Justify::Center)
-                .size(self.metrics.control_medium() - px(4.0))
-                .radius(Radius::SM)
-                .cursor(Cursor::PointingHand)
-                .when(selected, |button| button.background(Paint::AccentSoft))
-                .when(!selected, |button| {
-                    button.hover(|button| button.background(Paint::Hover))
-                })
-                .focused(|button| button.background(Paint::Hover))
-                .on_activate(cx.listener(move |view, _, _, cx| {
-                    view.set_layout(layout, cx);
-                }))
-                .child(IconGlyph::new(
-                    icon,
-                    self.metrics.icon_md(),
-                    if selected {
-                        self.theme.accent
-                    } else {
-                        self.theme.fg_muted
-                    },
-                ))
+        let style = &self.layout_style();
+        let option = |layout, id, icon, name| {
+            collection::icon_option(style, id, name, icon, layout == current)
+                .on_activate(cx.listener(move |view, _, _, cx| view.set_layout(layout, cx)))
         };
-        Stack::new(&self.style())
-            .align(Align::Center)
-            .id("extension-layout")
-            .role(runtime::Role::RadioGroup)
-            .label(tr!("Layout"))
-            .fixed()
-            .gap(Space::px(1.0))
-            .padding(Space::px(1.0))
-            .radius(Radius::SM)
-            .background(Paint::Surface)
-            .border_width(Sides::ALL, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
+        collection::icon_group(style, "extension-layout", tr!("Layout"))
             .child(option(
                 ExtensionsLayout::Grid,
                 "extension-layout-grid",
@@ -281,50 +236,19 @@ impl ExtensionsView {
             let selected = self.category == category;
             let id =
                 SharedString::from(format!("extension-category-{}", category.unwrap_or("all")));
-            let selector = id.clone();
-            chips = chips.child(
-                Stack::new(&self.style())
-                    .align(Align::Center)
-                    .id(id.clone())
-                    .role(runtime::Role::RadioButton)
-                    .accessibility_id(id)
-                    .test_selector(move || selector.to_string())
-                    .label(translate(label))
-                    .toggled(if selected {
-                        runtime::Toggled::True
-                    } else {
-                        runtime::Toggled::False
-                    })
-                    .height(self.metrics.control_small())
-                    .padding_on(Sides::HORIZONTAL, Space::S5)
-                    .radius(Radius::FULL)
-                    .border_width(Sides::ALL, BorderWidth::Hairline)
-                    .text_style(TextStyle::FOOTNOTE)
-                    .map(|chip| {
-                        if selected {
-                            chip.background(Paint::AccentSoft)
-                                .border_paint(Paint::Accent)
-                                .text_paint(Paint::Accent)
-                                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                        } else {
-                            chip.background(Paint::Surface)
-                                .border_paint(Paint::Border)
-                                .text_paint(Paint::FgMuted)
-                        }
-                    })
-                    .when(!enabled, |chip| chip.opacity(0.4))
-                    .when(enabled, |chip| {
-                        chip.cursor(Cursor::PointingHand)
-                            .hover(|chip| chip.text_paint(Paint::Fg))
-                            .focused(|chip| chip.border_paint(Paint::Accent))
-                            .on_activate(cx.listener(move |view, _, _, cx| {
-                                if !view.mutating(cx) {
-                                    view.set_category(category, cx);
-                                }
-                            }))
-                    })
-                    .child(translate(label)),
+            let chip = collection::Filter::Chip { enabled }.button(
+                &self.layout_style(),
+                id,
+                translate(label),
+                selected,
             );
+            chips = chips.child(chip.when(enabled, |chip| {
+                chip.on_activate(cx.listener(move |view, _, _, cx| {
+                    if !view.mutating(cx) {
+                        view.set_category(category, cx);
+                    }
+                }))
+            }));
         }
         chips
     }
@@ -533,7 +457,12 @@ impl ExtensionsView {
         }
     }
 
-    fn entry_shell(&self, shell: Stack, entry: &Entry, cx: &Context<Self>) -> Stack<Identified> {
+    fn entry_shell(
+        &self,
+        shell: collection::Entry,
+        entry: &Entry,
+        cx: &Context<Self>,
+    ) -> Stack<Identified> {
         let id = match &entry.open {
             Open::Installed(_) => format!("extension-row-{}", entry.name),
             Open::Marketplace(source, _) if !source.is_official() => {
@@ -543,12 +472,8 @@ impl ExtensionsView {
         };
         let open = entry.open.clone();
         let loading = matches!(&self.loading, Some(Loading::Details(name)) if *name == entry.name);
-        let description = entry.description.clone();
         shell
-            .id(SharedString::from(id.clone()))
-            .role(runtime::Role::Button)
-            .accessibility_id(id.clone())
-            .test_selector(move || id.clone())
+            .button(&self.style(), id)
             .label(entry.name.clone())
             .value_only(
                 entry
@@ -558,8 +483,7 @@ impl ExtensionsView {
                     .collect::<Vec<_>>()
                     .join(", "),
             )
-            .description(description)
-            .cursor(Cursor::PointingHand)
+            .description(entry.description.clone())
             .when(loading, |shell| shell.opacity(0.6))
             .on_activate(cx.listener(move |view, _, _, cx| {
                 if view.busy(cx) {
@@ -607,21 +531,8 @@ impl ExtensionsView {
             |image| image.radius_on(Sides::TOP, Radius::LG),
             cx,
         );
-        let card = controls::card(&self.style()).flex_layout(Direction::Column);
-        self.entry_shell(card, entry, cx)
-            .hover(|card| card.border_paint(Paint::Accent))
-            .focused(|card| card.border_paint(Paint::Accent))
-            .child(
-                Stack::block(&self.style())
-                    .fixed()
-                    .width(Length::FULL)
-                    .height(shot)
-                    .radius_on(Sides::TOP, Radius::LG)
-                    .background(Paint::Hover)
-                    .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-                    .border_paint(Paint::Border)
-                    .child(screenshot),
-            )
+        self.entry_shell(collection::Entry::Card, entry, cx)
+            .child(collection::artwork(&self.style(), shot).child(screenshot))
             .child(
                 Stack::new(&self.style())
                     .direction(Direction::Column)
@@ -644,18 +555,13 @@ impl ExtensionsView {
                                     .flexible()
                                     .min_width(Length::ZERO)
                                     .child(
-                                        Stack::block(&self.style())
-                                            .text_style(
-                                                TextStyle::default().weight(FontWeight::SEMIBOLD),
-                                            )
+                                        collection::title(&self.style())
                                             .truncate()
                                             .child(entry.name.clone()),
                                     )
                                     .when_some(byline, |names, byline| {
                                         names.child(
-                                            Stack::block(&self.style())
-                                                .text_style(TextStyle::FOOTNOTE)
-                                                .text_paint(Paint::FgMuted)
+                                            collection::description(&self.style())
                                                 .truncate()
                                                 .child(byline),
                                         )
@@ -663,10 +569,8 @@ impl ExtensionsView {
                             ),
                     )
                     .child(
-                        Stack::block(&self.style())
+                        collection::description(&self.style())
                             .flexible()
-                            .text_style(TextStyle::FOOTNOTE)
-                            .text_paint(Paint::FgMuted)
                             .line_clamp(2)
                             .child(entry.description.clone()),
                     )
@@ -686,17 +590,7 @@ impl ExtensionsView {
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
         });
-        self.entry_shell(Stack::new(&self.style()), entry, cx)
-            .align(Align::Center)
-            .gap(Space::S6)
-            .padding_on(Sides::HORIZONTAL, Space::S7)
-            .padding_on(Sides::VERTICAL, Space::S6)
-            .when(separator, |row| {
-                row.border_width(Sides::TOP, BorderWidth::Hairline)
-                    .border_paint(Paint::Border)
-            })
-            .hover(|row| row.background(Paint::Hover))
-            .focused(|row| row.background(Paint::AccentSoft))
+        self.entry_shell(collection::Entry::Row { separator }, entry, cx)
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
                 Stack::new(&self.style())
@@ -710,18 +604,14 @@ impl ExtensionsView {
                             .wrap(true)
                             .gap(Space::S4)
                             .child(
-                                Stack::block(&self.style())
-                                    .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                                    .min_width(Length::ZERO)
+                                collection::title(&self.style())
                                     .max_width(Length::FULL)
                                     .truncate()
                                     .child(entry.name.clone()),
                             )
                             .when_some(entry.version.clone(), |title, version| {
                                 title.child(
-                                    Stack::block(&self.style())
-                                        .text_style(TextStyle::FOOTNOTE)
-                                        .text_paint(Paint::FgMuted)
+                                    collection::description(&self.style())
                                         .child(format!("v{version}")),
                                 )
                             })
@@ -729,17 +619,13 @@ impl ExtensionsView {
                     )
                     .when_some(byline, |text, byline| {
                         text.child(
-                            Stack::block(&self.style())
-                                .text_style(TextStyle::FOOTNOTE)
-                                .text_paint(Paint::FgMuted)
+                            collection::description(&self.style())
                                 .truncate()
                                 .child(byline),
                         )
                     })
                     .child(
-                        Stack::block(&self.style())
-                            .text_style(TextStyle::FOOTNOTE)
-                            .text_paint(Paint::FgMuted)
+                        collection::description(&self.style())
                             .line_clamp(2)
                             .child(entry.description.clone()),
                     ),
@@ -753,7 +639,7 @@ impl ExtensionsView {
             }))
             .child(IconGlyph::new(
                 Icon::ChevronRight,
-                self.metrics.icon_sm(),
+                self.layout_metrics.icon_md(),
                 self.theme.fg_muted,
             ))
     }

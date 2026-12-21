@@ -1,4 +1,5 @@
 mod appearance;
+pub mod collection;
 
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
@@ -47,7 +48,7 @@ fn field_surface(
     invalid: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &style.theme;
-    let edge = theme.border_solid().blend(theme.fg_alpha(0.1));
+    let edge = appearance::field_edge(theme);
     let highlight = if invalid {
         emphasis(theme, theme.danger, theme.bg)
     } else {
@@ -170,7 +171,7 @@ pub fn card(style: &Style) -> Stack {
     Stack::block(style)
         .min_width(Length::ZERO)
         .radius(Radius::LG)
-        .background(Paint::Surface)
+        .background(Paint::Bg)
         .border_width(crate::Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::Border)
 }
@@ -349,6 +350,10 @@ pub enum ButtonKind {
     Danger,
     Outlined,
     Ghost,
+    Link,
+    Recorder {
+        recording: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -534,20 +539,27 @@ fn button_surface(
     let square = button.label.is_empty() && button.icon.is_some();
     h_flex()
         .id(id)
+        .justify_center()
         .role(Role::Button)
         .accessibility_id(accessibility_id)
         .aria_label(button.name.unwrap_or(button.label).to_owned())
         .aria_disabled(!button.enabled)
         .flex_none()
-        .justify_center()
         .gap(style.space(size.gap()))
         .min_w(px(0.0))
         .h(style.length(size.height()))
         .map(|row| {
             if square {
-                row.w(style.length(size.height()))
-            } else {
-                row.px(style.space(size.padding()))
+                return row.w(style.length(size.height()));
+            }
+            let row = row.px(style.space(size.padding()));
+            match button.kind {
+                ButtonKind::Recorder { recording } => row
+                    .aria_toggled(toggled(recording))
+                    .min_w(style.metrics.scaled(144.0))
+                    .justify_end(),
+                ButtonKind::Link => row.underline().flex_row_reverse(),
+                _ => row,
             }
         })
         .rounded(style.radius(size.radius()))
@@ -567,14 +579,22 @@ fn button_surface(
                 })
                 .hover(|hover| {
                     let hover = hover.bg(colors.hover);
-                    if matches!(button.kind, ButtonKind::Outlined | ButtonKind::Ghost) {
-                        hover.text_color(theme.fg)
-                    } else {
-                        hover
+                    match button.kind {
+                        ButtonKind::Outlined | ButtonKind::Ghost => hover.text_color(theme.fg),
+                        ButtonKind::Recorder { recording: false } => {
+                            hover.border_color(colors.edge.blend(theme.fg_alpha(0.18)))
+                        }
+                        _ => hover,
                     }
                 })
                 .active(|active| active.bg(colors.pressed))
-                .focus_visible(|focus| focus.shadow(focus_ring(style, colors.fill.a < 1.0)))
+                .focus_visible(|focus| {
+                    if matches!(button.kind, ButtonKind::Recorder { .. }) {
+                        focus.border_color(focus_color(theme))
+                    } else {
+                        focus.shadow(focus_ring(style, colors.fill.a < 1.0))
+                    }
+                })
         })
         .when_some(button.icon, |element, icon| {
             element.child(IconGlyph::new(icon, style.length(size.icon()), colors.icon))
@@ -968,11 +988,7 @@ pub fn segmented(
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
     let compact = size == ControlSize::Small;
-    let selected_fill = if theme.bg.l >= 0.5 {
-        theme.bg
-    } else {
-        theme.raised().blend(theme.surface)
-    };
+    let selected_fill = appearance::button_fill(theme);
     let edge = theme.border_solid().blend(theme.fg_alpha(0.08));
     let mut group = h_flex()
         .id(SharedString::from(format!("settings-segmented-{id}")))
@@ -1368,6 +1384,8 @@ mod tests {
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
                 Button::ghost("Skip"),
+                Button::config(ButtonKind::Link, "Details"),
+                Button::config(ButtonKind::Recorder { recording: false }, "Shortcut"),
             ];
             let pressed = self.pressed.clone();
             let outlined = Button::new(style, "browse", "Browse")
@@ -1397,7 +1415,7 @@ mod tests {
             pressed: buttons,
         });
         cx.run_until_parked();
-        for _ in 0..5 {
+        for _ in 0..7 {
             cx.update(Window::focus_next);
             cx.simulate_keystrokes("enter");
         }
@@ -1573,6 +1591,8 @@ mod tests {
                 ButtonKind::Secondary,
                 ButtonKind::Danger,
                 ButtonKind::Ghost,
+                ButtonKind::Link,
+                ButtonKind::Recorder { recording: false },
                 ButtonKind::Outlined
             ]
         );

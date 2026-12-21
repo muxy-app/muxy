@@ -891,6 +891,39 @@ mod tests {
     }
 
     #[muxy_ui::test]
+    fn a_shortcut_can_be_cancelled_and_recorded_from_the_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, SettingsView::show_keyboard);
+        cx.run_until_parked();
+        let id = muxy_core::shortcuts::ALL[0].id;
+        let binding = |cx: &VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.snapshot.settings.keymap.binding(id).cloned()
+            })
+        };
+        let original = binding(cx);
+        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][0].clone());
+        cx.update(|window, cx| focus.focus(window, cx));
+        cx.simulate_keystrokes("tab shift-tab enter");
+        assert_eq!(
+            view.read_with(cx, |view, _| view.recording.clone())
+                .as_deref(),
+            Some(id)
+        );
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+        assert_eq!(binding(cx), original);
+        cx.update(|window, cx| {
+            assert!(view.read(cx).focus.contains_focused(window, cx));
+            focus.focus(window, cx);
+        });
+        cx.simulate_keystrokes("space ctrl-alt-shift-k");
+        cx.run_until_parked();
+        assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+    }
+
+    #[muxy_ui::test]
     fn refreshing_settings_keeps_the_pasted_prompt_and_its_focus(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         let input = view.update(cx, |view, cx| {

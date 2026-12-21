@@ -3,12 +3,13 @@ use std::borrow::Cow;
 use muxy_app_core::extensions::Extension;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString,
-    px,
+    self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels, SharedString, px,
 };
 use muxy_ui::{
     Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
-    Space, Stack, TextStyle, accessibility, components::IconGlyph,
+    Space, Stack, TextStyle, accessibility,
+    components::IconGlyph,
+    controls::{ButtonKind, collection},
 };
 
 use super::pictures::Art;
@@ -185,7 +186,11 @@ impl ExtensionsView {
                 } else {
                     tr_key!("Enable")
                 },
-                !enabled,
+                if enabled {
+                    ButtonKind::Secondary
+                } else {
+                    ButtonKind::Primary
+                },
                 move |view, _, cx| view.enable(&owner, !enabled, cx),
                 cx,
             )
@@ -193,16 +198,14 @@ impl ExtensionsView {
             self.styled_button(
                 "extension-install",
                 tr_key!("Install"),
-                true,
+                ButtonKind::Primary,
                 |view, _, cx| view.install(cx),
                 cx,
             )
         };
         let byline = Self::byline(&details.about);
-        let actions = Stack::new(&self.style())
-            .align(Align::Center)
+        let actions = collection::actions(&self.layout_style())
             .fixed()
-            .gap(Space::S3)
             .when_some(local, |actions, (extension, _, unpacked)| {
                 actions.children(self.manage_actions(extension, *unpacked, cx))
             })
@@ -228,8 +231,7 @@ impl ExtensionsView {
                             .gap(Space::S4)
                             .min_width(Length::ZERO)
                             .child(
-                                Stack::block(&self.style())
-                                    .text_style(TextStyle::DISPLAY.weight(FontWeight::SEMIBOLD))
+                                collection::page_title(&self.style())
                                     .min_width(Length::ZERO)
                                     .truncate()
                                     .child(accessibility::label(
@@ -250,12 +252,7 @@ impl ExtensionsView {
                             }),
                     )
                     .when_some(byline, |column, byline| {
-                        column.child(
-                            Stack::block(&self.style())
-                                .text_style(TextStyle::FOOTNOTE)
-                                .text_paint(Paint::FgMuted)
-                                .child(byline),
-                        )
+                        column.child(collection::description(&self.style()).child(byline))
                     })
                     .child(
                         Stack::block(&self.style())
@@ -299,38 +296,19 @@ impl ExtensionsView {
         for (section, index) in self.sections.iter().copied() {
             let selected = current == Some(section);
             let id = format!("extension-section-link-{}", section.id());
-            let selector = id.clone();
             links = links.child(
-                Stack::new(&self.style())
-                    .align(Align::Center)
-                    .id(SharedString::from(id.clone()))
-                    .role(runtime::Role::Tab)
-                    .accessibility_id(id)
-                    .test_selector(move || selector.clone())
-                    .label(translate(section.label()))
-                    .selected(selected)
-                    .height(self.metrics.control_medium())
-                    .padding_on(Sides::HORIZONTAL, Space::S5)
-                    .radius(Radius::SM)
-                    .text_style(TextStyle::FOOTNOTE)
-                    .cursor(Cursor::PointingHand)
-                    .map(|link| {
-                        if selected {
-                            link.background(Paint::AccentSoft)
-                                .text_paint(Paint::Accent)
-                                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                        } else {
-                            link.text_paint(Paint::FgMuted)
-                                .hover(|link| link.background(Paint::Hover).text_paint(Paint::Fg))
-                        }
-                    })
-                    .focused(|link| link.background(Paint::Hover))
+                collection::Filter::Tab
+                    .button(
+                        &self.layout_style(),
+                        id,
+                        translate(section.label()),
+                        selected,
+                    )
                     .on_activate(cx.listener(move |view, _, _, cx| {
                         view.detail_scroll.scroll_to_top_of_item(index);
                         view.jumped = Some(section);
                         cx.notify();
-                    }))
-                    .child(translate(section.label())),
+                    })),
             );
         }
         links
@@ -677,16 +655,10 @@ impl ExtensionsView {
             .as_ref()
             .or(details.current_version.as_ref());
         let fact = |label: SharedString, value: AnyElement| {
-            Stack::new(&self.style())
-                .direction(Direction::Column)
-                .gap(Space::S1)
-                .child(
-                    Stack::block(&self.style())
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(Paint::FgMuted)
-                        .child(label),
-                )
-                .child(value)
+            let style = &self.style();
+            collection::labels(style)
+                .child(collection::description(style).child(label))
+                .child(collection::title(style).child(value))
         };
         let text = |value: String| {
             Stack::block(&self.style())
@@ -697,9 +669,10 @@ impl ExtensionsView {
         };
         let link = |id: &'static str, label: &'static str, url: &String| {
             let url = url.clone();
-            self.button(
+            self.styled_button(
                 id,
                 label,
+                ButtonKind::Link,
                 move |view, _, _| {
                     if let Err(error) = crate::opener::open_url(&url, None) {
                         view.error = Some(error.to_string());
@@ -707,11 +680,6 @@ impl ExtensionsView {
                 },
                 cx,
             )
-            .child(IconGlyph::new(
-                Icon::ArrowUpRight,
-                self.metrics.icon_xs(),
-                self.theme.fg_muted,
-            ))
         };
         let links: Vec<_> = [
             about
@@ -783,9 +751,8 @@ impl ExtensionsView {
             marketplace::available_update(extension, &source, details).filter(|_| !removed);
         let owner = extension.name.clone();
         let checked = source.clone();
-        let actions = Stack::new(&self.style())
+        let actions = collection::actions(&self.layout_style())
             .wrap(true)
-            .gap(Space::S4)
             .when(!removed, |actions| {
                 actions.child(self.button(
                     "extension-check-update",
@@ -869,13 +836,8 @@ impl ExtensionsView {
                         .child(accessibility::label("extension-permissions-note", note)),
                 )
             })
-            .child(
-                Stack::block(&self.style())
-                    .text_style(TextStyle::FOOTNOTE)
-                    .text_paint(Paint::FgMuted)
-                    .child(tr!(
-                        "Commands and file or Git changes ask for permission when used."
-                    )),
-            )
+            .child(collection::description(&self.style()).child(tr!(
+                "Commands and file or Git changes ask for permission when used."
+            )))
     }
 }

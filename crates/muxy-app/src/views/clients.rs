@@ -5,11 +5,12 @@ use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_protocol::{
     DeviceKind, ListenerStatus, PairedDevice, PairingOffer, PushStatus, RemoteAccessState,
 };
+use muxy_ui::controls::{ButtonKind, collection};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString};
 use muxy_ui::{
-    Align, BorderWidth, Direction, Justify, Length, LiveRegion, Paint, Sides, Space, Stack,
-    TextStyle, accessibility, controls,
+    Align, Direction, Length, LiveRegion, Paint, Sides, Space, Stack, TextStyle, accessibility,
+    controls,
 };
 
 use super::servers_page::{card, style};
@@ -215,33 +216,19 @@ fn row(
     first: bool,
     model: &AppModel,
 ) -> AnyElement {
-    Stack::new(&style(model))
-        .align(Align::Center)
+    let style = &style(model);
+    collection::grouped_row(style, !first)
         .test_selector(move || format!("{id}-row"))
-        .min_width(Length::ZERO)
-        .justify(Justify::SpaceBetween)
-        .gap(Space::S6)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-        .when(!first, |row| {
-            row.border_width(Sides::TOP, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
-        })
         .child(
-            Stack::new(&style(model))
-                .direction(Direction::Column)
+            collection::labels(style)
                 .flexible()
-                .min_width(Length::ZERO)
-                .gap(Space::S1)
-                .child(label)
-                .children(description.map(|description| {
-                    Stack::block(&style(model))
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(Paint::FgMuted)
-                        .child(description)
-                })),
+                .child(collection::title(style).child(label))
+                .children(
+                    description
+                        .map(|description| collection::description(style).child(description)),
+                ),
         )
-        .child(Stack::block(&style(model)).fixed().child(control))
+        .child(Stack::block(style).fixed().child(control))
         .into_any_element()
 }
 
@@ -252,32 +239,18 @@ fn stacked(
     content: AnyElement,
     model: &AppModel,
 ) -> AnyElement {
-    Stack::new(&style(model))
+    let style = &style(model);
+    collection::grouped_row(style, true)
         .direction(Direction::Column)
+        .align(Align::Stretch)
         .test_selector(move || format!("{id}-row"))
-        .min_width(Length::ZERO)
         .gap(Space::S4)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-        .border_width(Sides::TOP, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
         .child(
-            Stack::new(&style(model))
-                .direction(Direction::Column)
-                .gap(Space::S1)
-                .child(label)
-                .child(
-                    Stack::block(&style(model))
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(Paint::FgMuted)
-                        .child(description),
-                ),
+            collection::labels(style)
+                .child(collection::title(style).child(label))
+                .child(collection::description(style).child(description)),
         )
-        .child(
-            Stack::block(&style(model))
-                .min_width(Length::ZERO)
-                .child(content),
-        )
+        .child(Stack::block(style).min_width(Length::ZERO).child(content))
         .into_any_element()
 }
 
@@ -339,8 +312,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                 ))),
         )
         .child(
-            Stack::new(&style(model))
-                .gap(Space::S4)
+            collection::actions(&model.style())
                 .child(
                     controls::Button::new(
                         &model.style(),
@@ -355,6 +327,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                         "settings-button-clients-cancel-code",
                         &tr!("Cancel"),
                     )
+                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|model, _, _, cx| model.cancel_pairing(cx))),
                 ),
         )
@@ -403,54 +376,38 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         .gap(Space::S4)
         .children(state.devices.iter().map(|device| {
             let id = device.id;
-            Stack::new(&style(model))
-                .align(Align::Center)
-                .min_width(Length::ZERO)
-                .justify(Justify::SpaceBetween)
-                .gap(Space::S6)
+            collection::row(&style(model))
                 .test_selector(move || format!("clients-paired-{id}"))
                 .child(
                     Stack::new(&style(model))
                         .direction(Direction::Column)
                         .flexible()
                         .min_width(Length::ZERO)
-                        .child(
-                            Stack::block(&style(model))
-                                .truncate()
-                                .child(accessibility::label(
-                                    SharedString::from(format!("clients-paired-name-{id}")),
-                                    device.name.clone(),
-                                )),
-                        )
-                        .child(
-                            Stack::block(&style(model))
-                                .truncate()
-                                .text_paint(Paint::FgMuted)
-                                .child(accessibility::label(
-                                    SharedString::from(format!("clients-paired-state-{id}")),
-                                    notifications(device).map_or_else(
-                                        || {
-                                            format!(
-                                                "{} · {}",
-                                                kind(device.kind),
-                                                presence(device, now)
-                                            )
-                                        },
-                                        |notifications| {
-                                            format!(
-                                                "{} · {} · {notifications}",
-                                                kind(device.kind),
-                                                presence(device, now)
-                                            )
-                                        },
-                                    ),
-                                )),
-                        ),
+                        .child(collection::title(&style(model)).truncate().child(
+                            accessibility::label(
+                                SharedString::from(format!("clients-paired-name-{id}")),
+                                device.name.clone(),
+                            ),
+                        ))
+                        .child(collection::description(&style(model)).truncate().child(
+                            accessibility::label(
+                                SharedString::from(format!("clients-paired-state-{id}")),
+                                notifications(device).map_or_else(
+                                    || format!("{} · {}", kind(device.kind), presence(device, now)),
+                                    |notifications| {
+                                        format!(
+                                            "{} · {} · {notifications}",
+                                            kind(device.kind),
+                                            presence(device, now)
+                                        )
+                                    },
+                                ),
+                            ),
+                        )),
                 )
                 .child(
-                    Stack::new(&style(model))
+                    collection::actions(&model.style())
                         .fixed()
-                        .gap(Space::S4)
                         .when(
                             device.push.is_some() && model.push_notifications_available(),
                             |buttons| {
@@ -460,6 +417,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                         format!("settings-button-clients-reset-push-{id}"),
                                         &tr!("Reset Notifications"),
                                     )
+                                    .kind(ButtonKind::Ghost)
                                     .named(&tr!("Reset notifications for %@", device.name.as_str()))
                                     .enabled(!busy)
                                     .on_activate(cx.listener(move |model, _, window, cx| {
@@ -474,6 +432,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                 format!("settings-button-clients-revoke-{id}"),
                                 &tr!("Revoke"),
                             )
+                            .kind(ButtonKind::Danger)
                             .named(&tr!("Revoke %@", device.name.as_str()))
                             .enabled(!busy)
                             .on_activate(cx.listener(

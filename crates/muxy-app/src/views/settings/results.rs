@@ -2,7 +2,7 @@ use super::{Category, SettingsView, fields, keyboard, server};
 use crate::l10n::{tr, tr_key, translate};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{self, AnyElement, Context, FocusHandle, IntoElement, Pixels, Window, px};
-use muxy_ui::{Length, LiveRegion, Sides, Space, Stack, TextStyle};
+use muxy_ui::{Length, LiveRegion, Sides, Space, Stack, controls};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 pub(super) struct Results {
@@ -335,7 +335,7 @@ impl SettingsView {
             Category::Extensions => {
                 if self.matches(Category::Extensions, tr_key!("Manage extensions marketplace installed unpacked")) {
                     vec![
-                        muxy_ui::controls::Button::new(
+                        controls::Button::new(
                             &self.layout_style(),
                             "settings-button-manage-extensions",
                             &tr!("Manage Extensions"),
@@ -388,7 +388,7 @@ impl SettingsView {
             return Vec::new();
         }
         vec![
-            muxy_ui::controls::Button::new(
+            controls::Button::new(
                 &self.layout_style(),
                 format!("settings-button-{id}"),
                 &translate(label),
@@ -400,9 +400,8 @@ impl SettingsView {
     }
 
     fn section_heading(&self, category: Category, first: bool) -> AnyElement {
-        Stack::block(&self.layout_style())
+        controls::collection::page_title(&self.layout_style())
             .padding_on(Sides::TOP, if first { Space::S2 } else { Space::S9 })
-            .text_style(TextStyle::DISPLAY)
             .child(muxy_ui::accessibility::label(
                 runtime::SharedString::from(format!("settings-heading-{}", category.label())),
                 translate(category.label()),

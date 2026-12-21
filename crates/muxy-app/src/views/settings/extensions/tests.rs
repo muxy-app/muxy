@@ -15,7 +15,7 @@ use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
 use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::tests::{launch, pump_until, stub_boot};
+use crate::model::tests::{click, launch, pump_until, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -714,6 +714,24 @@ fn opening_another_extension_starts_at_its_first_screenshot(cx: &mut TestAppCont
         other.name = "other".into();
         view.open_details(other, cx);
         assert_eq!(view.screenshot, 0);
+    });
+}
+
+#[muxy_ui::test]
+fn activating_an_extensions_agent_keeps_the_list_open(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    cx.update(|window, cx| {
+        model.update(cx, |model, cx| model.show_extensions_settings(window, cx));
+    });
+    click(cx, "extension-layout-list");
+    click(cx, "extension-row-agent-reader");
+    model.read_with(cx, |model, cx| {
+        assert!(matches!(
+            &model.overlay,
+            Some(Overlay::ExtensionAgent(picker)) if matches!(&picker.task, AgentTask::Clone { name, .. } if name == "reader")
+        ));
+        let settings = model.settings_tab.as_ref().unwrap().view.read(cx);
+        assert!(settings.extensions.as_ref().unwrap().read(cx).selected.is_none());
     });
 }
 

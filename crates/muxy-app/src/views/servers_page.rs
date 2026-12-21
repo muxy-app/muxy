@@ -1,16 +1,16 @@
 use muxy_app_core::ServerId;
 use muxy_ui::components::IconGlyph;
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls::{self, ButtonKind, Style, collection};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement,
-    MouseButton, Role, SharedString, Subscription, Window, px,
+    MouseButton, Role, SharedString, Subscription, Window,
 };
 use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::Metrics;
 use muxy_ui::{
-    Align, BorderWidth, ClickInfo, Cursor, Direction, Length, LiveRegion, Paint, PressInfo, Radius,
-    Sides, Space, Spacer, Stack, TextStyle, accessibility,
+    Align, ClickInfo, Cursor, Direction, Length, LiveRegion, Paint, PressInfo, Sides, Space,
+    Spacer, Stack, TextStyle, accessibility,
 };
 
 use super::remote_servers::{dot, status_color, status_label};
@@ -302,8 +302,7 @@ fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 .child(controls::search(&model.style(), "servers-search", input))
         }))
         .child(
-            Stack::new(&style(model))
-                .gap(Space::S3)
+            collection::actions(&model.style())
                 .child(
                     controls::Button::new(
                         &model.style(),
@@ -354,7 +353,6 @@ fn select_bar(
     cx: &Context<AppModel>,
 ) -> AnyElement {
     let m = model.servers_page.metrics;
-    let theme = &model.theme;
     let any = !selected.is_empty();
     let all = any && selected.len() >= shown;
     let select_all = tr!("Select all");
@@ -371,6 +369,11 @@ fn select_bar(
         .any(|server| model.can_disconnect_remote(server.entry.id));
     let button = |id: &'static str, label: SharedString, enabled: bool, action: Action| {
         controls::Button::new(&model.style(), format!("settings-button-{id}"), &label)
+            .kind(if matches!(action, Action::Remove) {
+                ButtonKind::Danger
+            } else {
+                ButtonKind::Secondary
+            })
             .enabled(enabled)
             .on_activate(cx.listener(move |model, _, window, cx| {
                 let position = window.mouse_position();
@@ -378,22 +381,8 @@ fn select_bar(
             }))
             .test_selector(move || id.into())
     };
-    Stack::new(&style(model))
-        .align(Align::Center)
+    collection::selection_bar(&style(model), any)
         .test_selector(|| "servers-selection".into())
-        .wrap(true)
-        .gap(Space::S3)
-        .min_height(m.control_medium() + m.spacing3() * 2.0 + px(2.0))
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S3)
-        .radius(Radius::LG)
-        .border_width(Sides::ALL, BorderWidth::Hairline)
-        .border_paint(if any { theme.accent_soft } else { theme.border })
-        .background(if any {
-            theme.accent_soft
-        } else {
-            theme.surface
-        })
         .child(checkbox)
         .child(
             Stack::block(&style(model))
@@ -557,20 +546,16 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
             }),
         )
         .child(
-            Stack::block(&style(model))
-                .min_width(Length::ZERO)
+            collection::heading(&style(model))
                 .truncate()
-                .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
                 .child(accessibility::label(
                     SharedString::from(format!("servers-group-title-{key}")),
                     title.clone(),
                 )),
         )
         .child(
-            Stack::block(&style(model))
+            collection::description(&style(model))
                 .fixed()
-                .text_style(TextStyle::FOOTNOTE)
-                .text_paint(Paint::FgMuted)
                 .child(section.members.len().to_string()),
         )
         .child(accessibility::action(
@@ -596,6 +581,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                         format!("settings-button-servers-group-connect-{key}"),
                         &connect,
                     )
+                    .kind(ButtonKind::Ghost)
                     .named(&connect_name)
                     .enabled(!section.whole.is_empty())
                     .on_activate(cx.listener(move |model, _, window, cx| {
@@ -628,7 +614,7 @@ fn row(
     let m = model.servers_page.metrics;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    Stack::new(&style(model))
+    collection::selectable_row(&style(model), !first, selected)
         .id(group.clone())
         .role(Role::Group)
         .label(server.entry.name.clone())
@@ -639,14 +625,6 @@ fn row(
         ))
         .group(group.clone())
         .test_selector(move || format!("servers-row-{id}"))
-        .align(Align::Start)
-        .gap(Space::S5)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-        .when(!first, |row| {
-            row.border_width(Sides::TOP, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
-        })
         .on_press(
             MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
@@ -693,30 +671,23 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
     let error = super::remote_servers::install_error(server);
     let note = super::remote_servers::install_note(server, model);
-    Stack::new(&style(model))
-        .direction(Direction::Column)
+    collection::labels(&style(model))
         .flexible()
-        .min_width(Length::ZERO)
-        .gap(Space::S1)
         .child(
             Stack::new(&style(model))
                 .align(Align::Center)
                 .height(m.control_small())
                 .gap(Space::S4)
                 .child(
-                    Stack::block(&style(model))
-                        .min_width(Length::ZERO)
+                    collection::title(&style(model))
                         .truncate()
-                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
                         .child(server.entry.name.clone()),
                 )
                 .child(badge(server, model)),
         )
         .child(
-            Stack::block(&style(model))
+            collection::description(&style(model))
                 .truncate()
-                .text_style(TextStyle::FOOTNOTE)
-                .text_paint(Paint::FgMuted)
                 .child(server.entry.destination().to_owned()),
         )
         .children(error.map(|error| {

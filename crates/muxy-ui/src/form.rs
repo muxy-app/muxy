@@ -1,6 +1,6 @@
 use crate::components::{IconGlyph, v_flex};
 use crate::icon::Icon;
-use crate::{BorderWidth, Direction, FontFamily, FontWeight, Length, Sides, Space};
+use crate::{BorderWidth, Direction, FontWeight, Length, Sides, Space};
 use crate::{ClickInfo, Identified, LiveRegion, Paint, Stack, Style, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -168,8 +168,12 @@ impl<'a> Form<'a> {
             .padding_on(Sides::BOTTOM, Space::S6)
             .border_width(Sides::BOTTOM, BorderWidth::Hairline)
             .border_paint(Paint::Border)
-            .text_style(TextStyle::BODY.family(FontFamily::Named(".SystemUIFontMonospaced")))
-            .text_paint(Paint::FgMuted)
+            .text_style(
+                TextStyle::HEADLINE
+                    .weight(FontWeight::SEMIBOLD)
+                    .line_height(Length::scaled(16.0)),
+            )
+            .text_paint(Paint::Fg)
             .child(crate::accessibility::label(id, title.to_owned()))
     }
 

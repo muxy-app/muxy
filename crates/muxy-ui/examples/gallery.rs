@@ -4,7 +4,7 @@ use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Reg
 use muxy_ui::components::{Separator, covering_tooltip};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
-    SliderDrag, Switch, TextField,
+    SliderDrag, Switch, TextField, collection,
 };
 use muxy_ui::field::PickerAnchor;
 use muxy_ui::form::Form;
@@ -80,6 +80,7 @@ struct Gallery {
     search: Entity<TextInput>,
     notes: Entity<TextInput>,
     checks: [bool; 2],
+    recording: bool,
     mode: runtime::SharedString,
     branch: runtime::SharedString,
     branch_anchor: PickerAnchor,
@@ -161,6 +162,7 @@ impl Gallery {
             search: cx.new(|cx| TextInput::new(medium, cx).with_placeholder("Search servers…")),
             notes,
             checks: [true, false],
+            recording: false,
             mode: "local".into(),
             branch: "main".into(),
             branch_anchor: PickerAnchor::new(cx),
@@ -508,6 +510,94 @@ impl Gallery {
                         }),
                     ))
                     .child(format!("{:.0}%", self.level * 100.0)),
+            )
+    }
+
+    fn collections(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let all = self.checks.iter().all(|selected| *selected);
+        let mut list = controls::card(style).clip(true);
+        for (index, (name, address)) in [("Build", "dev@build"), ("Test", "dev@test")]
+            .into_iter()
+            .enumerate()
+        {
+            let selected = self.checks[index];
+            list = list.child(
+                collection::selectable_row(style, index > 0, selected)
+                    .id(("server", index))
+                    .child(
+                        Checkbox::new(style, ("select", index), name, selected).on_activate(
+                            cx.listener(move |gallery, _, _, cx| {
+                                gallery.checks[index] = !selected;
+                                cx.notify();
+                            }),
+                        ),
+                    )
+                    .child(
+                        collection::labels(style)
+                            .flexible()
+                            .child(collection::title(style).child(name))
+                            .child(collection::description(style).child(address)),
+                    )
+                    .child(controls::badge(style, selected).child(if selected {
+                        "Selected"
+                    } else {
+                        "Available"
+                    })),
+            );
+        }
+        let recording = self.recording;
+        column(style)
+            .child(
+                collection::row(style)
+                    .child(collection::heading(style).child("Collections and shortcuts"))
+                    .child(Spacer::new(style))
+                    .child(
+                        Button::new(
+                            style,
+                            "toggle-all",
+                            if all { "Clear selection" } else { "Select all" },
+                        )
+                        .kind(ButtonKind::Link)
+                        .on_activate(cx.listener(
+                            move |gallery, _, _, cx| {
+                                gallery.checks.fill(!all);
+                                cx.notify();
+                            },
+                        )),
+                    ),
+            )
+            .child(list)
+            .child(
+                collection::row(style)
+                    .child(collection::title(style).child("Recording preview"))
+                    .child(Spacer::new(style))
+                    .child(
+                        Button::new(
+                            style,
+                            "preview-shortcut",
+                            if recording {
+                                "Cancel Recording"
+                            } else {
+                                "Record Shortcut…"
+                            },
+                        )
+                        .kind(ButtonKind::Recorder { recording })
+                        .on_activate(cx.listener(
+                            move |gallery, _, _, cx| {
+                                gallery.recording = !recording;
+                                cx.notify();
+                            },
+                        )),
+                    )
+                    .child(
+                        Button::new(style, "reset-preview", "Reset")
+                            .kind(ButtonKind::Ghost)
+                            .enabled(recording)
+                            .on_activate(cx.listener(|gallery, _, _, cx| {
+                                gallery.recording = false;
+                                cx.notify();
+                            })),
+                    ),
             )
     }
 
@@ -975,6 +1065,7 @@ impl Render for Gallery {
                             .child("Fields and choices"),
                     )
                     .child(self.forms(style, cx))
+                    .child(self.collections(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

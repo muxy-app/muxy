@@ -1,7 +1,10 @@
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
-use muxy_ui::{Align, Direction, Length, Space, Stack, controls};
+use muxy_ui::{
+    Direction, Space, Stack,
+    controls::{self, ButtonKind, collection},
+};
 
 use super::pickers::FontSlot;
 use super::terminal::change_button;
@@ -97,15 +100,8 @@ fn list_row(
     label: String,
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> Stack {
-    Stack::new(&pane.layout_style())
-        .align(Align::Center)
-        .gap(Space::S3)
-        .child(
-            Stack::block(&pane.layout_style())
-                .flexible()
-                .min_width(Length::ZERO)
-                .child(label),
-        )
+    collection::actions(&pane.layout_style())
+        .child(collection::title(&pane.style()).flexible().child(label))
         .children(controls)
 }
 
@@ -114,8 +110,7 @@ fn editor_buttons(
     field: &'static str,
     cx: &mut Context<SettingsView>,
 ) -> Stack {
-    Stack::new(&pane.layout_style())
-        .gap(Space::S3)
+    collection::actions(&pane.layout_style())
         .child(
             controls::Button::new(
                 &pane.layout_style(),
@@ -130,6 +125,7 @@ fn editor_buttons(
                 format!("settings-button-{field}-cancel"),
                 &tr!("Cancel"),
             )
+            .kind(ButtonKind::Ghost)
             .on_activate(cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx))),
         )
 }
@@ -241,6 +237,7 @@ pub(super) fn codepoint_maps(
                         format!("settings-button-codepoint-edit-{index}"),
                         &tr!("Edit"),
                     )
+                    .kind(ButtonKind::Ghost)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -268,6 +265,7 @@ pub(super) fn codepoint_maps(
         "settings-button-codepoint-add",
         &tr!("Add Map"),
     )
+    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)))
     .into_any_element();
@@ -336,6 +334,7 @@ pub(super) fn bindings(
                         format!("settings-button-keybind-edit-{index}"),
                         &tr!("Edit"),
                     )
+                    .kind(ButtonKind::Ghost)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -363,6 +362,7 @@ pub(super) fn bindings(
         "settings-button-keybind-add",
         &tr!("Add Binding"),
     )
+    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)))
     .into_any_element();
@@ -384,7 +384,8 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
     let Some(editor) = &pane.binding_editor else {
         return Stack::block(&pane.layout_style());
     };
-    let key = if pane.recording.as_deref() == Some(BINDING_CHORD) {
+    let recording = pane.recording.as_deref() == Some(BINDING_CHORD);
+    let key = if recording {
         tr!("Press a key…")
     } else {
         editor.chord.as_ref().map_or_else(
@@ -411,6 +412,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
                     format!("settings-button-{BINDING_CHORD}"),
                     &key,
                 )
+                .kind(ButtonKind::Recorder { recording })
                 .named(&tr!("Key: %@", &key))
                 .on_activate(cx.listener(|pane, _, window, cx| {
                     pane.begin_recording(BINDING_CHORD, window, cx);

@@ -1,8 +1,8 @@
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
+use muxy_ui::controls::{self, ButtonKind, collection};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Keystroke};
-use muxy_ui::{Space, Stack, controls};
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.shortcut_names
@@ -31,7 +31,8 @@ pub(super) fn extension_row(
 ) -> AnyElement {
     let shortcut = &pane.snapshot.extension_shortcuts[index];
     let id = shortcut.id.clone();
-    let label = if pane.recording.as_deref() == Some(id.as_str()) {
+    let recording = pane.recording.as_deref() == Some(id.as_str());
+    let label = if recording {
         tr!("Press a shortcut…")
     } else {
         shortcut.chord.as_ref().map_or_else(
@@ -42,13 +43,12 @@ pub(super) fn extension_row(
     let focus = &pane.results.extension_focus[&id];
     let (record, reset, unassign) = (id.clone(), id.clone(), id.clone());
     let style = &pane.layout_style();
-    let control = Stack::new(style)
+    let control = collection::actions(style)
         .min_height(pane.metrics.control_medium())
-        .align(muxy_ui::Align::Center)
         .wrap(true)
-        .gap(Space::S3)
         .child(
             controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .kind(ButtonKind::Recorder { recording })
                 .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", &shortcut.title, &label))
                 .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -58,6 +58,7 @@ pub(super) fn extension_row(
         )
         .child(
             controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
+                .kind(ButtonKind::Ghost)
                 .size(controls::ControlSize::Small)
                 .named(&tr!("Reset %@", &shortcut.title))
                 .on_activate(cx.listener(move |pane, _, _, cx| {
@@ -72,6 +73,7 @@ pub(super) fn extension_row(
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
+            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &shortcut.title))
             .on_activate(cx.listener(move |pane, _, _, cx| {
@@ -109,13 +111,12 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     let name = muxy_core::l10n::translate(&pane.shortcut_names[index]);
     let name = name.as_ref();
     let style = &pane.layout_style();
-    let control = Stack::new(style)
+    let control = collection::actions(style)
         .min_height(pane.metrics.control_medium())
-        .align(muxy_ui::Align::Center)
         .wrap(true)
-        .gap(Space::S3)
         .child(
             controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .kind(ButtonKind::Recorder { recording })
                 .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", name, &label))
                 .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -125,6 +126,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
+                .kind(ButtonKind::Ghost)
                 .size(controls::ControlSize::Small)
                 .named(&tr!("Reset %@", name))
                 .on_activate(cx.listener(move |pane, _, _, cx| {
