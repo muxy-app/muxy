@@ -155,7 +155,19 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     click(cx, format!("servers-row-{api}").leak());
     assert!(selection(cx).is_empty(), "clicking a row selects nothing");
 
-    click(cx, format!("checkbox-server-{api}").leak());
+    let select_api = format!("checkbox-server-{api}").leak();
+    let pointer = cx.debug_bounds(select_api).expect("API checkbox").center();
+    cx.simulate_click(pointer, Modifiers::none());
+    cx.run_until_parked();
+    assert_eq!(selection(cx), [api]);
+    cx.simulate_click(pointer, Modifiers::none());
+    cx.run_until_parked();
+    assert!(
+        selection(cx).is_empty(),
+        "clicking again clears the selection"
+    );
+
+    click(cx, select_api);
     click(cx, format!("checkbox-server-{devbox}").leak());
     assert_eq!(selection(cx), [api, devbox]);
     click(cx, "checkbox-servers-select-all");

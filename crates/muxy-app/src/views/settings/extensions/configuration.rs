@@ -102,12 +102,19 @@ impl ExtensionsView {
         &self,
         extension: &Extension,
         stored: &Map<String, Value>,
+        compact: bool,
         cx: &Context<Self>,
     ) -> Option<Stack> {
         if extension.manifest.settings.is_empty() {
             return None;
         }
-        let mut rows = Stack::new(&self.style()).direction(Direction::Column);
+        let layout = self.layout_style();
+        let form = Form::new(&layout);
+        let title = tr!("Settings");
+        let mut rows = Stack::block(&layout).fixed().child(form.section_heading(
+            muxy_ui::runtime::SharedString::from(format!("extension-section-{title}")),
+            &title,
+        ));
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
             let control = if setting.kind == SettingKind::Bool {
@@ -117,34 +124,29 @@ impl ExtensionsView {
                     .as_bool()
                     .unwrap_or(false);
                 let (owner, key) = (extension.name.clone(), setting.key.clone());
-                controls::Switch::new(
-                    &self.layout_style(),
-                    format!("settings-toggle-{id}"),
-                    &setting.title,
-                    on,
-                )
-                .on_activate(cx.listener(move |view, _, _, cx| {
-                    view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
-                }))
-                .into_any_element()
+                controls::Switch::new(&layout, format!("settings-toggle-{id}"), &setting.title, on)
+                    .on_activate(cx.listener(move |view, _, _, cx| {
+                        view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
+                    }))
+                    .into_any_element()
             } else if let Some(input) = self
                 .setting_inputs
                 .get(&(extension.name.clone(), setting.key.clone()))
             {
-                controls::TextField::new(&self.layout_style(), &id, input)
+                controls::TextField::new(&layout, &id, input)
                     .width(self.metrics.scaled(controls::CONTROL_WIDTH))
                     .into_any_element()
             } else {
                 continue;
             };
-            rows = rows.child(Form::new(&self.style()).row(
+            rows = rows.child(form.framed_row(
                 &setting.title,
                 setting.description.as_deref(),
                 control,
-                false,
+                compact,
             ));
         }
-        Some(self.section(&tr!("Settings"), rows))
+        Some(rows)
     }
 
     pub(super) fn logs_section(

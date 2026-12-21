@@ -104,7 +104,8 @@ pub(super) fn shortcut(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
-    let mut buttons = Stack::new(&view.layout_style()).wrap(true).gap(Space::S4);
+    let mut buttons = controls::collection::actions(&view.layout_style()).wrap(true);
+    let recording = view.quick_recording.is_some();
     let mut unassigned = settings.clone();
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
     buttons = buttons.child(
@@ -125,14 +126,12 @@ pub(super) fn shortcut(
         .test_selector(|| "settings-quick-unassigned".to_owned()),
     );
     buttons = buttons.child(
-        controls::Button::new(
+        controls::Button::recorder(
             &view.layout_style(),
             "settings-button-quick-record",
-            &if view.quick_recording.is_some() {
-                tr!("Cancel Recording")
-            } else {
-                tr!("Record Shortcut…")
-            },
+            &tr!("Record Shortcut…"),
+            &tr!("Cancel Recording"),
+            recording,
         )
         .on_activate(cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)))
         .test_selector(|| "settings-quick-record".to_owned()),

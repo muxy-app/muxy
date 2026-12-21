@@ -1,6 +1,9 @@
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
 use muxy_ui::task::then;
-use muxy_ui::{LiveRegion, Space, Stack, controls};
+use muxy_ui::{
+    LiveRegion,
+    controls::{self, collection},
+};
 
 use super::{Category, SettingsEvent, SettingsView, fields, tab::SettingsTab};
 use crate::l10n::tr;
@@ -56,7 +59,7 @@ pub(super) fn actions(
             (tr!("Choose file…"), Action::Choose),
         ],
     };
-    let mut control = Stack::new(&view.style()).wrap(true).gap(Space::S2);
+    let mut control = collection::actions(&view.layout_style()).wrap(true);
     for (index, &(ref label, action)) in actions.iter().enumerate() {
         let selector = format!("{id}-{index}");
         control = control.child(
@@ -102,7 +105,7 @@ pub(super) fn files(
     _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let mut control = Stack::new(&view.style()).wrap(true).gap(Space::S2);
+    let mut control = collection::actions(&view.layout_style()).wrap(true);
     for name in ["settings.toml", "terminal.toml", "server.toml"] {
         control = control.child(
             controls::Button::new(

@@ -5,14 +5,14 @@ use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_protocol::{
     DeviceKind, ListenerStatus, PairedDevice, PairingOffer, PushStatus, RemoteAccessState,
 };
+use muxy_ui::controls::{ButtonKind, collection};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString};
 use muxy_ui::{
-    Align, BorderWidth, Direction, Justify, Length, LiveRegion, Paint, Sides, Space, Stack,
-    TextStyle, accessibility, controls,
+    Direction, Length, LiveRegion, Paint, Space, Stack, TextStyle, accessibility, controls,
 };
 
-use super::servers_page::{card, style};
+use super::servers_page::style;
 use crate::l10n::tr;
 use crate::model::AppModel;
 
@@ -51,13 +51,15 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
             model,
         )
     } else if let Some(state) = &access.state {
-        card(model)
-            .child(access_row(state.settings.enabled, model, cx))
-            .when(state.settings.enabled, |card| {
-                card.child(row(
-                    "clients-port",
-                    tr!("Port"),
-                    Some(tr!("From 1024 to 65535. Press Return to save.")),
+        let layout = model.style();
+        let form = Form::new(&layout);
+        let compact = super::settings::compact(model, cx);
+        Stack::block(&layout)
+            .child(access_row(state.settings.enabled, compact, model, cx))
+            .when(state.settings.enabled, |page| {
+                page.child(form.framed_row(
+                    &tr!("Port"),
+                    Some(&tr!("From 1024 to 65535. Press Return to save.")),
                     model
                         .servers_page
                         .port_input()
@@ -66,47 +68,42 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                                 .width(model.servers_page.metrics.scaled(96.0))
                                 .into_any_element()
                         }),
-                    false,
-                    model,
-                ))
+                    compact,
+                ).test_selector(|| "clients-port-row".into()))
             })
-            .when(state.settings.enabled, |card| {
-                card.child(row(
-                    "clients-status",
-                    tr!("Status"),
+            .when(state.settings.enabled, |page| {
+                page.child(form.framed_row(
+                    &tr!("Status"),
                     None,
                     status(state, model),
-                    false,
-                    model,
-                ))
+                    compact,
+                ).test_selector(|| "clients-status-row".into()))
             })
             .when(
                 state.settings.enabled && model.push_notifications_available(),
-                |card| card.child(push_row(state, model, cx)),
+                |page| page.child(push_row(state, compact, model, cx)),
             )
-            .when(state.settings.enabled, |card| {
-                card.child(stacked(
-                    "clients-pair",
-                    tr!("Pair a client"),
-                    tr!(
+            .when(state.settings.enabled, |page| {
+                page.child(form.framed_row(
+                    &tr!("Pair a client"),
+                    Some(&tr!(
                         "Show a one-time code to scan with the Muxy phone app, or a link to paste on another computer."
-                    ),
+                    )),
                     pairing(state, model, cx),
-                    model,
-                ))
+                    compact || access.pairing.is_some(),
+                ).test_selector(|| "clients-pair-row".into()))
             })
             .when(
                 state.settings.enabled || !state.devices.is_empty(),
-                |card| {
-                    card.child(stacked(
-                        "clients-paired",
-                        tr!("Clients"),
-                        tr!(
+                |page| {
+                    page.child(form.framed_row(
+                        &tr!("Clients"),
+                        Some(&tr!(
                             "Phones and other computers paired with this server. Revoking one disconnects it immediately."
-                        ),
+                        )),
                         clients(state, model, cx),
-                        model,
-                    ))
+                        true,
+                    ).test_selector(|| "clients-paired-row".into()))
                 },
             )
             .into_any_element()
@@ -119,9 +116,6 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .test_selector(|| "clients-tab".into())
         .width(Length::FULL)
         .min_width(Length::ZERO)
-        .gap(Space::S4)
-        .padding_on(Sides::TOP, Space::S4)
-        .padding_on(Sides::BOTTOM, Space::S7)
         .text_paint(Paint::Fg)
         .text_style(TextStyle::BODY)
         .children(
@@ -134,11 +128,15 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .into_any_element()
 }
 
-fn access_row(enabled: bool, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    row(
-        "clients-access",
-        tr!("Allow clients"),
-        Some(tr!(
+fn access_row(
+    enabled: bool,
+    compact: bool,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
+    Form::new(&model.style()).framed_row(
+        &tr!("Allow clients"),
+        Some(&tr!(
             "Let paired phones and other Muxy apps reach the local server over the local network or a VPN. A paired phone gets full terminal access; a paired computer can also run commands and change or stop this server."
         )),
         controls::Switch::new(
@@ -149,30 +147,35 @@ fn access_row(enabled: bool, model: &AppModel, cx: &Context<AppModel>) -> AnyEle
         )
         .on_activate(cx.listener(move |model, _, _, cx| model.set_client_access(!enabled, cx)))
         .into_any_element(),
-        true,
-        model,
-    )
+        compact,
+    ).test_selector(|| "clients-access-row".into()).into_any_element()
 }
 
-fn push_row(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
+fn push_row(
+    state: &RemoteAccessState,
+    compact: bool,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
     let on = state.push_notifications;
-    row(
-        "clients-push",
-        tr!("Push notifications"),
-        Some(push_description(state, now())),
-        controls::Switch::new(
-            &model.style(),
-            "settings-toggle-clients-push",
+    Form::new(&model.style())
+        .framed_row(
             &tr!("Push notifications"),
-            on,
+            Some(&push_description(state, now())),
+            controls::Switch::new(
+                &model.style(),
+                "settings-toggle-clients-push",
+                &tr!("Push notifications"),
+                on,
+            )
+            .on_activate(cx.listener(move |model, _, window, cx| {
+                model.set_push_notifications(!on, window.window_handle(), cx);
+            }))
+            .into_any_element(),
+            compact,
         )
-        .on_activate(cx.listener(move |model, _, window, cx| {
-            model.set_push_notifications(!on, window.window_handle(), cx);
-        }))
-        .into_any_element(),
-        false,
-        model,
-    )
+        .test_selector(|| "clients-push-row".into())
+        .into_any_element()
 }
 
 pub(crate) fn push_description(state: &RemoteAccessState, now: u64) -> SharedString {
@@ -205,80 +208,6 @@ fn note(text: &str, error: bool, model: &AppModel) -> AnyElement {
             .value_only(text.to_owned())
             .into_any_element()
     }
-}
-
-fn row(
-    id: &'static str,
-    label: SharedString,
-    description: Option<SharedString>,
-    control: AnyElement,
-    first: bool,
-    model: &AppModel,
-) -> AnyElement {
-    Stack::new(&style(model))
-        .align(Align::Center)
-        .test_selector(move || format!("{id}-row"))
-        .min_width(Length::ZERO)
-        .justify(Justify::SpaceBetween)
-        .gap(Space::S6)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-        .when(!first, |row| {
-            row.border_width(Sides::TOP, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
-        })
-        .child(
-            Stack::new(&style(model))
-                .direction(Direction::Column)
-                .flexible()
-                .min_width(Length::ZERO)
-                .gap(Space::S1)
-                .child(label)
-                .children(description.map(|description| {
-                    Stack::block(&style(model))
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(Paint::FgMuted)
-                        .child(description)
-                })),
-        )
-        .child(Stack::block(&style(model)).fixed().child(control))
-        .into_any_element()
-}
-
-fn stacked(
-    id: &'static str,
-    label: SharedString,
-    description: SharedString,
-    content: AnyElement,
-    model: &AppModel,
-) -> AnyElement {
-    Stack::new(&style(model))
-        .direction(Direction::Column)
-        .test_selector(move || format!("{id}-row"))
-        .min_width(Length::ZERO)
-        .gap(Space::S4)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-        .border_width(Sides::TOP, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
-        .child(
-            Stack::new(&style(model))
-                .direction(Direction::Column)
-                .gap(Space::S1)
-                .child(label)
-                .child(
-                    Stack::block(&style(model))
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(Paint::FgMuted)
-                        .child(description),
-                ),
-        )
-        .child(
-            Stack::block(&style(model))
-                .min_width(Length::ZERO)
-                .child(content),
-        )
-        .into_any_element()
 }
 
 fn status(state: &RemoteAccessState, model: &AppModel) -> AnyElement {
@@ -339,8 +268,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                 ))),
         )
         .child(
-            Stack::new(&style(model))
-                .gap(Space::S4)
+            collection::actions(&model.style())
                 .child(
                     controls::Button::new(
                         &model.style(),
@@ -355,6 +283,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                         "settings-button-clients-cancel-code",
                         &tr!("Cancel"),
                     )
+                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|model, _, _, cx| model.cancel_pairing(cx))),
                 ),
         )
@@ -403,54 +332,38 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
         .gap(Space::S4)
         .children(state.devices.iter().map(|device| {
             let id = device.id;
-            Stack::new(&style(model))
-                .align(Align::Center)
-                .min_width(Length::ZERO)
-                .justify(Justify::SpaceBetween)
-                .gap(Space::S6)
+            collection::row(&style(model))
                 .test_selector(move || format!("clients-paired-{id}"))
                 .child(
                     Stack::new(&style(model))
                         .direction(Direction::Column)
                         .flexible()
                         .min_width(Length::ZERO)
-                        .child(
-                            Stack::block(&style(model))
-                                .truncate()
-                                .child(accessibility::label(
-                                    SharedString::from(format!("clients-paired-name-{id}")),
-                                    device.name.clone(),
-                                )),
-                        )
-                        .child(
-                            Stack::block(&style(model))
-                                .truncate()
-                                .text_paint(Paint::FgMuted)
-                                .child(accessibility::label(
-                                    SharedString::from(format!("clients-paired-state-{id}")),
-                                    notifications(device).map_or_else(
-                                        || {
-                                            format!(
-                                                "{} · {}",
-                                                kind(device.kind),
-                                                presence(device, now)
-                                            )
-                                        },
-                                        |notifications| {
-                                            format!(
-                                                "{} · {} · {notifications}",
-                                                kind(device.kind),
-                                                presence(device, now)
-                                            )
-                                        },
-                                    ),
-                                )),
-                        ),
+                        .child(collection::title(&style(model)).truncate().child(
+                            accessibility::label(
+                                SharedString::from(format!("clients-paired-name-{id}")),
+                                device.name.clone(),
+                            ),
+                        ))
+                        .child(collection::description(&style(model)).truncate().child(
+                            accessibility::label(
+                                SharedString::from(format!("clients-paired-state-{id}")),
+                                notifications(device).map_or_else(
+                                    || format!("{} · {}", kind(device.kind), presence(device, now)),
+                                    |notifications| {
+                                        format!(
+                                            "{} · {} · {notifications}",
+                                            kind(device.kind),
+                                            presence(device, now)
+                                        )
+                                    },
+                                ),
+                            ),
+                        )),
                 )
                 .child(
-                    Stack::new(&style(model))
+                    collection::actions(&model.style())
                         .fixed()
-                        .gap(Space::S4)
                         .when(
                             device.push.is_some() && model.push_notifications_available(),
                             |buttons| {
@@ -460,6 +373,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                         format!("settings-button-clients-reset-push-{id}"),
                                         &tr!("Reset Notifications"),
                                     )
+                                    .kind(ButtonKind::Ghost)
                                     .named(&tr!("Reset notifications for %@", device.name.as_str()))
                                     .enabled(!busy)
                                     .on_activate(cx.listener(move |model, _, window, cx| {
@@ -474,6 +388,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                 format!("settings-button-clients-revoke-{id}"),
                                 &tr!("Revoke"),
                             )
+                            .kind(ButtonKind::Danger)
                             .named(&tr!("Revoke %@", device.name.as_str()))
                             .enabled(!busy)
                             .on_activate(cx.listener(

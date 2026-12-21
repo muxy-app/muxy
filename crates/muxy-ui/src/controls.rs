@@ -1,4 +1,5 @@
 mod appearance;
+pub mod collection;
 
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
@@ -47,7 +48,7 @@ fn field_surface(
     invalid: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &style.theme;
-    let edge = theme.border_solid().blend(theme.fg_alpha(0.1));
+    let edge = appearance::field_edge(theme);
     let highlight = if invalid {
         emphasis(theme, theme.danger, theme.bg)
     } else {
@@ -170,7 +171,7 @@ pub fn card(style: &Style) -> Stack {
     Stack::block(style)
         .min_width(Length::ZERO)
         .radius(Radius::LG)
-        .background(Paint::Surface)
+        .background(Paint::Bg)
         .border_width(crate::Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::Border)
 }
@@ -349,6 +350,10 @@ pub enum ButtonKind {
     Danger,
     Outlined,
     Ghost,
+    Link,
+    Recorder {
+        recording: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -357,6 +362,7 @@ pub struct Button<'a, Target = ()> {
     kind: ButtonKind,
     size: ControlSize,
     label: &'a str,
+    alternate_label: Option<&'a str>,
     name: Option<&'a str>,
     icon: Option<Icon>,
     enabled: bool,
@@ -370,6 +376,7 @@ impl<'a> Button<'a> {
     ) -> Button<'a, ButtonTarget<'a>> {
         Button {
             label: self.label,
+            alternate_label: self.alternate_label,
             name: self.name,
             icon: self.icon,
             kind: self.kind,
@@ -400,6 +407,7 @@ impl<'a> Button<'a> {
             target: (),
             kind,
             label,
+            alternate_label: None,
             name: None,
             icon: None,
             size: ControlSize::Medium,
@@ -462,11 +470,29 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
             },
             kind: ButtonKind::Secondary,
             label,
+            alternate_label: None,
             name: None,
             icon: None,
             size: ControlSize::Medium,
             enabled: true,
         }
+    }
+
+    pub fn recorder(
+        style: &'a Style,
+        id: impl Into<ElementId>,
+        idle: &'a str,
+        active: &'a str,
+        recording: bool,
+    ) -> Self {
+        let (label, alternate) = if recording {
+            (active, idle)
+        } else {
+            (idle, active)
+        };
+        let mut button = Self::new(style, id, label).kind(ButtonKind::Recorder { recording });
+        button.alternate_label = Some(alternate);
+        button
     }
 
     #[must_use]
@@ -534,20 +560,28 @@ fn button_surface(
     let square = button.label.is_empty() && button.icon.is_some();
     h_flex()
         .id(id)
+        .justify_center()
         .role(Role::Button)
         .accessibility_id(accessibility_id)
         .aria_label(button.name.unwrap_or(button.label).to_owned())
         .aria_disabled(!button.enabled)
         .flex_none()
-        .justify_center()
         .gap(style.space(size.gap()))
         .min_w(px(0.0))
         .h(style.length(size.height()))
         .map(|row| {
             if square {
-                row.w(style.length(size.height()))
-            } else {
-                row.px(style.space(size.padding()))
+                return row.w(style.length(size.height()));
+            }
+            let row = row.px(style.space(size.padding()));
+            match button.kind {
+                ButtonKind::Recorder { recording } => row
+                    .aria_toggled(toggled(recording))
+                    .when(size == ControlSize::Medium, |row| {
+                        row.min_w(style.metrics.scaled(144.0))
+                    }),
+                ButtonKind::Link => row.underline().flex_row_reverse(),
+                _ => row,
             }
         })
         .rounded(style.radius(size.radius()))
@@ -567,25 +601,50 @@ fn button_surface(
                 })
                 .hover(|hover| {
                     let hover = hover.bg(colors.hover);
-                    if matches!(button.kind, ButtonKind::Outlined | ButtonKind::Ghost) {
-                        hover.text_color(theme.fg)
-                    } else {
-                        hover
+                    match button.kind {
+                        ButtonKind::Outlined | ButtonKind::Ghost => hover.text_color(theme.fg),
+                        ButtonKind::Recorder { recording: false } => {
+                            hover.border_color(colors.edge.blend(theme.fg_alpha(0.18)))
+                        }
+                        _ => hover,
                     }
                 })
                 .active(|active| active.bg(colors.pressed))
-                .focus_visible(|focus| focus.shadow(focus_ring(style, colors.fill.a < 1.0)))
+                .focus_visible(|focus| {
+                    if matches!(button.kind, ButtonKind::Recorder { .. }) {
+                        focus.border_color(focus_color(theme))
+                    } else {
+                        focus.shadow(focus_ring(style, colors.fill.a < 1.0))
+                    }
+                })
         })
         .when_some(button.icon, |element, icon| {
             element.child(IconGlyph::new(icon, style.length(size.icon()), colors.icon))
         })
         .when(!button.label.is_empty(), |element| {
-            element.child(
-                div()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .child(SharedString::from(button.label.to_owned())),
-            )
+            let label = div()
+                .min_w(px(0.0))
+                .truncate()
+                .child(SharedString::from(button.label.to_owned()));
+            if let Some(alternate) = button
+                .alternate_label
+                .filter(|_| size == ControlSize::Medium)
+            {
+                element.child(
+                    crate::Layer::new(style)
+                        .justify(crate::Justify::Center)
+                        .align(crate::Align::Center)
+                        .child(
+                            div()
+                                .invisible()
+                                .whitespace_nowrap()
+                                .child(alternate.to_owned()),
+                        )
+                        .child(label),
+                )
+            } else {
+                element.child(label)
+            }
         })
 }
 
@@ -968,11 +1027,7 @@ pub fn segmented(
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
     let compact = size == ControlSize::Small;
-    let selected_fill = if theme.bg.l >= 0.5 {
-        theme.bg
-    } else {
-        theme.raised().blend(theme.surface)
-    };
+    let selected_fill = appearance::button_fill(theme);
     let edge = theme.border_solid().blend(theme.fg_alpha(0.08));
     let mut group = h_flex()
         .id(SharedString::from(format!("settings-segmented-{id}")))
@@ -1368,6 +1423,8 @@ mod tests {
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
                 Button::ghost("Skip"),
+                Button::config(ButtonKind::Link, "Details"),
+                Button::config(ButtonKind::Recorder { recording: false }, "Shortcut"),
             ];
             let pressed = self.pressed.clone();
             let outlined = Button::new(style, "browse", "Browse")
@@ -1397,7 +1454,7 @@ mod tests {
             pressed: buttons,
         });
         cx.run_until_parked();
-        for _ in 0..5 {
+        for _ in 0..7 {
             cx.update(Window::focus_next);
             cx.simulate_keystrokes("enter");
         }
@@ -1558,6 +1615,51 @@ mod tests {
         view.read_with(cx, |view, _| assert_eq!(view.changes, [true, true]));
     }
 
+    #[gpui::test]
+    #[cfg(all(debug_assertions, feature = "test-support"))]
+    #[allow(clippy::expect_used)]
+    fn a_second_click_cancels_recording_without_moving_the_pointer(cx: &mut TestAppContext) {
+        struct Recorder {
+            style: Style,
+            recording: bool,
+        }
+
+        impl Render for Recorder {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                h_flex().child(
+                    Button::recorder(
+                        &self.style,
+                        "recorder",
+                        "Record a keyboard shortcut for this command",
+                        "Cancel",
+                        self.recording,
+                    )
+                    .test_selector(|| "recorder".into())
+                    .on_activate(cx.listener(|view, _, _, cx| {
+                        view.recording = !view.recording;
+                        cx.notify();
+                    })),
+                )
+            }
+        }
+
+        let (view, cx) = cx.add_window_view(|_, _| Recorder {
+            style: Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            ),
+            recording: false,
+        });
+        cx.run_until_parked();
+        let bounds = cx.debug_bounds("recorder").expect("recorder");
+        let pointer = gpui::point(bounds.right() - px(12.0), bounds.center().y);
+        for recording in [true, false] {
+            cx.simulate_click(pointer, gpui::Modifiers::none());
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| assert_eq!(view.recording, recording));
+        }
+    }
+
     #[test]
     fn toggled_follows_the_value() {
         assert_eq!(toggled(true), Toggled::True);
@@ -1573,6 +1675,8 @@ mod tests {
                 ButtonKind::Secondary,
                 ButtonKind::Danger,
                 ButtonKind::Ghost,
+                ButtonKind::Link,
+                ButtonKind::Recorder { recording: false },
                 ButtonKind::Outlined
             ]
         );

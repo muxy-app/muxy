@@ -13,7 +13,7 @@ use muxy_ui::{
     Align, BorderWidth, Direction, FontFamily, Identified, Justify, Length, LiveRegion, Paint,
     Radius, ScrollState, Sides, Space, Spacer, Stack, TextStyle, accessibility,
     components::IconGlyph,
-    controls::{self, Choice, Style},
+    controls::{self, ButtonKind, Choice, Style, collection},
     text_input::{InputEvent, TextInput},
     theme::{Metrics, Theme},
 };
@@ -836,27 +836,30 @@ impl ExtensionsView {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
     ) -> Stack<Identified> {
-        self.styled_button(id, label, false, action, cx)
+        self.styled_button(id, label, ButtonKind::Secondary, action, cx)
     }
 
     fn styled_button(
         &self,
         id: impl Into<SharedString>,
         label: &'static str,
-        primary: bool,
+        kind: ButtonKind,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
     ) -> Stack<Identified> {
         let id = id.into();
         let text = translate(self.button_label(&id, label, cx));
-        let kind = if primary {
-            controls::ButtonKind::Primary
+        let style = &self.layout_style();
+        let button =
+            controls::Button::new(style, format!("settings-button-{id}"), &text).kind(kind);
+        let button = if kind == ButtonKind::Link {
+            button.icon(Icon::ArrowUpRight)
         } else {
-            controls::ButtonKind::Secondary
+            button
         };
-        controls::Button::new(&self.layout_style(), format!("settings-button-{id}"), &text)
-            .kind(kind)
+        button
             .enabled(!self.busy(cx))
+            .test_selector(|| id.to_string())
             .on_activate(cx.listener(move |view, _, window, cx| {
                 if !view.busy(cx) {
                     view.completed = None;
@@ -992,7 +995,8 @@ impl Render for ExtensionsView {
             .child(
                 header
                     .fixed()
-                    .padding_on(Sides::VERTICAL, Space::S7)
+                    .padding_on(Sides::TOP, Space::S2)
+                    .padding_on(Sides::BOTTOM, Space::S7)
                     .border_width(Sides::BOTTOM, BorderWidth::Hairline)
                     .border_paint(Paint::Border),
             )
@@ -1018,7 +1022,13 @@ impl Render for ExtensionsView {
                             }))
                             .fill()
                             .gap(Space::S7)
-                            .padding_on(Sides::VERTICAL, Space::S7)
+                            .padding_on(Sides::BOTTOM, Space::S7)
+                            .when(
+                                self.selected.is_some()
+                                    || self.layout(cx)
+                                        == muxy_app_core::settings::ExtensionsLayout::Grid,
+                                |scroll| scroll.padding_on(Sides::TOP, Space::S7),
+                            )
                             .children(children),
                     ),
             )
@@ -1087,23 +1097,13 @@ impl ExtensionsView {
     }
 
     fn header(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> Stack {
-        let heading = Stack::new(&self.style())
-            .align(Align::Center)
-            .fixed()
-            .gap(Space::S4)
-            .child(IconGlyph::new(
-                Icon::Puzzle,
-                self.metrics.icon_md(),
-                self.theme.fg_muted,
-            ))
-            .child(
-                Stack::block(&self.style())
-                    .text_style(TextStyle::TITLE.weight(FontWeight::SEMIBOLD))
-                    .child(accessibility::label(
-                        "extensions-heading",
-                        tr!("Extensions"),
-                    )),
-            );
+        let heading =
+            collection::page_title(&self.layout_style())
+                .fixed()
+                .child(accessibility::label(
+                    "extensions-heading",
+                    tr!("Extensions"),
+                ));
         let tabs = Stack::block(&self.style())
             .fixed()
             .child(self.tab_control(installed.len(), cx));
@@ -1123,13 +1123,14 @@ impl ExtensionsView {
                 .gap(Space::S6)
         };
         let compact = self.compact();
-        let header = Stack::new(&self.style())
+        let header = Stack::new(&self.layout_style())
             .direction(Direction::Column)
             .gap(Space::S6);
         if compact {
             header
                 .child(
                     row()
+                        .align(Align::Start)
                         .child(heading)
                         .child(Spacer::new(&self.style()))
                         .children(actions),
@@ -1138,6 +1139,7 @@ impl ExtensionsView {
         } else {
             header.child(
                 row()
+                    .align(Align::Start)
                     .child(heading)
                     .child(tabs)
                     .child(status)
@@ -1257,9 +1259,9 @@ impl ExtensionsView {
         };
         controls::Button::new(&self.layout_style(), format!("settings-button-{id}"), "")
             .kind(if danger {
-                controls::ButtonKind::Danger
+                ButtonKind::Danger
             } else {
-                controls::ButtonKind::Secondary
+                ButtonKind::Ghost
             })
             .named(&label)
             .icon(icon)
@@ -1281,10 +1283,8 @@ impl ExtensionsView {
             .upgrade()
             .map_or(0, |model| model.read(cx).extension_update_count());
         let packaged = installed.iter().any(|(_, _, unpacked)| !unpacked);
-        Stack::new(&self.style())
-            .align(Align::Center)
+        collection::actions(&self.layout_style())
             .fixed()
-            .gap(Space::S3)
             .child(self.icon_button(
                 "extension-load",
                 tr_key!("Load Unpacked…"),
@@ -1319,7 +1319,7 @@ impl ExtensionsView {
                     self.styled_button(
                         "extension-update-all",
                         tr_key!("Update all"),
-                        true,
+                        ButtonKind::Primary,
                         |view, _, cx| view.update_all(cx),
                         cx,
                     )
@@ -1356,27 +1356,15 @@ impl ExtensionsView {
         actions: impl IntoElement,
         content: impl IntoElement,
     ) -> Stack {
-        self.card()
-            .padding(Space::S7)
-            .flex_layout(Direction::Column)
-            .gap(Space::S6)
-            .child(
-                Stack::new(&self.style())
-                    .align(Align::Center)
-                    .wrap(true)
-                    .justify(Justify::SpaceBetween)
-                    .gap(Space::S6)
-                    .child(
-                        Stack::block(&self.style())
-                            .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
-                            .child(accessibility::label(
-                                SharedString::from(format!("extension-section-{title}")),
-                                title.to_owned(),
-                            )),
-                    )
-                    .child(actions),
-            )
-            .child(content)
+        collection::section(
+            &self.layout_style(),
+            accessibility::label(
+                SharedString::from(format!("extension-section-{title}")),
+                title.to_owned(),
+            ),
+            actions,
+        )
+        .child(content)
     }
 
     fn rules_section(&self, owner: &str, model: &AppModel, cx: &Context<Self>) -> Stack {
@@ -1385,9 +1373,8 @@ impl ExtensionsView {
         let audit_log = model.extension_audit_log();
         let clear = owner.to_owned();
         let trust = owner.to_owned();
-        let actions = Stack::new(&self.style())
+        let actions = collection::actions(&self.layout_style())
             .wrap(true)
-            .gap(Space::S4)
             .child(self.button(
                 "extension-audit-log",
                 tr_key!("Reveal audit log"),
@@ -1403,15 +1390,13 @@ impl ExtensionsView {
                 ))
             })
             .when(!trusted, |actions| {
-                actions.child(
-                    self.button(
-                        "extension-trust",
-                        tr_key!("Always Allow…"),
-                        move |view, window, cx| view.trust(&trust, window, cx),
-                        cx,
-                    )
-                    .text_paint(Paint::Danger),
-                )
+                actions.child(self.styled_button(
+                    "extension-trust",
+                    tr_key!("Always Allow…"),
+                    ButtonKind::Danger,
+                    move |view, window, cx| view.trust(&trust, window, cx),
+                    cx,
+                ))
             });
         let content = if rules.is_empty() {
             Stack::block(&self.style()).text_paint(Paint::FgMuted).child(accessibility::label(
@@ -1476,13 +1461,9 @@ impl ExtensionsView {
         };
         let (owner, removed) = (owner.to_owned(), rule.clone());
         let name = tr!("Remove %@ %@ %@", &decision, rule.gate.name(), &scope);
-        Stack::new(&self.style())
-            .align(Align::Center)
-            .gap(Space::S6)
-            .padding_on(Sides::HORIZONTAL, Space::S5)
-            .padding_on(Sides::VERTICAL, Space::S3)
-            .radius(Radius::SM)
-            .background(Paint::Hover)
+        Form::new(&self.layout_style())
+            .action_row()
+            .wrap(false)
             .child(
                 Stack::block(&self.style())
                     .fixed()
@@ -1510,9 +1491,10 @@ impl ExtensionsView {
                     .child(scope),
             )
             .child(
-                self.button(
+                self.styled_button(
                     format!("extension-rule-remove-{index}"),
                     tr_key!("Remove"),
+                    ButtonKind::Ghost,
                     move |view, _, cx| view.remove_rule(&owner, removed.clone(), cx),
                     cx,
                 )
@@ -1521,8 +1503,10 @@ impl ExtensionsView {
     }
 
     fn empty_state(&self, title: &str, description: &str) -> Stack {
-        self.card()
-            .flex_layout(Direction::Column)
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .fixed()
+            .width(Length::FULL)
             .align(Align::Center)
             .gap(Space::S6)
             .padding(Space::S9)
@@ -1586,9 +1570,10 @@ impl ExtensionsView {
         cx: &Context<Self>,
     ) -> Option<Stack<Identified>> {
         let (label, task) = self.agent_action(extension, unpacked, cx)?;
-        Some(self.button(
+        Some(self.styled_button(
             format!("{id}-{}", extension.name),
             label,
+            ButtonKind::Ghost,
             move |view, _, cx| view.agent_task(task.clone(), cx),
             cx,
         ))

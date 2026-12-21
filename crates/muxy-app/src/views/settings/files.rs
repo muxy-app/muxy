@@ -1,7 +1,10 @@
 use muxy_app_core::opener::FileRule;
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
-use muxy_ui::{Direction, Space, Stack, controls};
+use muxy_ui::{
+    Direction, Stack,
+    controls::{self, ButtonKind, collection},
+};
 
 use super::{PickerKind, SettingsEvent, SettingsView, Snapshot};
 use crate::l10n::{tr, translate};
@@ -40,6 +43,7 @@ pub(super) fn body(
             "settings-button-add-file-rule",
             &tr!("Add Rule"),
         )
+        .kind(ButtonKind::Ghost)
         .enabled(pane.file_rule_editor.is_none())
         .on_activate(cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)))
         .test_selector(|| "settings-add-file-rule".into())
@@ -114,8 +118,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
             pane.compact,
         ))
         .child(
-            Stack::new(&pane.layout_style())
-                .gap(Space::S3)
+            collection::actions(&pane.layout_style())
                 .child(
                     controls::Button::new(
                         &pane.layout_style(),
@@ -131,6 +134,7 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                         "settings-button-cancel-file-rule",
                         &tr!("Cancel"),
                     )
+                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|pane, _, _, cx| pane.cancel_file_rule(cx))),
                 ),
         )
@@ -143,24 +147,27 @@ fn rule_row(
     rule: &FileRule,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let mut buttons = Stack::new(&pane.layout_style()).wrap(true).gap(Space::S3);
+    let mut buttons = collection::actions(&pane.layout_style()).wrap(true);
     let enabled = pane.file_rule_editor.is_none();
-    for (action, label, allowed, change) in [
+    for (action, label, kind, allowed, change) in [
         (
             "up",
             tr!("Move Up"),
+            ButtonKind::Ghost,
             index > 0,
             Change::MoveFileRule(rule.pattern.clone(), true),
         ),
         (
             "down",
             tr!("Move Down"),
+            ButtonKind::Ghost,
             index + 1 < pane.snapshot.settings.openers.file_rules.len(),
             Change::MoveFileRule(rule.pattern.clone(), false),
         ),
         (
             "remove",
             tr!("Remove"),
+            ButtonKind::Danger,
             true,
             Change::RemoveFileRule(rule.pattern.clone()),
         ),
@@ -171,6 +178,8 @@ fn rule_row(
                 format!("settings-button-file-rule-{action}-{index}"),
                 &label,
             )
+            .kind(kind)
+            .size(controls::ControlSize::Small)
             .named(&tr!("%@: %@", &rule.pattern, &label))
             .enabled(enabled && allowed)
             .on_activate(
@@ -185,6 +194,7 @@ fn rule_row(
             format!("settings-button-edit-file-rule-{index}"),
             &tr!("Edit"),
         )
+        .size(controls::ControlSize::Small)
         .named(&tr!("Edit %@", &rule.pattern))
         .enabled(enabled)
         .on_activate(cx.listener(move |pane, _, window, cx| {

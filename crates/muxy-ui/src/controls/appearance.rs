@@ -105,6 +105,18 @@ pub(crate) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
     }]
 }
 
+pub(super) fn button_fill(theme: &Theme) -> Hsla {
+    if theme.bg.l >= 0.5 {
+        theme.bg
+    } else {
+        theme.raised().blend(theme.surface)
+    }
+}
+
+pub(super) fn field_edge(theme: &Theme) -> Hsla {
+    theme.border_solid().blend(theme.fg_alpha(0.1))
+}
+
 pub(super) fn field_fill(theme: &Theme) -> Hsla {
     if theme.bg.l >= 0.5 {
         theme.bg
@@ -162,11 +174,7 @@ impl ButtonColors {
                 raised: light,
             },
             ButtonKind::Secondary => {
-                let fill = if light {
-                    theme.bg
-                } else {
-                    theme.raised().blend(theme.surface)
-                };
+                let fill = button_fill(theme);
                 Self {
                     fill,
                     edge: if light { theme.border } else { clear },
@@ -187,6 +195,35 @@ impl ButtonColors {
                     icon: label,
                     hover: theme.danger.opacity(0.2),
                     pressed,
+                    raised: false,
+                }
+            }
+            ButtonKind::Link => {
+                let pressed = pressed(theme);
+                let label = tint(theme, theme.accent, theme.raised().blend(pressed), 4.5);
+                Self {
+                    fill: clear,
+                    edge: clear,
+                    label,
+                    icon: label,
+                    hover: theme.hover,
+                    pressed,
+                    raised: false,
+                }
+            }
+            ButtonKind::Recorder { recording } => {
+                let fill = field_fill(theme);
+                Self {
+                    fill,
+                    edge: if recording {
+                        focus_color(theme)
+                    } else {
+                        field_edge(theme)
+                    },
+                    label: if recording { theme.fg_muted } else { theme.fg },
+                    icon: theme.fg_muted,
+                    hover: fill,
+                    pressed: fill.blend(pressed(theme)),
                     raised: false,
                 }
             }

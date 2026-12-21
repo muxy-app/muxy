@@ -1,7 +1,10 @@
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
-use muxy_ui::{Align, Direction, Length, Space, Stack, controls};
+use muxy_ui::{
+    Direction, Space, Stack,
+    controls::{self, ButtonKind, collection},
+};
 
 use super::pickers::FontSlot;
 use super::terminal::change_button;
@@ -97,15 +100,9 @@ fn list_row(
     label: String,
     controls: impl IntoIterator<Item = AnyElement>,
 ) -> Stack {
-    Stack::new(&pane.layout_style())
-        .align(Align::Center)
-        .gap(Space::S3)
-        .child(
-            Stack::block(&pane.layout_style())
-                .flexible()
-                .min_width(Length::ZERO)
-                .child(label),
-        )
+    collection::actions(&pane.layout_style())
+        .min_height(controls::ControlSize::Medium.height())
+        .child(collection::title(&pane.style()).flexible().child(label))
         .children(controls)
 }
 
@@ -114,8 +111,7 @@ fn editor_buttons(
     field: &'static str,
     cx: &mut Context<SettingsView>,
 ) -> Stack {
-    Stack::new(&pane.layout_style())
-        .gap(Space::S3)
+    collection::actions(&pane.layout_style())
         .child(
             controls::Button::new(
                 &pane.layout_style(),
@@ -130,6 +126,7 @@ fn editor_buttons(
                 format!("settings-button-{field}-cancel"),
                 &tr!("Cancel"),
             )
+            .kind(ButtonKind::Ghost)
             .on_activate(cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx))),
         )
 }
@@ -177,27 +174,29 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-up-{index}"),
-                        "↑",
-                        &tr!("Move %@ Up", name),
-                        index > 0,
+                        controls::Button::ghost("↑")
+                            .named(&tr!("Move %@ Up", name))
+                            .enabled(index > 0)
+                            .size(controls::ControlSize::Small),
                         moved(index.saturating_sub(1)),
                         cx,
                     ),
                     change_button(
                         pane,
                         &format!("fallback-down-{index}"),
-                        "↓",
-                        &tr!("Move %@ Down", name),
-                        index < last,
+                        controls::Button::ghost("↓")
+                            .named(&tr!("Move %@ Down", name))
+                            .enabled(index < last)
+                            .size(controls::ControlSize::Small),
                         moved((index + 1).min(last)),
                         cx,
                     ),
                     change_button(
                         pane,
                         &format!("fallback-remove-{index}"),
-                        &tr!("Remove"),
-                        &tr!("Remove %@", name),
-                        true,
+                        controls::Button::danger(&tr!("Remove"))
+                            .named(&tr!("Remove %@", name))
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::Fallbacks(removed)),
                         cx,
                     ),
@@ -241,6 +240,7 @@ pub(super) fn codepoint_maps(
                         format!("settings-button-codepoint-edit-{index}"),
                         &tr!("Edit"),
                     )
+                    .size(controls::ControlSize::Small)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -250,9 +250,10 @@ pub(super) fn codepoint_maps(
                     change_button(
                         pane,
                         &format!("codepoint-delete-{index}"),
-                        &tr!("Delete"),
-                        &tr!("Delete %@", &row),
-                        !editing,
+                        controls::Button::danger(&tr!("Delete"))
+                            .named(&tr!("Delete %@", &row))
+                            .enabled(!editing)
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::CodepointMap {
                             previous: Some(map.clone()),
                             map: None,
@@ -268,6 +269,7 @@ pub(super) fn codepoint_maps(
         "settings-button-codepoint-add",
         &tr!("Add Map"),
     )
+    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)))
     .into_any_element();
@@ -336,6 +338,7 @@ pub(super) fn bindings(
                         format!("settings-button-keybind-edit-{index}"),
                         &tr!("Edit"),
                     )
+                    .size(controls::ControlSize::Small)
                     .named(&tr!("Edit %@", &row))
                     .enabled(!editing)
                     .on_activate(cx.listener(move |pane, _, window, cx| {
@@ -345,9 +348,10 @@ pub(super) fn bindings(
                     change_button(
                         pane,
                         &format!("keybind-delete-{index}"),
-                        &tr!("Delete"),
-                        &tr!("Delete %@", &row),
-                        !editing,
+                        controls::Button::danger(&tr!("Delete"))
+                            .named(&tr!("Delete %@", &row))
+                            .enabled(!editing)
+                            .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::Binding {
                             previous: Some(chord.clone()),
                             binding: None,
@@ -363,6 +367,7 @@ pub(super) fn bindings(
         "settings-button-keybind-add",
         &tr!("Add Binding"),
     )
+    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)))
     .into_any_element();
@@ -384,14 +389,12 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
     let Some(editor) = &pane.binding_editor else {
         return Stack::block(&pane.layout_style());
     };
-    let key = if pane.recording.as_deref() == Some(BINDING_CHORD) {
-        tr!("Press a key…")
-    } else {
-        editor.chord.as_ref().map_or_else(
-            || tr!("Record Key"),
-            |chord| chord.as_str().to_owned().into(),
-        )
-    };
+    let recording = pane.recording.as_deref() == Some(BINDING_CHORD);
+    let key = editor.chord.as_ref().map_or_else(
+        || tr!("Record Key"),
+        |chord| chord.as_str().to_owned().into(),
+    );
+    let prompt = tr!("Press a key…");
     let hint = if editor.action.ends_with("font_size") {
         tr!("Points to change the font size by, such as 1.")
     } else {
@@ -406,12 +409,14 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
             Form::new(&pane.layout_style()).row(
                 &tr!("Key"),
                 None,
-                controls::Button::new(
+                controls::Button::recorder(
                     &pane.layout_style(),
                     format!("settings-button-{BINDING_CHORD}"),
                     &key,
+                    &prompt,
+                    recording,
                 )
-                .named(&tr!("Key: %@", &key))
+                .named(&tr!("Key: %@", if recording { &prompt } else { &key }))
                 .on_activate(cx.listener(|pane, _, window, cx| {
                     pane.begin_recording(BINDING_CHORD, window, cx);
                 }))

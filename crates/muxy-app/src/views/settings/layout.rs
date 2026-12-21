@@ -1,11 +1,11 @@
-use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::collection;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString, Window,
 };
 use muxy_ui::{
-    Align, BorderWidth, ClickInfo, Cursor, Direction, Identified, Justify, Length, LiveRegion,
-    Paint, Radius, Sides, Space, Spacer, Stack, TextStyle, accessibility, controls, navigation,
+    Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, LiveRegion, Paint,
+    Sides, Space, Spacer, Stack, TextStyle, accessibility, controls, navigation,
 };
 
 use super::{Category, SettingsEvent, SettingsView};
@@ -244,12 +244,10 @@ impl SettingsView {
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AskAgent)),
         );
         if !self.results.editable {
-            return Stack::new(&self.layout_style())
-                .align(Align::Center)
+            return collection::actions(&self.layout_style())
                 .height(Length::scaled(56.0))
                 .fixed()
                 .justify(Justify::End)
-                .gap(Space::S4)
                 .child(agent)
                 .child(tour)
                 .into_any_element();
@@ -262,25 +260,16 @@ impl SettingsView {
             .align(Align::Center)
             .justify(Justify::SpaceBetween)
             .gap(Space::S6)
+            .child(controls::badge(&self.layout_style(), true).child(
+                if self.category == Category::LocalServer {
+                    tr!("Local Server")
+                } else {
+                    tr!("User")
+                },
+            ))
             .child(
-                Stack::block(&self.layout_style())
-                    .radius(Radius::SM)
-                    .padding_on(Sides::HORIZONTAL, Space::scaled(7.0))
-                    .padding_on(Sides::VERTICAL, Space::S2)
-                    .text_style(TextStyle::HEADLINE)
-                    .text_paint(Paint::Accent)
-                    .background(Paint::AccentSoft)
-                    .child(if self.category == Category::LocalServer {
-                        tr!("Local Server")
-                    } else {
-                        tr!("User")
-                    }),
-            )
-            .child(
-                Stack::new(&self.layout_style())
-                    .align(Align::Center)
+                collection::actions(&self.layout_style())
                     .fixed()
-                    .gap(Space::S4)
                     .child(agent)
                     .child(tour)
                     .child(self.header_button(
@@ -326,29 +315,17 @@ impl SettingsView {
                     .live_region(LiveRegion::Assertive),
             )
             .child(
-                Stack::new(&self.layout_style())
-                    .align(Align::Center)
-                    .id(SharedString::from(format!("settings-dismiss-{id}-error")))
-                    .role(Role::Button)
-                    .accessibility_id(format!("settings-dismiss-{id}-error"))
-                    .label(tr!("Dismiss"))
-                    .test_selector(move || format!("settings-dismiss-{id}-error"))
-                    .fixed()
-                    .justify(Justify::Center)
-                    .size(self.metrics.control_small())
-                    .radius(Radius::px(f32::from(self.metrics.radius_sm())))
-                    .cursor(Cursor::PointingHand)
-                    .hover(|button| button.background(Paint::Hover))
-                    .focused(|button| button.background(Paint::Hover))
-                    .tooltip(tr!("Dismiss"))
-                    .on_activate(cx.listener(move |view, _, _, cx| {
-                        view.dismiss_error(id, cx);
-                    }))
-                    .child(IconGlyph::new(
-                        Icon::X,
-                        self.metrics.icon_sm(),
-                        self.theme.fg_muted,
-                    )),
+                controls::IconButton::new(
+                    &self.layout_style(),
+                    SharedString::from(format!("settings-dismiss-{id}-error")),
+                    tr!("Dismiss"),
+                    Icon::X,
+                )
+                .on_activate(cx.listener(move |view, _, _, cx| {
+                    view.dismiss_error(id, cx);
+                }))
+                .test_selector(move || format!("settings-dismiss-{id}-error"))
+                .tooltip(tr!("Dismiss")),
             )
             .into_any_element()
     }
@@ -362,24 +339,7 @@ impl SettingsView {
         for anchor in self.picker_anchors.values() {
             anchor.bounds.set(None);
         }
-        if self.category == Category::Extensions
-            && self.query.is_empty()
-            && let Some(extensions) = &self.extensions
-        {
-            return Stack::block(&self.layout_style())
-                .width(Length::FULL)
-                .min_width(Length::ZERO)
-                .min_height(Length::ZERO)
-                .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::px(f32::from(inset)))
-                .when(cfg!(target_os = "linux"), |content| {
-                    content.padding_on(Sides::TOP, Space::S10)
-                })
-                .child(extensions.clone())
-                .into_any_element();
-        }
-        let view = cx.entity();
-        Stack::new(&self.layout_style())
+        let content = Stack::new(&self.layout_style())
             .direction(Direction::Column)
             .relative()
             .width(Length::FULL)
@@ -396,7 +356,23 @@ impl SettingsView {
                             .get(id)
                             .map(|error| self.dismissible_error(id, error, cx))
                     }),
-            )
+            );
+        if self.category == Category::Extensions
+            && self.query.is_empty()
+            && let Some(extensions) = &self.extensions
+        {
+            return content
+                .child(
+                    Stack::block(&self.layout_style())
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .min_height(Length::ZERO)
+                        .child(extensions.clone()),
+                )
+                .into_any_element();
+        }
+        let view = cx.entity();
+        content
             .child(
                 Stack::block(&self.layout_style())
                     .id("settings-sections")

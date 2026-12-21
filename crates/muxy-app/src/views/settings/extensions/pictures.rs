@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use muxy_app_core::extensions::Extension;
 use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::collection;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{self, Context, Pixels, RenderImage};
 use muxy_ui::task::then;
@@ -189,8 +190,7 @@ impl ExtensionsView {
                     .radius(Radius::px(f32::from(radius)))
                     .fit(muxy_ui::ImageFit::Contain),
             ),
-            None => tile
-                .background(Paint::Hover)
+            None => collection::artwork_well(tile)
                 .border_width(Sides::ALL, BorderWidth::Hairline)
                 .border_paint(Paint::Border)
                 .child(IconGlyph::new(

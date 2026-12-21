@@ -2,7 +2,7 @@ use super::{Category, SettingsView, fields, keyboard, server};
 use crate::l10n::{tr, tr_key, translate};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{self, AnyElement, Context, FocusHandle, IntoElement, Pixels, Window, px};
-use muxy_ui::{Length, LiveRegion, Sides, Space, Stack, TextStyle};
+use muxy_ui::{Length, LiveRegion, Sides, Space, Stack, controls};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 pub(super) struct Results {
@@ -332,21 +332,13 @@ impl SettingsView {
             Category::Backup => super::backup::rows(self, cx),
             Category::About => super::about::rows(self, cx),
             Category::Keyboard | Category::Commands => Vec::new(),
-            Category::Extensions => {
-                if self.matches(Category::Extensions, tr_key!("Manage extensions marketplace installed unpacked")) {
-                    vec![
-                        muxy_ui::controls::Button::new(
-                            &self.layout_style(),
-                            "settings-button-manage-extensions",
-                            &tr!("Manage Extensions"),
-                        )
-                        .on_activate(cx.listener(|view, _, _, cx| view.show_extensions(cx)))
-                        .into_any_element(),
-                    ]
-                } else {
-                    Vec::new()
-                }
-            }
+            Category::Extensions => self.page_rows(
+                Category::Extensions,
+                self.extensions.as_ref(),
+                tr_key!("Manage extensions marketplace installed unpacked"),
+                ("manage-extensions", tr_key!("Manage Extensions")),
+                cx,
+            ),
             Category::LocalServer => server::rows(self, cx),
             Category::RemoteServers => self.page_rows(
                 Category::RemoteServers,
@@ -369,7 +361,7 @@ impl SettingsView {
     fn page_rows(
         &self,
         category: Category,
-        page: Option<&runtime::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
+        page: Option<&runtime::Entity<impl runtime::Render>>,
         keywords: &'static str,
         (id, label): (&'static str, &'static str),
         cx: &mut Context<Self>,
@@ -388,21 +380,24 @@ impl SettingsView {
             return Vec::new();
         }
         vec![
-            muxy_ui::controls::Button::new(
-                &self.layout_style(),
-                format!("settings-button-{id}"),
-                &translate(label),
-            )
-            .on_activate(cx.listener(move |view, _, _, cx| view.show_page(category, cx)))
-            .test_selector(move || format!("settings-{id}"))
-            .into_any_element(),
+            Form::new(&self.layout_style())
+                .action_row()
+                .child(
+                    controls::Button::new(
+                        &self.layout_style(),
+                        format!("settings-button-{id}"),
+                        &translate(label),
+                    )
+                    .on_activate(cx.listener(move |view, _, _, cx| view.show_page(category, cx)))
+                    .test_selector(move || format!("settings-{id}")),
+                )
+                .into_any_element(),
         ]
     }
 
     fn section_heading(&self, category: Category, first: bool) -> AnyElement {
-        Stack::block(&self.layout_style())
+        controls::collection::page_title(&self.layout_style())
             .padding_on(Sides::TOP, if first { Space::S2 } else { Space::S9 })
-            .text_style(TextStyle::DISPLAY)
             .child(muxy_ui::accessibility::label(
                 runtime::SharedString::from(format!("settings-heading-{}", category.label())),
                 translate(category.label()),

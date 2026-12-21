@@ -39,8 +39,8 @@ use muxy_ui::runtime::{
 use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
-    BorderWidth, FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint,
-    Responsive, Sides, Space, Stack, TextStyle,
+    FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint, Responsive,
+    Sides, Space, Stack, TextStyle,
 };
 
 use crate::l10n::{tr, tr_key, translate};
@@ -226,6 +226,13 @@ impl SettingsView {
 
 const CONTENT_SCALE: f32 = 1.15;
 const CONTENT_LINE_HEIGHT: f32 = 1.3;
+
+pub(super) fn compact(model: &crate::model::AppModel, cx: &runtime::App) -> bool {
+    model
+        .settings_tab
+        .as_ref()
+        .is_some_and(|tab| tab.view.read(cx).compact)
+}
 
 pub(crate) fn content_metrics(metrics: Metrics) -> Metrics {
     metrics.times(CONTENT_SCALE)
@@ -552,11 +559,7 @@ impl SettingsView {
     }
 
     pub(crate) fn show_extensions(&mut self, cx: &mut Context<Self>) {
-        self.category = Category::Extensions;
-        self.query.clear();
-        self.search.update(cx, |input, cx| input.set_text("", cx));
-        cx.emit(SettingsEvent::CheckExtensionUpdates);
-        cx.notify();
+        self.show_page(Category::Extensions, cx);
     }
 
     pub(crate) fn show_page(&mut self, category: Category, cx: &mut Context<Self>) {
@@ -565,8 +568,10 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |input, cx| input.set_text("", cx));
-        if category == Category::LocalServer {
-            cx.emit(SettingsEvent::ReadServer);
+        match category {
+            Category::LocalServer => cx.emit(SettingsEvent::ReadServer),
+            Category::Extensions => cx.emit(SettingsEvent::CheckExtensionUpdates),
+            _ => {}
         }
         cx.notify();
     }
@@ -646,16 +651,14 @@ impl SettingsView {
         let focus = self.results.row_focus[id].clone();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.get() == Some(id);
-        Stack::block(&self.style())
+        Form::new(&self.layout_style())
+            .frame()
             .relative()
             .track_focus(&focus)
             .test_selector({
                 let id = id.to_owned();
                 move || format!("settings-row-{id}")
             })
-            .min_width(Length::ZERO)
-            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
             .when_some(section, |row, setting| {
                 row.child(self.subsection_heading(setting.category, setting.section))
             })
@@ -888,6 +891,39 @@ mod tests {
                 "{id} has no name"
             );
         }
+    }
+
+    #[muxy_ui::test]
+    fn a_shortcut_can_be_cancelled_and_recorded_from_the_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, SettingsView::show_keyboard);
+        cx.run_until_parked();
+        let id = muxy_core::shortcuts::ALL[0].id;
+        let binding = |cx: &VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.snapshot.settings.keymap.binding(id).cloned()
+            })
+        };
+        let original = binding(cx);
+        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][0].clone());
+        cx.update(|window, cx| focus.focus(window, cx));
+        cx.simulate_keystrokes("tab shift-tab enter");
+        assert_eq!(
+            view.read_with(cx, |view, _| view.recording.clone())
+                .as_deref(),
+            Some(id)
+        );
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+        assert_eq!(binding(cx), original);
+        cx.update(|window, cx| {
+            assert!(view.read(cx).focus.contains_focused(window, cx));
+            focus.focus(window, cx);
+        });
+        cx.simulate_keystrokes("space ctrl-alt-shift-k");
+        cx.run_until_parked();
+        assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
     }
 
     #[muxy_ui::test]
