@@ -1,7 +1,6 @@
 use muxy_app_core::extensions::{Icon, Side};
-use muxy_ui::bars::StatusItem;
+use muxy_ui::bars::{BarState, StatusItem, bar_button};
 use muxy_ui::components::{SymbolGlyph, TemplateGlyph};
-use muxy_ui::controls::IconButton;
 use muxy_ui::runtime::{self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels};
 use muxy_ui::{Align, Length, Measure, Sides, Space, Stack};
 use std::path::Path;
@@ -93,8 +92,8 @@ impl AppModel {
         let tooltip = item_tooltip(&item, cx);
         let style = self.style();
         let open = self.extension_item_open(&item);
-        let fill = open.then_some(self.theme.hover);
-        IconButton::toolbar_surface(&style, element_id, tooltip, fill, |size, color| {
+        let state = if open { BarState::Open } else { BarState::Rest };
+        bar_button(&style, element_id, tooltip, state, |size, color| {
             self.extension_icon(&item.root, &item.icon, size, color)
         })
         .label(item.tooltip.clone())

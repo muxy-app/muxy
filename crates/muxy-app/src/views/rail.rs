@@ -1,6 +1,5 @@
-use muxy_ui::bars::selected_fill;
+use muxy_ui::bars::{BarState, bar_button};
 use muxy_ui::components::IconGlyph;
-use muxy_ui::controls::IconButton;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, px};
 use muxy_ui::{Align, BorderWidth, Length, Paint, Sides, Space, Stack};
@@ -15,11 +14,15 @@ pub(super) fn toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Any
     let expanded = model.appearance.rail_expanded;
     let name = tr!("Toggle Rail");
     Some(
-        IconButton::toolbar_surface(
+        bar_button(
             &model.style(),
             "toggle-rail",
             name,
-            expanded.then(|| selected_fill(&model.theme)),
+            if expanded {
+                BarState::Current
+            } else {
+                BarState::Rest
+            },
             |size, color| IconGlyph::new(Icon::PanelRight, size, color),
         )
         .accessibility_id("toggle-rail")

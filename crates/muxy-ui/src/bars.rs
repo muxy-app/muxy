@@ -1,5 +1,5 @@
 use crate::components::{IconGlyph, h_flex};
-use crate::controls::{ControlSize, DISABLED, emphasis, focus_ring, ghost_surface, pressed};
+use crate::controls::{ControlSize, DISABLED, IconButton, emphasis, focus_ring, state_surface};
 use crate::icon::Icon;
 use crate::popover::PopoverAnchor;
 use crate::theme::Theme;
@@ -9,14 +9,54 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
-    Window, div, px,
+    AccessibleAction, AnyElement, App, ElementId, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use std::rc::Rc;
 
-pub fn selected_fill(theme: &Theme) -> Hsla {
-    theme.bg.blend(theme.fg_alpha(0.13))
+struct Fills {
+    hover: Hsla,
+    current: Hsla,
+    pressed: Hsla,
+}
+
+impl Fills {
+    fn new(theme: &Theme) -> Self {
+        let [hover, current, pressed] = if theme.bg.l >= 0.5 {
+            [0.04, 0.08, 0.1]
+        } else {
+            [0.06, 0.13, 0.13]
+        };
+        Self {
+            hover: theme.fg_alpha(hover),
+            current: theme.bg.blend(theme.fg_alpha(current)),
+            pressed: theme.fg_alpha(pressed),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BarState {
+    Rest,
+    Open,
+    Current,
+}
+
+pub fn bar_button<I: IntoElement>(
+    style: &Style,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    state: BarState,
+    icon: impl FnOnce(Pixels, Hsla) -> I,
+) -> Stack<Identified> {
+    let fills = Fills::new(&style.theme);
+    let fill = match state {
+        BarState::Rest => None,
+        BarState::Open => Some(fills.hover),
+        BarState::Current => Some(fills.current),
+    };
+    IconButton::toolbar_state(style, id, name, fill, [fills.hover, fills.pressed], icon)
 }
 
 fn slot(style: &Style) -> Stack {
@@ -305,6 +345,7 @@ impl RenderOnce for StatusItem {
             menu,
         } = self;
         let theme = &style.theme;
+        let fills = Fills::new(theme);
         let interactive = enabled && !passive;
         let raised = open == Some(true);
         let trigger = trigger.filter(|_| interactive);
@@ -332,10 +373,10 @@ impl RenderOnce for StatusItem {
                 Shape::Menu => fill.w(style.length(compact.height())).justify_center(),
             })
             .when(!enabled, |fill| fill.opacity(DISABLED))
-            .when(raised, |fill| fill.bg(theme.hover))
+            .when(raised, |fill| fill.bg(fills.hover))
             .when_some(lifts, |fill, group| {
-                fill.group_hover(group.clone(), |fill| fill.bg(theme.hover))
-                    .group_active(group, |fill| fill.bg(pressed(theme)))
+                fill.group_hover(group.clone(), |fill| fill.bg(fills.hover))
+                    .group_active(group, |fill| fill.bg(fills.pressed))
             })
             .when(focused, |fill| fill.shadow(focus_ring(&style, true)))
             .children(icon)
@@ -439,11 +480,14 @@ pub fn split_action(
     name: impl Into<SharedString>,
     open: bool,
 ) -> Stack<Identified> {
-    let surface = ghost_surface(
+    let fills = Fills::new(&style.theme);
+    let surface = state_surface(
         style,
         h_flex().id(id),
         ControlSize::Small.radius(),
-        open.then_some(style.theme.hover),
+        open.then_some(fills.hover),
+        fills.hover,
+        fills.pressed,
     );
     Stack::from_element(style, surface)
         .role(Role::Button)

@@ -710,13 +710,25 @@ pub(crate) fn ghost_surface(
     selected: Option<Hsla>,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &style.theme;
+    state_surface(style, button, radius, selected, theme.hover, pressed(theme))
+}
+
+pub(crate) fn state_surface(
+    style: &Style,
+    button: gpui::Stateful<gpui::Div>,
+    radius: Radius,
+    selected: Option<Hsla>,
+    hover: Hsla,
+    pressed: Hsla,
+) -> gpui::Stateful<gpui::Div> {
+    let theme = &style.theme;
     let overlay = |color| selected.map_or(color, |fill| fill.blend(color));
     button
         .rounded(style.radius(radius))
         .cursor_pointer()
         .when_some(selected, Styled::bg)
-        .hover(|hover| hover.bg(overlay(theme.hover)).text_color(theme.fg))
-        .active(|active| active.bg(overlay(pressed(theme))))
+        .hover(|surface| surface.bg(overlay(hover)).text_color(theme.fg))
+        .active(|active| active.bg(overlay(pressed)))
         .focus_visible(|focus| focus.shadow(focus_ring(style, true)))
 }
 
@@ -727,7 +739,7 @@ impl IconButton {
         name: impl Into<SharedString>,
         icon: Icon,
     ) -> Stack<Identified> {
-        Self::toolbar_surface(style, id, name, None, |size, color| {
+        Self::toolbar_surface(style, id, name, |size, color| {
             IconGlyph::new(icon, size, color)
         })
     }
@@ -736,14 +748,25 @@ impl IconButton {
         style: &Style,
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
+        icon: impl FnOnce(Pixels, Hsla) -> I,
+    ) -> Stack<Identified> {
+        let theme = &style.theme;
+        Self::toolbar_state(style, id, name, None, [theme.hover, pressed(theme)], icon)
+    }
+
+    pub(crate) fn toolbar_state<I: IntoElement>(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
         fill: Option<Hsla>,
+        [hover, pressed]: [Hsla; 2],
         icon: impl FnOnce(Pixels, Hsla) -> I,
     ) -> Stack<Identified> {
         let name = name.into();
         let id = id.into();
         let group = SharedString::from(id.to_string());
         let size = ControlSize::Small;
-        let button = ghost_surface(style, h_flex().id(id), size.radius(), fill);
+        let button = state_surface(style, h_flex().id(id), size.radius(), fill, hover, pressed);
         Stack::from_element(style, button)
             .role(Role::Button)
             .label(name.clone())
