@@ -139,7 +139,7 @@ mod tests {
                 max_delay: MAX_DELAY,
             },
             &[&root],
-            move |_: &mut (), event| {
+            move |(): &mut (), event| {
                 if let Ok(event) = event
                     && event.kind.is_create()
                 {
@@ -147,7 +147,7 @@ mod tests {
                 }
                 false
             },
-            |_| {},
+            |()| {},
         )
         .unwrap();
         fs::write(outside.join("external"), []).unwrap();
