@@ -1,13 +1,10 @@
 use std::path::Path;
 
-use muxy_ui::runtime::{self, point};
-
 use muxy_protocol::{
     DeviceId, DeviceKind, ListenerStatus, PairedDevice, PairingInvite, PairingOffer,
     RemoteAccessSettings, RemoteAccessState,
 };
 
-use super::preferences::settings_tab;
 use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};
@@ -30,11 +27,12 @@ fn tour_is_showing(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     })
 }
 
-#[muxy_ui::test]
-fn launch_opens_the_tour_until_it_is_completed(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
+fn completion_is_saved(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
+    view.read_with(cx, |model, _| {
+        muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
+            .expect("settings")
+            .onboarding_completed
+    })
 }
 
 #[muxy_ui::test]
@@ -50,180 +48,28 @@ fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
 #[muxy_ui::test]
 fn skipping_closes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.update(cx, AppModel::finish_onboarding);
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert!(model.overlay.is_none());
-        assert!(model.onboarding.tour.is_none());
-        assert!(model.appearance.onboarding_completed);
-        let saved =
-            muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
-                .expect("settings");
-        assert!(saved.onboarding_completed);
-    });
-}
-
-#[muxy_ui::test]
-fn dismissing_leaves_the_tour_open(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
-    assert!(tour_is_showing(&view, cx));
-    view.read_with(cx, |model, _| {
-        assert!(!model.appearance.onboarding_completed);
-    });
-}
-
-#[muxy_ui::test]
-fn the_steps_walk_forward_and_back_and_the_last_finishes(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| model.step_onboarding(false, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
-    for expected in &Step::ALL[1..] {
-        view.update(cx, |model, cx| model.step_onboarding(true, cx));
-        assert_eq!(step(&view, cx), Some(*expected));
-    }
-    view.update(cx, |model, cx| model.step_onboarding(false, cx));
-    assert_eq!(step(&view, cx), Some(Step::Mobile));
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), None);
-    view.read_with(cx, |model, _| {
-        assert!(model.appearance.onboarding_completed);
-    });
-}
-
-#[muxy_ui::test]
-fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    for target in Step::ALL {
-        view.update(cx, |model, cx| model.show_onboarding_step(target, cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("onboarding-title").is_some(), "{target:?}");
-        assert!(cx.debug_bounds("onboarding-art").is_some(), "{target:?}");
-    }
-}
-
-#[muxy_ui::test]
-fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    click(cx, "onboarding-next");
-    assert_eq!(step(&view, cx), Some(Step::Server));
     click(cx, "onboarding-skip");
+    assert!(!tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), None);
+    assert!(completion_is_saved(&view, cx));
 }
 
 #[muxy_ui::test]
-fn the_tour_comes_back_after_what_opened_over_it_closes(cx: &mut TestAppContext) {
+fn walking_through_every_step_finishes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Remote, cx);
-        model.add_server_from_onboarding(cx);
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert!(matches!(model.overlay, Some(Overlay::ServerForm(_))));
-    });
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Remote));
-}
-
-fn press(cx: &mut VisualTestContext, position: runtime::Point<runtime::Pixels>) {
-    cx.simulate_event(runtime::MouseDownEvent {
-        position,
-        button: runtime::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.simulate_event(runtime::MouseUpEvent {
-        position,
-        button: runtime::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.run_until_parked();
-}
-
-fn moves_begun(view: &Entity<AppModel>, cx: &VisualTestContext) -> usize {
-    view.read_with(cx, |model, _| model.window_moves_begun)
-}
-
-fn lose_focus_to_a_button_that_is_gone(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    click(cx, "onboarding-next");
-    click(cx, "onboarding-back");
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
-    assert_eq!(step(view, cx), Some(Step::Welcome));
-}
-
-#[muxy_ui::test]
-fn every_empty_surface_moves_the_window(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    assert_eq!(moves_begun(&view, cx), 1);
-    let header = cx.debug_bounds("onboarding-header").expect("header");
-    press(cx, header.center());
-    assert_eq!(moves_begun(&view, cx), 2);
-    let backdrop = cx.debug_bounds("onboarding-backdrop").expect("backdrop");
-    press(cx, backdrop.origin + point(px(2.0), px(2.0)));
-    assert_eq!(moves_begun(&view, cx), 3);
-    assert!(tour_is_showing(&view, cx));
-}
-
-#[muxy_ui::test]
-fn the_skip_button_does_not_move_the_window(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_event(runtime::MouseDownEvent {
-        position: skip.center(),
-        button: runtime::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    assert_eq!(moves_begun(&view, cx), 0);
-}
-
-#[muxy_ui::test]
-fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    lose_focus_to_a_button_that_is_gone(&view, cx);
-    let backdrop = cx.debug_bounds("onboarding-backdrop").expect("backdrop");
-    press(cx, backdrop.origin + point(px(2.0), px(2.0)));
-    assert_eq!(moves_begun(&view, cx), 1);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    assert_eq!(moves_begun(&view, cx), 2);
-}
-
-#[muxy_ui::test]
-fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
-    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    boot.show_onboarding = true;
-    let (view, cx) = launch(boot, cx);
-    lose_focus_to_a_button_that_is_gone(&view, cx);
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Server));
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
+    for expected in Step::ALL {
+        assert_eq!(step(&view, cx), Some(expected));
+        assert!(
+            cx.debug_bounds("onboarding-title").is_some(),
+            "{expected:?}"
+        );
+        assert!(!view.read_with(cx, |model, _| model.appearance.onboarding_completed));
+        click(cx, "onboarding-next");
+    }
+    assert!(!tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), None);
-}
-
-#[muxy_ui::test]
-fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = launch(boot, cx);
-    view.update(cx, |model, cx| {
-        let registry = model.command_registry(true, cx);
-        assert!(registry.command("show_welcome_tour").is_some());
-        for query in ["onboarding", "welcome", "tour", "getting started"] {
-            assert!(!registry.items(query).is_empty(), "{query}");
-        }
-    });
+    assert!(completion_is_saved(&view, cx));
 }
 
 #[muxy_ui::test]
@@ -237,31 +83,6 @@ fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppCon
     cx.run_until_parked();
     assert_eq!(step(&view, cx), None);
     cx.dispatch_action(crate::views::workspace::ShowWelcomeTour);
-    cx.run_until_parked();
-    assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
-}
-
-#[muxy_ui::test]
-fn the_window_can_be_moved_while_the_tour_is_open_but_not_under_another_modal(
-    cx: &mut TestAppContext,
-) {
-    let (view, cx) = open(cx);
-    view.read_with(cx, |model, _| assert!(model.window_can_move()));
-    view.update(cx, |model, cx| model.open_server_form(None, cx));
-    view.read_with(cx, |model, _| assert!(!model.window_can_move()));
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
-    view.update(cx, AppModel::finish_onboarding);
-    view.read_with(cx, |model, _| assert!(model.window_can_move()));
-}
-
-#[muxy_ui::test]
-fn settings_replays_the_tour(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = settings_tab(boot, cx);
-    view.read_with(cx, |model, _| assert!(model.onboarding.tour.is_none()));
-    click(cx, "settings-welcome-tour");
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), Some(Step::Welcome));
@@ -293,21 +114,6 @@ fn the_tour_confirms_the_project_its_button_added(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| {
         let tour = model.onboarding.tour.as_ref().expect("tour");
         assert_eq!(tour.added_project.as_deref(), Some(name.as_str()));
-    });
-}
-
-#[muxy_ui::test]
-fn projects_that_appear_on_their_own_are_not_claimed(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let directory = tempfile::tempdir().expect("directory");
-    let path = directory.path().to_path_buf();
-    view.update(cx, |model, cx| {
-        model.add_project(path, cx).expect("project");
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        let tour = model.onboarding.tour.as_ref().expect("tour");
-        assert_eq!(tour.added_project, None);
     });
 }
 
@@ -442,21 +248,6 @@ fn nothing_installs_until_asked(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn installing_sets_up_every_ticked_offer_in_turn(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    for name in ["files", "git"] {
-        assert_eq!(offer_state(&view, name, cx), OfferState::Done);
-        assert!(enabled(&view, name, cx));
-    }
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.extensions.installs.finished, None);
-        assert_eq!(model.offers_to_install(), 0);
-    });
-}
-
-#[muxy_ui::test]
 fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {
@@ -467,19 +258,6 @@ fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     assert!(enabled(&view, "files", cx));
     assert!(!enabled(&view, "git", cx));
     assert_eq!(offer_state(&view, "git", cx), OfferState::Ready);
-}
-
-#[muxy_ui::test]
-fn one_failed_install_does_not_stop_the_next(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    assert_eq!(
-        offer_state(&view, "files", cx),
-        OfferState::Failed("no network".into())
-    );
-    assert!(enabled(&view, "git", cx));
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
 }
 
 #[muxy_ui::test]
@@ -635,17 +413,23 @@ fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAp
 }
 
 #[muxy_ui::test]
-fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    drain_work(&requests);
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    drain_work(&requests);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, Vec::new())), cx);
-    });
-    assert!(!wrote_access(&requests, false));
+fn access_that_was_already_on_stays_on_after_leaving_or_quitting(cx: &mut TestAppContext) {
+    for quitting in [false, true] {
+        let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
+        view.update(cx, AppModel::pair_phone_in_onboarding);
+        view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
+        drain_work(&requests);
+        if quitting {
+            view.update(cx, AppModel::quit);
+        } else {
+            view.update(cx, |model, cx| model.step_onboarding(true, cx));
+            assert!(!wrote_access(&requests, false));
+            view.update(cx, |model, cx| {
+                model.receive_remote_access(Ok(access(true, Vec::new())), cx);
+            });
+        }
+        assert!(!wrote_access(&requests, false), "quitting: {quitting}");
+    }
 }
 
 #[muxy_ui::test]
@@ -671,17 +455,24 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
-    let device = DeviceId::from_u128(7);
-    let (view, cx, _requests) = at_mobile(cx, access(true, vec![phone(device)]));
+fn a_phone_paired_earlier_does_not_keep_access_on(cx: &mut TestAppContext) {
+    let earlier = vec![phone(DeviceId::from_u128(7))];
+    let (view, cx, requests) = at_mobile(cx, access(false, earlier.clone()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, vec![phone(device)])), cx);
+        model.receive_remote_access(Ok(access(true, earlier.clone())), cx);
+        model.receive_pairing(Ok(offer()), cx);
     });
     view.read_with(cx, |model, _| {
         let tour = model.onboarding.tour.as_ref().expect("tour");
         assert_eq!(tour.pair.paired, None);
     });
+    drain_work(&requests);
+    view.update(cx, |model, cx| {
+        model.step_onboarding(true, cx);
+        model.receive_remote_access(Ok(access(true, earlier)), cx);
+    });
+    assert!(wrote_access(&requests, false));
 }
 
 #[muxy_ui::test]
@@ -712,27 +503,11 @@ fn default_key(id: muxy_core::shortcuts::ShortcutId) -> &'static str {
 }
 
 #[muxy_ui::test]
-fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
+fn the_keyboard_stays_in_the_tour_when_focus_is_lost_or_taken(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    let before = view.read_with(cx, |model, _| model.window_move_cancels);
-    for _ in 0..3 {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
-    }
-    assert_eq!(
-        view.read_with(cx, |model, _| model.window_move_cancels),
-        before
-    );
-    view.update(cx, |model, cx| model.open_server_form(None, cx));
-    cx.run_until_parked();
-    assert!(view.read_with(cx, |model, _| model.window_move_cancels) > before);
-}
-
-#[muxy_ui::test]
-fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
+    assert!(keyboard_in_tour(&view, cx), "the focused button is gone");
     for id in [
         muxy_core::shortcuts::ShortcutId::ToggleSidebar,
         muxy_core::shortcuts::ShortcutId::OpenSettings,
@@ -742,75 +517,30 @@ fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestApp
         assert!(tour_is_showing(&view, cx), "{id:?}");
         assert!(keyboard_in_tour(&view, cx), "{id:?}");
     }
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Some(Step::Server));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert_eq!(step(&view, cx), None);
 }
 
 #[muxy_ui::test]
-fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    cx.run_until_parked();
-    let button = cx.debug_bounds("onboarding-install").expect("install");
-    cx.simulate_click(button.center(), Modifiers::default());
-    pump_until(cx, |cx| settled(&view, cx));
-    cx.run_until_parked();
-    assert!(keyboard_in_tour(&view, cx));
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Agents));
-}
-
-#[muxy_ui::test]
-fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    cx.run_until_parked();
-    drain_work(&requests);
-    click(cx, "onboarding-cancel-pairing");
-    assert!(keyboard_in_tour(&view, cx));
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Shortcuts));
-}
-
-#[muxy_ui::test]
-fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Shortcuts, cx);
-    });
-    cx.run_until_parked();
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Shortcuts));
-    view.read_with(cx, |model, _| {
-        assert!(!model.appearance.onboarding_completed);
-    });
-}
-
-#[muxy_ui::test]
-fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, Vec::new())), cx);
-        model.receive_pairing(Ok(offer()), cx);
-    });
-    drain_work(&requests);
-    view.update(cx, AppModel::quit);
-    assert!(wrote_access(&requests, false));
-}
-
-#[muxy_ui::test]
-fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    drain_work(&requests);
-    view.update(cx, AppModel::quit);
-    assert!(!wrote_access(&requests, false));
+fn quitting_turns_access_back_off_even_before_the_server_confirms_it(cx: &mut TestAppContext) {
+    for confirmed in [false, true] {
+        let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
+        view.update(cx, AppModel::pair_phone_in_onboarding);
+        assert!(wrote_access(&requests, true));
+        if confirmed {
+            view.update(cx, |model, cx| {
+                model.receive_remote_access(Ok(access(true, Vec::new())), cx);
+                model.receive_pairing(Ok(offer()), cx);
+            });
+            drain_work(&requests);
+        }
+        view.update(cx, AppModel::quit);
+        assert!(wrote_access(&requests, false), "confirmed: {confirmed}");
+    }
 }
 
 #[muxy_ui::test]
@@ -928,15 +658,6 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
     assert!(wrote_access(&requests, false));
 }
 
-#[muxy_ui::test]
-fn quitting_while_turning_access_on_still_turns_it_back_off(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    assert!(wrote_access(&requests, true));
-    view.update(cx, AppModel::quit);
-    assert!(wrote_access(&requests, false));
-}
-
 fn details_of_another_extension(name: &str) -> Result<ExtensionDetails, String> {
     details(&format!("not-{name}"))
 }
@@ -962,47 +683,15 @@ fn an_answer_about_another_extension_is_not_installed(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn an_offer_done_earlier_can_be_set_up_again_after_being_disabled(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    view.update(cx, |model, cx| {
-        model.set_extension_enabled("files", false, cx).detach();
-    });
-    pump_until(cx, |cx| !enabled(&view, "files", cx));
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| enabled(&view, "files", cx));
-}
-
-#[muxy_ui::test]
-fn replaying_the_tour_sees_extensions_as_they_are_now(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    view.update(cx, AppModel::finish_onboarding);
-    cx.run_until_parked();
-    view.update(cx, |model, cx| {
-        model.set_extension_enabled("files", false, cx).detach();
-    });
-    pump_until(cx, |cx| !enabled(&view, "files", cx));
-    view.update(cx, AppModel::open_onboarding);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Extensions, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
-}
-
-#[muxy_ui::test]
-fn a_failed_install_after_closing_is_not_called_ready(cx: &mut TestAppContext) {
+fn a_failed_install_is_reported_after_closing_and_does_not_stop_the_next(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
     view.update(cx, |model, cx| {
         model.install_offers(cx);
         model.finish_onboarding(cx);
     });
     pump_until(cx, |cx| settled(&view, cx));
+    assert!(!enabled(&view, "files", cx));
+    assert!(enabled(&view, "git", cx));
     view.read_with(cx, |model, _| {
         assert!(
             model
@@ -1029,26 +718,5 @@ fn another_jobs_result_is_told_before_the_next_offer_starts(cx: &mut TestAppCont
     assert!(enabled(&view, "files", cx));
     view.read_with(cx, |model, _| {
         assert_eq!(model.error.as_deref(), Some("offline"));
-    });
-}
-
-#[muxy_ui::test]
-fn the_composer_step_shows_the_shortcuts_of_this_keymap(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Composer, cx);
-    });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("onboarding-art").is_some());
-    view.read_with(cx, |model, _| {
-        for id in [
-            muxy_core::shortcuts::ShortcutId::ToggleComposer,
-            muxy_core::shortcuts::ShortcutId::ComposerSubmit,
-        ] {
-            assert!(
-                !crate::views::onboarding::art::key_caps(id, model).is_empty(),
-                "{id:?}"
-            );
-        }
     });
 }

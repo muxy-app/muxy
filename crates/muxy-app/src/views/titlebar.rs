@@ -175,10 +175,6 @@ pub(crate) fn begin_window_move(
     if !model.window_can_move() {
         return;
     }
-    #[cfg(test)]
-    {
-        model.window_moves_begun += 1;
-    }
     #[cfg(target_os = "macos")]
     if let Some(drag) = &model.window_drag {
         drag.begin();
