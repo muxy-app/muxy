@@ -419,7 +419,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
     fn show_page(&mut self, cx: &mut Context<Self>) {
         self.picker.update(cx, |picker, cx| {
             picker.set_query(self.page.query.clone(), cx);
-            picker.set_placeholder(self.page.title.clone(), cx);
+            picker.set_scope(self.page.id.as_ref().map(|_| self.page.title.clone()), cx);
             picker.set_can_navigate_back(!self.parents.is_empty(), cx);
         });
         self.refresh(cx);

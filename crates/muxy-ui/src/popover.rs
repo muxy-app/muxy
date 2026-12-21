@@ -218,7 +218,7 @@ pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .text_color(theme.fg_alpha(0.75))
 }
 
-fn divider_color(theme: &Theme) -> gpui::Hsla {
+pub(crate) fn divider_color(theme: &Theme) -> gpui::Hsla {
     theme.border_solid().blend(theme.hover)
 }
 

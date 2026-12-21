@@ -131,7 +131,9 @@ impl SettingsTab {
                     SettingsOverlay::Fonts { picker, .. } => {
                         picker.update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
                     }
-                    SettingsOverlay::FieldPicker { .. } => (),
+                    SettingsOverlay::FieldPicker { picker, .. } => {
+                        picker.update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+                    }
                 }
             }
             cx.notify();
@@ -210,6 +212,10 @@ impl SettingsTab {
     }
 
     fn open_picker(&mut self, request: PickerRequest, window: &mut Window, cx: &mut Context<Self>) {
+        if self.view.read(cx).active_picker == Some(request.kind) {
+            self.dismiss_overlay(window, cx);
+            return;
+        }
         if request.anchor.get().is_none() {
             return;
         }
@@ -726,11 +732,14 @@ impl SettingsTab {
                     .left(Length::ZERO)
                     .fill()
                     .occlude(true)
-                    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(cx.listener(|root, _, window, cx| {
-                        root.dismiss_overlay(window, cx);
-                        cx.stop_propagation();
-                    }))
+                    .on_press(
+                        MouseButton::Left,
+                        cx.listener(|root, _, window, cx| {
+                            window.prevent_default();
+                            root.dismiss_overlay(window, cx);
+                            cx.stop_propagation();
+                        }),
+                    )
                     .on_press(
                         MouseButton::Right,
                         cx.listener(|root, _, window, cx| {

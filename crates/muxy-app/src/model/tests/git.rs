@@ -315,6 +315,38 @@ fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_git_form(project, true, cx);
+    });
+    let focus = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            let Some(Overlay::GitForm(form)) = &view.read(cx).overlay else {
+                panic!("dismissing the chooser closed the worktree form");
+            };
+            form.focused_input(window, cx)
+        })
+    };
+    let trigger = "settings-picker-git-base";
+    for target in [None, Some("settings-field-git-name"), Some(trigger)] {
+        click_form(cx, trigger);
+        assert_eq!(focus(cx), Some("chooser"));
+        if let Some(target) = target {
+            click_form(cx, target);
+        } else {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        }
+        assert_eq!(focus(cx), Some("branch"), "{target:?}");
+        assert!(cx.debug_bounds("worktree-branch").is_none());
+    }
+}
+
+#[muxy_ui::test]
 fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, _requests) = stub_boot(state);

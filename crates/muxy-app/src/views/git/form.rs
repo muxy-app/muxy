@@ -172,8 +172,15 @@ fn branch_picker(
         .labeled(&label, control.into_any_element())
         .relative();
     if let Some((chooser, _)) = &form.chooser {
+        let dropdown = Stack::block(style)
+            .on_press_outside(cx.listener(|model, _, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+                model.dismiss_worktree_branch(cx);
+            }))
+            .child(chooser.clone());
         field = field.child(
-            muxy_ui::Anchored::new(Stack::block(style).child(chooser.clone()))
+            muxy_ui::Anchored::new(dropdown)
                 .anchor(muxy_ui::Anchor::TopLeft)
                 .offset(muxy_ui::Length::ZERO, m.control_medium() + m.spacing6())
                 .snap_to_window(Space::px(8.0))
