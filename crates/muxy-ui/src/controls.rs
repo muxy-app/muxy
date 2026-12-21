@@ -1615,6 +1615,51 @@ mod tests {
         view.read_with(cx, |view, _| assert_eq!(view.changes, [true, true]));
     }
 
+    #[gpui::test]
+    #[cfg(all(debug_assertions, feature = "test-support"))]
+    #[allow(clippy::expect_used)]
+    fn a_second_click_cancels_recording_without_moving_the_pointer(cx: &mut TestAppContext) {
+        struct Recorder {
+            style: Style,
+            recording: bool,
+        }
+
+        impl Render for Recorder {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                h_flex().child(
+                    Button::recorder(
+                        &self.style,
+                        "recorder",
+                        "Record a keyboard shortcut for this command",
+                        "Cancel",
+                        self.recording,
+                    )
+                    .test_selector(|| "recorder".into())
+                    .on_activate(cx.listener(|view, _, _, cx| {
+                        view.recording = !view.recording;
+                        cx.notify();
+                    })),
+                )
+            }
+        }
+
+        let (view, cx) = cx.add_window_view(|_, _| Recorder {
+            style: Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            ),
+            recording: false,
+        });
+        cx.run_until_parked();
+        let bounds = cx.debug_bounds("recorder").expect("recorder");
+        let pointer = gpui::point(bounds.right() - px(12.0), bounds.center().y);
+        for recording in [true, false] {
+            cx.simulate_click(pointer, gpui::Modifiers::none());
+            cx.run_until_parked();
+            view.read_with(cx, |view, _| assert_eq!(view.recording, recording));
+        }
+    }
+
     #[test]
     fn toggled_follows_the_value() {
         assert_eq!(toggled(true), Toggled::True);
