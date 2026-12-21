@@ -53,10 +53,7 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     } else if let Some(state) = &access.state {
         let layout = model.style();
         let form = Form::new(&layout);
-        let compact = model
-            .settings_tab
-            .as_ref()
-            .is_some_and(|tab| tab.view.read(cx).compact);
+        let compact = super::settings::compact(model, cx);
         Stack::block(&layout)
             .child(access_row(state.settings.enabled, compact, model, cx))
             .when(state.settings.enabled, |page| {

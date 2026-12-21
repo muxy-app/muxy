@@ -1123,13 +1123,14 @@ impl ExtensionsView {
                 .gap(Space::S6)
         };
         let compact = self.compact();
-        let header = Stack::new(&self.style())
+        let header = Stack::new(&self.layout_style())
             .direction(Direction::Column)
             .gap(Space::S6);
         if compact {
             header
                 .child(
                     row()
+                        .align(Align::Start)
                         .child(heading)
                         .child(Spacer::new(&self.style()))
                         .children(actions),
@@ -1138,6 +1139,7 @@ impl ExtensionsView {
         } else {
             header.child(
                 row()
+                    .align(Align::Start)
                     .child(heading)
                     .child(tabs)
                     .child(status)

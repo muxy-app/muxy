@@ -102,10 +102,17 @@ pub fn selectable_row(style: &Style, selected: bool) -> Stack {
         .hover(|row| row.background(fill.blend(style.theme.hover)))
 }
 
-pub fn selection_bar(style: &Style, selected: bool) -> Stack {
+pub fn selection_bar(style: &Style, selected: bool, checkbox: impl IntoElement) -> Stack {
     Form::new(style)
         .action_row()
         .when(selected, |bar| bar.background(selection_fill(style)))
+        .child(
+            Stack::new(style)
+                .fixed()
+                .height(ControlSize::Medium.height())
+                .align(Align::Center)
+                .child(checkbox),
+        )
 }
 
 #[derive(Clone, Copy, Debug)]

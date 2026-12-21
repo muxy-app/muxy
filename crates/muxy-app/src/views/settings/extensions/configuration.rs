@@ -102,6 +102,7 @@ impl ExtensionsView {
         &self,
         extension: &Extension,
         stored: &Map<String, Value>,
+        compact: bool,
         cx: &Context<Self>,
     ) -> Option<Stack> {
         if extension.manifest.settings.is_empty() {
@@ -123,21 +124,16 @@ impl ExtensionsView {
                     .as_bool()
                     .unwrap_or(false);
                 let (owner, key) = (extension.name.clone(), setting.key.clone());
-                controls::Switch::new(
-                    &self.layout_style(),
-                    format!("settings-toggle-{id}"),
-                    &setting.title,
-                    on,
-                )
-                .on_activate(cx.listener(move |view, _, _, cx| {
-                    view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
-                }))
-                .into_any_element()
+                controls::Switch::new(&layout, format!("settings-toggle-{id}"), &setting.title, on)
+                    .on_activate(cx.listener(move |view, _, _, cx| {
+                        view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
+                    }))
+                    .into_any_element()
             } else if let Some(input) = self
                 .setting_inputs
                 .get(&(extension.name.clone(), setting.key.clone()))
             {
-                controls::TextField::new(&self.layout_style(), &id, input)
+                controls::TextField::new(&layout, &id, input)
                     .width(self.metrics.scaled(controls::CONTROL_WIDTH))
                     .into_any_element()
             } else {
@@ -147,7 +143,7 @@ impl ExtensionsView {
                 &setting.title,
                 setting.description.as_deref(),
                 control,
-                false,
+                compact,
             ));
         }
         Some(rows)

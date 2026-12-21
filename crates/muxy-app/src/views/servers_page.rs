@@ -374,9 +374,8 @@ fn select_bar(
             }))
             .test_selector(move || id.into())
     };
-    collection::selection_bar(&model.style(), any)
+    collection::selection_bar(&model.style(), any, checkbox)
         .test_selector(|| "servers-selection".into())
-        .child(checkbox)
         .child(
             Stack::block(&style(model))
                 .id("servers-select-all-label")

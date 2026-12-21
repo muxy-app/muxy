@@ -366,7 +366,8 @@ impl ExtensionsView {
                 self.rules_section(&extension.name, model, cx)
                     .into_any_element(),
             ));
-            if let Some(settings) = self.settings_section(extension, &stored, cx) {
+            let compact = super::super::compact(model, cx);
+            if let Some(settings) = self.settings_section(extension, &stored, compact, cx) {
                 children.push((Some(Section::Settings), settings.into_any_element()));
             }
             children.push((

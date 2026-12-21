@@ -196,7 +196,7 @@ pub(crate) struct SettingsView {
     command_editor: Option<muxy_app_core::settings::CustomCommand>,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
-    pub(super) compact: bool,
+    compact: bool,
     active_picker: Option<PickerKind>,
     picker_anchors: HashMap<PickerKind, PickerAnchor>,
     subscriptions: Vec<Subscription>,
@@ -226,6 +226,13 @@ impl SettingsView {
 
 const CONTENT_SCALE: f32 = 1.15;
 const CONTENT_LINE_HEIGHT: f32 = 1.3;
+
+pub(super) fn compact(model: &crate::model::AppModel, cx: &runtime::App) -> bool {
+    model
+        .settings_tab
+        .as_ref()
+        .is_some_and(|tab| tab.view.read(cx).compact)
+}
 
 pub(crate) fn content_metrics(metrics: Metrics) -> Metrics {
     metrics.times(CONTENT_SCALE)
@@ -553,7 +560,6 @@ impl SettingsView {
 
     pub(crate) fn show_extensions(&mut self, cx: &mut Context<Self>) {
         self.show_page(Category::Extensions, cx);
-        cx.emit(SettingsEvent::CheckExtensionUpdates);
     }
 
     pub(crate) fn show_page(&mut self, category: Category, cx: &mut Context<Self>) {
@@ -562,8 +568,10 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |input, cx| input.set_text("", cx));
-        if category == Category::LocalServer {
-            cx.emit(SettingsEvent::ReadServer);
+        match category {
+            Category::LocalServer => cx.emit(SettingsEvent::ReadServer),
+            Category::Extensions => cx.emit(SettingsEvent::CheckExtensionUpdates),
+            _ => {}
         }
         cx.notify();
     }

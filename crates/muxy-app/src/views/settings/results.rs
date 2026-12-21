@@ -334,7 +334,7 @@ impl SettingsView {
             Category::Keyboard | Category::Commands => Vec::new(),
             Category::Extensions => self.page_rows(
                 Category::Extensions,
-                None,
+                self.extensions.as_ref(),
                 tr_key!("Manage extensions marketplace installed unpacked"),
                 ("manage-extensions", tr_key!("Manage Extensions")),
                 cx,
@@ -361,12 +361,12 @@ impl SettingsView {
     fn page_rows(
         &self,
         category: Category,
-        page: Option<&runtime::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
+        page: Option<&runtime::Entity<impl runtime::Render>>,
         keywords: &'static str,
         (id, label): (&'static str, &'static str),
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if self.query.is_empty() && category != Category::Extensions {
+        if self.query.is_empty() {
             if category != self.category {
                 return Vec::new();
             }
@@ -388,13 +388,7 @@ impl SettingsView {
                         format!("settings-button-{id}"),
                         &translate(label),
                     )
-                    .on_activate(cx.listener(move |view, _, _, cx| {
-                        if category == Category::Extensions {
-                            view.show_extensions(cx);
-                        } else {
-                            view.show_page(category, cx);
-                        }
-                    }))
+                    .on_activate(cx.listener(move |view, _, _, cx| view.show_page(category, cx)))
                     .test_selector(move || format!("settings-{id}")),
                 )
                 .into_any_element(),
