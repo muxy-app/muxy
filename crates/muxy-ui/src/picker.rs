@@ -862,7 +862,7 @@ impl Picker {
         }
         self.state.set_items(items);
         self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection();
+        self.scroll_to_selection(false);
         cx.notify();
     }
 
@@ -893,7 +893,7 @@ impl Picker {
 
     pub fn select_row(&mut self, id: &str, cx: &mut Context<Self>) -> Result<(), UnknownPickerRow> {
         self.state.select_row(id)?;
-        self.scroll_to_selection();
+        self.scroll_to_selection(false);
         cx.notify();
         Ok(())
     }
@@ -918,7 +918,7 @@ impl Picker {
         self.input.update(cx, |input, cx| input.set_text(query, cx));
         cx.emit(PickerEvent::TabChanged(self.state.active_tab.clone()));
         self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection();
+        self.scroll_to_selection(false);
         cx.notify();
         Ok(())
     }
@@ -929,7 +929,7 @@ impl Picker {
         } else {
             self.state.select_previous();
         }
-        self.scroll_to_selection();
+        self.scroll_to_selection(true);
         if let Some(selection) = self.state.confirm() {
             cx.emit(PickerEvent::SelectionChanged(selection));
         }
@@ -1027,20 +1027,20 @@ impl Picker {
         let _ = self.activate_tab(&tab, cx);
     }
 
-    fn scroll_to_selection(&self) {
+    fn scroll_to_selection(&self, keyboard_navigation: bool) {
         if let Some(selected) = self.state.selected_row_id()
             && let Some(index) = self.state.items().iter().position(|item| {
                 item.selectable_id()
                     .is_some_and(|candidate| candidate.as_ref() == selected)
             })
         {
-            if self.scroll.bounds_for_item(index).is_some() {
-                self.scroll.scroll_to_reveal_item(index);
-            } else {
+            if keyboard_navigation && self.scroll.bounds_for_item(index).is_none() {
                 self.scroll.scroll_to(ListOffset {
                     item_ix: index,
                     offset_in_item: px(0.0),
                 });
+            } else {
+                self.scroll.scroll_to_reveal_item(index);
             }
         }
     }
