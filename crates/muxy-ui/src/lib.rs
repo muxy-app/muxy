@@ -102,6 +102,9 @@ pub mod browser;
 
 pub use element::empty;
 pub use identity::AppIdentity;
+pub use muxy_ui_macros::Action;
+#[cfg(feature = "test-support")]
+pub use muxy_ui_macros::test;
 pub use region::{KeystrokeRecorder, ListOffset, VirtualListState};
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{
@@ -112,6 +115,26 @@ pub use stack::{
 };
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;
+
+#[macro_export]
+macro_rules! actions {
+    ($namespace:path, [$( $(#[$attr:meta])* $name:ident ),* $(,)?]) => {
+        $crate::actions!([$( #[action(namespace = $namespace)] $(#[$attr])* $name ),*]);
+    };
+    ([$( $(#[$attr:meta])* $name:ident ),* $(,)?]) => {
+        $(
+            #[derive(
+                ::std::clone::Clone,
+                ::std::cmp::PartialEq,
+                ::std::default::Default,
+                ::std::fmt::Debug,
+                ::muxy_ui::Action,
+            )]
+            $(#[$attr])*
+            pub struct $name;
+        )*
+    };
+}
 
 pub type Support<E = String> = Result<(), ServiceError<E>>;
 

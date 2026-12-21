@@ -20,7 +20,7 @@ use crate::shortcuts::Registry;
 
 pub(crate) mod commands;
 
-gpui::actions!(
+muxy_ui::actions!(
     muxy,
     [
         OpenSettings,
@@ -143,13 +143,13 @@ gpui::actions!(
     ]
 );
 
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[derive(Clone, PartialEq, Debug, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct SelectTab {
     pub(crate) index: usize,
 }
 
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[derive(Clone, PartialEq, Debug, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct SelectProject {
     pub(crate) index: usize,

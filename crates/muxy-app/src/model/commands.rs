@@ -7,7 +7,7 @@ use super::{AppModel, ProjectStatus, Quitting};
 use crate::l10n::tr;
 use crate::views::command_palette::Handler;
 
-#[derive(Clone, PartialEq, gpui::Action)]
+#[derive(Clone, PartialEq, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct RunCustomCommand {
     pub id: String,

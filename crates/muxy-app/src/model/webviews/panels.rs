@@ -1285,7 +1285,7 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 mod tests {
     use super::{PanelScope, panel_id};
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
         cx: &mut muxy_ui::runtime::TestAppContext,
     ) {

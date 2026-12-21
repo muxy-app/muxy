@@ -813,7 +813,7 @@ impl Render for SettingsView {
     }
 }
 
-gpui::actions!(
+muxy_ui::actions!(
     settings,
     [
         CloseSettings,
@@ -856,7 +856,7 @@ mod tests {
         (view, cx)
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn the_interface_size_is_found_by_its_other_names(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         view.update(cx, |view, _| {
@@ -882,7 +882,7 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn every_picker_and_slider_has_a_name(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         cx.simulate_accessibility_activation();

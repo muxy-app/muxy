@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import slow_test_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-DESKTOP_PACKAGES = {"muxy-app", "muxy-ui", "muxy-desktop-core"}
+DESKTOP_PACKAGES = {"muxy-app", "muxy-ui", "muxy-ui-macros", "muxy-desktop-core"}
 
 
 def packages(metadata):

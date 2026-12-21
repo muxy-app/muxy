@@ -21,7 +21,7 @@ pub(crate) struct ExtensionShortcut {
 }
 
 #[doc = " Runs an extension command, or fires `command.<id>` for a runtime shortcut."]
-#[derive(Clone, PartialEq, gpui::Action)]
+#[derive(Clone, PartialEq, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct RunCommand {
     pub owner: String,

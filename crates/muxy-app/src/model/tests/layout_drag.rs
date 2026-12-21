@@ -65,7 +65,7 @@ fn pane_bounds(
         .expect("pane bounds")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut TestAppContext) {
     let (mut state, _, [_, b, _, _]) = state();
     state
@@ -90,7 +90,7 @@ fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_pressing_a_toast_over_a_pane_does_not_start_a_pane_drag(cx: &mut TestAppContext) {
     let (state, _, [_, b, _, _]) = state();
     let (boot, _requests) = stub_boot(state);

@@ -33,7 +33,7 @@ fn shown(pane: &TerminalPane) -> String {
         .clone()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_scroll_resting_under_a_row_above_the_bottom_returns_to_live_output(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -53,7 +53,7 @@ fn a_scroll_resting_under_a_row_above_the_bottom_returns_to_live_output(cx: &mut
 }
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_stray_native_scroll_of_a_few_pixels_returns_to_live_output(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -75,7 +75,7 @@ fn a_stray_native_scroll_of_a_few_pixels_returns_to_live_output(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_scroll_of_a_row_or_more_stays_where_it_is(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| pane.scroll_rows(1.0, cx));
@@ -87,7 +87,7 @@ fn a_scroll_of_a_row_or_more_stays_where_it_is(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_view_stays_while_scrolling_goes_on(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     for _ in 0..3 {
@@ -108,7 +108,7 @@ fn the_view_stays_while_scrolling_goes_on(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -140,7 +140,7 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
     pane.read_with(cx, |pane, _| assert!(pane.scroll.view.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_selection_survives_the_return_or_holds_the_view(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     let first_row = |pane: &TerminalPane| {

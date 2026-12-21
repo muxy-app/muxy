@@ -16,7 +16,7 @@ fn header_background(pane: &Entity<TerminalPane>, cx: &mut runtime::VisualTestCo
     pane.read_with(cx, |pane, _| pane.header_colors().0)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let changes = record(&pane, cx, |event| {
@@ -53,7 +53,7 @@ fn the_header_follows_the_color_a_program_paints_the_screen_in(cx: &mut TestAppC
     assert_eq!(changes.borrow().len(), 2);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, _| {
@@ -78,7 +78,7 @@ fn the_header_text_stays_readable_on_light_and_dark_app_backgrounds(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_header_names_the_shell_instead_of_its_folder(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, cx| {

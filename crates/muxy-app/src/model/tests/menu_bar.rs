@@ -4,7 +4,7 @@ use crate::model::preferences::Change;
 use muxy_app_core::settings::Settings;
 use muxy_ui::menu_bar::{Action, SimulatedMenuBar};
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_tracks_local_server_status_versions_and_visibility(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (boot, _local_work, _remotes) =
@@ -69,7 +69,7 @@ fn menu_bar_tracks_local_server_status_versions_and_visibility(cx: &mut TestAppC
     assert!(!saved.appearance.menu_bar_visible);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_restarts_local_server_without_confirmation(cx: &mut TestAppContext) {
     let (boot, work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -104,7 +104,7 @@ fn menu_bar_restarts_local_server_without_confirmation(cx: &mut TestAppContext) 
     assert!(!restarting.can_stop);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_stops_and_reconnects_local_server_without_confirmation(cx: &mut TestAppContext) {
     let (boot, work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -165,7 +165,7 @@ fn menu_bar_stops_and_reconnects_local_server_without_confirmation(cx: &mut Test
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_opens_settings(cx: &mut TestAppContext) {
     let (boot, _work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -190,7 +190,7 @@ fn menu_bar_opens_settings(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |model, _| model.state.settings_tab().is_some()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_hide_confirms_and_persists_visibility(cx: &mut TestAppContext) {
     let (boot, _work) = stub_boot(state_with_project());
     let settings_path = boot.state_path.with_file_name("settings.toml");
@@ -234,7 +234,7 @@ fn menu_bar_hide_confirms_and_persists_visibility(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_quits_preserving_sessions(cx: &mut TestAppContext) {
     let (boot, work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -270,7 +270,7 @@ fn menu_bar_quits_preserving_sessions(cx: &mut TestAppContext) {
     assert!(!quitting.can_end_all);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_bar_ends_all_sessions_and_quits(cx: &mut TestAppContext) {
     let (boot, work) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);

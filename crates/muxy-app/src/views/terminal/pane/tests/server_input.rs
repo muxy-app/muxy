@@ -24,7 +24,7 @@ fn record(pane: &Entity<TerminalPane>, cx: &mut TestAppContext) -> Rc<RefCell<Ve
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     pane.update(cx, |pane, _| {
@@ -115,7 +115,7 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     assert_eq!(events[2], Sent::Terminal(TerminalInput::Focus(false)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -164,7 +164,7 @@ fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestApp
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -198,7 +198,7 @@ fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppCo
     assert!(sent.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAppContext) {
     use muxy_app_core::settings::TerminalAction;
     let (pane, cx) = cx.add_window_view(pane);
@@ -267,7 +267,7 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn large_server_pastes_are_bounded_complete_and_preserve_text(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -297,7 +297,7 @@ const DROPPED: &str = if cfg!(windows) {
     "/tmp/a b"
 };
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dropped_paths_are_quoted_for_the_shell_in_the_foreground(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -321,7 +321,7 @@ fn dropped_paths_are_quoted_for_the_shell_in_the_foreground(cx: &mut TestAppCont
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clipboard_paths_and_focus_do_not_use_stale_client_modes(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);

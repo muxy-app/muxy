@@ -75,7 +75,7 @@ fn click_check(cx: &mut VisualTestContext) {
     cx.simulate_click(button.center(), runtime::Modifiers::none());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn manual_checks_refresh_available_updates_without_installing(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     show_extensions(&model, cx);
@@ -104,7 +104,7 @@ fn manual_checks_refresh_available_updates_without_installing(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_manual_check_can_retry_and_clear_stale_updates(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(Some(|names| Ok(newer(names))), cx);
     show_extensions(&model, cx);
@@ -139,7 +139,7 @@ fn a_failed_manual_check_can_retry_and_clear_stale_updates(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn startup_checks_disabled_packages_after_loading_and_excludes_developer_folders(
     cx: &mut TestAppContext,
 ) {
@@ -157,7 +157,7 @@ fn startup_checks_disabled_packages_after_loading_and_excludes_developer_folders
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn updates_are_checked_again_while_the_app_stays_open(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     pump_until(cx, |cx| {
@@ -176,7 +176,7 @@ fn updates_are_checked_again_while_the_app_stays_open(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     cx.simulate_resize(runtime::size(runtime::px(1200.0), runtime::px(800.0)));
@@ -209,7 +209,7 @@ fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_sidebar_leaves_settings_in_the_top_bar(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     model.update(cx, |model, cx| {
@@ -225,7 +225,7 @@ fn an_extension_sidebar_leaves_settings_in_the_top_bar(cx: &mut TestAppContext) 
     assert!(actions.contains(&button.center()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_extensions_settings_refreshes_available_updates(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     cx.update(|window, cx| {
@@ -257,7 +257,7 @@ fn opening_extensions_settings_refreshes_available_updates(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn overlapping_checks_coalesce_and_late_results_ignore_removed_or_updated_packages(
     cx: &mut TestAppContext,
 ) {
@@ -307,7 +307,7 @@ fn overlapping_checks_coalesce_and_late_results_ignore_removed_or_updated_packag
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn failed_checks_keep_known_updates_allow_retry_and_clear_after_installation(
     cx: &mut TestAppContext,
 ) {

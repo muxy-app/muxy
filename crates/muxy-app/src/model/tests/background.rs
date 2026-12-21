@@ -1,6 +1,6 @@
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn launch_explains_terminals_macos_ended_after_quit(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.stopped_in_background = true;
@@ -12,7 +12,7 @@ fn launch_explains_terminals_macos_ended_after_quit(cx: &mut TestAppContext) {
     assert!(!cx.has_pending_prompt());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn launch_stays_quiet_when_terminals_kept_running(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (_view, cx) = launch(boot, cx);

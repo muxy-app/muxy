@@ -133,7 +133,7 @@ fn history_request(event: &PaneEvent) -> Option<HistoryRequest> {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let pane = live_pane(cx);
@@ -205,7 +205,7 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
     assert!(input.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let mut pane = live_pane(cx);
@@ -257,7 +257,7 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
     assert!(input.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
     cx: &mut TestAppContext,
 ) {
@@ -296,7 +296,7 @@ fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composition_preedit_stays_local_and_commit_sends_utf8_once(cx: &mut TestAppContext) {
     use muxy_ui::terminal::TerminalInput as _;
     let (pane, cx) = cx.add_window_view(|window, cx| {
@@ -401,7 +401,7 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     pane
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let requests = record(&pane, cx, history_request);
@@ -435,7 +435,7 @@ fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(searchable_pane);
     cx.run_until_parked();
@@ -497,7 +497,7 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, |event| match event {
@@ -580,7 +580,7 @@ fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut Te
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, mouse_event);
@@ -638,7 +638,7 @@ fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestApp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, mouse_event);
@@ -687,7 +687,7 @@ fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppC
     assert!(reported.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let reported = record(&pane, cx, mouse_event);
@@ -747,7 +747,7 @@ fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut Tes
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     cx: &mut TestAppContext,
 ) {
@@ -787,7 +787,7 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     assert_eq!(results, [false, true, false, true]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_scrolls(
     cx: &mut TestAppContext,
 ) {
@@ -846,7 +846,7 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &mut TestAppContext) {
     let pane = cx.new(|cx| scrollback_pane(8, cx));
     pane.update(cx, |pane, cx| {
@@ -886,7 +886,7 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
     cx: &mut TestAppContext,
 ) {
@@ -935,7 +935,7 @@ fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_input(
     cx: &mut TestAppContext,
 ) {
@@ -985,7 +985,7 @@ fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_inp
     assert_eq!(&*input.borrow(), &[b"\x1b[I".to_vec(), b"\x1b[O".to_vec()]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
@@ -1060,7 +1060,7 @@ fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestApp
         });
     });
 }
-#[gpui::test]
+#[muxy_ui::test]
 fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_about_links(
     cx: &mut TestAppContext,
 ) {
@@ -1132,7 +1132,7 @@ fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_abo
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
     cx: &mut TestAppContext,
 ) {

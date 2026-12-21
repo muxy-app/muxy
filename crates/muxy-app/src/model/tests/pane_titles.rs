@@ -49,7 +49,7 @@ fn shown_titles(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_pane_shows_its_title_when_the_shell_first_prompts(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -89,7 +89,7 @@ fn a_new_pane_shows_its_title_when_the_shell_first_prompts(cx: &mut TestAppConte
     assert_eq!(shown_titles(&view, pane, cx), (title.clone(), Some(title)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_pane_without_a_prompt_shows_its_title_after_a_short_wait(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -103,7 +103,7 @@ fn a_new_pane_without_a_prompt_shows_its_title_after_a_short_wait(cx: &mut TestA
     assert_eq!(shown_titles(&view, pane, cx), (title.clone(), Some(title)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_pane_that_never_attaches_still_gets_a_title(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -119,7 +119,7 @@ fn a_new_pane_that_never_attaches_still_gets_a_title(cx: &mut TestAppContext) {
     assert_eq!(shown_titles(&view, pane, cx).0, "Terminal");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_pane_hidden_before_it_attaches_still_gets_a_title(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let first = state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -144,7 +144,7 @@ fn a_new_pane_hidden_before_it_attaches_still_gets_a_title(cx: &mut TestAppConte
     assert_eq!(title(cx), "Terminal");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_shown_again_keeps_its_header_until_it_reattaches(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);

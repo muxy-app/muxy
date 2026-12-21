@@ -93,7 +93,23 @@ fn bind_test_keys(cx: &mut App) {
     bind_keys(&Defaults, cx);
 }
 
-#[gpui::test]
+#[test]
+fn built_in_shortcut_actions_are_registered_by_name() {
+    let cx = TestAppContext::single();
+    cx.update(bind_test_keys);
+    cx.update(|cx| {
+        let names = cx.all_action_names();
+        let bindings = cx.key_bindings();
+        let bindings = bindings.borrow();
+        assert!(bindings.bindings().len() > 0);
+        for binding in bindings.bindings() {
+            let name = binding.action().name();
+            assert!(names.contains(&name), "unregistered shortcut action {name}");
+        }
+    });
+}
+
+#[muxy_ui::test]
 fn built_in_shortcuts_load(cx: &mut TestAppContext) {
     cx.update(bind_test_keys);
     cx.update(|cx| {
@@ -124,7 +140,7 @@ fn built_in_shortcuts_load(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn overriding_ui_keys_replaces_aliases_and_removes_displaced_bindings(cx: &mut TestAppContext) {
     let start = ShortcutId::TextInputDocumentStart;
     let displaced = ShortcutId::MenuOpenSubmenu;

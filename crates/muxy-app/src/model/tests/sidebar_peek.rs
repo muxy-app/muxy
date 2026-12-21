@@ -84,7 +84,7 @@ fn reveal(cx: &mut VisualTestContext) -> Bounds<Pixels> {
     island(cx).expect("the sidebar slides in")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_auto_hiding_expanded_sidebar_floats_in_from_near_the_edge(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     let left = content_left(cx);
@@ -114,7 +114,7 @@ fn an_auto_hiding_expanded_sidebar_floats_in_from_near_the_edge(cx: &mut TestApp
     assert_eq!(content_left(cx), left, "the content does not move");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn webview_coverage_follows_the_sidebar_as_it_slides_in_and_out(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     view.read_with(cx, |model, _| {
@@ -160,7 +160,7 @@ fn webview_coverage_follows_the_sidebar_as_it_slides_in_and_out(cx: &mut TestApp
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_auto_hiding_icon_sidebar_floats_as_a_narrow_column(cx: &mut TestAppContext) {
     let (view, cx) = open(
         Sidebar {
@@ -182,7 +182,7 @@ fn an_auto_hiding_icon_sidebar_floats_as_a_narrow_column(cx: &mut TestAppContext
     assert_eq!(content_left(cx), px(0.0));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn sidebars_that_are_docked_or_hidden_never_float(cx: &mut TestAppContext) {
     let docked = Sidebar {
         auto_hide: false,
@@ -202,7 +202,7 @@ fn sidebars_that_are_docked_or_hidden_never_float(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_quick_pass_along_the_edge_does_not_open_the_sidebar(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, EDGE);
@@ -213,7 +213,7 @@ fn a_quick_pass_along_the_edge_does_not_open_the_sidebar(cx: &mut TestAppContext
     assert!(island(cx).is_none());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_slides_the_island_away_after_a_grace_period(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     let shown = reveal(cx);
@@ -240,7 +240,7 @@ fn leaving_slides_the_island_away_after_a_grace_period(cx: &mut TestAppContext) 
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_pointer_leaving_the_window_hides_the_island(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -253,7 +253,7 @@ fn the_pointer_leaving_the_window_hides_the_island(cx: &mut TestAppContext) {
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_open_menu_holds_the_island_until_it_closes(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -269,7 +269,7 @@ fn an_open_menu_holds_the_island_until_it_closes(cx: &mut TestAppContext) {
     assert!(!peeking(&view, cx), "it leaves once the menu closes");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_held_button_keeps_the_island_until_it_is_released(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -285,7 +285,7 @@ fn a_held_button_keeps_the_island_until_it_is_released(cx: &mut TestAppContext) 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_inactive_window_neither_keeps_nor_opens_the_island(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -302,7 +302,7 @@ fn an_inactive_window_neither_keeps_nor_opens_the_island(cx: &mut TestAppContext
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn toggle_sidebar_shows_and_hides_the_island_without_ending_auto_hide(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, AWAY);
@@ -329,7 +329,7 @@ fn toggle_sidebar_shows_and_hides_the_island_without_ending_auto_hide(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn entering_a_keyboard_opened_sidebar_from_within_reach_restores_auto_hide(
     cx: &mut TestAppContext,
 ) {
@@ -346,7 +346,7 @@ fn entering_a_keyboard_opened_sidebar_from_within_reach_restores_auto_hide(
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_edge_move_after_keyboard_dismissal_starts_a_fresh_dwell(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     cx.dispatch_action(crate::views::workspace::ToggleCommandPalette);
@@ -369,7 +369,7 @@ fn an_edge_move_after_keyboard_dismissal_starts_a_fresh_dwell(cx: &mut TestAppCo
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn edge_dwell_uses_the_current_modal_before_redraw(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, AWAY);
@@ -391,7 +391,7 @@ fn edge_dwell_uses_the_current_modal_before_redraw(cx: &mut TestAppContext) {
     assert!(peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn moving_along_the_edge_after_explicit_dismissal_restarts_dwell(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, EDGE);
@@ -407,7 +407,7 @@ fn moving_along_the_edge_after_explicit_dismissal_restarts_dwell(cx: &mut TestAp
     assert!(peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_after_hiding_the_status_bar_during_grace_closes_the_island(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, EDGE);
@@ -436,7 +436,7 @@ fn leaving_after_hiding_the_status_bar_during_grace_closes_the_island(cx: &mut T
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_at_the_snapped_reach_boundary_dismisses_the_island(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     cx.simulate_scale_factor_change(1.);
@@ -460,7 +460,7 @@ fn leaving_at_the_snapped_reach_boundary_dismisses_the_island(cx: &mut TestAppCo
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_the_content_hides_an_island_opened_with_toggle_sidebar(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, AWAY);
@@ -473,7 +473,7 @@ fn clicking_the_content_hides_an_island_opened_with_toggle_sidebar(cx: &mut Test
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn toggle_sidebar_on_a_hidden_collapsed_sidebar_expands_it_into_the_island(
     cx: &mut TestAppContext,
 ) {
@@ -493,7 +493,7 @@ fn toggle_sidebar_on_a_hidden_collapsed_sidebar_expands_it_into_the_island(
     assert!(cx.debug_bounds("sidebar-project-filter").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("directory");
     let directory = root.path().join("extensions/workspace-nav");
@@ -532,7 +532,7 @@ fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContex
     assert!(!shown(cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_island_stays_clear_of_a_visible_status_bar(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     assert!(view.read_with(cx, |model, _| model.appearance.status_bar_visible));
@@ -552,7 +552,7 @@ fn the_island_stays_clear_of_a_visible_status_bar(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_window_losing_hover_hides_the_island(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -564,7 +564,7 @@ fn the_window_losing_hover_hides_the_island(cx: &mut TestAppContext) {
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_with_toggle_sidebar_is_not_undone_by_a_small_move(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
@@ -576,7 +576,7 @@ fn hiding_with_toggle_sidebar_is_not_undone_by_a_small_move(cx: &mut TestAppCont
     assert!(!peeking(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_dwell_reveals_project_drop_targets_during_a_pane_grab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);

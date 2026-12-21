@@ -13,7 +13,7 @@ fn fixture() -> (AppState, [TabId; 4]) {
     (state, ids)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut TestAppContext) {
     let (mut state, ids) = fixture();
     for index in [0, 1, 3] {
@@ -56,7 +56,7 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_edits_and_bulk_close_roll_back_on_save_failure(cx: &mut TestAppContext) {
     let (state, ids) = fixture();
     let (boot, _requests) = stub_boot(state);
@@ -99,7 +99,7 @@ fn click_copy_session(cx: &mut VisualTestContext, view: &Entity<AppModel>) -> Pa
     pane
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copy_session_id_copies_the_terminal_each_place_points_at(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);

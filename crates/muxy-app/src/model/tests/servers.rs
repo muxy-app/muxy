@@ -135,7 +135,7 @@ fn attach_local_and_remote(
     (local_pane, remote_pane)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let id = ProjectId::new();
@@ -169,7 +169,7 @@ fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppCont
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let state = state_with_project();
@@ -295,7 +295,7 @@ fn show_local_and_remote(
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
     cx: &mut TestAppContext,
 ) {
@@ -329,7 +329,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -383,7 +383,7 @@ fn reconnect(
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let state = state_with_project();
@@ -424,7 +424,7 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -452,7 +452,7 @@ fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -508,7 +508,7 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

@@ -66,7 +66,7 @@ fn agent_rows(model: &Entity<AppModel>, cx: &VisualTestContext) -> Vec<&'static 
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     cx.run_until_parked();
@@ -114,7 +114,7 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("extension-agent").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_palette_can_create_and_manage_extensions(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     cx.update(|window, cx| {
@@ -134,7 +134,7 @@ fn the_command_palette_can_create_and_manage_extensions(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_picker_lists_installed_agents_with_the_last_one_first(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let codex = provider("codex").expect("codex");
@@ -169,7 +169,7 @@ fn rows(picker: &Entity<Picker>, cx: &VisualTestContext) -> Vec<String> {
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, _| model.ai.installed = Vec::new());
@@ -190,7 +190,7 @@ fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContex
     assert!(focused, "the picker has the keyboard");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_picker_filters_by_what_is_typed_and_escape_cancels(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let (claude, codex) = (
@@ -245,7 +245,7 @@ fn each_task_says_what_the_agent_is_picked_for() {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_agent_starts_in_a_home_tab_at_the_workspace_with_its_prompt(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
@@ -285,7 +285,7 @@ fn an_agent_starts_in_a_home_tab_at_the_workspace_with_its_prompt(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_start_that_cant_happen_closes_the_picker_and_says_why(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     open_picker(&model, cx);
@@ -302,7 +302,7 @@ fn a_start_that_cant_happen_closes_the_picker_and_says_why(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let directory = tempfile::tempdir().unwrap();
@@ -333,7 +333,7 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_load_enable_reload_and_unload_a_folder(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -377,7 +377,7 @@ fn commands_load_enable_reload_and_unload_a_folder(cx: &mut TestAppContext) {
     assert!(call(&model, cx, "extension.status", json!({"name": "hello"})).is_err());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_broken_reload_reports_why_and_leaves_the_extension_running(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -398,7 +398,7 @@ fn a_broken_reload_reports_why_and_leaves_the_extension_running(cx: &mut TestApp
     assert_eq!(status["enabled"], true);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reloading_one_extension_keeps_the_others_as_they_were(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let first = tempfile::tempdir().unwrap();
@@ -419,7 +419,7 @@ fn reloading_one_extension_keeps_the_others_as_they_were(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_renamed_package_is_reported_without_stopping_the_running_copy(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -445,7 +445,7 @@ fn a_renamed_package_is_reported_without_stopping_the_running_copy(cx: &mut Test
     assert_eq!(status["enabled"], true);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_successful_reload_restarts_only_that_extension(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let first = tempfile::tempdir().unwrap();
@@ -471,7 +471,7 @@ fn a_successful_reload_restarts_only_that_extension(cx: &mut TestAppContext) {
     assert_eq!(after.1, before.1, "the other one kept running");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let folder = tempfile::tempdir().unwrap();
@@ -489,7 +489,7 @@ fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     assert_eq!(errors.len(), 1, "{errors:?}");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
@@ -509,7 +509,7 @@ fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_cancelled_agent_doesnt_start_when_the_same_task_is_reopened(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     open_picker(&model, cx);
@@ -526,7 +526,7 @@ fn a_cancelled_agent_doesnt_start_when_the_same_task_is_reopened(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_command_that_arrives_before_extensions_are_read_waits_for_them(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let installed = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -536,7 +536,7 @@ fn a_command_that_arrives_before_extensions_are_read_waits_for_them(cx: &mut Tes
     assert_eq!(listed["extensions"][0]["name"], "store");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typing_while_an_agent_gets_ready_keeps_the_progress_showing(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let picker = open_picker(&model, cx);
@@ -555,7 +555,7 @@ fn typing_while_an_agent_gets_ready_keeps_the_progress_showing(cx: &mut TestAppC
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_renamed_folder_cant_be_loaded_a_second_time(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -567,7 +567,7 @@ fn a_renamed_folder_cant_be_loaded_a_second_time(cx: &mut TestAppContext) {
     assert!(error.contains("'hello'"), "{error}");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_refuse_what_agents_may_not_do(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let installed = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -593,7 +593,7 @@ fn commands_refuse_what_agents_may_not_do(cx: &mut TestAppContext) {
     assert!(call(&model, cx, "extension.reload", json!({"name": "missing"})).is_err());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -605,7 +605,7 @@ fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     assert_eq!(reply["name"], "hello");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_settings_agent_starts_in_a_home_tab_at_the_profile_with_its_skill(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {

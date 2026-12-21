@@ -1,7 +1,7 @@
 use super::servers::{connect_remote, entry};
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (boot, _, remotes) = remote_boot(

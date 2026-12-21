@@ -33,7 +33,7 @@ fn parent_ids(model: &AppModel) -> Vec<ProjectId> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_sort_date_added_keeps_undated_projects_stable_ahead_of_new_projects(
     cx: &mut TestAppContext,
 ) {

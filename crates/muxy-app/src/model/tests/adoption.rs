@@ -94,7 +94,7 @@ fn two_servers_in(
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_other_clients(
     cx: &mut TestAppContext,
 ) {
@@ -141,7 +141,7 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminals_other_clients_show_here_open_as_background_tabs_once(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -191,7 +191,7 @@ fn terminals_other_clients_show_here_open_as_background_tabs_once(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminals_a_muxy_command_holds_stay_in_existing_terminals(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -218,7 +218,7 @@ fn terminals_a_muxy_command_holds_stay_in_existing_terminals(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -259,7 +259,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
     cx: &mut TestAppContext,
 ) {
@@ -330,7 +330,7 @@ fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_the_current_projects_server_moves_off_it_and_new_tab_stays_on_shown_servers(
     cx: &mut TestAppContext,
 ) {
@@ -358,7 +358,7 @@ fn hiding_the_current_projects_server_moves_off_it_and_new_tab_stays_on_shown_se
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (boot, _requests, _remotes) = remote_boot(
@@ -381,7 +381,7 @@ fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn online_hosts_hide_a_disconnected_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -408,7 +408,7 @@ fn online_hosts_hide_a_disconnected_server(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tab_or_project_opened_on_a_collapsed_server_expands_it(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -426,7 +426,7 @@ fn a_tab_or_project_opened_on_a_collapsed_server_expands_it(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (mut boot, _requests, _remotes) =
@@ -450,7 +450,7 @@ fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_app_never_falls_back_to_a_project_on_a_hidden_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -491,7 +491,7 @@ fn the_app_never_falls_back_to_a_project_on_a_hidden_server(cx: &mut TestAppCont
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
@@ -519,7 +519,7 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
@@ -545,7 +545,7 @@ fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selecting_a_tab_of_another_project_expands_its_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -560,7 +560,7 @@ fn selecting_a_tab_of_another_project_expands_its_server(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_and_going_back_expand_the_server_they_open_on(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -582,7 +582,7 @@ fn settings_and_going_back_expand_the_server_they_open_on(cx: &mut TestAppContex
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn the_agents_panel_shows_every_servers_agents(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -655,7 +655,7 @@ fn reconnect(
     model.receive((server, generation, Update::Catalog(Ok(catalog))), cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dismissals_are_forgotten_only_once_the_known_server_answers(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -675,7 +675,7 @@ fn dismissals_are_forgotten_only_once_the_known_server_answers(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_home_tab_opens_on_this_computer_from_another_computers_project(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -692,7 +692,7 @@ fn new_home_tab_opens_on_this_computer_from_another_computers_project(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tab_opens_in_the_current_project_on_any_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
@@ -708,7 +708,7 @@ fn new_tab_opens_in_the_current_project_on_any_server(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (_view, cx, _requests, _remotes) = two_servers_in(false, remote, api, cx);
@@ -726,7 +726,7 @@ fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppConte
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_the_current_server_returns_to_the_project_shown_before(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);

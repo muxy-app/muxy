@@ -18,7 +18,7 @@ fn split_state() -> (AppState, TabId, [PaneId; 3]) {
     (state, tab, [first, second, third])
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn zoom_and_tab_switch_detach_only_hidden_leaves_and_restore_all(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, requests) = stub_boot(state);
@@ -89,7 +89,7 @@ fn zoom_and_tab_switch_detach_only_hidden_leaves_and_restore_all(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
     cx: &mut TestAppContext,
 ) {
@@ -134,7 +134,7 @@ fn equalize_splits_evens_resized_panes_from_the_shortcut_and_the_terminal_menu(
     view.read_with(cx, |model, _| assert_even_and_saved(model));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn split_left_and_up_open_the_new_pane_before_the_focused_one(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -185,7 +185,7 @@ fn scroll_first_pane(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_hidden_tab_comes_back_scrolled_where_it_was_left(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -212,7 +212,7 @@ fn a_hidden_tab_comes_back_scrolled_where_it_was_left(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tab_hidden_just_above_the_bottom_comes_back_at_the_bottom(cx: &mut TestAppContext) {
     let (state, first_tab, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -230,7 +230,7 @@ fn a_tab_hidden_just_above_the_bottom_comes_back_at_the_bottom(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn scroll_on_output_notices_output_attached_while_the_tab_was_hidden_again(
     cx: &mut TestAppContext,
 ) {
@@ -252,7 +252,7 @@ fn scroll_on_output_notices_output_attached_while_the_tab_was_hidden_again(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, requests) = stub_boot(state);
@@ -291,7 +291,7 @@ fn closing_one_pane_discards_only_its_session_and_last_closes_tab(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppContext) {
     let (state, tab, panes) = split_state();
     let (boot, requests) = stub_boot(state);
@@ -317,7 +317,7 @@ fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppCon
 
 const REPORTED: &str = if cfg!(windows) { r"C:\Temp" } else { "/tmp" };
 
-#[gpui::test]
+#[muxy_ui::test]
 fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
     cx: &mut TestAppContext,
 ) {
@@ -398,7 +398,7 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let first_tab = state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -422,7 +422,7 @@ fn a_panes_record_ends_with_the_pane_or_when_it_has_nothing_to_keep(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_pane_has_a_header_whose_buttons_act_on_that_pane(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -486,7 +486,7 @@ fn shown(cx: &mut VisualTestContext, part: &str, pane: PaneId) -> bool {
         .is_some()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_lone_pane_keeps_its_header_without_the_maximize_button(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -501,7 +501,7 @@ fn a_lone_pane_keeps_its_header_without_the_maximize_button(cx: &mut TestAppCont
     assert!(!shown(cx, "dim", pane));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -526,7 +526,7 @@ fn closing_a_pane_from_its_header_keeps_focus_on_the_active_pane(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pinned_tabs_last_pane_offers_no_close(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -538,7 +538,7 @@ fn a_pinned_tabs_last_pane_offers_no_close(cx: &mut TestAppContext) {
     assert!(!shown(cx, "close", pane));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_running_an_agent_shows_the_agents_icon_in_its_header(cx: &mut TestAppContext) {
     use muxy_protocol::{ActivitySnapshot, AgentActivity, AgentProvider, AgentState};
     let mut state = state_with_project();
@@ -582,7 +582,7 @@ fn a_pane_running_an_agent_shows_the_agents_icon_in_its_header(cx: &mut TestAppC
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_header_names_the_shell_while_its_tab_keeps_its_title(cx: &mut TestAppContext) {
     use muxy_protocol::MetadataEvent;
     let (state, tab, panes) = split_state();
@@ -628,7 +628,7 @@ fn a_pane_header_names_the_shell_while_its_tab_keeps_its_title(cx: &mut TestAppC
     assert_eq!(tab_title(cx), before);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_header_shows_its_folder_unless_the_title_already_does(cx: &mut TestAppContext) {
     use muxy_protocol::MetadataEvent;
     let (state, _, panes) = split_state();
@@ -688,7 +688,7 @@ fn a_pane_header_shows_its_folder_unless_the_title_already_does(cx: &mut TestApp
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_narrow_pane_header_cuts_its_folder_before_its_title(cx: &mut TestAppContext) {
     use muxy_protocol::MetadataEvent;
     let (state, _, panes) = split_state();
@@ -731,7 +731,7 @@ fn a_narrow_pane_header_cuts_its_folder_before_its_title(cx: &mut TestAppContext
     assert!(directory(cx) < wide_directory);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn with_pane_headers_off_panes_have_no_header_but_stay_dimmed(cx: &mut TestAppContext) {
     let (state, _, panes) = split_state();
     let (mut boot, _requests) = stub_boot(state);
@@ -746,7 +746,7 @@ fn with_pane_headers_off_panes_have_no_header_but_stay_dimmed(cx: &mut TestAppCo
     assert!(cx.debug_bounds("maximize-pane").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_pane_headers_setting_is_saved(cx: &mut TestAppContext) {
     let (state, _, _) = split_state();
     let (boot, _requests) = stub_boot(state);
@@ -762,7 +762,7 @@ fn the_pane_headers_setting_is_saved(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppContext) {
     let (mut state, tab, panes) = split_state();
     state.set_ratio(tab, &[], 0.15).expect("ratio");
@@ -807,7 +807,7 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -826,7 +826,7 @@ fn only_the_focused_tab_is_underlined(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn only_terminal_panes_get_a_header(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state
@@ -867,7 +867,7 @@ fn starts_in(model: &AppModel, pane: PaneId) -> Vec<u8> {
         .0
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tabs_start_in_the_focused_panes_directory_only_when_configured_and_in_its_project(
     cx: &mut TestAppContext,
 ) {
@@ -918,7 +918,7 @@ fn new_tabs_start_in_the_focused_panes_directory_only_when_configured_and_in_its
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_tab_from_a_tab_window_starts_in_that_windows_pane_directory(cx: &mut TestAppContext) {
     use crate::model::tab_windows::Surface;
     let mut state = state_with_project();
@@ -957,7 +957,7 @@ fn a_new_tab_from_a_tab_window_starts_in_that_windows_pane_directory(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_header_meets_its_terminal_at_every_interface_size(cx: &mut TestAppContext) {
     use muxy_app_core::settings::InterfaceSize;
     for size in [

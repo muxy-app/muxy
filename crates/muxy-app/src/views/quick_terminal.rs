@@ -695,7 +695,7 @@ mod tests {
     use super::hide_for_activation_change;
 
     #[cfg(target_os = "macos")]
-    #[gpui::test]
+    #[muxy_ui::test]
     fn accessibility_clients_read_the_panel_status(cx: &mut muxy_ui::runtime::TestAppContext) {
         use crate::model::tests::{accessibility_tree, connect_local, launch, stub_boot};
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());

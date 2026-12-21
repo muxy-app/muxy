@@ -16,6 +16,13 @@ pub use gpui::{
 };
 pub use gpui_platform::application;
 
+#[doc(hidden)]
+pub use gpui::{MacroActionBuilder, MacroActionData, private};
+
+#[cfg(feature = "test-support")]
+#[doc(hidden)]
+pub use gpui::{ForegroundExecutor, run_test};
+
 #[cfg(feature = "test-support")]
 pub use gpui::{
     ClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent,

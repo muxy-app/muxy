@@ -1,7 +1,7 @@
 use super::*;
 use muxy_app_core::settings::CloseBehavior;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mut TestAppContext) {
     for whole_tab in [false, true] {
         let (mut state, first) = terminal_state();
@@ -62,7 +62,7 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn configured_detach_during_creation_preserves_late_sessions_and_releases_ownership(
     cx: &mut TestAppContext,
 ) {

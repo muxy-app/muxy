@@ -65,7 +65,7 @@ fn sent_since(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_consent(
     cx: &mut TestAppContext,
 ) {
@@ -123,7 +123,7 @@ fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_cons
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = three_tabs();
     let (boot, _requests) = stub_boot(state);
@@ -228,7 +228,7 @@ fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_controls_reject_bad_input_and_leave_tabs_alone(cx: &mut TestAppContext) {
     let (state, [a, ..]) = three_tabs();
     let (boot, _requests) = stub_boot(state);
@@ -273,7 +273,7 @@ fn tab_controls_reject_bad_input_and_leave_tabs_alone(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.state, before));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     let (state, [a, b, _]) = three_tabs();
     let (boot, _requests) = stub_boot(state);
@@ -305,7 +305,7 @@ fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -396,7 +396,7 @@ fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -439,7 +439,7 @@ fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
     assert_eq!(call(&view, cx, "projects.next", json!({})), Ok(Value::Null));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_drive_the_window_and_report_it(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("a tab");
@@ -469,7 +469,7 @@ fn extensions_drive_the_window_and_report_it(cx: &mut TestAppContext) {
     assert_eq!(call(&view, cx, "ui.back", json!({})), Ok(json!(false)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -511,7 +511,7 @@ fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppContext) {
     let (state, _) = three_tabs();
     let (boot, _requests) = stub_boot(state);
@@ -562,7 +562,7 @@ fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppCont
     assert_eq!(count(&view, cx), before + 1);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -626,7 +626,7 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -696,7 +696,7 @@ fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -725,7 +725,7 @@ fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext)
     assert!(info["theme"]["colorScheme"].is_string());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_edit_the_composer_draft(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -749,7 +749,7 @@ fn extensions_edit_the_composer_draft(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert!(model.composer.view.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
     let (state, [a, ..]) = three_tabs();
     let (boot, _requests) = stub_boot(state);
@@ -763,7 +763,7 @@ fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
     assert_eq!(sent_since(&view, cx), ["tab.updated"]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);

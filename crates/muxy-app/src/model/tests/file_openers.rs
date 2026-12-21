@@ -50,7 +50,7 @@ fn chooser(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<muxy_ui::
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
@@ -88,7 +88,7 @@ fn replaced_file_picker_cannot_confirm_the_next_request(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
@@ -184,7 +184,7 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     chooser(&model, cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
@@ -232,7 +232,7 @@ fn file_chooser_revalidates_disabled_extensions_and_closed_sources(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).unwrap();
@@ -296,7 +296,7 @@ fn file_rule_settings_edit_custom_types_and_persist_priority(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn renamed_file_rules_keep_priority_when_replacing_an_existing_pattern(cx: &mut TestAppContext) {
     use crate::model::preferences::Change;
     use muxy_app_core::opener::{FileResolution, resolve_file};

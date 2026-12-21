@@ -20,7 +20,7 @@ use muxy_ui::{
 };
 use std::rc::Rc;
 
-gpui::actions!(composer, [Submit, Insert, Close]);
+muxy_ui::actions!(composer, [Submit, Insert, Close]);
 pub(crate) const PANEL: &str = "builtin:composer";
 pub(crate) const TRANSITION: std::time::Duration = std::time::Duration::from_millis(150);
 

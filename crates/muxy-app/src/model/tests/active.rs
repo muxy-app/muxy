@@ -48,7 +48,7 @@ fn disabled(
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn moving_the_active_tab_reorders_it_without_wrapping_or_crossing_pins(cx: &mut TestAppContext) {
     let (mut state, ids) = tabs(3);
     state
@@ -94,7 +94,7 @@ fn moving_the_active_tab_reorders_it_without_wrapping_or_crossing_pins(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn resizing_and_cycling_panes_from_the_keyboard(cx: &mut TestAppContext) {
     let (state, _) = tabs(1);
     let (boot, _requests) = stub_boot(state);
@@ -163,7 +163,7 @@ fn resizing_and_cycling_panes_from_the_keyboard(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -201,7 +201,7 @@ fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAp
     view.read_with(cx, |model, cx| assert_eq!(page(model, cx), Some(true)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
     let (state, ids) = tabs(2);
     let (boot, _requests) = stub_boot(state);
@@ -276,7 +276,7 @@ fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
     let terminal = [
         ShortcutId::ClearScreen,
@@ -305,7 +305,7 @@ fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
     use crate::views::workspace::{FindNext, NewTab};
@@ -348,7 +348,7 @@ fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) 
     cx.debug_bounds(expected).is_some()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut TestAppContext) {
     use muxy_app_core::settings::SidebarCollapsedStyle;
 
@@ -393,7 +393,7 @@ fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut 
     ));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hovering_a_button_shows_its_shortcut_beside_its_name(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
 

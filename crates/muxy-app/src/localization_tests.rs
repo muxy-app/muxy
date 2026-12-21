@@ -13,7 +13,7 @@ const SOURCES: [&str; 5] = [
 ];
 const MACROS: [&str; 2] = ["tr!(", "tr_key!("];
 
-#[gpui::test]
+#[muxy_ui::test]
 fn ui_translations_follow_language_changes_after_launch(cx: &mut runtime::TestAppContext) {
     use std::collections::HashMap;
     use std::sync::Arc;

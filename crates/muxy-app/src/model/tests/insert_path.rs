@@ -110,7 +110,7 @@ fn typed(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<u8> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_shortcut_lists_the_terminals_folder_and_return_types_the_chosen_path(
     cx: &mut TestAppContext,
 ) {
@@ -153,7 +153,7 @@ fn the_shortcut_lists_the_terminals_folder_and_return_types_the_chosen_path(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_opens_folders_backspace_leaves_them_and_recent_folders_come_first(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -198,7 +198,7 @@ fn tab_opens_folders_backspace_leaves_them_and_recent_folders_come_first(cx: &mu
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn paths_outside_the_terminals_folder_are_absolute_and_spaces_are_quoted(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -216,7 +216,7 @@ fn paths_outside_the_terminals_folder_are_absolute_and_spaces_are_quoted(cx: &mu
     assert_eq!(typed(&requests), b"/etc/");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     terminal(&view, cx).update(cx, |pane, _| {
@@ -240,7 +240,7 @@ fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppCo
     assert_eq!(typed(&requests), b"notes.md", "a bare path needs no quotes");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn escape_and_the_shortcut_close_it_and_turning_recents_off_forgets_choices(
     cx: &mut TestAppContext,
 ) {
@@ -274,7 +274,7 @@ fn escape_and_the_shortcut_close_it_and_turning_recents_off_forgets_choices(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached(cx);
     cx.simulate_keystrokes(ShortcutId::InsertPath.definition().keys[0]);
@@ -305,7 +305,7 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_filter_selects_its_first_row_whatever_was_selected_before(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -318,7 +318,7 @@ fn a_new_filter_selects_its_first_row_whatever_was_selected_before(cx: &mut Test
     assert_eq!(typed(&requests), b"docs/");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_that_ended_meanwhile_gets_nothing_and_remembers_nothing(cx: &mut TestAppContext) {
     use crate::views::terminal::pane::PaneState;
 

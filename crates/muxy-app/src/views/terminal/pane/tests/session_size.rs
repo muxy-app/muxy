@@ -25,7 +25,7 @@ fn moved(x: f32) -> runtime::MouseMoveEvent {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn working_in_a_pane_takes_back_a_size_another_client_changed(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();

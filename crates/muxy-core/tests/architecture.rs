@@ -34,21 +34,19 @@ fn workspace_dependencies_follow_architecture_policy() -> Result<(), String> {
 fn production_dependencies_preserve_client_and_headless_boundaries() -> Result<(), String> {
     let metadata = load_metadata()?;
     let (graph, _) = workspace_graph(&metadata)?;
+    let client_forbidden = &[
+        "muxy-server",
+        "muxy-terminal",
+        "muxy-app",
+        "muxy-ui",
+        "muxy-ui-macros",
+    ];
     let boundaries: &[(&str, &[&str])] = &[
         ("muxy-app", &["muxy-server", "muxy-terminal"]),
-        (
-            "muxy-cli",
-            &["muxy-server", "muxy-terminal", "muxy-app", "muxy-ui"],
-        ),
-        (
-            "muxy-client",
-            &["muxy-server", "muxy-terminal", "muxy-app", "muxy-ui"],
-        ),
-        (
-            "muxy-app-core",
-            &["muxy-server", "muxy-terminal", "muxy-app", "muxy-ui"],
-        ),
-        ("muxy-server", &["muxy-app", "muxy-ui"]),
+        ("muxy-cli", client_forbidden),
+        ("muxy-client", client_forbidden),
+        ("muxy-app-core", client_forbidden),
+        ("muxy-server", &["muxy-app", "muxy-ui", "muxy-ui-macros"]),
         (
             "muxy-mobile",
             &[
@@ -56,6 +54,7 @@ fn production_dependencies_preserve_client_and_headless_boundaries() -> Result<(
                 "muxy-terminal",
                 "muxy-app",
                 "muxy-ui",
+                "muxy-ui-macros",
                 "muxy-app-core",
             ],
         ),
@@ -94,22 +93,13 @@ fn desktop_ui_dependencies_go_through_muxy_ui() -> Result<(), String> {
     let dependencies = app["dependencies"]
         .as_array()
         .ok_or_else(|| "muxy-app has no dependencies array".to_owned())?;
-    let mut direct = Vec::new();
     for dependency in dependencies {
-        if string_field(dependency, "name")?.starts_with("gpui") {
-            direct.push(dependency);
-        }
+        let name = string_field(dependency, "name")?;
+        assert!(
+            !name.starts_with("gpui"),
+            "muxy-app must use muxy-ui instead of depending on {name}: {dependency}"
+        );
     }
-    assert!(
-        matches!(direct.as_slice(), [macros] if macros["name"] == "gpui"
-            && macros["kind"].is_null()
-            && macros["target"].is_null()
-            && macros["rename"].is_null()
-            && macros["optional"] == false
-            && macros["uses_default_features"] == false
-            && macros["features"] == serde_json::json!([])),
-        "only the single unconditional gpui dependency for action and test macros is allowed in muxy-app: {direct:#?}"
-    );
     Ok(())
 }
 

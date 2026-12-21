@@ -35,7 +35,7 @@ fn reconnects(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> bool {
         .any(|work| matches!(work, Work::Connect))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let (mut boot, _, remotes) = boot_with(vec![entry(server, "box")]);
@@ -97,7 +97,7 @@ fn an_updated_remote_switches_servers_only_once_its_terminals_end(cx: &mut TestA
     assert_eq!(restarts(&worker), 0);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn recreated_runtime_ignores_the_previous_install(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let (mut boot, _, _) = boot_with(vec![entry(server, "box")]);

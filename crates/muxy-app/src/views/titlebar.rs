@@ -156,7 +156,7 @@ pub(super) fn actions(
     (bar, width)
 }
 
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[derive(Clone, PartialEq, Debug, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct BeginWindowMove;
 

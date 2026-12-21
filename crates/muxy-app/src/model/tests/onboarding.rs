@@ -30,14 +30,14 @@ fn tour_is_showing(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn launch_opens_the_tour_until_it_is_completed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     assert!(tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), Some(Step::Welcome));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -47,7 +47,7 @@ fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn skipping_closes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, AppModel::finish_onboarding);
@@ -63,7 +63,7 @@ fn skipping_closes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dismissing_leaves_the_tour_open(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, AppModel::dismiss_overlay);
@@ -74,7 +74,7 @@ fn dismissing_leaves_the_tour_open(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_steps_walk_forward_and_back_and_the_last_finishes(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| model.step_onboarding(false, cx));
@@ -94,7 +94,7 @@ fn the_steps_walk_forward_and_back_and_the_last_finishes(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     for target in Step::ALL {
@@ -105,7 +105,7 @@ fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     click(cx, "onboarding-next");
@@ -114,7 +114,7 @@ fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
     assert_eq!(step(&view, cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_tour_comes_back_after_what_opened_over_it_closes(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -159,7 +159,7 @@ fn lose_focus_to_a_button_that_is_gone(view: &Entity<AppModel>, cx: &mut VisualT
     assert_eq!(step(view, cx), Some(Step::Welcome));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_empty_surface_moves_the_window(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let art = cx.debug_bounds("onboarding-art-drag").expect("art");
@@ -174,7 +174,7 @@ fn every_empty_surface_moves_the_window(cx: &mut TestAppContext) {
     assert!(tour_is_showing(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_skip_button_does_not_move_the_window(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let skip = cx.debug_bounds("onboarding-skip").expect("skip");
@@ -187,7 +187,7 @@ fn the_skip_button_does_not_move_the_window(cx: &mut TestAppContext) {
     assert_eq!(moves_begun(&view, cx), 0);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     lose_focus_to_a_button_that_is_gone(&view, cx);
@@ -199,7 +199,7 @@ fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppConte
     assert_eq!(moves_begun(&view, cx), 2);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
@@ -213,7 +213,7 @@ fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppCon
     assert_eq!(step(&view, cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -226,7 +226,7 @@ fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -242,7 +242,7 @@ fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppCon
     assert_eq!(step(&view, cx), Some(Step::Welcome));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_window_can_be_moved_while_the_tour_is_open_but_not_under_another_modal(
     cx: &mut TestAppContext,
 ) {
@@ -256,7 +256,7 @@ fn the_window_can_be_moved_while_the_tour_is_open_but_not_under_another_modal(
     view.read_with(cx, |model, _| assert!(model.window_can_move()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_replays_the_tour(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = settings_tab(boot, cx);
@@ -267,7 +267,7 @@ fn settings_replays_the_tour(cx: &mut TestAppContext) {
     assert_eq!(step(&view, cx), Some(Step::Welcome));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_tour_confirms_the_project_its_button_added(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let directory = tempfile::tempdir().expect("directory");
@@ -296,7 +296,7 @@ fn the_tour_confirms_the_project_its_button_added(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn projects_that_appear_on_their_own_are_not_claimed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let directory = tempfile::tempdir().expect("directory");
@@ -425,7 +425,7 @@ fn settled(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     view.read_with(cx, |model, _| !model.onboarding.installing())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn nothing_installs_until_asked(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
@@ -441,7 +441,7 @@ fn nothing_installs_until_asked(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn installing_sets_up_every_ticked_offer_in_turn(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, AppModel::install_offers);
@@ -456,7 +456,7 @@ fn installing_sets_up_every_ticked_offer_in_turn(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {
@@ -469,7 +469,7 @@ fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     assert_eq!(offer_state(&view, "git", cx), OfferState::Ready);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn one_failed_install_does_not_stop_the_next(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
     view.update(cx, AppModel::install_offers);
@@ -482,7 +482,7 @@ fn one_failed_install_does_not_stop_the_next(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_installed_extension_is_only_enabled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, |_, _| Err("must not download".to_owned()), &["files"]);
     view.update(cx, |model, cx| {
@@ -494,7 +494,7 @@ fn an_installed_extension_is_only_enabled(cx: &mut TestAppContext) {
     assert!(enabled(&view, "files", cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn installs_finish_after_the_tour_has_closed(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {
@@ -581,7 +581,7 @@ fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_the_mobile_step_changes_nothing_on_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     assert!(drain_work(&requests).is_empty());
@@ -590,7 +590,7 @@ fn opening_the_mobile_step_changes_nothing_on_the_server(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -609,7 +609,7 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -634,7 +634,7 @@ fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAp
     assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -648,7 +648,7 @@ fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
     assert!(!wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -670,7 +670,7 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
     assert!(!wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
     let device = DeviceId::from_u128(7);
     let (view, cx, _requests) = at_mobile(cx, access(true, vec![phone(device)]));
@@ -684,7 +684,7 @@ fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_code_answered_after_leaving_the_step_is_thrown_away(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -711,7 +711,7 @@ fn default_key(id: muxy_core::shortcuts::ShortcutId) -> &'static str {
     id.definition().keys[0]
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let art = cx.debug_bounds("onboarding-art-drag").expect("art");
@@ -730,7 +730,7 @@ fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |model, _| model.window_move_cancels) > before);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     for id in [
@@ -747,7 +747,7 @@ fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestApp
     assert_eq!(step(&view, cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     cx.run_until_parked();
@@ -761,7 +761,7 @@ fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppCo
     assert_eq!(step(&view, cx), Some(Step::Agents));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -775,7 +775,7 @@ fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
     assert_eq!(step(&view, cx), Some(Step::Shortcuts));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -790,7 +790,7 @@ fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -803,7 +803,7 @@ fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
     assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -813,7 +813,7 @@ fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppCo
     assert!(!wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refused_access_change_stops_and_shows_its_error(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -833,7 +833,7 @@ fn a_refused_access_change_stops_and_shows_its_error(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_withdraws_the_code_even_with_the_clients_page_open(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update_in(cx, AppModel::show_clients_settings);
@@ -856,7 +856,7 @@ fn leaving_withdraws_the_code_even_with_the_clients_page_open(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -900,7 +900,7 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     view.read_with(cx, |model, _| assert!(!model.client_access.restore_off));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -928,7 +928,7 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
     assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quitting_while_turning_access_on_still_turns_it_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -941,7 +941,7 @@ fn details_of_another_extension(name: &str) -> Result<ExtensionDetails, String> 
     details(&format!("not-{name}"))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_answer_about_another_extension_is_not_installed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -961,7 +961,7 @@ fn an_answer_about_another_extension_is_not_installed(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 0));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_offer_done_earlier_can_be_set_up_again_after_being_disabled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, AppModel::install_offers);
@@ -975,7 +975,7 @@ fn an_offer_done_earlier_can_be_set_up_again_after_being_disabled(cx: &mut TestA
     pump_until(cx, |cx| enabled(&view, "files", cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn replaying_the_tour_sees_extensions_as_they_are_now(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, AppModel::install_offers);
@@ -995,7 +995,7 @@ fn replaying_the_tour_sees_extensions_as_they_are_now(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_install_after_closing_is_not_called_ready(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
     view.update(cx, |model, cx| {
@@ -1014,7 +1014,7 @@ fn a_failed_install_after_closing_is_not_called_ready(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn another_jobs_result_is_told_before_the_next_offer_starts(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &["reader"]);
     view.update(cx, |model, cx| {
@@ -1032,7 +1032,7 @@ fn another_jobs_result_is_told_before_the_next_offer_starts(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_composer_step_shows_the_shortcuts_of_this_keymap(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {

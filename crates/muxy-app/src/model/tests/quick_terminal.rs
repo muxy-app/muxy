@@ -75,7 +75,7 @@ fn linux_recordings_preserve_the_virtual_key_codes_used_by_imported_shortcuts() 
 }
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[muxy_ui::test]
 fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_home());
     let (view, cx) = launch(boot, cx);
@@ -96,7 +96,7 @@ fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide(
     cx: &mut TestAppContext,
 ) {
@@ -130,7 +130,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
     cx: &mut TestAppContext,
 ) {
@@ -200,7 +200,7 @@ fn close_quick_terminal_running(
     model.receive(local(model.servers.local.generation, checked), cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -246,7 +246,7 @@ fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -268,7 +268,7 @@ fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let old = project_id(&state);
@@ -300,7 +300,7 @@ fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let pane = state.prepare_quick_terminal().expect("quick");
@@ -352,7 +352,7 @@ fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -414,7 +414,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -460,7 +460,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -504,7 +504,7 @@ fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     cx: &mut TestAppContext,
 ) {
@@ -543,7 +543,7 @@ fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_local_project(
     cx: &mut TestAppContext,
 ) {
@@ -598,7 +598,7 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
     cx: &mut TestAppContext,
 ) {
@@ -629,7 +629,7 @@ fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
     assert_eq!(saved.window().active_pane, Some(active));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let existing = project_id(&state);

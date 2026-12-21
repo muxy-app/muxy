@@ -1,6 +1,6 @@
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn window_title_follows_the_active_tab_and_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);

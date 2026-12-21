@@ -34,7 +34,7 @@ fn attempt(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_is_never_installed_over_one_from_another_marketplace(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = launch(boot, cx);

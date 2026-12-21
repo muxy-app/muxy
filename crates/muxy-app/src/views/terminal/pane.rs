@@ -59,7 +59,7 @@ pub(crate) enum PaneEvent {
     PathChosen(String),
 }
 
-gpui::actions!(terminal, [CloseFind]);
+muxy_ui::actions!(terminal, [CloseFind]);
 
 const SCROLL_SETTLE: Duration = Duration::from_millis(200);
 const TITLE_HOLD: Duration = Duration::from_millis(500);

@@ -2,7 +2,7 @@ use super::*;
 use muxy_protocol::{ChannelId, InputModes, MetadataEvent};
 use muxy_ui::runtime::{self, MouseButton, point};
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_menu_focuses_the_clicked_split_and_routes_clipboard_actions(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);

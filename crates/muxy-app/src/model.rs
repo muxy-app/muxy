@@ -3771,7 +3771,7 @@ pub(crate) mod tests {
         })
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn exit_before_first_attachment_closes_and_persists_the_tab(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);
@@ -3836,7 +3836,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn disconnected_close_removes_the_tab_and_retries_cleanup_after_reload(
         cx: &mut TestAppContext,
     ) {
@@ -3912,7 +3912,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn connected_close_removes_tab_immediately_and_survives_a_lost_reply(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -3990,7 +3990,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn dismissed_cleanup_failure_stays_dismissed_across_retries_and_clears_on_success(
         cx: &mut TestAppContext,
     ) {
@@ -4038,7 +4038,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnecting_lets_a_pending_cleanup_failure_be_reported_again(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4086,7 +4086,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_status_changes_preserve_the_final_rows_in_the_viewport(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -4158,7 +4158,7 @@ pub(crate) mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn metadata_titles_and_close_confirmation_follow_the_attached_process(cx: &mut TestAppContext) {
         let close = muxy_core::shortcuts::ShortcutId::ClosePane
             .definition()
@@ -4259,7 +4259,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn closing_before_reattachment_checks_metadata_after_switch_and_reconnect(
         cx: &mut TestAppContext,
     ) {
@@ -4347,7 +4347,7 @@ pub(crate) mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_renews_dead_tabs_in_their_folder_and_rejects_stale_connections(
         cx: &mut TestAppContext,
     ) {
@@ -4438,7 +4438,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn a_server_stop_keeps_panes_until_they_start_again_and_an_exit_still_closes(
         cx: &mut TestAppContext,
     ) {
@@ -4541,7 +4541,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn an_unreadable_end_reason_renews_and_a_missing_folder_falls_back_once(
         cx: &mut TestAppContext,
     ) {
@@ -4614,7 +4614,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir(folder);
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_closes_only_the_pane_with_invalid_session_membership(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4658,7 +4658,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_exit_closes_duplicate_and_hidden_panes_preserving_live_splits(
         cx: &mut TestAppContext,
     ) {
@@ -4736,7 +4736,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn ended_sessions_close_their_panes_and_keep_their_saved_output(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4802,7 +4802,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnect_surviving_session_and_failed_end_all_preserve_tabs(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -4885,7 +4885,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn close_during_creation_removes_tab_before_discard_acknowledgement(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);

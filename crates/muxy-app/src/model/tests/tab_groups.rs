@@ -90,7 +90,7 @@ fn first_pane(model: &AppModel, tab: TabId) -> PaneId {
     model.tab(tab).expect("tab").layout.leaves()[0]
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_tab_to_an_edge_opens_it_beside_the_previous_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = state();
     let (view, cx) = open(state, cx);

@@ -1284,7 +1284,7 @@ mod open_failure_tests {
     use super::{Registered, Source};
     use crate::model::tests::{launch, stub_boot};
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn a_tab_that_cannot_open_in_a_missing_project_leaves_nothing_behind(cx: &mut TestAppContext) {
         let root = tempfile::tempdir().expect("directory");
         let folder = root.path().join("project");

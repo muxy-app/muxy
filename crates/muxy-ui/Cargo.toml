@@ -16,6 +16,7 @@ x11 = ["gpui_platform/x11"]
 test-support = ["gpui/test-support", "gpui_platform/test-support", "dep:gpui_platform_apple"]
 
 [dependencies]
+muxy-ui-macros = { path = "../muxy-ui-macros" }
 serde_json.workspace = true
 gpui.workspace = true
 gpui_platform.workspace = true

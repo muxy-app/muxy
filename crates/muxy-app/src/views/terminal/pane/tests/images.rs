@@ -31,7 +31,7 @@ fn frame(pane: &TerminalPane, seq: u64, graphics: muxy_protocol::Graphics) -> Sc
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_frame_that_brings_pixels_is_acknowledged_once_they_can_be_drawn(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();
@@ -71,7 +71,7 @@ fn a_frame_that_brings_pixels_is_acknowledged_once_they_can_be_drawn(cx: &mut Te
     assert_eq!(*acks.borrow(), [1, 4]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_frame_that_arrives_while_pixels_are_converting_waits_for_them(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();
@@ -94,7 +94,7 @@ fn a_frame_that_arrives_while_pixels_are_converting_waits_for_them(cx: &mut Test
     pane.update(cx, |pane, _| assert!(pane.renderer.has_frame(1, 1)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn images_only_history_shows_are_drawn_while_scrolled_back(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();

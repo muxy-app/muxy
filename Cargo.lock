@@ -4629,7 +4629,6 @@ name = "muxy-app"
 version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
- "gpui",
  "image",
  "muxy-app-core",
  "muxy-client",
@@ -4823,6 +4822,7 @@ dependencies = [
  "gpui_platform_macos",
  "image",
  "libloading",
+ "muxy-ui-macros",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
@@ -4842,6 +4842,15 @@ dependencies = [
  "windows-core 0.62.2",
  "x11rb",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "muxy-ui-macros"
+version = "2.0.0-beta-0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

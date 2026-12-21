@@ -28,7 +28,7 @@ fn saved(model: &AppModel) -> Appearance {
     Appearance::load(&model.path.with_file_name("settings.toml")).expect("saved appearance")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -75,7 +75,7 @@ fn sessions_pop_out_beside_a_docked_panel_and_dock_back(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -111,7 +111,7 @@ fn floating_panels_stack_and_the_clicked_one_comes_to_the_front(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -150,7 +150,7 @@ fn a_detached_panel_moves_within_the_window_and_keeps_its_minimum(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_a_floating_panel_drops_it_from_the_stack(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

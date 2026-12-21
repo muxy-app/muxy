@@ -85,7 +85,7 @@ mod tests {
     use muxy_app_core::AppState;
     use muxy_ui::runtime::TestAppContext;
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn about_search_only_offers_configuration_for_preference_results(cx: &mut TestAppContext) {
         for (category, query, editable) in [
             (Category::About, "", false),
@@ -128,7 +128,7 @@ mod tests {
     }
 
     #[cfg(not(windows))]
-    #[gpui::test]
+    #[muxy_ui::test]
     fn about_cancels_shortcut_recording(cx: &mut TestAppContext) {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (model, cx) = launch(boot, cx);

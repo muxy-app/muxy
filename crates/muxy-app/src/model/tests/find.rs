@@ -66,7 +66,7 @@ fn pane<'a>(model: &'a AppModel, cx: &'a runtime::App) -> &'a TerminalPane {
         .read(cx)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_shell(
     cx: &mut TestAppContext,
 ) {

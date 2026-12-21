@@ -58,7 +58,7 @@ fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<Stri
     model.read_with(cx, |model, _| model.extensions.events.sent.take())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = launch(boot, cx);

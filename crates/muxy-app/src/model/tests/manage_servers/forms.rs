@@ -1,6 +1,6 @@
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_changed_known_host_key_is_not_offered_for_trust(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (mut boot, _, _) = boot_with(vec![]);
@@ -32,7 +32,7 @@ fn password_form(host: &str, password: &str) -> ServerFields {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn changed_destination_requires_a_password_on_save(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (boot, _, _) = boot_with(vec![]);
@@ -77,7 +77,7 @@ fn changed_destination_requires_a_password_on_save(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn changed_destination_requires_a_password_on_test(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (boot, _, _) = boot_with(vec![]);
@@ -99,7 +99,7 @@ fn changed_destination_requires_a_password_on_test(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn failed_destination_edit_keeps_the_original_answer(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (boot, _, _) = boot_with(vec![]);

@@ -47,7 +47,7 @@ fn choose(
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = projects::two_projects();
     let old = state.project(first).expect("project").tabs[0].id;
@@ -120,7 +120,7 @@ fn project_layouts_require_confirmation_and_preserve_other_projects(cx: &mut Tes
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_layouts_reject_bad_files_stale_replies_and_failed_saves(cx: &mut TestAppContext) {
     let (state, first, _, _, _) = projects::two_projects();
     let (boot, requests) = stub_boot(state);
@@ -180,7 +180,7 @@ fn project_layouts_reject_bad_files_stale_replies_and_failed_saves(cx: &mut Test
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_layout_commands_survive_restore_and_run_once_even_for_hidden_tabs(
     cx: &mut TestAppContext,
 ) {
@@ -242,7 +242,7 @@ fn project_layout_commands_survive_restore_and_run_once_even_for_hidden_tabs(
     assert_eq!(commands, [b"echo hidden\r".to_vec()]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_layout_replacement_rejects_panes_added_during_confirmation(cx: &mut TestAppContext) {
     let (state, project, _, first_pane, _) = projects::two_projects();
     let (boot, requests) = stub_boot(state);

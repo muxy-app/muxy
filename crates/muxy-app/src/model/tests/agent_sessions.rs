@@ -26,7 +26,7 @@ fn session(model: &AppModel, directory: &std::path::Path) -> Session {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
@@ -76,7 +76,7 @@ fn filters_persist_and_sessions_share_the_panel_host(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, requests) = stub_boot(state_with_project());
@@ -144,7 +144,7 @@ fn resume_is_transactional_and_uses_the_selected_project(cx: &mut TestAppContext
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let state = state_with_project();
@@ -171,7 +171,7 @@ fn background_discovery_does_not_publish_after_hiding(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
     cx: &mut TestAppContext,
 ) {
@@ -231,7 +231,7 @@ fn switching_projects_during_discovery_and_remote_paths_do_not_leak_history(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -263,7 +263,7 @@ fn titlebar_toggle_and_resize_persist_without_saving_during_drag(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContext) {
     use muxy_ui::runtime::Focusable;
     let directory = tempfile::tempdir().expect("directory");
@@ -329,7 +329,7 @@ fn search_is_clickable_and_filters_after_a_project_switch(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_user_shortcut_toggles_the_panel(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.keymap = boot
@@ -351,7 +351,7 @@ fn a_user_shortcut_toggles_the_panel(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn header_moves_pins_and_floats_the_panel(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{AgentSessionsPosition, Appearance};
     let panel = PanelId::new(super::super::agent_sessions::PANEL);

@@ -250,7 +250,7 @@ mod tests {
         assert!(icons.begin_connection_attempt(server, 2, now + Duration::from_secs(31)));
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn project_icons_refresh_cache_and_respect_manual_appearance(cx: &mut TestAppContext) {
         let root = tempfile::tempdir().expect("project directory");
         let path = root.path().join("favicon.png");

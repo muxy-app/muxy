@@ -45,7 +45,7 @@ fn listed(
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -63,7 +63,7 @@ fn the_palette_lists_the_commands_only_a_menu_bar_offered(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -85,7 +85,7 @@ fn the_palette_leaves_out_commands_this_build_cannot_run(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn palette_queries_still_run_the_commands_they_found_first(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -120,7 +120,7 @@ fn menu_actions(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_menu_item_has_a_label_and_a_handler_in_the_workspace(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -140,7 +140,7 @@ fn every_menu_item_has_a_label_and_a_handler_in_the_workspace(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext) {
     use crate::views::menu::{Command, Item};
 
@@ -219,7 +219,7 @@ fn about_menu_is_first_and_only_shown_on_macos() {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext) {
     for already_open in [false, true] {
         let mut state = state_with_project();
@@ -281,7 +281,7 @@ fn about_menu_opens_or_reuses_settings_and_clears_search(cx: &mut TestAppContext
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_menu_preserves_settings_when_opening_is_blocked(cx: &mut TestAppContext) {
     for blocked_by in ["dialog", "quitting", "save"] {
         let mut state = state_with_project();
@@ -322,7 +322,7 @@ fn about_menu_preserves_settings_when_opening_is_blocked(cx: &mut TestAppContext
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
     use crate::model::tabs::OpenTerminal;
     use muxy_app_core::store;
@@ -377,7 +377,7 @@ fn a_failed_save_leaves_the_state_as_it_was(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_commands_are_unavailable_when_no_projects_exist(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

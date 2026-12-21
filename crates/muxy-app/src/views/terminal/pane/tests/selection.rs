@@ -1,7 +1,7 @@
 use super::*;
 use muxy_ui::runtime;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
@@ -63,7 +63,7 @@ fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicks_on_rows_sliding_out_of_view_select_nothing(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {

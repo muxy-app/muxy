@@ -3,7 +3,7 @@ use crate::model::agent_sessions::Entry;
 use muxy_app_core::agent_sessions::Catalog;
 use muxy_ui::ListOffset;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn refresh_keeps_selection_and_scroll_while_changed_files_wait_for_a_batch(
     cx: &mut TestAppContext,
 ) {

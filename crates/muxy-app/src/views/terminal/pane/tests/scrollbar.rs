@@ -39,7 +39,7 @@ fn press(pane: &mut TerminalPane, y: f32, window: &mut Window, cx: &mut Context<
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_the_thumb_scrolls_history_without_selecting_text(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     cx.update(|window, cx| {
@@ -92,7 +92,7 @@ fn dragging_the_thumb_scrolls_history_without_selecting_text(cx: &mut TestAppCon
     pane.update(cx, |pane, cx| assert_eq!(thumb_top(pane, cx), None));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_past_the_loaded_history_asks_for_older_rows(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     let requests = record(&pane, cx, history_request);
@@ -118,7 +118,7 @@ fn dragging_past_the_loaded_history_asks_for_older_rows(cx: &mut TestAppContext)
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_without_history_or_with_a_program_reading_the_wheel_has_no_scrollbar(
     cx: &mut TestAppContext,
 ) {
@@ -143,7 +143,7 @@ fn a_pane_without_history_or_with_a_program_reading_the_wheel_has_no_scrollbar(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn marking_the_pane_uncovered_keeps_history_scrolling_off_while_the_pane_cannot_scroll(
     cx: &mut TestAppContext,
 ) {

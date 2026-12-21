@@ -33,7 +33,7 @@ fn tick(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selection_autoscroll_pages_history_and_extends_after_reply(cx: &mut TestAppContext) {
     let pane = cx.new(|cx| scrollback_pane(10, cx));
     let requests = record(&pane, cx, history_request);
@@ -106,7 +106,7 @@ fn selection_autoscroll_pages_history_and_extends_after_reply(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selection_autoscroll_cancels_with_drag_lifecycle(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     for cancel in 0..6 {

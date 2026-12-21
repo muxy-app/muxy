@@ -73,7 +73,7 @@ mod tests {
     use super::*;
     use muxy_ui::runtime::AppContext;
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn replacement_before_await_preserves_cancellation_and_scope(
         cx: &mut muxy_ui::runtime::TestAppContext,
     ) {

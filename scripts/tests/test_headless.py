@@ -89,7 +89,7 @@ class HeadlessTests(unittest.TestCase):
                     "packages": [package("muxy-cli", "runtime"), package("muxy-server", "runtime"), package("runtime", "protocol", "test-helper"),
                                  package("protocol"), package("test-helper", "protocol"), package("unused")]}
         self.assertEqual(HEADLESS.packages(metadata), ["muxy-cli", "muxy-server", "protocol", "runtime", "test-helper"])
-        for dependency in ["gpui", "muxy-desktop-core"]:
+        for dependency in ["gpui", "muxy-ui-macros", "muxy-desktop-core"]:
             with self.subTest(dependency=dependency):
                 bad = copy.deepcopy(metadata)
                 bad["packages"][2]["dependencies"].append({"name": dependency})

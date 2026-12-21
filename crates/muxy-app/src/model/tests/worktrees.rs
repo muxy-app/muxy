@@ -129,7 +129,7 @@ pub(super) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfil
     (state, root, children, directory)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn sync_prunes_empty_worktrees_without_allowing_tabs_during_reconciliation(
     cx: &mut TestAppContext,
 ) {
@@ -209,7 +209,7 @@ fn sync_prunes_empty_worktrees_without_allowing_tabs_during_reconciliation(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn failed_and_obsolete_worktree_lists_never_prune(cx: &mut TestAppContext) {
     let (state, root, _, _directory) = pruning_fixture();
     let (view, cx, mut sent) = connected(state, cx);
@@ -232,7 +232,7 @@ fn failed_and_obsolete_worktree_lists_never_prune(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn worktree_sync_preserves_tabs_opened_while_it_was_running(cx: &mut TestAppContext) {
     let (state, root, [with_tab, listed, by_path], _directory) = pruning_fixture();
     let mut entries: Vec<_> = [listed, by_path]
@@ -257,7 +257,7 @@ fn worktree_sync_preserves_tabs_opened_while_it_was_running(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn worktree_sync_never_prunes_projects_added_after_the_listing_started(cx: &mut TestAppContext) {
     let (state, root, children, _directory) = pruning_fixture();
     let (view, cx, mut sent) = connected(state, cx);
@@ -347,7 +347,7 @@ fn pruning_preflight_skips_existing_folders_locked_worktrees_history_and_failed_
     assert_eq!(queried, [empty, history, failed]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pruning_uses_remaining_queue_capacity_and_resumes_after_reconciliation(cx: &mut TestAppContext) {
     let (mut state, root, children, _directory) = pruning_fixture();
     while state.project_intent_capacity(ServerId::local()) > 1 {
@@ -440,7 +440,7 @@ fn creation(name: &str) -> muxy_protocol::WorktreeIntent {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_worktree_creation_is_reported_after_moving_elsewhere_and_clears_its_row(
     cx: &mut TestAppContext,
 ) {
@@ -471,7 +471,7 @@ fn a_failed_worktree_creation_is_reported_after_moving_elsewhere_and_clears_its_
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_finished_worktree_leaves_an_unrelated_overlay_open(cx: &mut TestAppContext) {
     let (state, root) = registered_current_project();
     let (view, cx, _sent) = connected(state, cx);
@@ -496,7 +496,7 @@ fn a_finished_worktree_leaves_an_unrelated_overlay_open(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn removal_after_merge_reaches_its_confirmation_after_unrelated_interactions(
     cx: &mut TestAppContext,
 ) {
@@ -589,7 +589,7 @@ fn prepare_merge_removal(
     expected
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn merge_removal_waits_for_another_confirmation_and_still_requires_approval(
     cx: &mut TestAppContext,
 ) {
@@ -661,7 +661,7 @@ fn merge_removal_waits_for_another_confirmation_and_still_requires_approval(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn disconnect_discards_a_merge_removal_waiting_for_confirmation(cx: &mut TestAppContext) {
     use muxy_protocol::{GitAction, GitReply, GitRequest};
     let (mut state, root, [worktree, _, _], _directory) = pruning_fixture();
@@ -687,7 +687,7 @@ fn disconnect_discards_a_merge_removal_waiting_for_confirmation(cx: &mut TestApp
     assert!(!view.read_with(cx, |model, _| model.worktree_removing(worktree)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 #[allow(
     clippy::too_many_lines,
     reason = "Exercise both orders, switching, and removal on one switcher"
@@ -819,7 +819,7 @@ fn switcher_row(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mut TestAppContext) {
     let (state, root, [selected, removed, _], directory) = pruning_fixture();
     let (view, cx, _sent) = connected(state, cx);
@@ -907,7 +907,7 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_reaches_the_branch_chooser_and_stays_inside_it(cx: &mut TestAppContext) {
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
@@ -934,7 +934,7 @@ fn tab_reaches_the_branch_chooser_and_stays_inside_it(cx: &mut TestAppContext) {
     press(&view, cx, "shift-tab", "chooser");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppContext) {
     let (mut state, root, _, _directory) = pruning_fixture();
     state.select_project(root).expect("project");
@@ -957,7 +957,7 @@ fn a_new_branch_form_ignores_the_location_it_does_not_show(cx: &mut TestAppConte
     assert_eq!(focused, Some("branch"));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_worktrees(
     cx: &mut TestAppContext,
 ) {
@@ -996,7 +996,7 @@ fn new_worktree_shortcut_branches_from_the_parent_and_skips_projects_without_wor
     assert_eq!(form(&view, cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_worktree_shortcut_skips_a_folder_git_reports_is_not_a_repository(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (view, cx, _sent) = connected(state, cx);
@@ -1007,7 +1007,7 @@ fn new_worktree_shortcut_skips_a_folder_git_reports_is_not_a_repository(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_worktree_form_stays_closed_when_the_parent_is_no_longer_a_repository(
     cx: &mut TestAppContext,
 ) {

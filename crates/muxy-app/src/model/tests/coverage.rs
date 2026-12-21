@@ -33,7 +33,7 @@ fn terminal_scroll_shown(model: &mut AppModel, pane: PaneId, cx: &mut Context<Ap
     model.grids[&pane].view.read(cx).native_visible
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_layer_hides_terminal_scroll_and_blocks_pane_drag(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update(cx, |model, cx| {
@@ -63,7 +63,7 @@ fn every_layer_hides_terminal_scroll_and_blocks_pane_drag(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_floating_composer_covers_the_workspace(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update_in(cx, |model, window, cx| {
@@ -77,7 +77,7 @@ fn the_floating_composer_covers_the_workspace(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_panel_composer_covers_only_its_rectangle(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update_in(cx, |model, window, cx| {
@@ -215,7 +215,7 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn overlays_mark_exactly_when_their_variant_says(cx: &mut TestAppContext) {
     let (state, project) = git::registered_current_project();
     let (boot, _requests) = stub_boot(state);

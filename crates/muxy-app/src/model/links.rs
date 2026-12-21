@@ -375,7 +375,7 @@ impl AppModel {
 }
 
 #[cfg(test)]
-#[gpui::test]
+#[muxy_ui::test]
 fn closed_opener_channel_reports_failure(cx: &mut runtime::TestAppContext) {
     use super::tests::{launch, state_with_home, stub_boot};
 

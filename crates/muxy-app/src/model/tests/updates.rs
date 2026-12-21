@@ -6,7 +6,7 @@ fn ready(model: &mut AppModel) {
     model.updates.ready = Some(crate::updater::PreparedUpdate::fixture());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn update_confirmation_cancels_or_flushes_before_stopping_the_server(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -53,7 +53,7 @@ fn update_confirmation_cancels_or_flushes_before_stopping_the_server(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn failed_server_shutdown_retains_update_tabs_and_retry(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -92,7 +92,7 @@ fn failed_server_shutdown_retains_update_tabs_and_retry(cx: &mut TestAppContext)
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn update_waits_for_attaches_and_refuses_to_stop_when_saving_fails(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -121,7 +121,7 @@ fn update_waits_for_attaches_and_refuses_to_stop_when_saving_fails(cx: &mut Test
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn incompatible_update_waits_and_can_be_cancelled_without_shutdown(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -169,7 +169,7 @@ fn incompatible_update_waits_and_can_be_cancelled_without_shutdown(cx: &mut Test
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn ending_sessions_requires_a_second_explicit_confirmation(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -208,7 +208,7 @@ fn ending_sessions_requires_a_second_explicit_confirmation(cx: &mut TestAppConte
     )));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn scheduled_install_uses_atomic_idle_check_and_resumes_waiting_if_busy(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -250,7 +250,7 @@ fn scheduled_install_uses_atomic_idle_check_and_resumes_waiting_if_busy(cx: &mut
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn only_update_notifications_reconnect_other_clients_and_queue_new_terminals(
     cx: &mut TestAppContext,
 ) {
@@ -333,7 +333,7 @@ fn only_update_notifications_reconnect_other_clients_and_queue_new_terminals(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn explicit_stop_does_not_reconnect_when_another_client_announces_an_update(
     cx: &mut TestAppContext,
 ) {

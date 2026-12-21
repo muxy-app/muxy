@@ -103,7 +103,7 @@ fn agents(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext,
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, home_pane] = fixture.panes;
@@ -201,7 +201,7 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
     cx: &mut TestAppContext,
 ) {
@@ -266,7 +266,7 @@ fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update_in(cx, |model, window, cx| {
@@ -292,7 +292,7 @@ fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -328,7 +328,7 @@ fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppCon
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, home_pane] = fixture.panes;
@@ -411,7 +411,7 @@ fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_active_card_prefers_the_focused_session_in_a_split_tab(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -440,7 +440,7 @@ fn the_active_card_prefers_the_focused_session_in_a_split_tab(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_active_card_follows_a_mirrored_session_from_another_tab(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -473,7 +473,7 @@ fn the_active_card_follows_a_mirrored_session_from_another_tab(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
     cx: &mut TestAppContext,
 ) {
@@ -538,7 +538,7 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -568,7 +568,7 @@ fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut T
     }));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -640,7 +640,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut TestAppContext) {
     use muxy_app_core::settings::ComposerPresentation;
     use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
@@ -710,7 +710,7 @@ fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn appearance_merges_keep_the_panel_host_in_sync_with_another_windows_dock_choice(
     cx: &mut TestAppContext,
 ) {
@@ -736,7 +736,7 @@ fn appearance_merges_keep_the_panel_host_in_sync_with_another_windows_dock_choic
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     cx.simulate_resize(size(px(500.0), px(400.0)));
@@ -777,7 +777,7 @@ fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update_in(cx, |model, window, cx| {
@@ -830,7 +830,7 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
     assert!((width - 380.0).abs() < 0.5, "moving keeps the size");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -876,7 +876,7 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     let local = ServerId::local();
@@ -961,7 +961,7 @@ fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext)
     assert_eq!(glyphs[0], glyphs[1], "status glyphs keep one size");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -987,7 +987,7 @@ fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [_, _, _, home_pane] = fixture.panes;
@@ -1023,7 +1023,7 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -1058,7 +1058,7 @@ fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, _, home_pane] = fixture.panes;
@@ -1094,7 +1094,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let local = ServerId::local();
@@ -1165,7 +1165,7 @@ fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
     assert_eq!(order(&view, cx), before, "reading the finish moves nothing");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn worktree_rows_expose_their_own_agent_counts(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -1272,7 +1272,7 @@ fn show_tab(view: &Entity<AppModel>, cx: &mut VisualTestContext, shown: &str) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn background_tabs_join_their_host_in_tab_bar_order(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, ..] = fixture.panes;
@@ -1321,7 +1321,7 @@ fn background_tabs_join_their_host_in_tab_bar_order(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn background_tabs_open_with_the_input_or_command_their_server_gives(cx: &mut TestAppContext) {
     use crate::boot::Work;
     use crate::model::agents_panel::hidden_key;
@@ -1418,7 +1418,7 @@ fn background_tabs_open_with_the_input_or_command_their_server_gives(cx: &mut Te
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_switch_from_another_project_waits_for_the_host_and_is_rechecked(cx: &mut TestAppContext) {
     use crate::boot::Work;
     use crate::model::agents_panel::hidden_key;

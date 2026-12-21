@@ -39,7 +39,7 @@ fn claims(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Vec<u64>> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -87,7 +87,7 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     cx: &mut TestAppContext,
 ) {
@@ -166,7 +166,7 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     cx: &mut TestAppContext,
 ) {
@@ -215,7 +215,7 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);

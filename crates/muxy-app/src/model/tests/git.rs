@@ -13,7 +13,7 @@ pub(super) fn registered_current_project() -> (AppState, ProjectId) {
     (state, project)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut TestAppContext) {
     let (state, _, _, _, _) = two_projects();
     let project = state.current_project_id().expect("project");
@@ -43,7 +43,7 @@ fn git_refreshes_coalesce_and_disconnected_mutations_are_not_queued(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestAppContext) {
     let (state, first, second, _, _) = two_projects();
     let (boot, _) = stub_boot(state);
@@ -105,7 +105,7 @@ fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 #[allow(
     clippy::too_many_lines,
     reason = "Exercise approval, submission, and persistence in one form lifecycle"
@@ -264,7 +264,7 @@ fn check_form_cycle(cx: &mut VisualTestContext, first: &'static str, controls: &
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -314,7 +314,7 @@ fn tab_cycles_enabled_controls_in_ssh_and_pair_forms(cx: &mut TestAppContext) {
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, _requests) = stub_boot(state);

@@ -2,7 +2,7 @@ use super::*;
 use crate::model::project_icons;
 use muxy_protocol::ErrorCode;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo(
     cx: &mut TestAppContext,
 ) {
@@ -40,7 +40,7 @@ fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it(cx: &mut TestAppContext) {
     let (state, _, _, _, _) = two_projects();
     let (boot, requests) = stub_boot(state);
@@ -87,7 +87,7 @@ fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let project = ProjectId::new();
@@ -172,7 +172,7 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn one_x_projects_join_the_running_app_and_keep_what_is_there(cx: &mut TestAppContext) {
     let legacy = tempfile::tempdir().expect("1.x folder");
     let first = tempfile::tempdir().expect("first folder");
@@ -254,7 +254,7 @@ pub(super) fn two_projects() -> (AppState, ProjectId, ProjectId, PaneId, PaneId)
     (state, first, second, first_pane, second_pane)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, second_pane) = two_projects();
     let first_session = SessionId::new(41).expect("session");
@@ -292,7 +292,7 @@ fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     cx: &mut TestAppContext,
 ) {
@@ -319,7 +319,7 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = two_projects();
     let session = SessionId::new(61).expect("session");
@@ -347,7 +347,7 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn deleting_home_manually_leaves_no_projects(cx: &mut TestAppContext) {
     let state = state_with_home();
     let home = home_project(&state).id;
@@ -366,7 +366,7 @@ fn deleting_home_manually_leaves_no_projects(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = two_projects();
     let session = SessionId::new(71).expect("session");
@@ -408,7 +408,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn missing_folder_hides_its_terminal_until_refresh_finds_it_again(cx: &mut TestAppContext) {
     let directory = std::env::temp_dir().join(format!("muxy-project-status-{}", ProjectId::new()));
     std::fs::create_dir(&directory).expect("mkdir");
@@ -443,7 +443,7 @@ fn missing_folder_hides_its_terminal_until_refresh_finds_it_again(cx: &mut TestA
     std::fs::remove_dir(&directory).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, second_pane) = two_projects();
     let first_session = SessionId::new(81).expect("session");
@@ -466,7 +466,7 @@ fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn removal_save_failure_keeps_projects_and_never_discards(cx: &mut TestAppContext) {
     let (mut state, first, _, first_pane, _) = two_projects();
     state
@@ -491,7 +491,7 @@ fn removal_save_failure_keeps_projects_and_never_discards(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-open-project-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
@@ -532,7 +532,7 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn command_o_on_another_spelling_of_a_saved_folder_opens_a_tab_there(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-open-project-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
@@ -564,7 +564,7 @@ fn command_o_on_another_spelling_of_a_saved_folder_opens_a_tab_there(cx: &mut Te
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-folder-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
@@ -635,7 +635,7 @@ fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppC
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_project_whose_folder_name_is_not_text_opens_like_any_other(cx: &mut TestAppContext) {
     use std::os::unix::ffi::OsStringExt;
     let odd = PathBuf::from(std::ffi::OsString::from_vec(b"/srv/caf\xe9 \xff".to_vec()));
@@ -654,7 +654,7 @@ fn a_project_whose_folder_name_is_not_text_opens_like_any_other(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-launch-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Shared")).expect("mkdir");
@@ -699,7 +699,7 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("temporary folder");
     let existing = root.path().join("Existing");
@@ -768,7 +768,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn creating_a_project_folder_requires_the_explicit_create_confirmation(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-create-project-{}", ProjectId::new()));
     std::fs::create_dir_all(&root).expect("root");
@@ -807,7 +807,7 @@ fn creating_a_project_folder_requires_the_explicit_create_confirmation(cx: &mut 
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut TestAppContext) {
     let (mut state, first, _, _, _) = two_projects();
     state.rename_project(first, "Removed").expect("rename");
@@ -848,7 +848,7 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("temporary folder");
     let mut state = AppState::bootstrap().expect("state");

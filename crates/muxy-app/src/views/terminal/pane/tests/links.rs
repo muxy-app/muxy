@@ -35,7 +35,7 @@ fn history_page(terminal: &mut muxy_terminal::Terminal, size: Size) -> HistoryPa
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_click_opens_osc8_links_after_scrolling_into_history(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let opened = record(&pane, cx, |event| match event {

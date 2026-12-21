@@ -45,7 +45,7 @@ fn reconnect(model: &mut AppModel, sessions: &[SessionId], cx: &mut Context<AppM
     model.sync_visible(cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn renaming_a_tab_names_its_sessions_and_clears_only_what_the_server_took(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);

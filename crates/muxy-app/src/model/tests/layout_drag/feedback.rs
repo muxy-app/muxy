@@ -11,7 +11,7 @@ fn listed(model: &AppModel) -> Vec<TabId> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_dragged_pane_shows_its_chip_and_drop_place_from_its_first_move(cx: &mut TestAppContext) {
     let (state, [tab, _], [_, _, c, _]) = state();
     let (boot, _requests) = stub_boot(state);
@@ -46,7 +46,7 @@ fn a_dragged_pane_shows_its_chip_and_drop_place_from_its_first_move(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_drag_chip_goes_away_when_its_drag_is_cancelled(cx: &mut TestAppContext) {
     let (state, [_, _], [a, _, _, _]) = state();
     let (boot, _requests) = stub_boot(state);
@@ -63,7 +63,7 @@ fn a_drag_chip_goes_away_when_its_drag_is_cancelled(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn right_clicking_a_pane_header_opens_that_panes_menu(cx: &mut TestAppContext) {
     let (state, [_, _], [_, b, _, _]) = state();
     let (boot, _requests) = stub_boot(state);
@@ -83,7 +83,7 @@ fn right_clicking_a_pane_header_opens_that_panes_menu(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_dragged_tab_trades_places_only_past_its_neighbors_middle(cx: &mut TestAppContext) {
     let (state, [a, b], _) = state();
     let (boot, _requests) = stub_boot(state);
@@ -129,7 +129,7 @@ fn a_dragged_tab_trades_places_only_past_its_neighbors_middle(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_spot_inside_the_tab_marks_where_a_dragged_pane_would_land(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -174,7 +174,7 @@ fn every_spot_inside_the_tab_marks_where_a_dragged_pane_would_land(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut TestAppContext) {
     let (state, [a, b], _) = state();
     let (boot, _requests) = stub_boot(state);
@@ -203,7 +203,7 @@ fn a_tab_dropped_where_nothing_changes_marks_its_own_place_and_stays(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pressing_a_tab_keeps_spinners_turning_until_the_tab_lifts(cx: &mut TestAppContext) {
     let (state, [a, _], _) = state();
     let (boot, _requests) = stub_boot(state);
@@ -228,7 +228,7 @@ fn pressing_a_tab_keeps_spinners_turning_until_the_tab_lifts(cx: &mut TestAppCon
     assert!(!hidden(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_releasing_inside_a_tab_clears_its_click_before_the_next_press(
     cx: &mut TestAppContext,
 ) {
@@ -267,7 +267,7 @@ fn shell_drag_releasing_inside_a_tab_clears_its_click_before_the_next_press(
     assert_eq!(view.read_with(cx, |model, _| listed(model).len()), 3);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_clamped_divider_keeps_the_hovered_headers_actions_clear_of_the_drag_handle(
     cx: &mut TestAppContext,
 ) {

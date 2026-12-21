@@ -63,7 +63,7 @@ fn set_rail_item(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.read_with(cx, |model, _| {
@@ -108,7 +108,7 @@ fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn turning_the_rail_off_moves_its_items_to_the_top_bar(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -135,7 +135,7 @@ fn turning_the_rail_off_moves_its_items_to_the_top_bar(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rail_items_change_at_runtime_and_the_toggle_follows(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, AppModel::toggle_rail);

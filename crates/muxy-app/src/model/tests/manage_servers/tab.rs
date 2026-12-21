@@ -21,7 +21,7 @@ pub(super) fn tab_window(
     (view, cx, path, remotes)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppContext) {
     let devbox = ServerId::new();
     let (view, cx, _, _) = tab_window(vec![grouped(devbox, "devbox", None)], cx);
@@ -76,7 +76,7 @@ fn manage_servers_in_the_popover_opens_settings_at_servers(cx: &mut TestAppConte
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_a_server_keeps_its_tabs_and_connection(cx: &mut TestAppContext) {
     let (remote, project) = (ServerId::new(), ProjectId::new());
     let (view, cx, path, _) = tab_window(vec![grouped(remote, "devbox", None)], cx);
@@ -109,7 +109,7 @@ fn hiding_a_server_keeps_its_tabs_and_connection(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn searching_settings_finds_the_servers_page(cx: &mut TestAppContext) {
     let (view, cx, _, _) = tab_window(Vec::new(), cx);
     cx.update(|window, cx| view.update(cx, |model, cx| model.open_settings(window, cx)));
@@ -138,7 +138,7 @@ fn shown_page(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<Cat
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     let (api, db, devbox) = (ServerId::new(), ServerId::new(), ServerId::new());
     let (view, cx, path, _) = tab_window(
@@ -183,7 +183,7 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
     assert_eq!(groups(&path), [in_group("api", "Production")]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut TestAppContext) {
     let (api, db, devbox) = (ServerId::new(), ServerId::new(), ServerId::new());
     let (view, cx, path, _) = tab_window(
@@ -225,7 +225,7 @@ fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);
@@ -260,7 +260,7 @@ fn disconnect_from_the_server_menu_cancels_a_waiting_startup_retry(cx: &mut Test
     assert!(matches!(worker.try_recv(), Ok((_, Work::Connect))));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_disconnected_server_waits_for_connect_or_its_project(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);
@@ -298,7 +298,7 @@ fn a_disconnected_server_waits_for_connect_or_its_project(cx: &mut TestAppContex
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_search_takes_typing_and_drops_hidden_servers_from_the_selection(cx: &mut TestAppContext) {
     let (api, db) = (ServerId::new(), ServerId::new());
     let (view, cx, _, _) = tab_window(
@@ -323,7 +323,7 @@ fn the_search_takes_typing_and_drops_hidden_servers_from_the_selection(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn disconnecting_a_connecting_server_tells_its_worker(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (view, cx, _, remotes) = tab_window(vec![grouped(remote, "box", None)], cx);
@@ -341,7 +341,7 @@ fn disconnecting_a_connecting_server_tells_its_worker(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_open_on_this_computer_from_another_computers_project(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (view, cx, _, _) = tab_window(vec![grouped(remote, "box", None)], cx);

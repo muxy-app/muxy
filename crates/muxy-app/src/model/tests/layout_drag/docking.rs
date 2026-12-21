@@ -22,7 +22,7 @@ fn drag_to(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn outer_edge_gesture_makes_three_columns_instead_of_splitting_one_pane(cx: &mut TestAppContext) {
     let (state, [tab, _], [a, b, c, _]) = state();
     let (mut boot, _requests) = stub_boot(state);
@@ -54,7 +54,7 @@ fn outer_edge_gesture_makes_three_columns_instead_of_splitting_one_pane(cx: &mut
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn stale_plans_cancel_if_the_tree_or_window_geometry_changes(cx: &mut TestAppContext) {
     for resize in [false, true] {
         let (state, [tab, _], [a, _, c, _]) = state();
@@ -86,7 +86,7 @@ fn stale_plans_cancel_if_the_tree_or_window_geometry_changes(cx: &mut TestAppCon
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_panes_title_handle_moves_it_without_command_and_empty_header_only_focuses(
     cx: &mut TestAppContext,
 ) {

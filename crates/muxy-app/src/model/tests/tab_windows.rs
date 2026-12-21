@@ -15,7 +15,7 @@ fn windows(cx: &mut VisualTestContext) -> usize {
     cx.update(|_, cx| cx.windows().len())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tab_moves_into_its_own_window_and_back(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -46,7 +46,7 @@ fn a_tab_moves_into_its_own_window_and_back(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tab_window_answers_for_its_own_tab_and_pane(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -76,7 +76,7 @@ fn a_tab_window_answers_for_its_own_tab_and_pane(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_a_tab_window_closes_its_tab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -98,7 +98,7 @@ fn closing_a_tab_window_closes_its_tab(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -132,7 +132,7 @@ fn terminals_change_project_only_on_servers_that_can_follow(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pane_menu_moves_a_pane_into_a_new_tab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -184,7 +184,7 @@ fn release(cx: &mut VisualTestContext, position: Point<runtime::Pixels>) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_pane_onto_a_tab_cell_makes_it_a_tab_beside_that_tab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -223,7 +223,7 @@ fn dragging_a_pane_onto_a_tab_cell_makes_it_a_tab_beside_that_tab(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_tab_out_of_the_window_opens_it_in_its_own(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -244,7 +244,7 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_its_own(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_move_the_server_refuses_puts_the_terminal_back(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -308,7 +308,7 @@ fn a_move_the_server_refuses_puts_the_terminal_back(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_still_starting_keeps_its_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -333,7 +333,7 @@ fn a_terminal_still_starting_keeps_its_project(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_two_panes_show_moves_only_with_both(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -364,7 +364,7 @@ fn a_terminal_two_panes_show_moves_only_with_both(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_moves_again_only_once_its_server_answered(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -393,7 +393,7 @@ fn a_terminal_moves_again_only_once_its_server_answered(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_move_whose_answer_timed_out_is_sent_again_once(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -444,7 +444,7 @@ fn a_move_whose_answer_timed_out_is_sent_again_once(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_detached_window_moves_from_its_empty_header_and_drags_only_from_its_title_handle(
     cx: &mut TestAppContext,
 ) {
@@ -510,7 +510,7 @@ fn a_detached_window_moves_from_its_empty_header_and_drags_only_from_its_title_h
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_pane_out_to_detach_works_from_its_title_handle_not_empty_header(
     cx: &mut TestAppContext,
 ) {
@@ -566,7 +566,7 @@ fn dragging_a_pane_out_to_detach_works_from_its_title_handle_not_empty_header(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dragging_a_detached_windows_titlebar_moves_it_without_reattach_feedback(
     cx: &mut TestAppContext,
 ) {
@@ -600,7 +600,7 @@ fn dragging_a_detached_windows_titlebar_moves_it_without_reattach_feedback(
     release(&mut window, bar.center() + point(px(20.0), px(20.0)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_split_ignores_other_windows_and_ends_on_lost_release(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = project_id(&state);
@@ -733,18 +733,18 @@ fn abandon_resize(cx: &mut TestAppContext, end: ResizeEnd) {
     other.simulate_keystrokes("escape");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_deactivation_saves_the_resize_and_frees_the_other_window(cx: &mut TestAppContext) {
     abandon_resize(cx, ResizeEnd::MainDeactivated);
     abandon_resize(cx, ResizeEnd::DetachedDeactivated);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_closing_the_resizing_window_frees_the_main_window(cx: &mut TestAppContext) {
     abandon_resize(cx, ResizeEnd::DetachedClosed);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shell_drag_another_windows_deactivation_preserves_the_resize_until_release(
     cx: &mut TestAppContext,
 ) {
