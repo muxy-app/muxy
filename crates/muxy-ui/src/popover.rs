@@ -390,23 +390,40 @@ pub fn left_origin(
     )
 }
 
+const DROPDOWN_GAP: Pixels = px(4.0);
+const VIEWPORT_MARGIN: Pixels = px(8.0);
+
+pub(crate) fn dropdown_max_height(
+    anchor: Bounds<Pixels>,
+    viewport: Size<Pixels>,
+    minimum: Pixels,
+) -> Pixels {
+    let below = viewport.height - VIEWPORT_MARGIN - anchor.bottom() - DROPDOWN_GAP;
+    if below >= minimum {
+        return below;
+    }
+    let above = anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN;
+    above.max(below).max(px(0.0))
+}
+
 pub fn dropdown_origin(
     anchor: Bounds<Pixels>,
     panel: Size<Pixels>,
     viewport: Size<Pixels>,
 ) -> Point<Pixels> {
-    let left = if anchor.left() + panel.width > viewport.width - px(8.0) {
+    let left = if anchor.left() + panel.width > viewport.width - VIEWPORT_MARGIN {
         anchor.right() - panel.width
     } else {
         anchor.left()
     };
-    let below = anchor.bottom() + px(4.0);
-    let above = anchor.top() - panel.height - px(4.0);
-    let top = if below + panel.height > viewport.height - px(8.0) && above >= px(8.0) {
-        above
-    } else {
-        below
-    };
+    let below = anchor.bottom() + DROPDOWN_GAP;
+    let above = anchor.top() - panel.height - DROPDOWN_GAP;
+    let top =
+        if below + panel.height > viewport.height - VIEWPORT_MARGIN && above >= VIEWPORT_MARGIN {
+            above
+        } else {
+            below
+        };
     clamp_to_viewport(point(left, top), panel, viewport)
 }
 
@@ -418,12 +435,12 @@ pub fn clamp_to_viewport(
     point(
         origin
             .x
-            .max(px(8.0))
-            .min((viewport.width - panel.width - px(8.0)).max(px(8.0))),
+            .max(VIEWPORT_MARGIN)
+            .min((viewport.width - panel.width - VIEWPORT_MARGIN).max(VIEWPORT_MARGIN)),
         origin
             .y
-            .max(px(8.0))
-            .min((viewport.height - panel.height - px(8.0)).max(px(8.0))),
+            .max(VIEWPORT_MARGIN)
+            .min((viewport.height - panel.height - VIEWPORT_MARGIN).max(VIEWPORT_MARGIN)),
     )
 }
 

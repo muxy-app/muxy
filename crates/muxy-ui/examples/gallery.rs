@@ -10,7 +10,9 @@ use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
-use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab};
+use muxy_ui::picker::{
+    DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
+};
 use muxy_ui::popover::{self, Popover, PopoverAnchor};
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
@@ -679,6 +681,7 @@ impl Gallery {
                 Metrics::of_window(window),
                 cx,
             )
+            .with_dropdown_anchor(self.branch_anchor.clone(), DropdownWidth::Natural)
         });
         self.branches(&picker, cx);
         cx.subscribe_in(

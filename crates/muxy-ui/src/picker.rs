@@ -42,6 +42,12 @@ pub enum PickerPresentation {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DropdownWidth {
+    Natural,
+    MatchTrigger,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerFooterStyle {
     Standard,
     Compact,
@@ -725,6 +731,7 @@ pub struct Picker {
     focused: bool,
     can_navigate_back: bool,
     scope: Option<SharedString>,
+    dropdown: Option<(popover::PopoverAnchor, DropdownWidth)>,
     scrollbar_drag: Option<Pixels>,
     _subscriptions: Vec<Subscription>,
 }
@@ -741,8 +748,7 @@ impl Picker {
     fn query_style(config: &PickerConfig, theme: &Theme, metrics: Metrics) -> InputStyle {
         let mut style = InputStyle::field(theme, &metrics);
         if config.presentation == PickerPresentation::Modal && !config.compact {
-            style.font_size = metrics.font_title_large();
-            style.line_height = metrics.scaled(22.0);
+            style.font_size = metrics.font_headline();
         }
         style.selection = theme.accent.opacity(0.23);
         style
@@ -789,9 +795,20 @@ impl Picker {
             focused: false,
             can_navigate_back: false,
             scope: None,
+            dropdown: None,
             scrollbar_drag: None,
             _subscriptions: vec![subscription],
         }
+    }
+
+    #[must_use]
+    pub fn with_dropdown_anchor(
+        mut self,
+        anchor: popover::PopoverAnchor,
+        width: DropdownWidth,
+    ) -> Self {
+        self.dropdown = Some((anchor, width));
+        self
     }
 
     pub fn input(&self) -> Entity<TextInput> {
@@ -1045,7 +1062,39 @@ impl Picker {
         }
     }
 
-    fn fitted_height(&self, mut layout: PickerLayout) -> f32 {
+    fn geometry(&self, layout: PickerLayout, window: &Window) -> PickerGeometry {
+        let viewport = window.viewport_size();
+        let mut metrics = PickerMetrics::default().scaled(self.metrics);
+        let mut width = self.config.width.map(|width| self.metrics.scaled(width));
+        if let Some((anchor, mode)) = &self.dropdown
+            && let Some(bounds) = anchor.get()
+        {
+            if *mode == DropdownWidth::MatchTrigger {
+                width = Some(bounds.size.width);
+            }
+            let available =
+                popover::dropdown_max_height(bounds, viewport, px(self.fitted_height(layout, &[])));
+            metrics.popover_height = metrics.popover_height.min(f32::from(available));
+        }
+        let mut geometry = metrics.resolve(
+            self.config.presentation,
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+        );
+        if let Some(width) = width {
+            geometry.width = f32::from(width)
+                .min((f32::from(viewport.width) - metrics.viewport_margin * 2.0).max(0.0));
+        }
+        if self.config.compact {
+            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(260.0)));
+        }
+        geometry.height = self
+            .fitted_height(layout, self.state.items())
+            .min(geometry.height);
+        geometry
+    }
+
+    fn fitted_height(&self, mut layout: PickerLayout, items: &[PickerItem]) -> f32 {
         if self.config.footer_style == PickerFooterStyle::Compact {
             layout.footer_height = 29.0;
         }
@@ -1053,7 +1102,7 @@ impl Picker {
         let logical_height = content_height(
             layout,
             self.config.tabs.len(),
-            self.state.items(),
+            items,
             self.state.status(),
             has_footer,
         );
@@ -1255,7 +1304,7 @@ impl Picker {
                                 },
                             ))
                     });
-                let show_checkmark = row.selection_style == PickerSelectionStyle::Checkmark;
+                let checked = saved && row.selection_style == PickerSelectionStyle::Checkmark;
                 if marked {
                     content = content.child(
                         div()
@@ -1268,13 +1317,9 @@ impl Picker {
                             .bg(accent),
                     );
                 }
-                if show_checkmark && saved {
-                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
-                } else if let Some(leading) = &row.leading {
+                if let Some(leading) = &row.leading {
                     content =
                         content.child(Self::render_leading(leading, self.theme.fg_muted, metrics));
-                } else if show_checkmark {
-                    content = content.child(div().w(metrics.icon_md()).flex_none());
                 }
                 content = content.child(
                     h_flex()
@@ -1385,12 +1430,19 @@ impl Picker {
                             .child(div().min_w(px(0.)).truncate().child(badge)),
                     );
                 }
+                if checked {
+                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
+                }
                 let mut hidden_actions = Vec::new();
                 if !row.actions.is_empty() {
                     let mut actions = h_flex()
                         .absolute()
                         .top_0()
-                        .right(row_inset)
+                        .right(if checked {
+                            row_inset + metrics.icon_md() + metrics.spacing3()
+                        } else {
+                            row_inset
+                        })
                         .h_full()
                         .pl(metrics.spacing2())
                         .gap(metrics.spacing1())
@@ -1931,23 +1983,8 @@ impl Render for Picker {
             let input = self.input.focus_handle(cx);
             window.defer(cx, move |window, cx| window.focus(&input, cx));
         }
-        let viewport = window.viewport_size();
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let mut geometry = PickerMetrics::default().scaled(self.metrics).resolve(
-            self.config.presentation,
-            f32::from(viewport.width),
-            f32::from(viewport.height),
-        );
-        if let Some(width) = self.config.width {
-            geometry.width = f32::from(self.metrics.scaled(width)).min(
-                (f32::from(viewport.width) - PickerMetrics::default().viewport_margin * 2.0)
-                    .max(0.0),
-            );
-        }
-        if self.config.compact {
-            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(260.0)));
-        }
-        geometry.height = self.fitted_height(layout).min(geometry.height);
+        let geometry = self.geometry(layout, window);
         let surface = popover::surface(&self.theme, self.metrics).when(
             self.config.presentation == PickerPresentation::Modal,
             |surface| {

@@ -16,8 +16,8 @@ use muxy_protocol::{
     GitAction, OperationId, ProjectId, ServerPath, WorktreeAction, WorktreeIntent,
 };
 use muxy_ui::picker::{
-    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
-    PickerStatus,
+    DropdownWidth, Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow,
+    PickerSelectionStyle, PickerStatus,
 };
 use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window,
@@ -60,6 +60,7 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
+    branch_anchor: muxy_ui::popover::PopoverAnchor,
     chooser: Option<(Entity<Picker>, runtime::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
@@ -543,6 +544,7 @@ impl AppModel {
             project,
             worktree,
             existing: false,
+            branch_anchor: muxy_ui::popover::PopoverAnchor::default(),
             chooser: None,
             name,
             branch,
@@ -634,14 +636,12 @@ impl AppModel {
         let project = form.project;
         let chooser = cx.new(|cx| {
             Picker::new(
-                PickerConfig {
-                    width: Some(450.0),
-                    ..PickerConfig::popover("worktree-branch", tr!("Search branches…"))
-                },
+                PickerConfig::popover("worktree-branch", tr!("Search branches…")),
                 self.theme.clone(),
                 self.metrics,
                 cx,
             )
+            .with_dropdown_anchor(form.branch_anchor.clone(), DropdownWidth::MatchTrigger)
         });
         let target = if base {
             form.base.clone()

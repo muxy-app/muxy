@@ -6,7 +6,7 @@ use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
 pub use appearance::ControlSize;
 pub(crate) use appearance::{DISABLED, emphasis, focus_ring, pressed};
-use appearance::{field_fill, field_ring, focus_color, lift};
+use appearance::{field_fill, focus_color, lift, slider_hover_ring};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
@@ -66,7 +66,6 @@ fn field_surface(
         .when(!focused && !invalid, |field| {
             field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.18))))
         })
-        .when(focused, |field| field.shadow(field_ring(style, highlight)))
 }
 
 #[derive(Debug)]
@@ -923,11 +922,7 @@ impl<'a> PickerTrigger<'a> {
             .h(style.length(size.height()))
             .cursor_pointer()
             .active(|active| active.bg(field_fill(theme).blend(pressed(theme))))
-            .focus_visible(|focus| {
-                focus
-                    .border_color(highlight)
-                    .shadow(field_ring(style, highlight))
-            })
+            .focus_visible(|focus| focus.border_color(highlight))
             .child(
                 style
                     .apply_text(div(), size.text())
@@ -1165,7 +1160,9 @@ pub fn slider(
                 .border_1()
                 .border_color(fill)
                 .shadow(lift(theme.backdrop, metrics.spacing1()))
-                .group_hover(group.clone(), |hover| hover.shadow(field_ring(style, fill)))
+                .group_hover(group.clone(), |hover| {
+                    hover.shadow(slider_hover_ring(style, fill))
+                })
                 .group_active(group, |active| active.shadow(focus_ring(style, false))),
         )
         .on_mouse_down(

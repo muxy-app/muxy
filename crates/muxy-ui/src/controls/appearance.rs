@@ -113,7 +113,7 @@ pub(super) fn field_fill(theme: &Theme) -> Hsla {
     }
 }
 
-pub(super) fn field_ring(style: &Style, color: Hsla) -> Vec<BoxShadow> {
+pub(super) fn slider_hover_ring(style: &Style, color: Hsla) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color: color.opacity(0.14),
         offset: point(px(0.), px(0.)),

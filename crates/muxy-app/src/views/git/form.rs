@@ -133,7 +133,6 @@ fn branch_picker(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let repository = model.git.projects.get(&form.project);
     let loading = model.session_listing_ready()
         && repository.is_none_or(|r| {
@@ -169,7 +168,10 @@ fn branch_picker(
     .open(form.chooser.is_some())
     .on_toggle(cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)));
     let mut field = FormLayout::new(style)
-        .labeled(&label, control.into_any_element())
+        .labeled(
+            &label,
+            muxy_ui::field::picker(control, form.branch_anchor.clone()),
+        )
         .relative();
     if let Some((chooser, _)) = &form.chooser {
         let dropdown = Stack::block(style)
@@ -179,13 +181,16 @@ fn branch_picker(
                 model.dismiss_worktree_branch(cx);
             }))
             .child(chooser.clone());
-        field = field.child(
-            muxy_ui::Anchored::new(dropdown)
-                .anchor(muxy_ui::Anchor::TopLeft)
-                .offset(muxy_ui::Length::ZERO, m.control_medium() + m.spacing6())
-                .snap_to_window(Space::px(8.0))
-                .order(2),
-        );
+        let owner = cx.weak_entity();
+        field = field.child(Stack::block(style).absolute().order(2).child(
+            muxy_ui::popover::anchored_popover(
+                form.branch_anchor.clone(),
+                dropdown.into_any_element(),
+                move |_, cx| {
+                    let _ = owner.update(cx, AppModel::dismiss_worktree_branch);
+                },
+            ),
+        ));
     }
     field.into_any_element()
 }
