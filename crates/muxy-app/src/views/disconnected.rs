@@ -1,6 +1,7 @@
 use muxy_protocol::ExitReason;
+use muxy_ui::Stack;
 use muxy_ui::runtime::Context;
-use muxy_ui::{Align, Paint, Space, Stack, TextStyle};
+use muxy_ui::toast::{ToastKind, compact_status};
 
 use super::terminal::pane::PaneState;
 use crate::l10n::tr;
@@ -32,16 +33,18 @@ pub(crate) fn label(state: PaneState) -> Option<String> {
 
 pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Stack> {
     let state = model.status(cx);
-    if !matches!(state, PaneState::Exited { .. }) {
+    let PaneState::Exited {
+        reason,
+        unavailable,
+    } = state
+    else {
         return None;
-    }
-    let text = label(state)?;
-    Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .gap(Space::S4)
-            .text_paint(Paint::FgMuted)
-            .text_style(TextStyle::FOOTNOTE)
-            .child(text),
-    )
+    };
+    let kind = match reason {
+        _ if unavailable => Some(ToastKind::Warning),
+        Some(ExitReason::Signaled(_)) => Some(ToastKind::Warning),
+        Some(ExitReason::Exited(code)) if code != 0 => Some(ToastKind::Error),
+        _ => None,
+    };
+    Some(compact_status(&model.style(), label(state)?, kind))
 }

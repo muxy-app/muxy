@@ -4,7 +4,7 @@ use muxy_ui::runtime::{
     self, AnyElement, Context, Entity, Focusable, IntoElement, Subscription, Window,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::{Align, Sides, Space, Spacer, Stack, controls};
+use muxy_ui::{Spacer, controls};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
@@ -173,13 +173,12 @@ fn render(
         .child(Form::new(style).labeled(&tr!("Group"), text("pair-group", &form.group)))
         .child(Form::new(style).message("pair-form-status", status, color, form.error.is_some()))
         .child(
-            Stack::new(style)
-                .align(Align::Center)
-                .gap(Space::S3)
-                .padding_on(Sides::TOP, Space::S3)
+            muxy_ui::popover::Popover::new(style)
+                .modal_footer()
                 .child(Spacer::new(style))
                 .child(
                     controls::Button::new(style, "settings-button-pair-cancel", &tr!("Cancel"))
+                        .kind(controls::ButtonKind::Ghost)
                         .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 )
                 .child(

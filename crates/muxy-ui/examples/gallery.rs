@@ -22,10 +22,11 @@ use muxy_ui::runtime::{
 use muxy_ui::scrollbar::{ScrollGrab, Scrollbar};
 use muxy_ui::text_input::TextInput;
 use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::toast::{Banner, ToastKind};
 use muxy_ui::webview::{Covers, Grips, SurfaceRegions};
 use muxy_ui::{
     Align, Direction, Drawing, Grid, Length, Measure, Paint, Scroll, ScrollState, Space, Spacer,
-    Stack, Style, TextStyle, navigation, shortcuts,
+    Stack, Style, TextStyle, empty_state, navigation, setup, shortcuts,
 };
 use std::cell::Cell;
 use std::io::Write;
@@ -84,6 +85,8 @@ struct Gallery {
     branch_anchor: PickerAnchor,
     picker: Option<GalleryPicker>,
     return_focus: Option<FocusHandle>,
+    dialog: Option<FocusHandle>,
+    step: usize,
     drag: SliderDrag,
     level: f32,
     progress: u8,
@@ -163,6 +166,8 @@ impl Gallery {
             branch_anchor: PickerAnchor::new(cx),
             picker: None,
             return_focus: None,
+            dialog: None,
+            step: 1,
             drag: SliderDrag::default(),
             level: 0.4,
             progress: 0,
@@ -737,6 +742,123 @@ impl Gallery {
         )
     }
 
+    fn messages(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let examples = [
+            (
+                ToastKind::Success,
+                "Settings saved",
+                "Your changes have been applied.",
+            ),
+            (
+                ToastKind::Warning,
+                "Server update paused",
+                "Could not reconnect to the updated server.",
+            ),
+            (
+                ToastKind::Error,
+                "Could not push to origin",
+                "Permission denied.\nThe requested URL returned error: 403",
+            ),
+        ];
+        let (kind, title, detail) = examples[self.step];
+        column(style)
+            .child(row(style).child(label(style, "Notices")).children(
+                examples.iter().enumerate().map(|(index, (_, label, _))| {
+                    setup::step_marker(style, ("notice", index), *label, index, self.step)
+                        .on_activate(cx.listener(move |gallery, _, _, cx| {
+                            gallery.step = index;
+                            cx.notify();
+                        }))
+                }),
+            ))
+            .child(row(style).child(Banner::new(style, "notice", kind, title, Some(detail))))
+            .child(empty_state::message(
+                style,
+                Icon::Window,
+                "No tabs in Muxy",
+                "Open a new terminal tab to start working in this project.",
+                vec![
+                    empty_state::action(
+                        style,
+                        "new-tab",
+                        "New Tab",
+                        ButtonKind::Primary,
+                        Some("⌘T".into()),
+                        cx.listener(Self::count),
+                    )
+                    .into_any_element(),
+                ],
+            ))
+            .child(row(style).child(
+                Button::new(style, "show-confirm", "Show confirmation").on_activate(cx.listener(
+                    |gallery, _, window, cx| {
+                        gallery.return_focus = window.focused(cx);
+                        let focus = cx.focus_handle();
+                        focus.focus(window, cx);
+                        gallery.dialog = Some(focus);
+                        cx.notify();
+                    },
+                )),
+            ))
+    }
+
+    fn close_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.dialog = None;
+        if let Some(focus) = self.return_focus.take() {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn dialog_layer(&self, style: &Style, window: &Window, cx: &Context<Self>) -> Option<Stack> {
+        let focus = self.dialog.as_ref()?;
+        let panel = Popover::new(style);
+        let title = "Close active terminal?";
+        let dialog = panel
+            .modal(
+                window.viewport_size(),
+                "confirmation",
+                title,
+                Length::scaled(420.0),
+            )
+            .contain_focus(focus)
+            .on_key_down(
+                cx.listener(|gallery, event: &runtime::KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" {
+                        gallery.close_dialog(window, cx);
+                        cx.stop_propagation();
+                    }
+                }),
+            )
+            .child(panel.modal_title(title))
+            .child(
+                Stack::block(style)
+                    .text_style(TextStyle::HEADLINE)
+                    .text_paint(Paint::FgMuted)
+                    .child("A process is still running in this terminal."),
+            )
+            .child(
+                panel
+                    .modal_footer()
+                    .child(
+                        Button::new(style, "cancel-close", "Cancel")
+                            .kind(ButtonKind::Ghost)
+                            .on_activate(cx.listener(|gallery, _, window, cx| {
+                                gallery.close_dialog(window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new(style, "confirm-close", "Close")
+                            .kind(ButtonKind::Danger)
+                            .on_activate(cx.listener(|gallery, _, window, cx| {
+                                gallery.step = 0;
+                                gallery.close_dialog(window, cx);
+                            })),
+                    ),
+            );
+        Some(panel.backdrop(dialog).occlude(true))
+    }
+
     fn forms(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let form = Form::new(style);
         let empty = self.notes.read(cx).text().trim().is_empty();
@@ -862,6 +984,12 @@ impl Render for Gallery {
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Dialogs and messages"),
+                    )
+                    .child(self.messages(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
                             .child("Scrolling and drawing"),
                     )
                     .child((self.drawing)(style)),
@@ -871,6 +999,7 @@ impl Render for Gallery {
             .child(content)
             .children(self.menu_layer(style, window, cx))
             .children(self.picker_layer(style, cx))
+            .children(self.dialog_layer(style, window, cx))
             .child(SurfaceRegions::new(&self.covers, &Grips::default()).present(&self.spinners))
     }
 }

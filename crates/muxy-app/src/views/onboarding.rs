@@ -3,15 +3,14 @@ mod steps;
 
 use std::time::Duration;
 
-use muxy_ui::color::hsla;
 use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, Pixels, Size, Window, px,
 };
 use muxy_ui::theme::Metrics;
 use muxy_ui::{
-    Align, Cursor, Direction, Identified, Justify, Length, Paint, PressInfo, Radius, Sides, Space,
-    Stack, TextStyle, accessibility, controls,
+    Align, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space, Stack,
+    TextStyle, accessibility, controls, popover, setup,
 };
 
 use super::menu::{CloseSubmenu, ConfirmHighlighted, DismissMenu, OpenSubmenu};
@@ -22,13 +21,11 @@ use crate::model::onboarding::{OfferState, Step};
 
 const CARD_WIDTH: f32 = 900.0;
 const CARD_HEIGHT: f32 = 580.0;
-const CARD_RADIUS: f32 = 16.0;
 const ART_RADIUS: f32 = 10.0;
 const ART_MARGIN: f32 = 6.0;
 const ART_SHARE: f32 = 0.56;
 const ART_MIN_CARD_WIDTH: f32 = 760.0;
 const WINDOW_MARGIN: f32 = 16.0;
-pub(crate) const BACKDROP_ALPHA: f32 = 0.6;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Layout {
@@ -94,7 +91,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let viewport = window.viewport_size();
     let layout = Layout::of(viewport, m);
     let step = tour.step;
-    let card = muxy_ui::popover::Popover::new(&model.style())
+    let card = popover::Popover::new(&model.style())
         .dialog(
             viewport,
             "onboarding",
@@ -127,7 +124,6 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .height(layout.card.height)
         .max_height(layout.card.height)
         .clip(true)
-        .radius(Radius::scaled(CARD_RADIUS))
         .when_some(layout.art, |card, art| {
             card.child(
                 window_mover(model, "onboarding-art-drag", cx)
@@ -159,7 +155,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .inset(Sides::ALL, Length::ZERO)
         .align(Align::Center)
         .justify(Justify::Center)
-        .background(hsla(0.0, 0.0, 0.0, BACKDROP_ALPHA))
+        .background(popover::modal_backdrop(&model.theme))
         .occlude(true)
         .child(card)
         .into_any_element()
@@ -237,26 +233,15 @@ fn header(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Ide
         )
         .when(step.next().is_some(), |header| {
             header.child(
-                Stack::block(&model.style())
-                    .id("onboarding-skip")
+                controls::Button::new(&model.style(), "onboarding-skip", &tr!("Skip Tour"))
+                    .kind(controls::ButtonKind::Ghost)
+                    .size(controls::ControlSize::Small)
                     .test_selector(|| "onboarding-skip".into())
-                    .accessibility_id("onboarding-skip")
-                    .role(runtime::Role::Button)
-                    .label(tr!("Skip Tour"))
-                    .padding_on(Sides::HORIZONTAL, Space::S4)
-                    .padding_on(Sides::VERTICAL, Space::S2)
-                    .radius(Radius::SM)
-                    .cursor(Cursor::PointingHand)
-                    .text_style(TextStyle::FOOTNOTE)
-                    .text_paint(Paint::FgMuted)
-                    .hover(|style| style.background(Paint::Hover).text_paint(Paint::Fg))
-                    .focused(|style| style.background(Paint::Hover).text_paint(Paint::Fg))
+                    .on_activate(cx.listener(|model, _, _, cx| model.finish_onboarding(cx)))
                     .on_press(runtime::MouseButton::Left, |_, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
-                    })
-                    .child(tr!("Skip Tour"))
-                    .on_activate(cx.listener(|model, _, _, cx| model.finish_onboarding(cx))),
+                    }),
             )
         })
 }
@@ -331,38 +316,25 @@ fn install_is_the_next_move(step: Step, model: &AppModel) -> bool {
 }
 
 fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
-    let theme = &model.theme;
-    Stack::new(&model.style())
+    let style = &model.style();
+    Stack::new(style)
         .align(Align::Center)
         .fixed()
         .gap(Space::S1)
         .children(Step::ALL.into_iter().map(|target| {
-            let current = target == step;
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .id(("onboarding-dot", target.index()))
-                .test_selector(move || format!("onboarding-dot-{}", target.index()))
-                .accessibility_id(format!("onboarding-dot-{}", target.index()))
-                .role(runtime::Role::Button)
-                .label(tr!(
-                    "Go to step %lld of %lld",
-                    target.index() + 1,
-                    Step::ALL.len()
-                ))
-                .justify(Justify::Center)
-                .size(Length::scaled(14.0))
-                .radius(Radius::FULL)
-                .cursor(Cursor::PointingHand)
-                .focused(|style| style.background(Paint::Hover))
-                .on_activate(cx.listener(move |model, _, _, cx| {
-                    model.show_onboarding_step(target, cx);
-                }))
-                .child(
-                    Stack::block(&model.style())
-                        .size(Length::scaled(if current { 8.0 } else { 6.0 }))
-                        .radius(Radius::FULL)
-                        .background(if current { theme.accent } else { theme.fg_dim }),
-                )
+            let index = target.index();
+            setup::step_marker(
+                style,
+                ("onboarding-dot", index),
+                tr!("Go to step %lld of %lld", index + 1, Step::ALL.len()),
+                index,
+                step.index(),
+            )
+            .test_selector(move || format!("onboarding-dot-{index}"))
+            .accessibility_id(format!("onboarding-dot-{index}"))
+            .on_activate(cx.listener(move |model, _, _, cx| {
+                model.show_onboarding_step(target, cx);
+            }))
         }))
 }
 

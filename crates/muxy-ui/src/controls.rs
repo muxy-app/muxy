@@ -348,6 +348,7 @@ pub enum ButtonKind {
     Secondary,
     Danger,
     Outlined,
+    Ghost,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -388,6 +389,10 @@ impl<'a> Button<'a> {
 
     pub fn danger(label: &'a str) -> Self {
         Self::config(ButtonKind::Danger, label)
+    }
+
+    pub fn ghost(label: &'a str) -> Self {
+        Self::config(ButtonKind::Ghost, label)
     }
 
     fn config(kind: ButtonKind, label: &'a str) -> Self {
@@ -486,13 +491,18 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
         self,
         handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
     ) -> Stack<Identified> {
+        let enabled = self.enabled;
+        self.surface()
+            .when(enabled, |button| button.on_activate(handler))
+    }
+
+    pub(crate) fn surface(self) -> Stack<Identified> {
         let style = self.target.style;
         let element = button_surface(style, self.target.id.clone(), &self);
         Stack::from_element(style, element)
             .when_some(self.target.selector, |button, selector| {
                 button.test_selector(|| selector)
             })
-            .when(self.enabled, |button| button.on_activate(handler))
             .when(self.target.preserve_focus, |button| {
                 button.on_press(MouseButton::Left, |_, window, _| window.prevent_default())
             })
@@ -557,7 +567,7 @@ fn button_surface(
                 })
                 .hover(|hover| {
                     let hover = hover.bg(colors.hover);
-                    if button.kind == ButtonKind::Outlined {
+                    if matches!(button.kind, ButtonKind::Outlined | ButtonKind::Ghost) {
                         hover.text_color(theme.fg)
                     } else {
                         hover
@@ -1357,6 +1367,7 @@ mod tests {
                 Button::primary("Save"),
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
+                Button::ghost("Skip"),
             ];
             let pressed = self.pressed.clone();
             let outlined = Button::new(style, "browse", "Browse")
@@ -1386,7 +1397,7 @@ mod tests {
             pressed: buttons,
         });
         cx.run_until_parked();
-        for _ in 0..4 {
+        for _ in 0..5 {
             cx.update(Window::focus_next);
             cx.simulate_keystrokes("enter");
         }
@@ -1561,6 +1572,7 @@ mod tests {
                 ButtonKind::Primary,
                 ButtonKind::Secondary,
                 ButtonKind::Danger,
+                ButtonKind::Ghost,
                 ButtonKind::Outlined
             ]
         );

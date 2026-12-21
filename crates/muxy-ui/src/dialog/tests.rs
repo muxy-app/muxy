@@ -253,6 +253,34 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
 }
 
 #[gpui::test]
+fn a_focused_cancel_button_overrides_the_default_without_leaving_the_dialog(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
+    let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
+    let answers = Rc::new(RefCell::new(Vec::new()));
+    let prompt = cx.update(|window, cx| {
+        let answers = answers.clone();
+        confirm(
+            window,
+            cx,
+            "Close Pane?",
+            "A process is still running.",
+            "Close",
+            None,
+            &style(),
+            move |answer| answers.borrow_mut().push(answer),
+        )
+        .expect("prompt")
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab shift-tab enter enter");
+    cx.run_until_parked();
+    assert_eq!(*answers.borrow(), [ConfirmationResponse::Cancelled]);
+    drop(prompt);
+}
+
+#[gpui::test]
 fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
     let light = Rc::new(Theme::from_scheme(&ColorScheme {

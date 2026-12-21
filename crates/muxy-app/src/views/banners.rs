@@ -51,7 +51,6 @@ fn dismiss_button(style: &Style, cx: &mut Context<AppModel>) -> Stack<Identified
             model.focus_active(window, cx);
         }))
         .test_selector(|| id.into())
-        .margin(Sides::TOP, Space::S1)
         .tooltip(tr!("Dismiss"))
 }
 

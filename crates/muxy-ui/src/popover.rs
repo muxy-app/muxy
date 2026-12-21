@@ -5,8 +5,8 @@ use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ElementId, FontWeight, InteractiveElement,
-    IntoElement, Pixels, Point, Size, StatefulInteractiveElement, Styled, Window, canvas, div,
-    point, px, size,
+    IntoElement, ParentElement, Pixels, Point, Size, StatefulInteractiveElement, Styled, Window,
+    canvas, div, point, px, size,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -69,6 +69,15 @@ impl<'a> Popover<'a> {
             .label(label)
     }
 
+    pub fn modal_title(&self, title: impl Into<gpui::SharedString>) -> Stack {
+        Stack::from_element(self.style, dialog_title(self.style, title.into()))
+    }
+
+    pub fn modal_footer(&self) -> Stack {
+        let footer = dialog_footer(self.style).mx(-self.style.metrics.spacing8());
+        Stack::from_element(self.style, footer)
+    }
+
     pub fn dialog(
         &self,
         viewport: Size<Pixels>,
@@ -105,7 +114,7 @@ impl<'a> Popover<'a> {
             .absolute()
             .inset(crate::Sides::ALL, Length::ZERO)
             .align(crate::Align::Center)
-            .background(crate::Paint::Backdrop)
+            .background(modal_backdrop(&self.style.theme))
             .padding_on(crate::Sides::TOP, crate::Space::scaled(MODAL_TOP))
             .child(content)
     }
@@ -155,6 +164,47 @@ pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
 }
 
 pub const MODAL_TOP: f32 = 48.0;
+const DIALOG_RADIUS: f32 = 12.0;
+
+pub fn modal_backdrop(theme: &Theme) -> gpui::Hsla {
+    gpui::Hsla {
+        a: if theme.bg.l >= 0.5 { 0.26 } else { 0.5 },
+        ..theme.backdrop
+    }
+}
+
+pub(crate) fn dialog_frame(theme: &Theme, metrics: Metrics) -> gpui::Div {
+    surface(theme, metrics)
+        .p_0()
+        .gap_0()
+        .rounded(metrics.scaled(DIALOG_RADIUS))
+        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
+}
+
+pub(crate) fn dialog_title(style: &Style, title: gpui::SharedString) -> gpui::Div {
+    div()
+        .flex_none()
+        .text_size(style.metrics.font_title_large())
+        .line_height(style.metrics.scaled(22.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(style.theme.fg)
+        .child(title)
+}
+
+pub(crate) fn dialog_footer(style: &Style) -> gpui::Div {
+    let Style { theme, metrics } = style;
+    h_flex()
+        .flex_none()
+        .flex_wrap()
+        .justify_end()
+        .gap(metrics.spacing4())
+        .px(metrics.spacing8())
+        .py(metrics.spacing5())
+        .border_t_1()
+        .border_color(theme.border)
+        .rounded_b(metrics.scaled(DIALOG_RADIUS))
+        .bg(surface_color(theme).blend(theme.backdrop.opacity(0.14)))
+}
 
 fn modal_surface(
     theme: &Theme,
@@ -162,11 +212,11 @@ fn modal_surface(
     window: Size<Pixels>,
     width: Pixels,
 ) -> gpui::Div {
-    surface(theme, metrics)
-        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
+    dialog_frame(theme, metrics)
         .w(width.min((window.width - px(16.0)).max(px(0.0))))
         .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
-        .p(metrics.spacing8())
+        .px(metrics.spacing8())
+        .pt(metrics.scaled(15.0))
         .gap(metrics.scaled(14.0))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }

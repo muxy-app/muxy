@@ -1356,10 +1356,8 @@ fn form_actions(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let style = &model.style();
-    Stack::new(style)
-        .align(Align::Center)
-        .gap(Space::S3)
-        .padding_on(Sides::TOP, Space::S3)
+    Popover::new(style)
+        .modal_footer()
         .child(
             controls::Button::new(
                 style,
@@ -1373,6 +1371,7 @@ fn form_actions(
         .child(Spacer::new(style))
         .child(
             controls::Button::new(style, "settings-button-server-cancel", &tr!("Cancel"))
+                .kind(controls::ButtonKind::Ghost)
                 .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
         )
         .child(
@@ -1445,16 +1444,15 @@ pub(crate) fn render_password(
             Form::new(style).message("server-password-error", error, theme.danger, true)
         }))
         .child(
-            Stack::new(style)
-                .justify(Justify::End)
-                .gap(Space::S3)
-                .padding_on(Sides::TOP, Space::S3)
+            Popover::new(style)
+                .modal_footer()
                 .child(
                     controls::Button::new(
                         style,
                         "settings-button-server-password-cancel",
                         &tr!("Cancel"),
                     )
+                    .kind(controls::ButtonKind::Ghost)
                     .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 )
                 .child(

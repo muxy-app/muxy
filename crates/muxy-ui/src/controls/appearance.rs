@@ -190,9 +190,13 @@ impl ButtonColors {
                     raised: false,
                 }
             }
-            ButtonKind::Outlined => Self {
+            ButtonKind::Outlined | ButtonKind::Ghost => Self {
                 fill: clear,
-                edge: theme.border_solid().blend(theme.hover),
+                edge: if kind == ButtonKind::Ghost {
+                    clear
+                } else {
+                    theme.border_solid().blend(theme.hover)
+                },
                 label: theme.fg_muted,
                 icon: theme.fg_muted,
                 hover: theme.hover,

@@ -9,6 +9,7 @@ use gpui::{
 use super::{Answer, Request};
 use crate::{
     controls::{self, Style},
+    form, popover,
     text_input::{InputEvent, TextInput},
     theme::Metrics,
 };
@@ -167,15 +168,20 @@ impl Render for Dialog {
         let mut body = v_flex()
             .id("dialog-body")
             .gap(metrics.spacing5())
+            .px(metrics.spacing8())
+            .pt(metrics.scaled(14.0))
+            .pb(metrics.spacing7())
             .max_h(window_metrics.scaled(480.0))
             .min_h(px(0.0))
             .overflow_y_scroll()
+            .child(popover::dialog_title(style, self.title.clone().into()))
             .child(
                 div()
+                    .text_color(theme.fg_muted)
                     .text_size(metrics.font_headline())
-                    .child(self.title.clone()),
-            )
-            .child(div().child(self.message.clone()));
+                    .line_height(metrics.spacing8())
+                    .child(self.message.clone()),
+            );
         if let Some(input) = &self.input {
             body = body.child(controls::text_field(style, "dialog-input", input, None));
         }
@@ -252,14 +258,11 @@ impl Render for Dialog {
                     ),
             );
         }
-        let mut buttons = div()
+        let mut buttons = popover::dialog_footer(style)
             .debug_selector(|| "dialog-buttons".into())
-            .flex()
-            .flex_none()
-            .flex_wrap()
-            .when(self.buttons.len() > 3, Styled::flex_col)
-            .justify_end()
-            .gap(metrics.spacing4());
+            .when(self.buttons.len() > 3, |buttons| {
+                buttons.flex_col().items_stretch()
+            });
         for (index, button) in self.buttons.iter().enumerate() {
             let weak = cx.entity().downgrade();
             buttons = buttons.child(controls::button(
@@ -267,6 +270,10 @@ impl Render for Dialog {
                 &format!("dialog-answer-{index}"),
                 if self.request.danger == Some(index) {
                     controls::Button::danger(button.label())
+                } else if self.request.default == Some(index) {
+                    controls::Button::primary(button.label())
+                } else if self.request.cancel == Some(index) {
+                    controls::Button::ghost(button.label())
                 } else {
                     controls::Button::secondary(button.label())
                 },
@@ -278,12 +285,13 @@ impl Render for Dialog {
         h_flex()
             .size_full()
             .justify_center()
-            .bg(theme.backdrop)
+            .bg(popover::modal_backdrop(theme))
             .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                v_flex()
+                form::traversal(popover::dialog_frame(theme, *metrics), &self.focus)
                     .id("dialog-card")
+                    .key_context(form::KEY_CONTEXT)
                     .role(Role::Dialog)
                     .aria_label(self.title.clone())
                     .aria_description(self.message.clone())
@@ -291,11 +299,7 @@ impl Render for Dialog {
                     .w(window_metrics.scaled(520.0))
                     .max_w_full()
                     .max_h((window.viewport_size().height - px(16.0)).max(px(0.0)))
-                    .p(metrics.spacing8())
-                    .gap(metrics.spacing8())
-                    .rounded(metrics.radius_lg())
-                    .bg(theme.bg)
-                    .text_color(theme.fg)
+                    .overflow_hidden()
                     .text_size(metrics.font_emphasis())
                     .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
                         match event.keystroke.key.as_str() {

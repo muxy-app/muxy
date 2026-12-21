@@ -8,8 +8,8 @@ use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, SharedString, Window,
 };
 use muxy_ui::{
-    Align, BorderWidth, ClickInfo, Cursor, Direction, Justify, Length, LiveRegion, Paint, Radius,
-    Sides, Space, Stack, TextStyle, accessibility, controls,
+    Align, BorderWidth, ClickInfo, Cursor, Direction, Justify, Length, Paint, Radius, Sides, Space,
+    Stack, TextStyle, accessibility, controls, setup,
 };
 
 use super::art::kit::units;
@@ -38,23 +38,14 @@ pub(super) fn body(
 }
 
 fn intro(title: SharedString, text: SharedString, model: &AppModel) -> Stack {
-    Stack::new(&model.style())
-        .direction(Direction::Column)
-        .gap(Space::S4)
-        .child(
-            Stack::block(&model.style())
-                .test_selector(|| "onboarding-title".into())
-                .text_style(TextStyle::HERO.line_height(Length::scaled(30.0)))
-                .text_style(TextStyle::default().weight(FontWeight::BOLD))
-                .text_paint(Paint::Fg)
-                .child(accessibility::label("onboarding-title", title)),
-        )
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::EMPHASIS.line_height(Length::scaled(19.0)))
-                .text_paint(Paint::FgMuted)
-                .child(accessibility::label("onboarding-text", text)),
-        )
+    let style = &model.style();
+    setup::heading(
+        style,
+        Stack::block(style)
+            .test_selector(|| "onboarding-title".into())
+            .child(accessibility::label("onboarding-title", title)),
+        accessibility::label("onboarding-text", text),
+    )
 }
 
 fn column(model: &AppModel) -> Stack {
@@ -64,40 +55,7 @@ fn column(model: &AppModel) -> Stack {
 }
 
 fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) -> Stack {
-    let m = model.metrics;
-    let theme = &model.theme;
-    Stack::new(&model.style())
-        .align(Align::Start)
-        .gap(Space::S6)
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .justify(Justify::Center)
-                .size(Length::scaled(28.0))
-                .radius(Radius::MD)
-                .background(Paint::AccentSoft)
-                .child(IconGlyph::new(icon, m.icon_md(), theme.accent)),
-        )
-        .child(
-            Stack::new(&model.style())
-                .direction(Direction::Column)
-                .flexible()
-                .min_width(Length::ZERO)
-                .gap(Space::S1)
-                .child(
-                    Stack::block(&model.style())
-                        .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
-                        .text_paint(Paint::Fg)
-                        .child(title),
-                )
-                .child(
-                    Stack::block(&model.style())
-                        .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
-                        .text_paint(Paint::FgMuted)
-                        .child(text),
-                ),
-        )
+    setup::point(&model.style(), icon, title, text)
 }
 
 fn points(items: impl IntoIterator<Item = Stack>, model: &AppModel) -> Stack {
@@ -129,14 +87,8 @@ fn confirmation(text: SharedString, model: &AppModel) -> Stack {
 }
 
 fn problem(text: SharedString, model: &AppModel) -> AnyElement {
-    Stack::block(&model.style())
-        .id("onboarding-problem")
-        .test_selector(|| "onboarding-problem".into())
-        .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
-        .text_paint(Paint::Danger)
-        .label(text.clone())
-        .live_region(LiveRegion::Assertive)
-        .child(text)
+    muxy_ui::form::Form::new(&model.style())
+        .message("onboarding-problem", text, Paint::Danger, true)
         .into_any_element()
 }
 
@@ -597,7 +549,7 @@ fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Stac
             ),
             model,
         ))
-        .child(numbered("1", tr!("Get the app"), model))
+        .child(setup::numbered(&model.style(), "1", tr!("Get the app")))
         .child(
             Stack::new(&model.style())
                 .gap(Space::S6)
@@ -618,7 +570,7 @@ fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Stac
                     cx,
                 )),
         )
-        .child(numbered("2", tr!("Pair your phone"), model))
+        .child(setup::numbered(&model.style(), "2", tr!("Pair your phone")))
         .child(pairing_controls(model, cx))
         .children(access.error.clone().map(|error| problem(error.into(), model)))
         .children(
@@ -684,30 +636,6 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 } else {
                     tr!("Connect to this computer's server to manage its clients.")
                 }),
-        )
-}
-
-fn numbered(number: &'static str, title: SharedString, model: &AppModel) -> Stack {
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .gap(Space::S4)
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .justify(Justify::Center)
-                .size(Length::scaled(16.0))
-                .radius(Radius::FULL)
-                .background(Paint::AccentSoft)
-                .text_style(TextStyle::CAPTION.weight(FontWeight::BOLD))
-                .text_paint(Paint::Accent)
-                .child(number),
-        )
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
-                .text_paint(Paint::Fg)
-                .child(title),
         )
 }
 

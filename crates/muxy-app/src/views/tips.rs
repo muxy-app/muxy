@@ -1,11 +1,6 @@
-use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{Button, ButtonKind};
-use muxy_ui::icon::Icon;
-use muxy_ui::popover::Popover;
-use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
-use muxy_ui::{
-    Align, Justify, Length, LiveRegion, Paint, Radius, Space, Stack, Style, Text, TextStyle,
-};
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, MouseButton, Window, px};
+use muxy_ui::{Justify, Length, LiveRegion, Space, Stack, Style, Text};
 
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -24,28 +19,23 @@ pub(super) fn toast(
         px(0.0)
     };
     let text = model.tips.current();
-    let card = Popover::new(style)
-        .surface()
-        .id("tip-toast")
-        .accessibility_id("tip-toast")
-        .live_region(LiveRegion::Polite)
-        .label(format!("{}\n{text}", tr!("MUXY TIP")))
-        .test_selector(|| "tip-toast".into())
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_hover(cx.listener(|model, hovered: &bool, _, cx| model.hover_tip(*hovered, cx)))
-        .gap(Space::S5)
-        .width(Length::scaled(300.0))
-        .max_width((window.viewport_size().width - style.space(Space::S7)).max(px(0.0)))
-        .padding(Space::S7)
-        .child(heading(style))
-        .child(
-            Text::new(style, text)
-                .test_selector(|| "tip-text".into())
-                .text_style(TextStyle::BODY)
-                .text_paint(Paint::Fg),
-        )
-        .child(actions(style, cx))
-        .child(model.webview_occlusion());
+    let title = tr!("MUXY TIP");
+    let card = muxy_ui::toast::tip(
+        style,
+        title.clone(),
+        Text::new(style, text.clone()).test_selector(|| "tip-text".into()),
+    )
+    .id("tip-toast")
+    .accessibility_id("tip-toast")
+    .live_region(LiveRegion::Polite)
+    .label(format!("{title}\n{text}"))
+    .test_selector(|| "tip-toast".into())
+    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    .on_hover(cx.listener(|model, hovered: &bool, _, cx| model.hover_tip(*hovered, cx)))
+    .width(Length::scaled(300.0))
+    .max_width((window.viewport_size().width - style.space(Space::S7)).max(px(0.0)))
+    .child(actions(style, cx))
+    .child(model.webview_occlusion());
     Some(
         Stack::block(style)
             .absolute()
@@ -55,36 +45,6 @@ pub(super) fn toast(
             .child(card)
             .into_any_element(),
     )
-}
-
-fn heading(style: &Style) -> Stack {
-    let size = style.metrics.control_small();
-    Stack::new(style)
-        .align(Align::Center)
-        .gap(Space::S3)
-        .child(
-            Stack::new(style)
-                .align(Align::Center)
-                .shrink(0.0)
-                .justify(Justify::Center)
-                .width(size)
-                .height(size)
-                .radius(Radius::MD)
-                .background(Paint::AccentSoft)
-                .child(IconGlyph::new(
-                    Icon::Lightbulb,
-                    style.metrics.icon_xs(),
-                    style.paint(Paint::Accent),
-                )),
-        )
-        .child(
-            Text::new(style, tr!("MUXY TIP"))
-                .text_style(TextStyle::CAPTION.weight(FontWeight::BOLD))
-                .text_paint(Paint::Accent)
-                .into_element()
-                .grow(1.0)
-                .basis(Length::relative(0.0)),
-        )
 }
 
 fn actions(style: &Style, cx: &mut Context<AppModel>) -> Stack {

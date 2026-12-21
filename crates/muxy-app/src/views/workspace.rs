@@ -1,14 +1,15 @@
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
 use muxy_ui::accessibility;
-use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::ButtonKind;
+use muxy_ui::empty_state;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Role, Window, px,
+    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Window, px,
 };
 use muxy_ui::shortcuts::{self, Binding};
 use muxy_ui::{
-    Align, BorderWidth, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Radius,
-    Sides, Space, Stack, TextStyle,
+    Align, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Sides, Space, Stack,
+    TextStyle,
 };
 
 use super::{overlays, sidebar, status_bar, tab_strip, titlebar};
@@ -595,7 +596,7 @@ impl AppModel {
             &self.style(),
             (sidebar_width > 0.0).then_some((px(sidebar_width), self.sidebar_background())),
             matches!(self.overlay, Some(overlays::Overlay::Onboarding))
-                .then_some(super::onboarding::BACKDROP_ALPHA),
+                .then(|| muxy_ui::popover::modal_backdrop(&self.theme).a),
             window,
         );
         crate::profiler::workspace(workspace).into_any_element()
@@ -646,8 +647,7 @@ fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: Stack) -> runti
 }
 
 fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
+    let style = &model.style();
     let (title, detail, actions) = match model.state.current_project() {
         Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
             tr!("Project folder is missing"),
@@ -662,17 +662,17 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
             vec![
                 empty_button(
                     "empty-add-project",
-                    tr!("Add Project"),
+                    &tr!("Add Project"),
                     ShortcutId::AddProject,
-                    true,
+                    ButtonKind::Primary,
                     model,
                     cx.listener(|model, _, window, cx| model.open_project_picker(window, cx)),
                 ),
                 empty_button(
                     "empty-new-home-tab",
-                    tr!("New Home Tab"),
+                    &tr!("New Home Tab"),
                     ShortcutId::NewHomeTab,
-                    false,
+                    ButtonKind::Secondary,
                     model,
                     cx.listener(|model, _, _, cx| {
                         model.new_home_tab(muxy_app_core::ServerId::local(), cx);
@@ -685,91 +685,50 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
             tr!("Open a new terminal tab to start working in this project."),
             vec![empty_button(
                 "empty-new-tab",
-                tr!("New Tab"),
+                &tr!("New Tab"),
                 ShortcutId::NewTab,
-                true,
+                ButtonKind::Primary,
                 model,
                 cx.listener(|model, _, _, cx| model.new_tab(cx)),
             )],
         ),
     };
-    Stack::new(&model.style())
+    Stack::new(style)
         .direction(Direction::Column)
         .background(Paint::Bg)
         .fill()
         .align(Align::Center)
         .justify(Justify::Center)
-        .gap(Space::S7)
-        .child(IconGlyph::new(Icon::Window, m.icon_xxl(), theme.fg_muted))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
-                .child(accessibility::label("empty-title", title)),
-        )
-        .child(
-            Stack::block(&model.style())
-                .max_width(Length::scaled(360.0))
-                .text_style(TextStyle::BODY.align(muxy_ui::TextAlign::Center))
-                .text_paint(Paint::FgMuted)
-                .child(accessibility::label("empty-detail", detail)),
-        )
-        .when(!actions.is_empty(), |view| {
-            view.child(
-                Stack::new(&model.style())
-                    .align(Align::Center)
-                    .gap(Space::S4)
-                    .children(actions),
-            )
-        })
+        .child(empty_state::message(
+            style,
+            Icon::Window,
+            accessibility::label("empty-title", title),
+            accessibility::label("empty-detail", detail),
+            actions,
+        ))
         .into_any_element()
 }
 
 fn empty_button(
     id: &'static str,
-    label: runtime::SharedString,
+    label: &str,
     shortcut: ShortcutId,
-    primary: bool,
+    kind: ButtonKind,
     model: &AppModel,
     on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> runtime::AnyElement {
-    let button = Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .label(label.clone())
-        .test_selector(move || id.into())
-        .gap(Space::S4)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S3)
-        .radius(Radius::MD)
-        .text_style(TextStyle::BODY)
-        .cursor(Cursor::PointingHand);
-    let button = if primary {
-        button
-            .background(muxy_ui::color::rgb(0x0a_7c_ff))
-            .text_paint(muxy_ui::color::white())
-            .hover(|style| style.opacity(0.85))
-    } else {
-        button
-            .border_width(Sides::ALL, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-            .background(Paint::Surface)
-            .text_paint(Paint::Fg)
-            .hover(|style| style.background(Paint::Hover))
-    };
-    button
-        .on_click(on_click)
-        .child(label)
-        .when_some(model.settings.keymap.chord(shortcut), |element, chord| {
-            let hint = Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM));
-            let hint = if primary {
-                hint.opacity(0.72)
-            } else {
-                hint.text_paint(Paint::FgMuted)
-            };
-            element.child(hint.child(chord.to_string()))
-        })
-        .into_any_element()
+    empty_state::action(
+        &model.style(),
+        id,
+        label,
+        kind,
+        model
+            .settings
+            .keymap
+            .chord(shortcut)
+            .map(ToString::to_string),
+        on_click,
+    )
+    .test_selector(move || id.into())
+    .into_any_element()
 }
