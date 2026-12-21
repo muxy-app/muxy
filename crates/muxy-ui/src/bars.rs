@@ -1,8 +1,8 @@
 use crate::components::{IconGlyph, h_flex};
 use crate::controls::{ControlSize, DISABLED, IconButton, emphasis, focus_ring, state_surface};
+use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::popover::PopoverAnchor;
-use crate::theme::Theme;
 use crate::{
     Align, BorderWidth, ClickInfo, Cursor, Identified, Justify, Length, Measure, Paint, PressInfo,
     Radius, Sides, Space, Stack, Style, TextStyle,
@@ -14,27 +14,6 @@ use gpui::{
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use std::rc::Rc;
-
-struct Fills {
-    hover: Hsla,
-    current: Hsla,
-    pressed: Hsla,
-}
-
-impl Fills {
-    fn new(theme: &Theme) -> Self {
-        let [hover, current, pressed] = if theme.bg.l >= 0.5 {
-            [0.04, 0.08, 0.1]
-        } else {
-            [0.06, 0.13, 0.13]
-        };
-        Self {
-            hover: theme.fg_alpha(hover),
-            current: theme.bg.blend(theme.fg_alpha(current)),
-            pressed: theme.fg_alpha(pressed),
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarState {
@@ -543,7 +522,7 @@ pub fn fact(
 #[cfg(all(test, debug_assertions, feature = "test-support"))]
 mod tests {
     use super::*;
-    use crate::theme::{ColorScheme, Metrics};
+    use crate::theme::{ColorScheme, Metrics, Theme};
     use gpui::{Context, Modifiers, Render, TestAppContext, point};
 
     struct Bar {

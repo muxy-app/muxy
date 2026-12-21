@@ -26,6 +26,7 @@ pub use drawing::{DrawingContext, Gradient, Segment, Shadow};
 mod element;
 pub mod empty_state;
 pub mod field;
+mod fills;
 pub mod floating;
 pub mod font;
 pub mod form;
