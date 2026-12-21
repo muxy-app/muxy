@@ -377,6 +377,36 @@ fn worktree_dropdown_dismissal_leaves_the_form_open(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn activating_cancel_without_a_pointer_preserves_the_worktree_draft(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.open_git_form(project, true, cx));
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_keystrokes("shift-tab");
+    let cancel = cx.update(|window, cx| window.focused(cx).expect("cancel is focusable"));
+    let activate_cancel = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| cancel.focus(window, cx));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+    };
+
+    click_form(cx, "settings-field-git-name");
+    cx.simulate_input("worktree-draft");
+    click_form(cx, "settings-picker-git-base");
+    assert!(cx.debug_bounds("worktree-branch").is_some());
+    activate_cancel(cx);
+    assert!(cx.debug_bounds("worktree-branch").is_none());
+    assert!(
+        muxy_ui::testing::accessibility_tree(cx)
+            .iter()
+            .any(|node| node["role"] == "TextInput" && node["value"] == "worktree-draft")
+    );
+    activate_cancel(cx);
+    assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
+}
+
+#[muxy_ui::test]
 fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, _requests) = stub_boot(state);

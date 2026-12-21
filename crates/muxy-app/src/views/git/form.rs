@@ -98,6 +98,11 @@ pub(crate) fn render(
             false,
         ));
     }
+    let cancel = if form.chooser.is_some() {
+        AppModel::dismiss_worktree_branch
+    } else {
+        AppModel::dismiss_overlay
+    };
     view.child(
         Stack::new(style)
             .justify(Justify::End)
@@ -105,7 +110,7 @@ pub(crate) fn render(
             .padding_on(Sides::TOP, Space::S3)
             .child(
                 controls::Button::new(style, "settings-button-git-cancel", &tr!("Cancel"))
-                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
+                    .on_activate(cx.listener(move |model, _, _, cx| cancel(model, cx)))
                     .test_selector(|| "git-cancel".into()),
             )
             .child(
