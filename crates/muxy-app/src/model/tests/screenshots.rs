@@ -1058,14 +1058,7 @@ impl Screens<'_> {
         }
     }
 
-    fn shell(&mut self, tab: TabId, panes: [PaneId; 4]) {
-        use muxy_app_core::settings::SidebarCollapsedStyle;
-        self.update(|model, _, cx| {
-            model.appearance.pane_headers = true;
-            cx.notify();
-        });
-        self.capture("splits-headers");
-        self.rail_and_zoom(panes[0]);
+    fn drag_ghost(&mut self) {
         let at = self
             .window
             .update(&mut self.cx, |model, _, _| {
@@ -1090,6 +1083,17 @@ impl Screens<'_> {
             .simulate_mouse_move(away, runtime::MouseButton::Left, Modifiers::none());
         self.visual
             .simulate_mouse_up(away, runtime::MouseButton::Left, Modifiers::none());
+    }
+
+    fn shell(&mut self, tab: TabId, panes: [PaneId; 4]) {
+        use muxy_app_core::settings::SidebarCollapsedStyle;
+        self.update(|model, _, cx| {
+            model.appearance.pane_headers = true;
+            cx.notify();
+        });
+        self.capture("splits-headers");
+        self.rail_and_zoom(panes[0]);
+        self.drag_ghost();
         self.update(|model, _, cx| {
             model.appearance.sidebar_expanded = false;
             model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
