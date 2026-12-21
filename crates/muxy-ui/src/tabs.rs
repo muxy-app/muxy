@@ -60,7 +60,11 @@ pub fn tab(
             Radius::px(0.0),
             fill,
             fills.hover,
-            fills.pressed,
+            if state.current {
+                gpui::transparent_black()
+            } else {
+                fills.pressed
+            },
         )
     } else {
         face.when_some(fill, Styled::bg).cursor_pointer()
