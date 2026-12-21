@@ -27,10 +27,20 @@ def wait_for(check, message, timeout=30):
         time.sleep(0.05)
 
 
-def stop_server(stop, home):
-    socket = home / "profile/server.sock"
+def server_running(binaries):
+    server = str(binaries.resolve() / "muxy-server")
+    for executable in Path("/proc").glob("[0-9]*/exe"):
+        try:
+            if os.readlink(executable) == server:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def stop_server(stop, binaries):
     stop()
-    wait_for(lambda: not socket.exists(), "Server did not finish stopping")
+    wait_for(lambda: not server_running(binaries), "Server did not finish stopping")
 
 
 def environment(home):
@@ -78,6 +88,7 @@ def appimage(archive, version, desktop, fuse):
             binaries = bundles[0]
             for binary in ("muxy-app", "muxy", "muxy-server"):
                 check_build(version, binaries / binary)
+            assert server_running(binaries), "AppImage server is not running from its bundle"
             def cli(*args, stderr=None):
                 return subprocess.check_output([str(binaries / "muxy"), *args], env=env, text=True, timeout=15, stderr=stderr)
             project = json.loads(cli("project", "add", str(home), "--name", "Package check", "--reuse", "--json"))["id"]
@@ -117,7 +128,7 @@ def appimage(archive, version, desktop, fuse):
                 gui.wait(timeout=15)
             for cli in (home / "data/muxy-appimage").glob("*/usr/bin/muxy"):
                 stop_server(lambda: subprocess.run([str(cli), "server", "stop", "--force"], env=env, check=True,
-                                                   timeout=15), home)
+                                                   timeout=15), cli.parent)
 
 
 def deb(archive, version, user):
@@ -151,7 +162,8 @@ def deb(archive, version, user):
                 assert blocked.returncode != 0 and b"stop its server" in blocked.stderr, blocked
                 assert before == {binary: digest(binaries / binary) for binary in before}
                 run(binaries / "muxy", "project", "list", check=True)
-            stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=True), home)
+            assert server_running(binaries), "Packaged server is not running"
+            stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=True), binaries)
             subprocess.run(["apt-get", "install", "--reinstall", "-y", str(archive)], check=True)
             retained = {path: path.read_bytes() for path in (home / "profile").rglob("*")
                         if path.is_file() and not path.is_symlink()}
@@ -162,7 +174,7 @@ def deb(archive, version, user):
             print("Verified Debian package: APT dependencies, helpers, live-server upgrade/removal guard, reinstall and retained data")
         finally:
             if installed:
-                stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15), home)
+                stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15), binaries)
                 subprocess.run(["dpkg", "--remove", package], check=True)
 
 
