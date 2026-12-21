@@ -1,9 +1,8 @@
+use muxy_ui::bars::fact;
 use muxy_ui::controls::Button;
 use muxy_ui::popover::Popover;
-use muxy_ui::runtime::{
-    AnyElement, Context, FontWeight, IntoElement, MouseButton, SharedString, Window, px,
-};
-use muxy_ui::{Identified, Justify, Length, Paint, Space, Stack, Style, Text, TextStyle};
+use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
+use muxy_ui::{Identified, Justify, Paint, Stack, Text, TextStyle};
 
 use super::overlays::{Mark, OverlayView, Placement};
 use crate::l10n::{tr, tr_key, translate};
@@ -77,8 +76,8 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         );
     let mut content = popover
         .body()
-        .child(version_row(style, tr!("App"), app))
-        .child(version_row(style, tr!("Server"), server));
+        .child(fact(style, tr!("App"), app, Paint::Fg))
+        .child(fact(style, tr!("Server"), server, Paint::Fg));
     let mut actions = Vec::new();
     if let Some(details) = details {
         content = if details.failed {
@@ -150,21 +149,4 @@ fn action_button(
     .enabled(model.update_action_enabled(action))
     .test_selector(move || id.into())
     .on_activate(cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)))
-}
-
-fn version_row(style: &Style, label: SharedString, version: String) -> Stack {
-    Stack::new(style)
-        .gap(Space::S6)
-        .child(
-            Text::new(style, label)
-                .width(Length::scaled(44.0))
-                .into_element()
-                .shrink(0.0),
-        )
-        .child(
-            Text::new(style, version)
-                .min_width(Length::ZERO)
-                .text_style(TextStyle::FOOTNOTE)
-                .text_paint(Paint::FgMuted),
-        )
 }

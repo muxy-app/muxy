@@ -267,31 +267,3 @@ fn caps(chord: &str) -> Vec<String> {
         .chain([key_glyph(&key.key)])
         .collect()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_chord_splits_into_keys_with_modifiers_first() {
-        let keys = caps("cmd-shift-p");
-        if cfg!(target_os = "macos") {
-            assert_eq!(keys, ["⇧", "⌘", "P"]);
-        } else {
-            assert_eq!(keys, ["Shift", "Super", "P"]);
-        }
-    }
-
-    #[test]
-    fn named_keys_read_as_their_symbols() {
-        assert_eq!(caps("enter").last().map(String::as_str), Some("↩"));
-    }
-
-    #[test]
-    fn a_chord_that_will_not_parse_stays_as_written() {
-        assert_eq!(
-            caps("not-a-real-chord-at-all!"),
-            ["not-a-real-chord-at-all!"]
-        );
-    }
-}

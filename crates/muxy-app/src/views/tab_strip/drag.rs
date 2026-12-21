@@ -198,10 +198,6 @@ impl AppModel {
 
     pub(crate) fn cancel_titlebar_drag(&mut self, cx: &mut Context<Self>) {
         self.cancel_tab_and_layout_drags(cx);
-        #[cfg(test)]
-        {
-            self.window_move_cancels += 1;
-        }
         #[cfg(target_os = "macos")]
         {
             if let Some(drag) = &self.window_drag {

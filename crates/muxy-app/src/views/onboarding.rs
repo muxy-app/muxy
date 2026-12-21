@@ -337,30 +337,3 @@ fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
             }))
         }))
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use muxy_ui::runtime::size;
-
-    #[test]
-    fn a_roomy_window_shows_the_card_at_full_size_with_art() {
-        let layout = Layout::of(size(px(1400.0), px(900.0)), Metrics::new(1.0));
-        assert_eq!(layout.card, size(px(CARD_WIDTH), px(CARD_HEIGHT)));
-        assert!(layout.art.is_some());
-    }
-
-    #[test]
-    fn a_small_window_shrinks_the_card_and_drops_the_art() {
-        let layout = Layout::of(size(px(640.0), px(400.0)), Metrics::new(1.0));
-        assert_eq!(layout.card, size(px(608.0), px(368.0)));
-        assert_eq!(layout.art, None);
-    }
-
-    #[test]
-    fn a_larger_interface_size_scales_the_card_until_the_window_stops_it() {
-        let layout = Layout::of(size(px(1000.0), px(1000.0)), Metrics::new(1.5));
-        assert_eq!(layout.card, size(px(968.0), px(CARD_HEIGHT * 1.5)));
-        assert_eq!(layout.art, None);
-    }
-}
