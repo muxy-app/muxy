@@ -5,7 +5,8 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::{
     Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, LiveRegion, Paint,
-    Sides, Space, Spacer, Stack, TextStyle, accessibility, controls, navigation,
+    Sides, Space, Spacer, Stack, TextStyle, accessibility, controls,
+    navigation::{self, State},
 };
 
 use super::{Category, SettingsEvent, SettingsView};
@@ -72,6 +73,19 @@ impl SettingsView {
         cx.notify();
     }
 
+    fn listed_sections(&self, category: Category) -> Vec<&'static str> {
+        category
+            .sections()
+            .iter()
+            .copied()
+            .filter(|section| {
+                category != Category::Terminal
+                    || *section != tr_key!("Migration")
+                    || !self.snapshot.terminal.diagnostics.is_empty()
+            })
+            .collect()
+    }
+
     fn categories(&self, cx: &mut Context<Self>) -> AnyElement {
         let mut categories = Stack::new(&self.layout_style())
             .id("settings-category-tabs")
@@ -88,12 +102,23 @@ impl SettingsView {
         for category in Category::ALL {
             let selected = self.query.is_empty() && self.category == category;
             let expanded = self.expanded.contains(&category);
+            let sections: Vec<_> = if expanded && !self.compact {
+                self.listed_sections(category)
+            } else {
+                Vec::new()
+            };
+            let state = State {
+                child_current: self
+                    .section
+                    .is_some_and(|section| sections.contains(&section)),
+                ..State::current(selected)
+            };
             categories = categories.child(
                 navigation::item(
                     &self.layout_style(),
                     SharedString::from(format!("settings-category-{}", category.label())),
                     translate(category.label()),
-                    selected,
+                    state,
                     cx.listener(move |view, _, window, cx| {
                         view.select_category(category, None, window, cx);
                     }),
@@ -119,31 +144,23 @@ impl SettingsView {
                     .expanded(expanded),
                 );
             }
-            if expanded && !self.compact {
-                for &section in category.sections() {
-                    if category == Category::Terminal
-                        && section == tr_key!("Migration")
-                        && self.snapshot.terminal.diagnostics.is_empty()
-                    {
-                        continue;
-                    }
-                    categories = categories.child(
-                        navigation::subitem(
-                            &self.layout_style(),
-                            SharedString::from(format!(
-                                "settings-subcategory-{}-{section}",
-                                category.label()
-                            )),
-                            translate(section),
-                            selected && self.section == Some(section),
-                            cx.listener(move |view, _, window, cx| {
-                                view.select_category(category, Some(section), window, cx);
-                            }),
-                        )
-                        .test_selector(move || format!("settings-subcategory-{section}"))
-                        .child(translate(section)),
-                    );
-                }
+            for section in sections {
+                categories = categories.child(
+                    navigation::subitem(
+                        &self.layout_style(),
+                        SharedString::from(format!(
+                            "settings-subcategory-{}-{section}",
+                            category.label()
+                        )),
+                        translate(section),
+                        selected && self.section == Some(section),
+                        cx.listener(move |view, _, window, cx| {
+                            view.select_category(category, Some(section), window, cx);
+                        }),
+                    )
+                    .test_selector(move || format!("settings-subcategory-{section}"))
+                    .child(translate(section)),
+                );
             }
         }
         categories.into_any_element()

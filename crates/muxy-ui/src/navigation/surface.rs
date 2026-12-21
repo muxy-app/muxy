@@ -3,31 +3,8 @@ use gpui::{Div, Hsla, InteractiveElement, Stateful, StatefulInteractiveElement, 
 use super::State;
 use crate::Style;
 use crate::controls::{DISABLED, focus_ring};
+use crate::fills::Strengths;
 use crate::theme::Theme;
-
-struct Strengths {
-    hover: f32,
-    current: f32,
-    pressed: f32,
-}
-
-impl Strengths {
-    fn of(theme: &Theme) -> Self {
-        if theme.bg.l >= 0.5 {
-            Self {
-                hover: 0.04,
-                current: 0.08,
-                pressed: 0.1,
-            }
-        } else {
-            Self {
-                hover: 0.06,
-                current: 0.13,
-                pressed: 0.13,
-            }
-        }
-    }
-}
 
 #[derive(Clone, Copy)]
 pub(super) enum Fill {
@@ -48,7 +25,7 @@ impl Fill {
             Self::Clear => 0.0,
             Self::Surface => theme.surface.a,
         };
-        let current = if state.current {
+        let current = if state.current && !state.child_current {
             strengths.current
         } else {
             0.0

@@ -1,15 +1,13 @@
 use muxy_ui::Style;
 use muxy_ui::runtime::{
-    self, AnyElement, App, AppContext, Bounds, Context, FontWeight, IntoElement, Pixels, Point,
-    Render, SharedString, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, point, px, size,
+    self, AnyElement, App, AppContext, Bounds, Context, IntoElement, Pixels, Point, Render,
+    WeakEntity, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, point, px, size,
 };
-use muxy_ui::{Align, BorderWidth, Length, Paint, Radius, Sides, Space, Stack, TextStyle};
+use muxy_ui::{Align, Space, Stack};
 use std::rc::Rc;
 
 use crate::model::AppModel;
-use muxy_ui::components::IconGlyph;
-use muxy_ui::icon::Icon;
 use muxy_ui::theme::{Metrics, Theme};
 
 const PAD: f32 = 12.0;
@@ -33,27 +31,15 @@ pub(super) struct Ghost {
 impl Render for Ghost {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let chip = &self.chip;
-        let (label, glyph) = chip.model.upgrade().map_or_else(
-            || {
-                (
-                    SharedString::default(),
-                    IconGlyph::new(Icon::Terminal, chip.metrics.icon_md(), chip.theme.fg_muted)
-                        .into_any_element(),
-                )
-            },
-            |model| {
-                let model = model.read(cx);
-                (
-                    super::label(chip.moving, model, cx),
-                    super::glyph(chip.moving, model, cx),
-                )
-            },
-        );
         let style = &Style::new(chip.theme.clone(), chip.metrics);
         Stack::new(style)
             .align(Align::Start)
             .padding(Space::px(PAD))
-            .child(chip_body(label, glyph, style))
+            .children(
+                chip.model
+                    .upgrade()
+                    .map(|model| chip_body(chip.moving, style, model.read(cx), cx)),
+            )
     }
 }
 
@@ -92,27 +78,18 @@ pub(super) fn close(handle: WindowHandle<Ghost>, cx: &mut App) {
     });
 }
 
-pub(super) fn chip_body(label: SharedString, glyph: AnyElement, style: &Style) -> AnyElement {
-    Stack::new(style)
-        .align(Align::Center)
-        .gap(Space::S3)
-        .max_width(Length::px(WIDTH))
-        .height(style.metrics.control_large())
-        .padding_on(Sides::HORIZONTAL, Space::S5)
-        .radius(Radius::LG)
-        .background(Paint::Surface)
-        .border_width(Sides::ALL, BorderWidth::Hairline)
-        .border_paint(Paint::BorderSolid)
-        .shadow(muxy_ui::Elevation::Elevated)
-        .text_paint(Paint::Fg)
-        .text_style(TextStyle::BODY)
-        .child(Stack::new(style).align(Align::Center).fixed().child(glyph))
-        .child(
-            Stack::block(style)
-                .min_width(Length::ZERO)
-                .truncate()
-                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                .child(label),
-        )
-        .into_any_element()
+pub(super) fn chip_body(
+    moving: super::Moving,
+    style: &Style,
+    model: &AppModel,
+    cx: &App,
+) -> AnyElement {
+    muxy_ui::tabs::drag_preview(
+        style,
+        super::label(moving, model, cx),
+        super::glyph(moving, model, cx),
+        super::tint(moving, model),
+        WIDTH,
+    )
+    .into_any_element()
 }

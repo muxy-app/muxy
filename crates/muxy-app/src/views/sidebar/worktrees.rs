@@ -148,6 +148,13 @@ pub(super) fn disclosure(
     .into_any_element()
 }
 
+pub(super) fn listed(project: &Project, model: &AppModel) -> bool {
+    model.appearance.sidebar_expanded
+        && model.expanded_worktrees.contains(&project.id)
+        && model.has_worktrees(project)
+        && project.status() == ProjectStatus::Available
+}
+
 pub(super) fn group(
     project: &Project,
     index: usize,
@@ -158,11 +165,7 @@ pub(super) fn group(
     let mut group = Stack::new(&model.style())
         .direction(Direction::Column)
         .child(super::project_row(project, index, shortcut, model, cx));
-    if model.appearance.sidebar_expanded
-        && model.expanded_worktrees.contains(&project.id)
-        && model.has_worktrees(project)
-        && project.status() == ProjectStatus::Available
-    {
+    if listed(project, model) {
         let mut worktrees = Stack::new(&model.style())
             .direction(Direction::Column)
             .gap(Space::scaled(1.0))
@@ -203,6 +206,7 @@ fn row(
         current: active,
         open: model.menu_opened_from(&source),
         disabled: unavailable,
+        ..State::default()
     };
     navigation::tree_row(&model.style(), source.clone(), state)
         .accessibility_id(format!("worktree-row-{}", project.name))

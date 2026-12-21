@@ -27,6 +27,7 @@ pub use drawing::{DrawingContext, Gradient, Segment, Shadow};
 mod element;
 pub mod empty_state;
 pub mod field;
+mod fills;
 pub mod floating;
 pub mod font;
 pub mod form;
@@ -63,6 +64,7 @@ pub use split::{SplitAxis, SplitPane};
 mod stack;
 mod style;
 mod sync;
+pub mod tabs;
 pub mod task;
 pub mod terminal;
 #[cfg(feature = "test-support")]

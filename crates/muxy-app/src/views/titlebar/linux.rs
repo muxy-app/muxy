@@ -4,10 +4,9 @@ use muxy_ui::runtime::{
     AnyElement, App, Decorations, FluentBuilder, IntoElement, MouseButton, Role, SharedString,
     Window,
 };
+use muxy_ui::tabs::caption_button;
 use muxy_ui::theme::Metrics;
-use muxy_ui::{
-    Align, ClickInfo, Cursor, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
-};
+use muxy_ui::{Align, ClickInfo, Cursor, Identified, Length, Radius, Sides, Space, Stack};
 
 const BUTTON_SIZE: f32 = 24.0;
 const BUTTON_GAP: f32 = 4.0;
@@ -92,21 +91,12 @@ fn button(
     style: &muxy_ui::Style,
     action: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
-    let theme = &style.theme;
-    let foreground = theme.fg;
-    Stack::new(style)
-        .align(Align::Center)
-        .id(id)
+    caption_button(style, id, icon, style.metrics.scaled(16.0), None)
         .role(Role::Button)
         .accessibility_id(id)
         .label(label.clone())
-        .group(id)
-        .test_selector(move || id.into())
-        .fixed()
-        .justify(Justify::Center)
         .size(Length::scaled(BUTTON_SIZE))
         .radius(Radius::FULL)
-        .hover(|style| style.background(Paint::Hover))
         .cursor(Cursor::PointingHand)
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_press(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -115,9 +105,5 @@ fn button(
             action(event, window, cx);
         })
         .tooltip(label)
-        .child(
-            muxy_ui::components::IconGlyph::new(icon, style.metrics.scaled(16.0), theme.fg_muted)
-                .hover_in_group(id, foreground),
-        )
         .into_any_element()
 }

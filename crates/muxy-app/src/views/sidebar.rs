@@ -460,7 +460,7 @@ impl AppModel {
         }
     }
 
-    pub(super) fn open_menu_from(
+    pub(crate) fn open_menu_from(
         &mut self,
         source: &SharedString,
         items: Vec<Item>,
@@ -1277,6 +1277,7 @@ fn project_row(
     };
     let state = State {
         current: active,
+        child_current: active && worktrees::listed(project, model),
         open: model.menu_opened_from(&group),
         disabled: missing,
     };

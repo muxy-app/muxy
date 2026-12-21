@@ -117,3 +117,25 @@ fn dragging_a_tab_to_an_edge_opens_it_beside_the_previous_tab(cx: &mut TestAppCo
     assert!(left.right() <= right.left());
     assert!(cx.debug_bounds("group-divider-[]").is_some());
 }
+
+#[muxy_ui::test]
+fn closing_an_unselected_tab_from_its_button_leaves_the_selection_alone(cx: &mut TestAppContext) {
+    let (state, [a, b, c]) = state();
+    let (view, cx) = open(state, cx);
+    let tab = cx.debug_bounds("tab-cell-1").expect("tab");
+    let close = point(tab.right() - px(17.0), tab.center().y);
+    cx.simulate_mouse_move(close, None, Modifiers::none());
+    cx.simulate_mouse_down(close, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| assert_eq!(model.active_tab(), Some(a)));
+    release(cx, close);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.active_tab(), Some(a));
+        let tabs: Vec<_> = first_project(&model.state)
+            .listed_tabs()
+            .map(|tab| tab.id)
+            .collect();
+        assert_eq!(tabs, [a, c]);
+        assert!(model.tab(b).is_none());
+    });
+}

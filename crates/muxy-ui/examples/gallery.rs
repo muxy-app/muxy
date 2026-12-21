@@ -25,6 +25,7 @@ use muxy_ui::runtime::{
     IntoElement, Point, Render, Window, WindowOptions, application, px,
 };
 use muxy_ui::scrollbar::{ScrollGrab, Scrollbar};
+use muxy_ui::tabs::{self, TabDrag, TabState};
 use muxy_ui::text_input::TextInput;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::toast::{Banner, ToastKind};
@@ -800,6 +801,68 @@ impl Gallery {
             .child(fact(style, "Checks", "2 failing", Paint::Danger))
     }
 
+    fn tabs(style: &Style, cx: &Context<Self>) -> Stack {
+        let theme = &style.theme;
+        let glyph = |color| {
+            IconGlyph::new(Icon::Terminal, style.metrics.icon_md(), color).into_any_element()
+        };
+        let strip = Stack::new(style)
+            .height(Length::px(32.0))
+            .children(tab_states(theme).map(|(name, state)| {
+                let id = format!("gallery-tab-{name}");
+                let icon = tabs::tab_glyph(style, id.clone(), state.emphasized(), glyph);
+                tabs::tab(style, id.clone(), name, 132.0, state)
+                    .on_activate(cx.listener(Self::count))
+                    .child(tabs::tab_label(
+                        style,
+                        id.clone(),
+                        icon,
+                        Some(name.into()),
+                        state.current,
+                        true,
+                    ))
+                    .child(
+                        tabs::close_button(style, format!("close-{id}"), id, true, state.current)
+                            .on_click(cx.listener(|gallery, press, window, cx| {
+                                cx.stop_propagation();
+                                gallery.count(press, window, cx);
+                            })),
+                    )
+            }));
+        let button = |id, name, icon, enabled| {
+            tabs::title_button(style, id, name, icon, Length::ICON_MD, enabled)
+                .when(enabled, |button| {
+                    button.on_activate(cx.listener(Self::count))
+                })
+        };
+        let bar = row(style)
+            .child(button(
+                "title-sidebar",
+                "Toggle sidebar",
+                Icon::Sidebar,
+                true,
+            ))
+            .child(button("title-back", "Back", Icon::ChevronLeft, true))
+            .child(button(
+                "title-forward",
+                "Forward",
+                Icon::ChevronRight,
+                false,
+            ))
+            .child(tabs::title_mark(style, theme.accent))
+            .child(tabs::title(style, "Window title"));
+        column(style)
+            .child(strip)
+            .child(bar)
+            .child(tabs::drag_preview(
+                style,
+                "Dragged tab",
+                glyph(theme.fg),
+                None,
+                220.0,
+            ))
+    }
+
     fn composer(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let tool = |id, name, icon, size| {
             Tool::new(style, id, name, icon, size).on_activate(cx.listener(Self::count))
@@ -1222,10 +1285,67 @@ fn column(style: &Style) -> Stack {
         .gap(Space::S6)
 }
 
-fn navigation_states() -> [(&'static str, State); 4] {
+fn tab_states(theme: &Theme) -> [(&'static str, TabState); 7] {
+    [
+        (
+            "Current",
+            TabState {
+                current: true,
+                ..TabState::default()
+            },
+        ),
+        (
+            "Inactive group",
+            TabState {
+                current: true,
+                inactive_group: true,
+                ..TabState::default()
+            },
+        ),
+        ("Tab", TabState::default()),
+        (
+            "Open menu",
+            TabState {
+                open: true,
+                ..TabState::default()
+            },
+        ),
+        (
+            "Colored",
+            TabState {
+                tint: Some(theme.accent),
+                ..TabState::default()
+            },
+        ),
+        (
+            "Current color",
+            TabState {
+                current: true,
+                tint: Some(theme.accent),
+                ..TabState::default()
+            },
+        ),
+        (
+            "Dragged",
+            TabState {
+                drag: TabDrag::Lifted,
+                ..TabState::default()
+            },
+        ),
+    ]
+}
+
+fn navigation_states() -> [(&'static str, State); 5] {
     [
         ("Project", State::default()),
         ("Current project", State::current(true)),
+        (
+            "Parent of the current row",
+            State {
+                child_current: true,
+                ..State::current(true)
+            },
+        ),
         ("Open menu", State::open(true)),
         (
             "Missing folder",
@@ -1353,6 +1473,12 @@ impl Render for Gallery {
                             .child("Bars"),
                     )
                     .child(self.bars(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Tabs and title bars"),
+                    )
+                    .child(Self::tabs(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

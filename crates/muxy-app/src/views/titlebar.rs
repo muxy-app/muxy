@@ -1,15 +1,13 @@
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, App, Color, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Point,
-    Role, Window, point, px,
+    self, AnyElement, App, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Point, Window,
+    point, px,
 };
 use muxy_ui::theme::Metrics;
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, PressInfo, Sides,
-    Space, Stack, StackState, Style, TextStyle,
-    controls::{Glyph, IconButton, WindowDragArea},
+    Align, BorderWidth, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space,
+    Stack, StackState, Style, controls::WindowDragArea, tabs,
 };
 
 use crate::l10n::tr;
@@ -257,13 +255,9 @@ pub(crate) fn navigation(
                 )
                 .when(model.sidebar_docks_expanded(), |bar| {
                     bar.child(
-                        Stack::block(&model.style())
+                        tabs::title(&model.style(), "Muxy")
                             .flexible()
-                            .min_width(Length::ZERO)
-                            .truncate()
-                            .text_style(TextStyle::BODY.weight(runtime::FontWeight::SEMIBOLD))
-                            .text_paint(Paint::FgMuted)
-                            .child("Muxy"),
+                            .text_paint(Paint::FgMuted),
                     )
                 })
                 .when(arrows, |bar| {
@@ -293,14 +287,15 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .test_selector(|| "sidebar-toggle".into())
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
-            IconButton::glyph(
+            tabs::title_button(
                 &model.style(),
                 "toggle-sidebar",
                 tr!("Toggle Sidebar"),
-                Glyph::new(Icon::Sidebar, Length::ICON_LG),
-                Length::scaled(22.0),
-                model.shortcut_label(ShortcutId::ToggleSidebar),
+                Icon::Sidebar,
+                Length::ICON_LG,
+                true,
             )
+            .tooltip(model.tooltip(tr!("Toggle Sidebar"), ShortcutId::ToggleSidebar))
             .expanded(if model.appearance.sidebar_auto_hide {
                 model.sidebar_peek_open()
             } else {
@@ -352,60 +347,32 @@ pub(super) fn navigation_width(model: &AppModel) -> f32 {
 }
 
 fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
     let enabled = model.can_navigate(forward);
-    let id = if forward { "nav-forward" } else { "nav-back" };
-    let color = if enabled {
-        theme.fg_muted
+    let (id, name, icon, shortcut) = if forward {
+        (
+            "nav-forward",
+            tr!("Forward"),
+            Icon::ChevronRight,
+            ShortcutId::NavigateForward,
+        )
     } else {
-        Color {
-            a: theme.fg_muted.a * 0.35,
-            ..theme.fg_muted
-        }
+        (
+            "nav-back",
+            tr!("Back"),
+            Icon::ChevronLeft,
+            ShortcutId::NavigateBack,
+        )
     };
-    let glyph = IconGlyph::new(
-        if forward {
-            Icon::ChevronRight
-        } else {
-            Icon::ChevronLeft
-        },
-        m.icon_md(),
-        color,
-    );
-    let arrow = Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .label(if forward { tr!("Forward") } else { tr!("Back") })
-        .disabled(!enabled)
-        .test_selector(move || id.into())
-        .group(id)
-        .fixed()
-        .justify(Justify::Center)
-        .size(Length::scaled(22.0))
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation());
-    let arrow = arrow.tooltip(if forward {
-        model.tooltip(tr!("Forward"), ShortcutId::NavigateForward)
-    } else {
-        model.tooltip(tr!("Back"), ShortcutId::NavigateBack)
-    });
-    if enabled {
-        arrow
-            .cursor(Cursor::PointingHand)
-            .on_click(cx.listener(move |model, _, _, cx| {
-                cx.stop_propagation();
+    let tooltip = model.tooltip(name.clone(), shortcut);
+    tabs::title_button(&model.style(), id, name, icon, Length::ICON_MD, enabled)
+        .tooltip(tooltip)
+        .on_click(cx.listener(move |model, _, _, cx| {
+            cx.stop_propagation();
+            if enabled {
                 model.navigate(forward, cx);
-            }))
-            .child(glyph.hover_in_group(id, theme.fg))
-            .into_any_element()
-    } else {
-        arrow
-            .on_click(|_, _, cx| cx.stop_propagation())
-            .child(glyph)
-            .into_any_element()
-    }
+            }
+        }))
+        .into_any_element()
 }
 
 #[cfg(test)]
