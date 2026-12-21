@@ -132,13 +132,21 @@ impl<'a> Popover<'a> {
     }
 }
 
+pub(crate) fn surface_color(theme: &Theme) -> gpui::Hsla {
+    if theme.bg.l >= 0.5 {
+        theme.bg.blend(theme.fg_alpha(0.04))
+    } else {
+        theme.raised()
+    }
+}
+
 pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
     v_flex()
         .occlude()
         .rounded(metrics.radius_lg())
         .border_1()
         .border_color(theme.border_solid().blend(theme.fg_alpha(0.1)))
-        .bg(theme.raised())
+        .bg(surface_color(theme))
         .p(metrics.scaled(PADDING))
         .gap(metrics.scaled(ROW_GAP))
         .shadow(crate::theme::Elevation::Elevated.shadow(theme.bg))
