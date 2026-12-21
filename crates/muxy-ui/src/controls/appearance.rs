@@ -95,7 +95,7 @@ pub(super) fn focus_color(theme: &Theme) -> Hsla {
     emphasis(theme, theme.accent, theme.bg)
 }
 
-pub(super) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
+pub(crate) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
     vec![BoxShadow {
         color: focus_color(&style.theme).opacity(0.8),
         offset: point(px(0.), px(0.)),
@@ -133,7 +133,7 @@ pub(super) fn lift(color: Hsla, blur_radius: Pixels) -> Vec<BoxShadow> {
     }]
 }
 
-pub(super) fn pressed(theme: &Theme) -> Hsla {
+pub(crate) fn pressed(theme: &Theme) -> Hsla {
     theme.fg_alpha(0.13)
 }
 

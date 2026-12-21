@@ -1345,7 +1345,7 @@ impl Picker {
                         .bg(if self.config.presentation == PickerPresentation::Popover {
                             self.theme.bg.blend(self.theme.hover)
                         } else {
-                            self.theme.raised().blend(self.theme.hover)
+                            popover::surface_color(&self.theme).blend(self.theme.hover)
                         })
                         .invisible()
                         .group_hover(group, Styled::visible);

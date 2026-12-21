@@ -177,8 +177,8 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
                         width.ceil()
                     };
                     let expected = (
-                        measure(label, model.metrics.font_body()),
-                        measure(&shortcut, model.metrics.font_footnote()),
+                        measure(label, model.metrics.font_emphasis()),
+                        measure(&shortcut, model.metrics.font_body()),
                     );
                     model.open_menu(
                         vec![Item::action(label, command)],
