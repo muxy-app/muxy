@@ -1163,9 +1163,14 @@ fn project_tiles(style: &Style, cx: &Context<Gallery>) -> Stack {
     let metrics = style.metrics;
     row(style)
         .children(navigation_states().map(|(name, state)| {
-            navigation::tree_tile(style, name, metrics.scaled(34.0), state)
-                .label(name)
-                .child(project_mark(style, metrics.icon_xxl()))
+            navigation::tree_tile(
+                style,
+                format!("tree-tile-{name}"),
+                metrics.scaled(34.0),
+                state,
+            )
+            .label(name)
+            .child(project_mark(style, metrics.icon_xxl()))
         }))
         .children(navigation_states().map(|(name, state)| {
             let id = format!("tile-{name}");
