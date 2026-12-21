@@ -1,14 +1,17 @@
-use gpui::{InteractiveElement, ParentElement, Stateful, StatefulInteractiveElement, Styled, div};
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
+use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
     AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Role, SharedString,
-    Toggled, Window, px, relative,
+    Toggled, Window,
 };
-use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::theme::Theme;
+use muxy_ui::{
+    Align, Cursor, Direction, FontFamily, Identified, Justify, Length, Paint, Radius, Sides, Space,
+    Stack, TextStyle, accessibility,
+};
 
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
@@ -269,27 +272,28 @@ impl AppModel {
     }
 }
 
-fn detail_row(m: Metrics, theme: &Theme, label: &str, value: String, color: Color) -> AnyElement {
-    h_flex()
-        .gap(m.spacing3())
-        .text_size(m.font_footnote())
+fn detail_row(style: &Style, label: &str, value: String, color: Color) -> AnyElement {
+    Stack::new(style)
+        .align(Align::Center)
+        .gap(Space::S3)
+        .text_style(TextStyle::FOOTNOTE)
         .child(
-            div()
-                .flex_none()
-                .w(m.scaled(52.0))
-                .text_color(theme.fg_muted)
+            Stack::block(style)
+                .fixed()
+                .width(Length::scaled(52.0))
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label(
                     SharedString::from(format!("pr-detail-{label}")),
                     label.to_owned(),
                 )),
         )
         .child(
-            div()
-                .min_w(px(0.0))
+            Stack::block(style)
+                .min_width(Length::ZERO)
                 .truncate()
-                .font_family(muxy_ui::font::monospace())
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(color)
+                .text_style(TextStyle::default().family(FontFamily::Monospace))
+                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                .text_paint(color)
                 .child(accessibility::label(
                     SharedString::from(format!("pr-detail-value-{label}")),
                     value,
@@ -318,64 +322,67 @@ fn merge_selector(
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let Style { theme, metrics: m } = style;
+    let Style {
+        theme: _,
+        metrics: _m,
+    } = style;
     let project = popover.project;
-    let mut selector = h_flex()
+    let mut selector = Stack::new(style)
+        .align(Align::Center)
         .id("pr-merge-method")
         .role(Role::RadioGroup)
         .accessibility_id("pr-merge-method")
-        .aria_label(tr!("Merge method"))
-        .flex_none()
-        .p(m.spacing1())
-        .rounded(m.radius_md())
-        .bg(theme.hover)
-        .text_size(m.font_footnote())
+        .label(tr!("Merge method"))
+        .fixed()
+        .padding(Space::S1)
+        .radius(Radius::MD)
+        .background(Paint::Hover)
+        .text_style(TextStyle::FOOTNOTE)
         .when(!enabled, |selector| selector.opacity(0.4));
     let mut previous_selected = None;
     for (method, id, label) in MERGE_METHODS {
         let selected = popover.merge_method == method;
         if previous_selected == Some(false) && !selected {
             selector = selector.child(
-                div()
-                    .flex_none()
-                    .w(px(1.0))
-                    .h(m.scaled(14.0))
-                    .bg(theme.border),
+                Stack::block(style)
+                    .fixed()
+                    .width(Length::px(1.0))
+                    .height(Length::scaled(14.0))
+                    .background(Paint::Border),
             );
         }
         previous_selected = Some(selected);
         selector = selector.child(
-            div()
+            Stack::new(style)
                 .id(id)
                 .role(Role::RadioButton)
                 .accessibility_id(id)
-                .aria_label(translate(label))
-                .aria_toggled(if selected {
+                .label(translate(label))
+                .toggled(if selected {
                     Toggled::True
                 } else {
                     Toggled::False
                 })
-                .aria_disabled(!enabled)
-                .flex()
-                .flex_1()
-                .justify_center()
-                .py(m.scaled(5.0))
-                .rounded(m.radius_sm())
+                .disabled(!enabled)
+                .flexible()
+                .justify(Justify::Center)
+                .padding_on(Sides::VERTICAL, Space::scaled(5.0))
+                .radius(Radius::SM)
                 .map(|segment| {
                     if selected {
                         segment
-                            .bg(theme.surface)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.fg)
+                            .background(Paint::Surface)
+                            .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                            .text_paint(Paint::Fg)
                     } else {
-                        segment.text_color(theme.fg_muted)
+                        segment.text_paint(Paint::FgMuted)
                     }
                 })
                 .when(enabled, |segment| {
                     segment
-                        .cursor_pointer()
-                        .hover(|segment| segment.text_color(theme.fg))
-                        .button_interaction(cx.listener(move |model, _, _, cx| {
+                        .cursor(Cursor::PointingHand)
+                        .hover(|segment| segment.text_paint(Paint::Fg))
+                        .on_activate(cx.listener(move |model, _, _, cx| {
                             model.set_pull_request_merge_method(project, method, cx);
                         }))
                 })
@@ -391,25 +398,31 @@ fn merge_removal(
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let Style { theme, metrics: m } = style;
+    let Style {
+        theme: _,
+        metrics: _m,
+    } = style;
     let project = popover.project;
-    h_flex()
-        .flex_none()
-        .gap(m.spacing3())
-        .text_size(m.font_footnote())
-        .text_color(theme.fg_muted)
+    Stack::new(style)
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::S3)
+        .text_style(TextStyle::FOOTNOTE)
+        .text_paint(Paint::FgMuted)
         .when(!enabled, |row| row.opacity(0.4))
-        .child(controls::toggle(
-            style,
-            "pr-remove-worktree",
-            &tr!("Remove worktree after merge"),
-            popover.remove_worktree,
-            cx.listener(move |model, _, _, cx| {
+        .child(
+            controls::Switch::new(
+                style,
+                "settings-toggle-pr-remove-worktree",
+                &tr!("Remove worktree after merge"),
+                popover.remove_worktree,
+            )
+            .on_activate(cx.listener(move |model, _, _, cx| {
                 if enabled {
                     model.toggle_merge_removal(project, cx);
                 }
-            }),
-        ))
+            })),
+        )
         .child(tr!("Remove worktree after merge"))
         .into_any_element()
 }
@@ -464,41 +477,50 @@ fn header(
         ("MERGED", _) => (Icon::CheckCircle, tr!("Merged"), theme.accent),
         _ => (Icon::XCircle, tr!("Closed"), theme.danger),
     };
-    h_flex()
-        .flex_none()
-        .gap(m.spacing4())
+    Stack::new(style)
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::S4)
         .child(IconGlyph::new(icon, m.font_headline(), state_color))
         .child(
-            v_flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .gap(m.spacing1())
-                .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(
-                    accessibility::label("pr-title", tr!("Pull Request #%lld", pr.number)),
-                ))
+            Stack::new(style)
+                .direction(Direction::Column)
+                .flexible()
+                .min_width(Length::ZERO)
+                .gap(Space::S1)
                 .child(
-                    div()
-                        .text_size(m.font_caption())
-                        .text_color(theme.fg_muted)
+                    Stack::block(style)
+                        .truncate()
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                        .child(accessibility::label(
+                            "pr-title",
+                            tr!("Pull Request #%lld", pr.number),
+                        )),
+                )
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::CAPTION)
+                        .text_paint(Paint::FgMuted)
                         .child(accessibility::label("pr-state", state)),
                 ),
         )
         .child(
-            h_flex()
+            Stack::new(style)
+                .align(Align::Center)
                 .id("pr-refresh")
                 .role(Role::Button)
                 .accessibility_id("pr-refresh")
-                .aria_label(tr!("Refresh"))
-                .aria_disabled(busy)
-                .flex_none()
-                .justify_center()
+                .label(tr!("Refresh"))
+                .disabled(busy)
+                .fixed()
+                .justify(Justify::Center)
                 .size(m.control_small())
-                .rounded(m.radius_sm())
+                .radius(Radius::SM)
                 .when(!busy, |button| {
                     button
-                        .cursor_pointer()
-                        .hover(|button| button.bg(theme.hover))
-                        .button_interaction(cx.listener(move |model, _, _, cx| {
+                        .cursor(Cursor::PointingHand)
+                        .hover(|button| button.background(Paint::Hover))
+                        .on_activate(cx.listener(move |model, _, _, cx| {
                             model.refresh_pull_request(project, cx);
                         }))
                 })
@@ -513,24 +535,26 @@ fn header(
 }
 
 fn details(pr: &GitPullRequest, has_local_changes: bool, style: &Style) -> AnyElement {
-    let Style { theme, metrics: m } = style;
-    let mut details = v_flex().flex_none().gap(m.spacing3()).child(detail_row(
-        *m,
-        theme,
-        &tr!("Base"),
-        pr.base_branch.clone(),
-        theme.fg,
-    ));
+    let Style { theme, metrics: _m } = style;
+    let mut details = Stack::new(style)
+        .direction(Direction::Column)
+        .fixed()
+        .gap(Space::S3)
+        .child(detail_row(
+            style,
+            &tr!("Base"),
+            pr.base_branch.clone(),
+            theme.fg,
+        ));
     if let Some((label, color)) = merge_status(pr, theme) {
-        details = details.child(detail_row(*m, theme, &tr!("Merge"), label.into(), color));
+        details = details.child(detail_row(style, &tr!("Merge"), label.into(), color));
     }
     if let Some((label, color)) = checks_status(pr, theme) {
-        details = details.child(detail_row(*m, theme, &tr!("Checks"), label, color));
+        details = details.child(detail_row(style, &tr!("Checks"), label, color));
     }
     if has_local_changes {
         details = details.child(detail_row(
-            *m,
-            theme,
+            style,
             &tr!("Local"),
             tr!("Uncommitted changes").into(),
             theme.warning,
@@ -563,8 +587,9 @@ impl OverlayView for PullRequestPopover {
     }
 }
 
-fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<gpui::Div> {
-    muxy_ui::popover::surface(&model.theme, model.metrics)
+fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+    Popover::new(&model.style())
+        .surface()
         .id("pull-request-popover")
         .role(Role::Group)
         .accessibility_id("pull-request-popover")
@@ -575,7 +600,7 @@ fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<gpui::Div> 
                 model.dismiss_overlay(cx);
             }),
         )
-        .w(model.metrics.scaled(280.0))
+        .width(Length::scaled(280.0))
 }
 
 #[allow(
@@ -587,8 +612,6 @@ fn render_pr(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
     let style = &model.style();
     let repository = model.git.projects.get(&popover.project);
     let pr = repository
@@ -596,8 +619,8 @@ fn render_pr(
         .filter(|pr| pr.number == popover.number);
     let Some(pr) = pr else {
         return surface(model, cx)
-            .aria_label(tr!("Pull Request"))
-            .child(muxy_ui::popover::body(m).child(accessibility::label(
+            .label(tr!("Pull Request"))
+            .child(Popover::new(style).body().child(accessibility::label(
                 "pr-changed",
                 tr!("Pull request changed. Reopen its status."),
             )))
@@ -612,42 +635,52 @@ fn render_pr(
         .and_then(|repo| repo.summary.as_ref())
         .is_some_and(|summary| summary.changed > summary.untracked);
     surface(model, cx)
-        .aria_label(tr!("Pull Request #%lld", pr.number))
-        .p(m.spacing6())
-        .gap(m.spacing5())
-        .line_height(relative(1.2))
+        .label(tr!("Pull Request #%lld", pr.number))
+        .padding(Space::S6)
+        .gap(Space::S5)
+        .text_style(TextStyle::default().line_height(Length::relative(1.2)))
         .child(header(pr, project, busy, style, cx))
         .child(details(pr, has_local_changes, style))
-        .child(div().flex_none().h(px(1.0)).bg(theme.border))
-        .child(controls::button(
-            style,
-            "pr-open",
-            controls::Button::secondary(&tr!("Open on GitHub")).icon(Icon::External),
-            cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
-        ))
+        .child(
+            Stack::block(style)
+                .fixed()
+                .height(Length::px(1.0))
+                .background(Paint::Border),
+        )
+        .child(
+            controls::Button::new(style, "settings-button-pr-open", &tr!("Open on GitHub"))
+                .icon(Icon::External)
+                .on_activate(
+                    cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
+                ),
+        )
         .when(pr.state == "OPEN", |surface| {
             surface
                 .when(
                     pr.merge_state == "BEHIND" && !pr.cross_repository,
                     |surface| {
                         let head_oid = pr.head_oid.clone();
-                        surface.child(controls::button(
-                            style,
-                            "pr-update-branch",
-                            controls::Button::secondary(&tr!("Update from %@", &pr.base_branch))
-                                .icon(Icon::CircleArrowDown)
-                                .enabled(!busy && !has_local_changes),
-                            cx.listener(move |model, _, _, cx| {
-                                model.request_pull_request_action(
-                                    project,
-                                    GitPullRequestAction::UpdateBranch {
-                                        number,
-                                        expected_head: head_oid.clone(),
-                                    },
-                                    cx,
-                                );
-                            }),
-                        ))
+                        surface.child(
+                            controls::Button::new(
+                                style,
+                                "settings-button-pr-update-branch",
+                                &tr!("Update from %@", &pr.base_branch),
+                            )
+                            .icon(Icon::CircleArrowDown)
+                            .enabled(!busy && !has_local_changes)
+                            .on_activate(cx.listener(
+                                move |model, _, _, cx| {
+                                    model.request_pull_request_action(
+                                        project,
+                                        GitPullRequestAction::UpdateBranch {
+                                            number,
+                                            expected_head: head_oid.clone(),
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        )
                     },
                 )
                 .child(merge_selector(popover, style, !busy, cx))
@@ -658,13 +691,16 @@ fn render_pr(
                         .is_some_and(|project| project.parent_id.is_some()),
                     |surface| surface.child(merge_removal(popover, style, !busy, cx)),
                 )
-                .child(controls::button(
-                    style,
-                    "pr-merge",
-                    controls::Button::primary(&merge_action_label(merge_method))
-                        .icon(Icon::Merge)
-                        .enabled(can_merge(pr) && !busy),
-                    cx.listener(move |model, _, _, cx| {
+                .child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-pr-merge",
+                        &merge_action_label(merge_method),
+                    )
+                    .kind(controls::ButtonKind::Primary)
+                    .icon(Icon::Merge)
+                    .enabled(can_merge(pr) && !busy)
+                    .on_activate(cx.listener(move |model, _, _, cx| {
                         model.request_pull_request_action(
                             project,
                             GitPullRequestAction::Merge {
@@ -675,22 +711,21 @@ fn render_pr(
                             },
                             cx,
                         );
-                    }),
-                ))
-                .child(controls::button(
-                    style,
-                    "pr-close",
-                    controls::Button::danger(&tr!("Close PR"))
+                    })),
+                )
+                .child(
+                    controls::Button::new(style, "settings-button-pr-close", &tr!("Close PR"))
+                        .kind(controls::ButtonKind::Danger)
                         .icon(Icon::XCircle)
-                        .enabled(!busy),
-                    cx.listener(move |model, _, _, cx| {
-                        model.request_pull_request_action(
-                            project,
-                            GitPullRequestAction::Close { number },
-                            cx,
-                        );
-                    }),
-                ))
+                        .enabled(!busy)
+                        .on_activate(cx.listener(move |model, _, _, cx| {
+                            model.request_pull_request_action(
+                                project,
+                                GitPullRequestAction::Close { number },
+                                cx,
+                            );
+                        })),
+                )
         })
         .into_any_element()
 }

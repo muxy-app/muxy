@@ -4,15 +4,13 @@ use crate::l10n::{tr, translate};
 use crate::model::capabilities::service_error;
 use crate::model::preferences::Change;
 use crate::model::quick_terminal::stored_shortcut;
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::controls;
 use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
 use muxy_ui::task::then;
+use muxy_ui::{Align, Direction, Length, LiveRegion, Paint, Space, Stack, controls};
 
 pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> runtime::SharedString {
     settings
@@ -54,14 +52,11 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 _ => continue,
             };
             let label = translate(field.setting.label);
-            let button = controls::button(
-                &view.style(),
-                id,
-                controls::Button::secondary(&value)
+            let button =
+                controls::Button::new(&view.style(), format!("settings-button-{id}"), &value)
                     .named(&tr!("%@: %@", &label, &value))
-                    .enabled(false),
-                |_, _, _| {},
-            );
+                    .enabled(false)
+                    .on_activate(|_, _, _| {});
             rows.push(field.control_row(
                 view,
                 &label,
@@ -106,41 +101,38 @@ pub(super) fn shortcut(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
-    let mut buttons = div()
-        .flex()
-        .flex_wrap()
-        .gap(view.layout_metrics.scaled(8.0));
+    let mut buttons = Stack::new(&view.layout_style()).wrap(true).gap(Space::S4);
     let mut unassigned = settings.clone();
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
     buttons = buttons.child(
-        controls::button(
+        controls::Button::new(
             &view.style(),
-            "quick-unassigned",
-            controls::Button::secondary(&tr!("No Shortcut")),
-            cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                cx.emit(SettingsEvent::Change(Change::QuickTerminal(
-                    unassigned.clone(),
-                )));
-            }),
+            "settings-button-quick-unassigned",
+            &tr!("No Shortcut"),
         )
+        .on_activate(cx.listener(move |_: &mut SettingsView, _, _, cx| {
+            cx.emit(SettingsEvent::Change(Change::QuickTerminal(
+                unassigned.clone(),
+            )));
+        }))
         .when(
             settings.shortcut == QuickTerminalShortcut::Unassigned,
-            |button| button.border_color(view.theme.accent),
+            |button| button.border_paint(Paint::Accent),
         )
-        .debug_selector(|| "settings-quick-unassigned".to_owned()),
+        .test_selector(|| "settings-quick-unassigned".to_owned()),
     );
     buttons = buttons.child(
-        controls::button(
+        controls::Button::new(
             &view.style(),
-            "quick-record",
-            controls::Button::secondary(&if view.quick_recording.is_some() {
+            "settings-button-quick-record",
+            &if view.quick_recording.is_some() {
                 tr!("Cancel Recording")
             } else {
                 tr!("Record Shortcut…")
-            }),
-            cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)),
+            },
         )
-        .debug_selector(|| "settings-quick-record".to_owned()),
+        .on_activate(cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)))
+        .test_selector(|| "settings-quick-record".to_owned()),
     );
     let status = if !settings.enabled {
         tr!("Disabled")
@@ -153,21 +145,22 @@ pub(super) fn shortcut(
         .shortcut
         .key_combo()
         .map(muxy_core::quick_terminal::keys::KeyCombo::display);
-    v_flex()
-        .gap(view.layout_metrics.scaled(8.0))
+    Stack::new(&view.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(buttons)
         .children(label.map(|label| {
-            div().child(muxy_ui::accessibility::label(
+            Stack::block(&view.layout_style()).child(muxy_ui::accessibility::label(
                 "settings-quick-shortcut",
                 label,
             ))
         }))
-        .child(muxy_ui::accessibility::announced(
+        .child(
             view.note(&status, false)
-                .id("settings-quick-shortcut-status"),
-            status.clone(),
-            false,
-        ))
+                .id("settings-quick-shortcut-status")
+                .label(status.clone())
+                .live_region(LiveRegion::Polite),
+        )
         .into_any_element()
 }
 
@@ -185,14 +178,16 @@ pub(super) fn size(
         ("quick-width", tr!("Width"), settings.width, &WIDTH),
         ("quick-height", tr!("Height"), settings.height, &HEIGHT),
     ];
-    v_flex()
-        .gap(view.layout_metrics.scaled(8.0))
+    Stack::new(&view.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .children(sizes.into_iter().map(|(id, label, value, range)| {
-            h_flex()
-                .gap(view.layout_metrics.scaled(8.0))
+            Stack::new(&view.layout_style())
+                .align(Align::Center)
+                .gap(Space::S4)
                 .child(
-                    div()
-                        .w(view.layout_metrics.scaled(60.0))
+                    Stack::block(&view.layout_style())
+                        .width(Length::scaled(60.0))
                         .child(label.clone()),
                 )
                 .child(view.slider(
@@ -208,14 +203,19 @@ pub(super) fn size(
                     cx,
                 ))
         }))
-        .child(div().flex().child(controls::button(
-            &view.style(),
-            "quick-size-reset",
-            controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", label)),
-            cx.listener(move |_: &mut SettingsView, _, _, cx| {
-                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-            }),
-        )))
+        .child(
+            Stack::new(&view.layout_style()).child(
+                controls::Button::new(
+                    &view.style(),
+                    "settings-button-quick-size-reset",
+                    &tr!("Reset"),
+                )
+                .named(&tr!("Reset %@", label))
+                .on_activate(cx.listener(move |_: &mut SettingsView, _, _, cx| {
+                    cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
+                })),
+            ),
+        )
         .into_any_element()
 }
 
@@ -234,17 +234,21 @@ pub(super) fn blur(
     );
     next.transparency = 18;
     next.blur = 70;
-    h_flex()
-        .gap(view.layout_metrics.scaled(8.0))
+    Stack::new(&view.layout_style())
+        .align(Align::Center)
+        .gap(Space::S4)
         .child(slider)
-        .child(controls::button(
-            &view.style(),
-            "quick-appearance-reset",
-            controls::Button::secondary(&tr!("Reset")).named(&tr!("Reset %@", &tr!("Appearance"))),
-            cx.listener(move |_, _, _, cx| {
+        .child(
+            controls::Button::new(
+                &view.style(),
+                "settings-button-quick-appearance-reset",
+                &tr!("Reset"),
+            )
+            .named(&tr!("Reset %@", &tr!("Appearance")))
+            .on_activate(cx.listener(move |_, _, _, cx| {
                 cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-            }),
-        ))
+            })),
+        )
         .into_any_element()
 }
 

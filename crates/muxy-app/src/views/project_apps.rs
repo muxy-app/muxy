@@ -1,10 +1,12 @@
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, MouseButton, Role, px};
+use muxy_ui::{
+    Align, BorderWidth, Cursor, Justify, Length, Measure, Paint, Radius, Sides, Space, Stack,
+    TextStyle,
+};
 
-use super::titlebar::with_tooltip;
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::project_apps::Listed;
@@ -31,36 +33,31 @@ pub(super) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<(A
 
 fn render(shown: &Listed, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
-    let theme = &model.theme;
     let anchor = model.project_apps.anchor.clone();
-    h_flex()
-        .debug_selector(|| "open-in-ide".into())
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .test_selector(|| "open-in-ide".into())
         .relative()
-        .flex_none()
-        .h(m.control_medium())
-        .mr(m.spacing2())
-        .rounded(m.radius_md())
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.surface)
-        .overflow_hidden()
-        .text_size(m.font_body())
-        .text_color(theme.fg)
-        .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
-        )
+        .fixed()
+        .height(m.control_medium())
+        .margin(Sides::RIGHT, Space::S2)
+        .radius(Radius::MD)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .background(Paint::Surface)
+        .clip(true)
+        .text_style(TextStyle::BODY)
+        .text_paint(Paint::Fg)
+        .child(Measure::new(&model.style(), move |bounds| {
+            anchor.set(Some(bounds));
+        }))
         .child(primary_button(shown, model, cx))
         .child(
-            div()
-                .flex_none()
-                .w(px(1.0))
-                .h(m.scaled(14.0))
-                .bg(theme.border),
+            Stack::block(&model.style())
+                .fixed()
+                .width(Length::px(1.0))
+                .height(Length::scaled(14.0))
+                .background(Paint::Border),
         )
         .child(menu_button(model, cx))
         .into_any_element()
@@ -86,58 +83,58 @@ fn primary_button(
             )
             .into_any_element()
         },
-        |image| gpui::img(image).size(m.icon_md()).into_any_element(),
+        |image| {
+            muxy_ui::Image::bitmap(&model.style(), image)
+                .size(m.icon_md())
+                .into_any_element()
+        },
     );
     let name = tr!("Open Project in %@", shown.app.name.clone());
-    with_tooltip(
-        h_flex()
-            .id("open-in-ide-primary")
-            .role(Role::Button)
-            .accessibility_id("open-in-ide-primary")
-            .aria_label(name.clone())
-            .debug_selector(|| "open-in-ide-primary".into())
-            .h_full()
-            .px(m.spacing4())
-            .cursor_pointer()
-            .hover(|style| style.bg(theme.hover))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|model, _, _, cx| {
-                cx.stop_propagation();
-                model.open_project_in_default(cx);
-            }))
-            .child(icon),
-        model.tooltip(name, ShortcutId::OpenProjectInDefaultApp),
-        model,
-    )
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .id("open-in-ide-primary")
+        .role(Role::Button)
+        .accessibility_id("open-in-ide-primary")
+        .label(name.clone())
+        .test_selector(|| "open-in-ide-primary".into())
+        .height(Length::FULL)
+        .padding_on(Sides::HORIZONTAL, Space::S4)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.background(Paint::Hover))
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(|model, _, _, cx| {
+            cx.stop_propagation();
+            model.open_project_in_default(cx);
+        }))
+        .child(icon)
+        .tooltip(model.tooltip(name, ShortcutId::OpenProjectInDefaultApp))
 }
 
 fn menu_button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;
     let theme = &model.theme;
     let name = tr!("Choose App to Open Project");
-    with_tooltip(
-        h_flex()
-            .id("open-in-ide-menu")
-            .role(Role::Button)
-            .accessibility_id("open-in-ide-menu")
-            .aria_label(name.clone())
-            .debug_selector(|| "open-in-ide-menu".into())
-            .justify_center()
-            .w(m.control_medium())
-            .h_full()
-            .cursor_pointer()
-            .hover(|style| style.bg(theme.hover))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|model, _, window, cx| {
-                cx.stop_propagation();
-                model.open_project_apps_menu(window, cx);
-            }))
-            .child(IconGlyph::new(
-                Icon::ChevronDown,
-                m.icon_xs(),
-                theme.fg_muted,
-            )),
-        name,
-        model,
-    )
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .id("open-in-ide-menu")
+        .role(Role::Button)
+        .accessibility_id("open-in-ide-menu")
+        .label(name.clone())
+        .test_selector(|| "open-in-ide-menu".into())
+        .justify(Justify::Center)
+        .width(m.control_medium())
+        .height(Length::FULL)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.background(Paint::Hover))
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(|model, _, window, cx| {
+            cx.stop_propagation();
+            model.open_project_apps_menu(window, cx);
+        }))
+        .child(IconGlyph::new(
+            Icon::ChevronDown,
+            m.icon_xs(),
+            theme.fg_muted,
+        ))
+        .tooltip(name)
 }

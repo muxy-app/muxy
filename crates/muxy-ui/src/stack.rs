@@ -1,3 +1,4 @@
+use crate::drag::{self, GrabState, Pointer, SliderPress};
 use crate::runtime::ActionData;
 use crate::{
     BorderWidth, Cursor, Elevation, Length, Paint, Radius, Sides, Space, Style, TextStyle,
@@ -138,8 +139,11 @@ pub trait StackState: sealed::Sealed {}
 impl StackState for Plain {}
 impl StackState for Identified {}
 
+type Gesture = Box<dyn FnOnce(&gpui::GlobalElementId, Bounds<Pixels>, &mut Window)>;
+
 #[derive(Default)]
 struct Options {
+    gesture: Option<Gesture>,
     occlude: bool,
     has_role: bool,
     has_description: bool,
@@ -164,6 +168,17 @@ impl<S: StackState> Stack<S> {
         }
     }
 
+    fn paint_gesture(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+    ) {
+        if let (Some(gesture), Some(id)) = (self.options.gesture.take(), id) {
+            gesture(id, bounds, window);
+        }
+    }
+
     fn prepare(&mut self) {
         if self.options.occlude {
             self.element.interactivity().occlude_mouse();
@@ -183,8 +198,12 @@ impl<S: StackState> Element for StackElement<S> {
     }
 }
 
+fn deferred_priority(order: i32) -> usize {
+    (order ^ i32::MIN).cast_unsigned() as usize
+}
+
 impl<S: StackState> Element for Stack<S> {
-    crate::element::forward_element!(S::Element, prepare);
+    crate::element::forward_element!(S::Element, prepare, paint_gesture);
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.element.write_a11y_info(node);
@@ -197,9 +216,8 @@ impl<S: StackState> Element for Stack<S> {
         let order = self.options.order;
         let element = StackElement { element: self };
         if let Some(order) = order {
-            let priority = (order ^ i32::MIN).cast_unsigned() as usize;
             gpui::deferred(element)
-                .with_priority(priority)
+                .with_priority(deferred_priority(order))
                 .into_any_element()
         } else {
             element.into_any_element()
@@ -207,7 +225,138 @@ impl<S: StackState> Element for Stack<S> {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct PanStart {
+    origin: Point<Pixels>,
+    offset: Point<f32>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PanState(std::rc::Rc<GrabState<PanStart>>);
+
+impl PanState {
+    fn offset(&self, position: Point<Pixels>, side: Pixels) -> Option<Point<f32>> {
+        let start = self.0.read(|start| *start)?;
+        let side = f32::from(side);
+        if side <= 0.0 {
+            return None;
+        }
+        Some(gpui::point(
+            start.offset.x + f32::from(position.x - start.origin.x) / side,
+            start.offset.y + f32::from(position.y - start.origin.y) / side,
+        ))
+    }
+}
+
+impl Stack<Identified> {
+    pub(crate) fn gesture(
+        mut self,
+        paint: impl FnOnce(&gpui::GlobalElementId, Bounds<Pixels>, &mut Window) + 'static,
+    ) -> Self {
+        self.options.gesture = Some(Box::new(paint));
+        self
+    }
+
+    pub fn track_drag(
+        self,
+        active: impl Fn(&App) -> bool + 'static,
+        update: impl Fn(&Point<Pixels>, &mut Window, &mut App) + 'static,
+        finish: impl Fn(&(), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.gesture(move |_, _, window| {
+            drag::capture_drag(window, move |pointer, window, cx| {
+                if !active(cx) {
+                    return false;
+                }
+                if let Pointer::Moved(at) | Pointer::Released(at) = pointer {
+                    update(&at, window, cx);
+                }
+                if !matches!(pointer, Pointer::Moved(_)) {
+                    finish(&(), window, cx);
+                }
+                true
+            });
+        })
+    }
+
+    pub fn pan(
+        mut self,
+        state: &PanState,
+        offset: impl Fn(&App) -> Option<Point<f32>> + 'static,
+        side: Pixels,
+        update: impl Fn(&Point<f32>, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let start = state.clone();
+        let tracking = state.clone();
+        self.element = self
+            .element
+            .on_mouse_down(MouseButton::Left, move |event, _, cx| {
+                if cx.has_global::<SliderPress>() {
+                    return;
+                }
+                start.0.set(offset(cx).map(|offset| PanStart {
+                    origin: event.position,
+                    offset,
+                }));
+                cx.stop_propagation();
+            })
+            .on_mouse_move(move |event, window, cx| {
+                if event.pressed_button == Some(MouseButton::Left)
+                    && let Some(offset) = tracking.offset(event.position, side)
+                {
+                    update(&offset, window, cx);
+                }
+            });
+        let grab = state.0.clone();
+        self.gesture(move |id, _, window| {
+            grab.track(id, window, |_, _, _, _| false, |_, _| {});
+        })
+    }
+
+    pub fn slider_drag(
+        mut self,
+        drag: &crate::controls::SliderDrag,
+        update: impl Fn(&f32, &mut Window, &mut App) + 'static,
+        finish: impl Fn(&(), &mut Window, &mut App) + 'static,
+    ) -> Self {
+        let tracking = drag.clone();
+        self.element = self.element.on_mouse_move(move |event, window, cx| {
+            if event.pressed_button == Some(MouseButton::Left)
+                && let Some(bounds) = tracking.bounds()
+            {
+                update(
+                    &crate::controls::fraction_at(bounds, event.position),
+                    window,
+                    cx,
+                );
+            }
+        });
+        let drag = drag.clone();
+        self.gesture(move |id, _, window| {
+            SliderPress::track(id, window, drag.clone());
+            drag.0.track(
+                id,
+                window,
+                |_, _, _, _| false,
+                move |window, cx| finish(&(), window, cx),
+            );
+        })
+    }
+}
+
 impl Stack {
+    #[doc(hidden)]
+    pub fn debug_selector(self, selector: impl FnOnce() -> String) -> Self {
+        self.test_selector(selector)
+    }
+
+    pub fn measure_children(mut self, report: impl Fn(&[Bounds<Pixels>]) + 'static) -> Self {
+        self.element = self
+            .element
+            .on_children_prepainted(move |bounds, _, _| report(&bounds));
+        self
+    }
+
     #[track_caller]
     pub fn new(style: &Style) -> Self {
         Self::from_element(style, div().flex())
@@ -358,6 +507,10 @@ macro_rules! accessibility {
             if cfg!(target_os = "linux") && !self.options.has_description {
                 self.element = self.element.aria_description(value.clone());
             }
+            self.value_only(value)
+        }
+
+        pub fn value_only(mut self, value: impl Into<SharedString>) -> Self {
             self.element = self.element.aria_value(value);
             self
         }
@@ -538,10 +691,15 @@ pub use scroll::{ScrollAxis, ScrollState};
 pub use text::Span;
 
 primitive!(Stack);
+primitive!(Drawing);
+primitive!(Grid);
+primitive!(VirtualList);
+primitive!(CachedRegion);
+primitive!(Responsive);
 primitive!(Layer, children: Vec<(i32, AnyElement)>);
 primitive!(Spacer);
 primitive!(Measure);
-primitive!(Image, source: image::Source, fit: ImageFit, radius: Pixels);
+primitive!(Image, source: image::Source, fit: ImageFit, radius: gpui::Corners<Pixels>);
 primitive!(Text, content: text::Content);
 
 macro_rules! container {
@@ -555,8 +713,154 @@ macro_rules! container {
 }
 
 impl<S: StackState> Stack<S> {
+    pub fn flex_layout(mut self, direction: Direction) -> Self {
+        self.element = self.element.flex();
+        self.direction(direction)
+    }
+
+    pub fn shadows(mut self, layers: impl IntoIterator<Item = crate::Shadow>) -> Self {
+        self.element = self.element.shadow(
+            layers
+                .into_iter()
+                .map(|layer| gpui::BoxShadow {
+                    inset: false,
+                    color: layer.color,
+                    offset: layer.offset,
+                    blur_radius: layer.blur,
+                    spread_radius: layer.spread,
+                })
+                .collect::<Vec<_>>(),
+        );
+        self
+    }
+
+    pub fn large_shadow(mut self) -> Self {
+        self.element = self.element.shadow_lg();
+        self
+    }
+
     container!();
     composition!();
+}
+
+impl Drawing {
+    pub fn new(
+        style: &Style,
+        draw: impl FnOnce(Bounds<Pixels>, &mut crate::DrawingContext<'_>) + 'static,
+    ) -> Self {
+        let palette = style.clone();
+        let content = gpui::canvas(
+            |_, _, _| (),
+            move |bounds, (), window, _| {
+                draw(
+                    bounds,
+                    &mut crate::DrawingContext {
+                        style: &palette,
+                        window,
+                    },
+                );
+            },
+        );
+        Self {
+            style: style.clone(),
+            element: div().child(content.size_full()),
+            options: Options::default(),
+        }
+    }
+}
+
+impl<S: StackState> Drawing<S> {
+    dimensions!();
+    layout!();
+}
+
+impl Grid {
+    pub fn new(style: &Style, columns: u16) -> Self {
+        Self {
+            style: style.clone(),
+            element: div().grid().grid_cols(columns.max(1)),
+            options: Options::default(),
+        }
+    }
+}
+
+impl<S: StackState> Grid<S> {
+    container!();
+    composition!();
+}
+
+impl Grid<Identified> {
+    identified_interactions!();
+}
+
+impl CachedRegion {
+    pub fn new(style: &Style, view: impl Into<AnyView>) -> Self {
+        let view = view.into().cached(StyleRefinement::default().size_full());
+        Self {
+            style: style.clone(),
+            element: div().child(view),
+            options: Options::default(),
+        }
+    }
+}
+
+impl<S: StackState> CachedRegion<S> {
+    dimensions!();
+
+    pub fn fixed(mut self) -> Self {
+        self.element = self.element.flex_none();
+        self
+    }
+
+    pub fn flexible(mut self) -> Self {
+        self.element = self.element.flex_1().min_w_0().min_h_0();
+        self
+    }
+}
+
+impl Responsive {
+    pub fn new(
+        style: &Style,
+        build: impl FnOnce(gpui::Size<Pixels>, &mut App) -> AnyElement + 'static,
+        after_layout: impl FnOnce() + 'static,
+    ) -> Self {
+        let content = gpui::canvas(
+            move |bounds, window, cx| {
+                let mut content = build(bounds.size, cx);
+                content.layout_as_root(bounds.size.into(), window, cx);
+                content.prepaint_at(bounds.origin, window, cx);
+                after_layout();
+                content
+            },
+            |_, mut content, window, cx| content.paint(window, cx),
+        );
+        Self {
+            style: style.clone(),
+            element: div().size_full().child(content.size_full()),
+            options: Options::default(),
+        }
+    }
+}
+
+impl VirtualList {
+    pub fn new(
+        style: &Style,
+        state: &crate::VirtualListState,
+        mut render: impl FnMut(usize, &dyn Fn(&FocusHandle) -> bool, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        let list = gpui::list(state.0.clone(), move |index, window, cx| {
+            render(index, &|handle| handle.is_focused(window), cx)
+        });
+        Self {
+            style: style.clone(),
+            element: div().child(list.size_full()),
+            options: Options::default(),
+        }
+    }
+}
+
+impl<S: StackState> VirtualList<S> {
+    dimensions!();
 }
 
 impl Stack<Identified> {
@@ -609,15 +913,53 @@ impl Spacer {
 }
 
 impl Measure {
-    #[track_caller]
-    pub fn new(style: &Style, report: impl FnOnce(Bounds<Pixels>) + 'static) -> Self {
+    pub fn width_changes(
+        style: &Style,
+        width: std::rc::Rc<std::cell::Cell<Pixels>>,
+        tolerance: Pixels,
+        owner: gpui::EntityId,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, _, cx| {
+            if (width.get() - bounds.size.width).abs() > tolerance {
+                width.set(bounds.size.width);
+                cx.notify(owner);
+            }
+        })
+    }
+
+    pub fn reveal(
+        style: &Style,
+        focus: FocusHandle,
+        pending: std::rc::Rc<std::cell::Cell<bool>>,
+        requested: bool,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, window, cx| {
+            if pending.get() && focus.contains_focused(window, cx) {
+                pending.set(false);
+                window.request_autoscroll(bounds);
+            } else if requested {
+                window.request_autoscroll(bounds);
+            }
+        })
+    }
+
+    fn during_layout(
+        style: &Style,
+        report: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static,
+    ) -> Self {
         Self {
             style: style.clone(),
-            element: div().absolute().inset_0().child(
-                gpui::canvas(move |bounds, _, _| report(bounds), |_, (), _, _| ()).size_full(),
-            ),
+            element: div()
+                .absolute()
+                .inset_0()
+                .child(gpui::canvas(report, |_, (), _, _| ()).size_full()),
             options: Options::default(),
         }
+    }
+
+    #[track_caller]
+    pub fn new(style: &Style, report: impl FnOnce(Bounds<Pixels>) + 'static) -> Self {
+        Self::during_layout(style, move |bounds, _, _| report(bounds))
     }
 }
 
@@ -637,6 +979,11 @@ macro_rules! leaf {
     };
 }
 
+leaf!(Grid);
+leaf!(Drawing);
+leaf!(VirtualList);
+leaf!(CachedRegion);
+leaf!(Responsive);
 leaf!(Spacer);
 leaf!(Measure);
 

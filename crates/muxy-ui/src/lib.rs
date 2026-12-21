@@ -19,6 +19,8 @@ pub mod dialog;
 #[path = "dialog/types.rs"]
 mod dialog_types;
 pub mod drag;
+mod drawing;
+pub use drawing::{DrawingContext, Gradient, Segment, Shadow};
 mod element;
 pub mod field;
 pub mod floating;
@@ -41,6 +43,7 @@ pub mod navigation;
 pub mod panel;
 pub mod picker;
 pub mod popover;
+mod region;
 pub mod runtime;
 pub mod screen;
 pub mod scrollbar;
@@ -93,11 +96,13 @@ pub mod browser;
 
 pub use element::empty;
 pub use identity::AppIdentity;
+pub use region::{KeystrokeRecorder, ListOffset, VirtualListState};
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{
-    Align, Anchor, AnchorPosition, Anchored, Bitmap, ClickInfo, Direction, Identified, Image,
-    ImageFit, Justify, Layer, LiveRegion, Measure, Plain, PressInfo, Scroll, ScrollAxis,
-    ScrollInfo, ScrollState, Spacer, Span, Stack, StackState, StateStyle, Text,
+    Align, Anchor, AnchorPosition, Anchored, Bitmap, CachedRegion, ClickInfo, Direction, Drawing,
+    Grid, Identified, Image, ImageFit, Justify, Layer, LiveRegion, Measure, PanState, Plain,
+    PressInfo, Responsive, Scroll, ScrollAxis, ScrollInfo, ScrollState, Spacer, Span, Stack,
+    StackState, StateStyle, Text, VirtualList,
 };
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;

@@ -275,6 +275,7 @@ impl From<Color> for Paint {
 pub enum FontFamily {
     Ui,
     Monospace,
+    Named(&'static str),
 }
 
 impl FontFamily {
@@ -282,6 +283,7 @@ impl FontFamily {
         match self {
             Self::Ui => ".SystemUIFont".into(),
             Self::Monospace => font::monospace(),
+            Self::Named(name) => name.into(),
         }
     }
 }

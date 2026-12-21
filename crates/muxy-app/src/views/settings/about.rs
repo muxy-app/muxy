@@ -1,8 +1,8 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_core::capability::Feature;
 use muxy_core::release::Channel;
+use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement};
-use muxy_ui::{accessibility, controls, form};
+use muxy_ui::{BorderWidth, Paint, Sides, Space, Stack, accessibility, controls};
 
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::{tr, tr_key, translate};
@@ -44,33 +44,33 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             continue;
         }
         rows.push(
-            form::row(
-                &view.layout_style(),
-                &translate(label),
-                None,
-                accessibility::label(id, value),
-                view.compact,
-            )
-            .border_b_1()
-            .border_color(view.theme.border)
-            .debug_selector(move || format!("settings-{id}"))
-            .into_any_element(),
+            Form::new(&view.layout_style())
+                .row(
+                    &translate(label),
+                    None,
+                    accessibility::label(id, value),
+                    view.compact,
+                )
+                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+                .test_selector(move || format!("settings-{id}"))
+                .into_any_element(),
         );
     }
     if view.snapshot.capabilities.has_backend(Feature::Updates)
         && view.matches(Category::About, tr_key!("Check for Updates…"))
     {
         rows.push(
-            div()
-                .py(view.layout_metrics.spacing7())
+            Stack::block(&view.layout_style())
+                .padding_on(Sides::VERTICAL, Space::S7)
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         &view.style(),
-                        "about-check-for-updates",
-                        controls::Button::secondary(&tr!("Check for Updates…")),
-                        cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CheckForUpdates)),
+                        "settings-button-about-check-for-updates",
+                        &tr!("Check for Updates…"),
                     )
-                    .debug_selector(|| "settings-about-check-for-updates".into()),
+                    .on_activate(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CheckForUpdates)))
+                    .test_selector(|| "settings-about-check-for-updates".into()),
                 )
                 .into_any_element(),
         );

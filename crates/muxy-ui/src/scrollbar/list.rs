@@ -6,7 +6,7 @@ use gpui::{
 };
 
 use super::{MINIMUM_THUMB_LENGTH, ThumbGeometry};
-use crate::drag::{Pointer, track_drag};
+use crate::drag::GrabState;
 
 #[derive(Clone, Debug, Default)]
 pub struct ListScrollbar {
@@ -17,7 +17,7 @@ pub struct ListScrollbar {
 struct ScrollbarState {
     heights: Vec<Option<Pixels>>,
     viewport: Size<Pixels>,
-    drag: Option<Drag>,
+    drag: GrabState<Drag>,
 }
 
 #[derive(Debug)]
@@ -36,7 +36,10 @@ struct Extent {
 
 impl ListScrollbar {
     pub fn reset(&self) {
-        *self.state.borrow_mut() = ScrollbarState::default();
+        let mut state = self.state.borrow_mut();
+        state.drag.set(None);
+        state.heights.clear();
+        state.viewport = Size::default();
     }
 
     pub fn element(&self, list: &ListState, color: Hsla) -> AnyElement {
@@ -71,7 +74,7 @@ impl ListScrollbar {
                     offset,
                 };
                 drag.scroll_to_pointer(&press_list, bounds, event.position.y);
-                state.drag = Some(drag);
+                state.drag.set(Some(drag));
                 window.refresh();
                 cx.stop_propagation();
             })
@@ -83,23 +86,27 @@ impl ListScrollbar {
                     },
                     move |_, bounds, window, _| {
                         let mut scrollbar = state.borrow_mut();
+                        let id = gpui::ElementId::named_usize(
+                            "list-scrollbar",
+                            Rc::as_ptr(&state).addr(),
+                        );
+                        let scrolling = list.clone();
+                        window.with_global_id(id, |id, window| {
+                            scrollbar.drag.track(
+                                id,
+                                window,
+                                move |drag, at, window, _| {
+                                    drag.scroll_to_pointer(&scrolling, bounds, at.y);
+                                    window.refresh();
+                                    true
+                                },
+                                |window, _| window.refresh(),
+                            );
+                        });
                         scrollbar.refresh(&list);
                         if let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
                             window.paint_quad(fill(thumb, color).corner_radii(px(3.0)));
                         }
-                        drop(scrollbar);
-                        track_drag(window, move |pointer, window, _| {
-                            let mut state = state.borrow_mut();
-                            let Some(drag) = &mut state.drag else {
-                                return false;
-                            };
-                            match pointer {
-                                Pointer::Moved(at) => drag.scroll_to_pointer(&list, bounds, at.y),
-                                Pointer::Released(_) | Pointer::Lost => state.drag = None,
-                            }
-                            window.refresh();
-                            matches!(pointer, Pointer::Moved(_))
-                        });
                     },
                 )
                 .size_full(),
@@ -114,7 +121,7 @@ impl ScrollbarState {
         if self.viewport != viewport || self.heights.len() != list.item_count() {
             self.heights = vec![None; list.item_count()];
             self.viewport = viewport;
-            self.drag = None;
+            self.drag.set(None);
         }
         for (index, height) in self
             .heights
@@ -158,12 +165,12 @@ impl ScrollbarState {
     }
 
     fn thumb_bounds(&self, list: &ListState, track: Bounds<Pixels>) -> Option<Bounds<Pixels>> {
-        if let Some(drag) = &self.drag {
-            drag.extent.thumb_bounds(track, drag.offset)
-        } else {
-            let extent = self.extent();
-            extent.thumb_bounds(track, extent.offset(list))
-        }
+        self.drag
+            .read(|drag| drag.extent.thumb_bounds(track, drag.offset))
+            .unwrap_or_else(|| {
+                let extent = self.extent();
+                extent.thumb_bounds(track, extent.offset(list))
+            })
     }
 }
 

@@ -1,7 +1,7 @@
-use gpui::{Div, ParentElement, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{self, Color, FluentBuilder, FontWeight, IntoElement, SharedString};
+use muxy_ui::{Align, BorderWidth, Direction, Length, Radius, Sides, Space, Stack, TextStyle};
 
 use super::kit::{
     BLUE, CYAN, Frame, GREEN, INDIGO, ORCHID, PINK, RAISED, TEXT, VIOLET, app_window, caption,
@@ -21,7 +21,7 @@ const SIDEBAR: f32 = 152.0;
 const ROW: f32 = 26.0;
 const WORKTREE_ROW: f32 = 22.0;
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let leaving = 1.0 - rise(local, PERIOD - 0.7, 0.55);
     let expanded = rise(local, 1.5, 0.5) * leaving;
@@ -29,8 +29,8 @@ pub(super) fn scene(frame: &Frame) -> Div {
     let recolored = rise(local, 7.4, 0.4) * leaving;
     let customizing = span(local, 6.2, 10.4, 0.3);
     let web_color = blend(INDIGO, PINK, recolored);
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(
             app_window(frame, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -70,16 +70,15 @@ fn blend(from: u32, to: u32, x: f32) -> Color {
         ]
     };
     let (from, to) = (channels(from), channels(to));
-    gpui::Rgba {
-        r: lerp(from[0], to[0], x) / 255.0,
-        g: lerp(from[1], to[1], x) / 255.0,
-        b: lerp(from[2], to[2], x) / 255.0,
-        a: 1.0,
-    }
-    .into()
+    muxy_ui::color::rgba(
+        lerp(from[0], to[0], x) / 255.0,
+        lerp(from[1], to[1], x) / 255.0,
+        lerp(from[2], to[2], x) / 255.0,
+        1.0,
+    )
 }
 
-fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> Div {
+fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> Stack {
     let t = frame.t;
     let added = frame
         .model
@@ -94,15 +93,15 @@ fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> 
         .map_or_default(|letter| letter.to_uppercase().to_string());
     let shift = expanded * WORKTREE_ROW * 3.0;
     let slide = |index: usize| rise(t, 0.2 + units(index) * 0.13, 0.45);
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .top_0()
-        .left_0()
-        .bottom_0()
-        .w(frame.px(SIDEBAR))
-        .bg(tint(RAISED, 0.55))
-        .border_r_1()
-        .border_color(line())
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .bottom(Length::ZERO)
+        .width(Length::scaled(SIDEBAR))
+        .background(tint(RAISED, 0.55))
+        .border_width(Sides::RIGHT, BorderWidth::Hairline)
+        .border_paint(line())
         .child(place(frame, 12.0, 30.0, 120.0, 16.0).child(text(
             frame,
             9.5,
@@ -113,7 +112,7 @@ fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> 
             frame,
             52.0,
             slide(0),
-            div()
+            Stack::block(frame.style)
                 .child(IconGlyph::new(Icon::Home, frame.px(13.0), muted()))
                 .into_any_element(),
             &tr!("Home"),
@@ -154,9 +153,9 @@ fn sidebar(frame: &Frame, expanded: f32, on_worktree: f32, web_color: Color) -> 
         ))
         .child(
             place(frame, 12.0, WINDOW_HEIGHT - 28.0, 128.0, 18.0)
-                .flex()
-                .items_center()
-                .gap(frame.px(6.0))
+                .flex_layout(Direction::Row)
+                .align(Align::Center)
+                .gap(Space::S3)
                 .child(IconGlyph::new(Icon::Plus, frame.px(11.0), dim()))
                 .child(text(frame, 10.0, dim(), tr!("Add Project"))),
         )
@@ -169,7 +168,7 @@ fn project_row(
     icon: runtime::AnyElement,
     name: &str,
     selected: bool,
-) -> Div {
+) -> Stack {
     place(
         frame,
         6.0 - (1.0 - slide) * 14.0,
@@ -178,24 +177,24 @@ fn project_row(
         ROW - 2.0,
     )
     .opacity(slide)
-    .flex()
-    .items_center()
-    .gap(frame.px(7.0))
-    .px(frame.px(6.0))
-    .rounded(frame.px(5.0))
-    .when(selected, |row| row.bg(tint(0xff_ff_ff, 0.08)))
+    .flex_layout(Direction::Row)
+    .align(Align::Center)
+    .gap(Space::scaled(7.0))
+    .padding_on(Sides::HORIZONTAL, Space::S3)
+    .radius(Radius::scaled(5.0))
+    .when(selected, |row| row.background(tint(0xff_ff_ff, 0.08)))
     .child(icon)
     .child(
-        div()
-            .min_w(runtime::px(0.0))
+        Stack::block(frame.style)
+            .min_width(Length::ZERO)
             .truncate()
-            .text_size(frame.px(10.5))
-            .text_color(tint(TEXT, 0.9))
+            .text_style(TextStyle::default().size(Length::scaled(10.5)))
+            .text_paint(tint(TEXT, 0.9))
             .child(name.to_owned()),
     )
 }
 
-fn worktrees(frame: &Frame, y: f32, expanded: f32, on_worktree: f32) -> Vec<Div> {
+fn worktrees(frame: &Frame, y: f32, expanded: f32, on_worktree: f32) -> Vec<Stack> {
     let rows: [SharedString; 3] = ["main".into(), "feature/login".into(), tr!("+ New Worktree")];
     rows.iter()
         .enumerate()
@@ -210,12 +209,12 @@ fn worktrees(frame: &Frame, y: f32, expanded: f32, on_worktree: f32) -> Vec<Div>
                 WORKTREE_ROW - 2.0,
             )
             .opacity(progress(expanded, 0.3 + units(index) * 0.2, 0.3))
-            .flex()
-            .items_center()
-            .gap(frame.px(6.0))
-            .px(frame.px(6.0))
-            .rounded(frame.px(5.0))
-            .when(selected, |row| row.bg(tint(0xff_ff_ff, 0.08)))
+            .flex_layout(Direction::Row)
+            .align(Align::Center)
+            .gap(Space::S3)
+            .padding_on(Sides::HORIZONTAL, Space::S3)
+            .radius(Radius::scaled(5.0))
+            .when(selected, |row| row.background(tint(0xff_ff_ff, 0.08)))
             .when(index < 2, |row| {
                 row.child(IconGlyph::new(Icon::Branch, frame.px(10.0), dim()))
             })
@@ -224,14 +223,14 @@ fn worktrees(frame: &Frame, y: f32, expanded: f32, on_worktree: f32) -> Vec<Div>
         .collect()
 }
 
-fn content(frame: &Frame, on_worktree: f32, local: f32) -> Div {
+fn content(frame: &Frame, on_worktree: f32, local: f32) -> Stack {
     let width = WINDOW_WIDTH - SIDEBAR;
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .top_0()
-        .left(frame.px(SIDEBAR))
-        .w(frame.px(width))
-        .bottom_0()
+        .top(Length::ZERO)
+        .left(Length::scaled(SIDEBAR))
+        .width(Length::scaled(width))
+        .bottom(Length::ZERO)
         .child(workspace(
             frame,
             width,
@@ -267,35 +266,35 @@ fn workspace(
     first: (&str, u32),
     second: (&str, u32),
     time: f32,
-) -> Div {
+) -> Stack {
     let half = width / 2.0;
     let top = 30.0;
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .size_full()
+        .fill()
         .opacity(opacity)
         .child(
             place(frame, 0.0, 0.0, width, top)
-                .flex()
-                .items_center()
-                .gap(frame.px(4.0))
-                .px(frame.px(8.0))
-                .border_b_1()
-                .border_color(line())
+                .flex_layout(Direction::Row)
+                .align(Align::Center)
+                .gap(Space::S2)
+                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                .border_paint(line())
                 .child(tab(frame, tabs[0], true))
                 .child(tab(frame, tabs[1], false)),
         )
         .child(
             place(frame, 0.0, top, half, WINDOW_HEIGHT - top)
-                .border_r_1()
-                .border_color(line())
-                .p(frame.px(10.0))
-                .flex()
-                .flex_col()
-                .gap(frame.px(4.0))
+                .border_width(Sides::RIGHT, BorderWidth::Hairline)
+                .border_paint(line())
+                .padding(Space::S5)
+                .flex_layout(Direction::Column)
+                .gap(Space::S2)
                 .child(
-                    h_flex()
-                        .gap(frame.px(4.0))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .gap(Space::S2)
                         .child(mono(frame, 9.5, tint(CYAN, 0.9), "❯"))
                         .child(mono(
                             frame,
@@ -312,10 +311,9 @@ fn workspace(
         )
         .child(
             place(frame, half, top, half, WINDOW_HEIGHT - top)
-                .p(frame.px(10.0))
-                .flex()
-                .flex_col()
-                .gap(frame.px(4.0))
+                .padding(Space::S5)
+                .flex_layout(Direction::Column)
+                .gap(Space::S2)
                 .child(
                     mono(frame, 9.5, tint(second.1, 0.9), second.0.to_owned())
                         .opacity(progress(time, 0.8, 0.2)),
@@ -327,12 +325,13 @@ fn workspace(
         )
 }
 
-fn tab(frame: &Frame, name: &str, selected: bool) -> Div {
-    h_flex()
-        .h(frame.px(20.0))
-        .px(frame.px(8.0))
-        .rounded(frame.px(5.0))
-        .when(selected, |tab| tab.bg(tint(0xff_ff_ff, 0.08)))
+fn tab(frame: &Frame, name: &str, selected: bool) -> Stack {
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .height(Length::scaled(20.0))
+        .padding_on(Sides::HORIZONTAL, Space::S4)
+        .radius(Radius::scaled(5.0))
+        .when(selected, |tab| tab.background(tint(0xff_ff_ff, 0.08)))
         .child(text(
             frame,
             9.5,
@@ -341,7 +340,7 @@ fn tab(frame: &Frame, name: &str, selected: bool) -> Div {
         ))
 }
 
-fn customize(frame: &Frame, shown: f32, recolored: f32) -> Div {
+fn customize(frame: &Frame, shown: f32, recolored: f32) -> Stack {
     let swatches = [CYAN, INDIGO, VIOLET, ORCHID, PINK, GREEN];
     let selected = if recolored > 0.5 { 4 } else { 1 };
     card(
@@ -351,24 +350,25 @@ fn customize(frame: &Frame, shown: f32, recolored: f32) -> Div {
         176.0,
         116.0,
     )
-    .bg(solid(RAISED))
+    .background(solid(RAISED))
     .opacity(shown)
-    .flex()
-    .flex_col()
-    .gap(frame.px(9.0))
-    .p(frame.px(11.0))
-    .child(text(frame, 10.5, tint(TEXT, 0.95), "web-app").font_weight(FontWeight::SEMIBOLD))
+    .flex_layout(Direction::Column)
+    .gap(Space::scaled(9.0))
+    .padding(Space::scaled(11.0))
     .child(
-        div()
-            .flex()
-            .gap(frame.px(6.0))
+        text(frame, 10.5, tint(TEXT, 0.95), "web-app")
+            .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+    )
+    .child(
+        Stack::new(frame.style)
+            .gap(Space::S3)
             .children(swatches.iter().enumerate().map(|(index, hex)| {
-                div()
-                    .size(frame.px(19.0))
-                    .rounded_full()
-                    .bg(solid(*hex))
-                    .border_2()
-                    .border_color(if index == selected {
+                Stack::block(frame.style)
+                    .size(Length::scaled(19.0))
+                    .radius(Radius::FULL)
+                    .background(solid(*hex))
+                    .border_width(Sides::ALL, BorderWidth::Thick)
+                    .border_paint(if index == selected {
                         solid(0xff_ff_ff)
                     } else {
                         tint(0xff_ff_ff, 0.0)

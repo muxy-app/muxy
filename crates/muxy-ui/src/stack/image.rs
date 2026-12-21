@@ -136,7 +136,7 @@ impl Image {
             options: Options::default(),
             source,
             fit: ImageFit::Contain,
-            radius: Pixels::ZERO,
+            radius: gpui::Corners::default(),
         }
     }
 
@@ -183,8 +183,38 @@ impl<S: StackState> Image<S> {
         self
     }
 
-    pub fn radius(mut self, radius: Radius) -> Self {
-        self.radius = self.style.radius(radius);
+    pub fn radius(self, radius: Radius) -> Self {
+        self.radius_on(crate::Sides::ALL, radius)
+    }
+
+    pub fn radius_on(mut self, sides: crate::Sides, radius: Radius) -> Self {
+        let radius = self.style.radius(radius);
+        for (corner, vertical, horizontal) in [
+            (
+                &mut self.radius.top_left,
+                crate::Sides::TOP,
+                crate::Sides::LEFT,
+            ),
+            (
+                &mut self.radius.top_right,
+                crate::Sides::TOP,
+                crate::Sides::RIGHT,
+            ),
+            (
+                &mut self.radius.bottom_left,
+                crate::Sides::BOTTOM,
+                crate::Sides::LEFT,
+            ),
+            (
+                &mut self.radius.bottom_right,
+                crate::Sides::BOTTOM,
+                crate::Sides::RIGHT,
+            ),
+        ] {
+            if sides.contains(vertical) || sides.contains(horizontal) {
+                *corner = radius;
+            }
+        }
         self
     }
 }
@@ -198,7 +228,10 @@ impl<S: StackState> IntoElement for Image<S> {
                 img(source)
                     .size_full()
                     .object_fit(self.fit.resolve())
-                    .rounded(self.radius),
+                    .rounded_tl(self.radius.top_left)
+                    .rounded_tr(self.radius.top_right)
+                    .rounded_bl(self.radius.bottom_left)
+                    .rounded_br(self.radius.bottom_right),
             ),
             Source::Svg(path, color) => self.element.child(
                 canvas(

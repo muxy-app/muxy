@@ -9,6 +9,14 @@ use gpui::SharedString;
 pub const GENERIC_MONOSPACE: &str = "monospace";
 const APPLE_MONOSPACE: &str = ".AppleSystemUIFontMonospaced";
 
+pub fn visible_families(cx: &gpui::App) -> Vec<String> {
+    let mut names = cx.text_system().all_font_names();
+    names.retain(|name| !name.starts_with('.'));
+    names.sort_unstable_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
+}
+
 pub fn family(name: &str) -> SharedString {
     if name == GENERIC_MONOSPACE {
         monospace()

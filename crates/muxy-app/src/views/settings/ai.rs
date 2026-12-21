@@ -1,7 +1,5 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
-use muxy_ui::components::v_flex;
-use muxy_ui::controls;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
+use muxy_ui::{Align, Direction, Length, Space, Stack, controls};
 
 use super::{SettingsEvent, SettingsView, Snapshot};
 use crate::l10n::tr;
@@ -54,26 +52,27 @@ pub(super) fn prompt(
 ) -> AnyElement {
     let input = &view.fields[id];
     let edited = input.read(cx).text().trim() != default_prompt;
-    let restore = controls::button(
+    let restore = controls::Button::new(
         &view.style(),
-        &format!("{id}-restore"),
-        controls::Button::secondary(&tr!("Restore Default"))
-            .named(&tr!("Restore Default %@", label))
-            .enabled(edited),
-        cx.listener(move |_, _, _, cx| {
-            cx.emit(SettingsEvent::Change(Change::Field(
-                id,
-                default_prompt.into(),
-            )));
-        }),
+        format!("settings-button-{id}-restore"),
+        &tr!("Restore Default"),
     )
-    .debug_selector(move || format!("{id}-restore"));
-    v_flex()
-        .items_end()
-        .gap(view.metrics.spacing3())
+    .named(&tr!("Restore Default %@", label))
+    .enabled(edited)
+    .on_activate(cx.listener(move |_, _, _, cx| {
+        cx.emit(SettingsEvent::Change(Change::Field(
+            id,
+            default_prompt.into(),
+        )));
+    }))
+    .test_selector(move || format!("{id}-restore"));
+    Stack::new(&view.style())
+        .direction(Direction::Column)
+        .align(Align::End)
+        .gap(Space::S3)
         .child(
-            div()
-                .w_full()
+            Stack::block(&view.style())
+                .width(Length::FULL)
                 .child(controls::text_area(&view.style(), id, input, Some(88.0))),
         )
         .child(restore)

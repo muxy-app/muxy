@@ -1,5 +1,5 @@
 use crate::accessibility::{self, OnPress};
-use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
+use crate::components::{IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::popover::{self, clamp_to_viewport as clamp};
 use crate::theme::{Metrics, Theme};
@@ -31,7 +31,7 @@ const ICON: f32 = 16.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Popup<'a> {
-    pub theme: &'a Theme,
+    pub theme: &'a std::rc::Rc<Theme>,
     pub metrics: Metrics,
     pub focus: &'a FocusHandle,
 }
@@ -48,9 +48,9 @@ impl Popup<'_> {
 
     fn bind<C: Copy + 'static, H: Host<C, NESTED>, const NESTED: bool>(
         &self,
-        view: Row,
+        view: crate::Stack<crate::Identified>,
         cx: &Context<H>,
-    ) -> Row {
+    ) -> crate::Stack<crate::Identified> {
         view.key_context(super::KEY_CONTEXT)
             .track_focus(self.focus)
             .on_action(cx.listener(|host, _: &DismissMenu, window, cx| {
@@ -77,15 +77,19 @@ impl Popup<'_> {
         list: List,
         window: &Window,
         cx: &Context<H>,
-        decorate: impl Fn(C, SharedString, Row) -> Row,
-    ) -> Row {
+        decorate: impl Fn(
+            C,
+            SharedString,
+            crate::Stack<crate::Identified>,
+        ) -> crate::Stack<crate::Identified>,
+    ) -> crate::Stack<crate::Identified> {
         let Self {
             theme, metrics: m, ..
         } = *self;
+        let style = crate::Style::new(theme.clone(), m);
         let (List::Anchored(id) | List::Pointer(id)) = list;
         let level = &menu.levels[0];
-        let panel = self.surface(id, level).debug_selector(move || id.into());
-        let mut panel = self.bind::<C, _, false>(panel, cx);
+        let mut panel = self.surface(id, level).debug_selector(move || id.into());
         let viewport = window.viewport_size();
         if matches!(list, List::Anchored(_)) {
             panel = panel
@@ -124,17 +128,17 @@ impl Popup<'_> {
             };
             let highlighted = level.highlighted == Some(index);
             let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
-                .map(|row| item.semantics(row, highlighted))
-                .when(!item.disabled, |row| {
-                    let click = cx.listener(move |host, _, window, cx| {
-                        activate::<C, _, false>(host, Some((0, index)), window, cx);
-                    });
-                    if matches!(list, List::Anchored(_)) {
-                        row.button_interaction(click)
-                    } else {
-                        row.on_press(click)
-                    }
+                .map(|row| item.semantics(row, highlighted));
+            let row = crate::Stack::from_element(&style, row).when(!item.disabled, |row| {
+                let click = cx.listener(move |host, _, window, cx| {
+                    activate::<C, _, false>(host, Some((0, index)), window, cx);
                 });
+                if matches!(list, List::Anchored(_)) {
+                    row.on_activate(click)
+                } else {
+                    row.on_accessible_click(click)
+                }
+            });
             let row = decorate(command, item.label.clone(), row);
             panel = panel.child(row.when_some(item.checked, |row, checked| {
                 row.child(div().flex_1().min_w(m.spacing6())).child(
@@ -144,7 +148,7 @@ impl Popup<'_> {
                 )
             }));
         }
-        panel
+        self.bind::<C, _, false>(crate::Stack::from_element(&style, panel), cx)
     }
 
     pub fn render<C: Copy + 'static, H: Host<C>>(
@@ -160,13 +164,13 @@ impl Popup<'_> {
         let viewport = window.viewport_size();
         let mut layer = self
             .bind::<C, _, true>(
-                div()
+                crate::Stack::block(&crate::Style::new(self.theme.clone(), m))
                     .id("menu-layer")
                     .role(Role::Group)
-                    .aria_label(tr!("Menu"))
+                    .label(tr!("Menu"))
                     .absolute()
-                    .top_0()
-                    .left_0(),
+                    .top(crate::Length::ZERO)
+                    .left(crate::Length::ZERO),
                 cx,
             )
             .on_action(cx.listener(|host, _: &OpenSubmenu, _, cx| {

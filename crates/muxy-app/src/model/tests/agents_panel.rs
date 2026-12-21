@@ -1502,3 +1502,41 @@ fn background_tab_keys_are_scoped_to_their_agent_and_project() {
         key(AgentProvider::OpenCode, one)
     );
 }
+
+#[test]
+fn releasing_the_scrollbar_preserves_a_same_frame_keyboard_selection() {
+    let mut app = TestAppContext::single();
+    let (view, cx, _fixture) = agents(&mut app);
+    view.update_in(cx, |model, window, cx| {
+        model.appearance.sidebar_expanded = true;
+        model.appearance.agents_panel_docked_height = Some(140.0);
+        model.appearance.agents_panel_grouped = true;
+        model.appearance.agents_panel_grouping = AgentsPanelGrouping::Agents;
+        model.appearance.agents_panel_visible = true;
+        model.focus_agents_panel(window, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let target = view.update_in(cx, |model, window, cx| {
+        let entries = model.agents_panel_entries();
+        let last = entries.len() - 1;
+        model.agents_panel.selected = Some(entries[last - 1].key());
+        let target = last
+            + (0..=last)
+                .filter(|index| starts_project_group(&entries, *index))
+                .count();
+        assert!(model.agents_panel.scroll.bottom_item() < target);
+        let pointer = model.agents_panel.scroll.bounds().origin;
+        model.begin_agents_panel_scroll_drag(pointer.y, 1.0, cx);
+        model.move_agents_selection(1, cx);
+        assert_eq!(model.agents_panel.selected, Some(entries[last].key()));
+        model.move_agents_panel_drag(pointer, window, cx);
+        model.finish_agents_panel_drag(cx);
+        target
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agents_panel.scroll.bottom_item(), target);
+    });
+    app.quit();
+}

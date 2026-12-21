@@ -1,18 +1,17 @@
 use super::{SettingsView, Snapshot};
 use crate::l10n::tr;
-use gpui::InteractiveElement;
 use muxy_app_core::localization;
 use muxy_ui::controls;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
 
 pub(super) fn browse_languages(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    controls::button(
+    controls::Button::new(
         &pane.style(),
-        "browse-languages",
-        controls::Button::secondary(&tr!("Browse language extensions…")),
-        cx.listener(|pane, _, _, cx| pane.browse_languages(cx)),
+        "settings-button-browse-languages",
+        &tr!("Browse language extensions…"),
     )
-    .debug_selector(|| "settings-browse-languages".into())
+    .on_activate(cx.listener(|pane, _, _, cx| pane.browse_languages(cx)))
+    .test_selector(|| "settings-browse-languages".into())
     .into_any_element()
 }
 

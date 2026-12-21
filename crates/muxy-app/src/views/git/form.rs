@@ -1,9 +1,9 @@
 use crate::l10n::tr;
 use crate::views::form::{modal, traversal};
-use gpui::{Anchor, InteractiveElement, ParentElement, Styled, anchored, deferred, div};
 use muxy_ui::controls::{self, Choice};
-use muxy_ui::form::{labeled, message};
-use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString, Window, point, px};
+use muxy_ui::form::Form as FormLayout;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString, Window};
+use muxy_ui::{Justify, Sides, Space, Stack};
 
 use super::{AppModel, Form, Repository};
 
@@ -14,7 +14,6 @@ pub(crate) fn render(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let theme = &model.theme;
     let style = &model.style();
     let repository = model.git.projects.get(&form.project);
@@ -36,8 +35,7 @@ pub(crate) fn render(
         cx,
     );
     if form.worktree {
-        view = view.child(labeled(
-            style,
+        view = view.child(FormLayout::new(style).labeled(
             &tr!("Name"),
             controls::text_field(style, "git-name", &form.name, None),
         ));
@@ -62,8 +60,7 @@ pub(crate) fn render(
     if form.worktree && form.existing {
         view = view.child(branch_picker(form, false, model, cx));
     } else {
-        view = view.child(labeled(
-            style,
+        view = view.child(FormLayout::new(style).labeled(
             &tr!("Branch name"),
             controls::text_field(style, "git-branch", &form.branch, None),
         ));
@@ -81,8 +78,7 @@ pub(crate) fn render(
         .or_else(|| repository.and_then(|r| r.error.as_ref()))
         .or_else(|| repository.and_then(|r| r.load_error(&muxy_protocol::GitAction::Branches)));
     if let Some(error) = error {
-        view = view.child(message(
-            style,
+        view = view.child(FormLayout::new(style).message(
             "git-form-error",
             error.clone(),
             theme.danger,
@@ -94,8 +90,7 @@ pub(crate) fn render(
         } else {
             tr!("Connect to the server to create.")
         };
-        view = view.child(message(
-            style,
+        view = view.child(FormLayout::new(style).message(
             "git-form-status",
             status,
             theme.fg_muted,
@@ -103,33 +98,29 @@ pub(crate) fn render(
         ));
     }
     view.child(
-        div()
-            .flex()
-            .justify_end()
-            .gap(m.spacing3())
-            .pt(m.spacing3())
+        Stack::new(style)
+            .justify(Justify::End)
+            .gap(Space::S3)
+            .padding_on(Sides::TOP, Space::S3)
             .child(
-                controls::button(
-                    style,
-                    "git-cancel",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                )
-                .debug_selector(|| "git-cancel".into()),
+                controls::Button::new(style, "settings-button-git-cancel", &tr!("Cancel"))
+                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
+                    .test_selector(|| "git-cancel".into()),
             )
             .child(
-                controls::button(
+                controls::Button::new(
                     style,
-                    "git-submit",
-                    controls::Button::primary(&if busy && !form.worktree {
+                    "settings-button-git-submit",
+                    &if busy && !form.worktree {
                         tr!("Creating…")
                     } else {
                         tr!("Create")
-                    })
-                    .enabled(valid && ready && !busy),
-                    cx.listener(|model, _, _, cx| model.submit_git_form(cx)),
+                    },
                 )
-                .debug_selector(|| "git-submit".into()),
+                .kind(controls::ButtonKind::Primary)
+                .enabled(valid && ready && !busy)
+                .on_activate(cx.listener(|model, _, _, cx| model.submit_git_form(cx)))
+                .test_selector(|| "git-submit".into()),
             ),
     )
     .into_any_element()
@@ -175,17 +166,14 @@ fn branch_picker(
         form.chooser.is_some(),
         cx.listener(move |model, _, _, cx| model.choose_worktree_branch(base, cx)),
     );
-    let mut field = labeled(style, &label, control).relative();
+    let mut field = FormLayout::new(style).labeled(&label, control).relative();
     if let Some((chooser, _)) = &form.chooser {
         field = field.child(
-            deferred(
-                anchored()
-                    .anchor(Anchor::TopLeft)
-                    .offset(point(px(0.0), m.control_medium() + m.spacing6()))
-                    .snap_to_window_with_margin(px(8.0))
-                    .child(chooser.clone()),
-            )
-            .with_priority(2),
+            muxy_ui::Anchored::new(Stack::block(style).child(chooser.clone()))
+                .anchor(muxy_ui::Anchor::TopLeft)
+                .offset(muxy_ui::Length::ZERO, m.control_medium() + m.spacing6())
+                .snap_to_window(Space::px(8.0))
+                .order(2),
         );
     }
     field.into_any_element()

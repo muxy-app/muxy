@@ -1,8 +1,7 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::settings::CustomCommand;
-use muxy_ui::components::v_flex;
+use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
-use muxy_ui::{controls, form};
+use muxy_ui::{Direction, Space, Stack, controls};
 
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
@@ -25,68 +24,80 @@ pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
 }
 
 pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    v_flex()
-        .gap(pane.layout_metrics.scaled(8.0))
-        .child(pane.note(&tr!("Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette."), false))
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
+        .child(pane.note(&tr!(
+            "Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette."
+        ), false))
         .child(
-            div().flex().child(
-                controls::button(
+            Stack::new(&pane.layout_style()).child(
+                controls::Button::new(
                     &pane.style(),
-                    "add-command",
-                    controls::Button::secondary(&tr!("Add Command"))
-                        .enabled(pane.command_editor.is_none()),
-                    cx.listener(|pane, _, window, cx| pane.edit_command(None, window, cx)),
+                    "settings-button-add-command",
+                    &tr!("Add Command"),
                 )
-                .debug_selector(|| "settings-add-command".into()),
+                .enabled(pane.command_editor.is_none())
+                .on_activate(cx.listener(|pane, _, window, cx| pane.edit_command(None, window, cx)))
+                .test_selector(|| "settings-add-command".into()),
             ),
         )
-        .when(pane.snapshot.settings.commands.is_empty() && pane.command_editor.is_none(), |body| {
-            body.child(pane.readable_note("settings-no-commands", &tr!("No custom commands yet.")))
+        .when(
+            pane.snapshot.settings.commands.is_empty() && pane.command_editor.is_none(),
+            |body| {
+                body.child(
+                    pane.readable_note("settings-no-commands", &tr!("No custom commands yet.")),
+                )
+            },
+        )
+        .when(pane.command_editor.is_some(), |body| {
+            body.child(editor(pane, cx))
         })
-        .when(pane.command_editor.is_some(), |body| body.child(editor(pane, cx)))
         .when_some(pane.errors.get("commands"), |body, error| {
-            body.child(super::announced_error(pane.note(error, true), "commands", error))
+            body.child(super::announced_error(
+                pane.note(error, true),
+                "commands",
+                error,
+            ))
         })
         .into_any_element()
 }
 
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    v_flex()
-        .child(form::row(
-            &pane.layout_style(),
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(Form::new(&pane.layout_style()).row(
             &tr!("Name"),
             None,
             pane.field("command-name"),
             pane.compact,
         ))
-        .child(form::row(
-            &pane.layout_style(),
+        .child(Form::new(&pane.layout_style()).row(
             &tr!("Command"),
             Some(tr!("A single-line shell command, such as cargo test or npm run dev.").as_str()),
             pane.field("command-text"),
             pane.compact,
         ))
         .child(
-            div()
-                .flex()
-                .gap(pane.layout_metrics.scaled(6.0))
+            Stack::new(&pane.layout_style())
+                .gap(Space::S3)
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         &pane.style(),
-                        "save-command",
-                        controls::Button::secondary(&tr!("Save")),
-                        cx.listener(|pane, _, _, cx| pane.save_command(cx)),
+                        "settings-button-save-command",
+                        &tr!("Save"),
                     )
-                    .debug_selector(|| "settings-save-command".into()),
+                    .on_activate(cx.listener(|pane, _, _, cx| pane.save_command(cx)))
+                    .test_selector(|| "settings-save-command".into()),
                 )
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         &pane.style(),
-                        "cancel-command",
-                        controls::Button::secondary(&tr!("Cancel")),
-                        cx.listener(|pane, _, _, cx| pane.cancel_command(cx)),
+                        "settings-button-cancel-command",
+                        &tr!("Cancel"),
                     )
-                    .debug_selector(|| "settings-cancel-command".into()),
+                    .on_activate(cx.listener(|pane, _, _, cx| pane.cancel_command(cx)))
+                    .test_selector(|| "settings-cancel-command".into()),
                 ),
         )
         .into_any_element()
@@ -108,77 +119,74 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     let enabled = pane.command_editor.is_none();
     let (record, unassign, edit, delete) =
         (id.clone(), id.clone(), command.clone(), command.id.clone());
-    let controls = div()
-        .debug_selector({
+    let controls = Stack::new(&pane.layout_style())
+        .test_selector({
             let id = id.clone();
             move || format!("settings-command-actions-{id}")
         })
-        .flex()
-        .flex_wrap()
-        .gap(pane.layout_metrics.scaled(6.0))
+        .wrap(true)
+        .gap(Space::S3)
         .child(
-            controls::button(
-                &pane.style(),
-                &id,
-                controls::Button::secondary(&label)
-                    .named(&tr!("%@: %@", &command.name, &label))
-                    .enabled(enabled),
-                cx.listener(move |pane, _, window, cx| pane.begin_recording(&record, window, cx)),
-            )
-            .track_focus(&focus[0])
-            .debug_selector({
-                let id = id.clone();
-                move || format!("settings-record-{id}")
-            }),
+            controls::Button::new(&pane.style(), format!("settings-button-{id}"), &label)
+                .named(&tr!("%@: %@", &command.name, &label))
+                .enabled(enabled)
+                .on_activate(cx.listener(move |pane, _, window, cx| {
+                    pane.begin_recording(&record, window, cx);
+                }))
+                .track_focus(&focus[0])
+                .test_selector({
+                    let id = id.clone();
+                    move || format!("settings-record-{id}")
+                }),
         )
         .child(
-            controls::button(
+            controls::Button::new(
                 &pane.style(),
-                &format!("unassign-{id}"),
-                controls::Button::secondary(&tr!("Unassign"))
-                    .named(&tr!("Unassign %@", &command.name))
-                    .enabled(enabled && chord.is_some()),
-                cx.listener(move |pane, _, _, cx| {
-                    pane.recording = None;
-                    cx.emit(SettingsEvent::Change(Change::Binding(
-                        unassign.clone(),
-                        None,
-                    )));
-                }),
+                format!("settings-button-unassign-{id}"),
+                &tr!("Unassign"),
             )
+            .named(&tr!("Unassign %@", &command.name))
+            .enabled(enabled && chord.is_some())
+            .on_activate(cx.listener(move |pane, _, _, cx| {
+                pane.recording = None;
+                cx.emit(SettingsEvent::Change(Change::Binding(
+                    unassign.clone(),
+                    None,
+                )));
+            }))
             .track_focus(&focus[1]),
         )
         .child(
-            controls::button(
+            controls::Button::new(
                 &pane.style(),
-                &format!("edit-{id}"),
-                controls::Button::secondary(&tr!("Edit"))
-                    .named(&tr!("Edit %@", &command.name))
-                    .enabled(enabled),
-                cx.listener(move |pane, _, window, cx| {
-                    pane.edit_command(Some(edit.clone()), window, cx);
-                }),
+                format!("settings-button-edit-{id}"),
+                &tr!("Edit"),
             )
+            .named(&tr!("Edit %@", &command.name))
+            .enabled(enabled)
+            .on_activate(cx.listener(move |pane, _, window, cx| {
+                pane.edit_command(Some(edit.clone()), window, cx);
+            }))
             .track_focus(&focus[2])
-            .debug_selector({
+            .test_selector({
                 let id = id.clone();
                 move || format!("settings-edit-{id}")
             }),
         )
         .child(
-            controls::button(
+            controls::Button::new(
                 &pane.style(),
-                &format!("delete-{id}"),
-                controls::Button::secondary(&tr!("Delete"))
-                    .named(&tr!("Delete %@", &command.name))
-                    .enabled(enabled),
-                cx.listener(move |pane, _, _, cx| {
-                    pane.recording = None;
-                    cx.emit(SettingsEvent::Change(Change::RemoveCommand(delete.clone())));
-                }),
+                format!("settings-button-delete-{id}"),
+                &tr!("Delete"),
             )
+            .named(&tr!("Delete %@", &command.name))
+            .enabled(enabled)
+            .on_activate(cx.listener(move |pane, _, _, cx| {
+                pane.recording = None;
+                cx.emit(SettingsEvent::Change(Change::RemoveCommand(delete.clone())));
+            }))
             .track_focus(&focus[3])
-            .debug_selector({
+            .test_selector({
                 let id = id.clone();
                 move || format!("settings-delete-{id}")
             }),

@@ -795,3 +795,46 @@ fn a_store_link_opens_the_extension_page_and_back_lists_the_marketplace(cx: &mut
         assert_eq!(view.loading, Some(super::Loading::Search));
     });
 }
+
+#[test]
+fn a_marketplace_error_preserves_a_pending_jump_to_logs() {
+    let mut app = TestAppContext::single();
+    let (model, cx) = open_model(&["reader"], &mut app);
+    model.update_in(cx, AppModel::show_extensions_settings);
+    cx.simulate_resize(runtime::size(runtime::px(1000.), runtime::px(530.)));
+    cx.run_until_parked();
+    let view = model.read_with(cx, |model, cx| {
+        model
+            .settings_tab
+            .as_ref()
+            .expect("settings")
+            .view
+            .read(cx)
+            .extensions
+            .clone()
+            .expect("extensions")
+    });
+    view.update(cx, |view, cx| {
+        assert!(view.open_installed("reader", false, cx));
+        view.error = Some("Offline".into());
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        let (_, index) = view
+            .sections
+            .iter()
+            .find(|(section, _)| *section == Section::Logs)
+            .expect("logs");
+        assert!(view.detail_scroll.bottom_item() < *index);
+        view.detail_scroll.scroll_to_top_of_item(*index);
+        view.jumped = Some(Section::Logs);
+        view.error = Some("Update check failed".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.jumped.is_none());
+        assert_eq!(view.current_section(), Some(Section::Logs));
+    });
+    app.quit();
+}

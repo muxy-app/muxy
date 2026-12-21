@@ -1,8 +1,8 @@
-use gpui::{Div, ParentElement, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{
-    self, AnyElement, Color, FluentBuilder, FontWeight, IntoElement, SharedString,
+use muxy_ui::runtime::{AnyElement, Color, FluentBuilder, FontWeight, IntoElement, SharedString};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
 };
 
 use super::kit::{
@@ -100,7 +100,7 @@ fn state_at(agent: &Agent, local: f32) -> State {
         .map_or(State::Working, |(_, state)| *state)
 }
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let mut marks = Vec::new();
     for (index, agent) in AGENTS.iter().enumerate() {
@@ -118,12 +118,12 @@ pub(super) fn scene(frame: &Frame) -> Div {
         .iter()
         .filter(|agent| state_at(agent, local) != State::Done)
         .count();
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(
             card(frame, PANEL_X, PANEL_Y, PANEL_WIDTH, HEADER + ROW * 4.0)
-                .overflow_hidden()
+                .clip(true)
                 .child(header(frame, running))
                 .children(
                     AGENTS
@@ -137,48 +137,58 @@ pub(super) fn scene(frame: &Frame) -> Div {
         .child(providers(frame))
 }
 
-fn header(frame: &Frame, running: usize) -> Div {
+fn header(frame: &Frame, running: usize) -> Stack {
     place(frame, 0.0, 0.0, PANEL_WIDTH, HEADER)
-        .flex()
-        .items_center()
-        .justify_between()
-        .px(frame.px(14.0))
-        .border_b_1()
-        .border_color(line())
-        .child(text(frame, 12.0, tint(TEXT, 0.96), tr!("Agents")).font_weight(FontWeight::SEMIBOLD))
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .justify(Justify::SpaceBetween)
+        .padding_on(Sides::HORIZONTAL, Space::scaled(14.0))
+        .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+        .border_paint(line())
         .child(
-            div()
-                .px(frame.px(8.0))
-                .rounded_full()
-                .bg(tint(0xff_ff_ff, 0.08))
+            text(frame, 12.0, tint(TEXT, 0.96), tr!("Agents"))
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+        )
+        .child(
+            Stack::block(frame.style)
+                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .radius(Radius::FULL)
+                .background(tint(0xff_ff_ff, 0.08))
                 .child(text(frame, 10.0, muted(), tr!("%lld running", running))),
         )
 }
 
-fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Div {
+fn row(frame: &Frame, agent: &Agent, index: usize, local: f32) -> Stack {
     let state = state_at(agent, local);
     let waiting = state == State::Waiting;
     let attention = if waiting { wave(frame.t, 1.4) } else { 0.0 };
     place(frame, 0.0, HEADER + units(index) * ROW, PANEL_WIDTH, ROW)
-        .flex()
-        .items_center()
-        .gap(frame.px(12.0))
-        .px(frame.px(14.0))
-        .when(index > 0, |row| row.border_t_1().border_color(line()))
-        .when(waiting, |row| row.bg(tint(AMBER, 0.05 + attention * 0.07)))
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .gap(Space::S6)
+        .padding_on(Sides::HORIZONTAL, Space::scaled(14.0))
+        .when(index > 0, |row| {
+            row.border_width(Sides::TOP, BorderWidth::Hairline)
+                .border_paint(line())
+        })
+        .when(waiting, |row| {
+            row.background(tint(AMBER, 0.05 + attention * 0.07))
+        })
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(frame.px(32.0))
-                .rounded(frame.px(8.0))
-                .bg(tint(0xff_ff_ff, 0.07))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::Center)
+                .size(Length::scaled(32.0))
+                .radius(Radius::LG)
+                .background(tint(0xff_ff_ff, 0.07))
                 .child(provider(frame, agent.icon, 18.0)),
         )
         .child(
-            v_flex()
-                .flex_1()
-                .min_w(runtime::px(0.0))
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .flexible()
+                .min_width(Length::ZERO)
                 .child(text(frame, 11.5, tint(TEXT, 0.96), agent.task))
                 .child(text(
                     frame,
@@ -196,18 +206,22 @@ fn state_label(frame: &Frame, state: State, attention: f32) -> AnyElement {
         State::Waiting => (tr!("Waiting"), solid(AMBER)),
         State::Done => (tr!("Done"), solid(GREEN)),
     };
-    h_flex()
-        .flex_none()
-        .gap(frame.px(6.0))
-        .w(frame.px(72.0))
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::S3)
+        .width(Length::scaled(72.0))
         .child(match state {
-            State::Working => div().flex_none().size(frame.px(11.0)).into_any_element(),
-            State::Waiting => div()
-                .flex_none()
-                .size(frame.px(9.0))
-                .mx(frame.px(1.0))
-                .rounded_full()
-                .bg(tint(AMBER, 0.55 + attention * 0.45))
+            State::Working => Stack::block(frame.style)
+                .fixed()
+                .size(Length::scaled(11.0))
+                .into_any_element(),
+            State::Waiting => Stack::block(frame.style)
+                .fixed()
+                .size(Length::scaled(9.0))
+                .margin(Sides::HORIZONTAL, Length::scaled(1.0))
+                .radius(Radius::FULL)
+                .background(tint(AMBER, 0.55 + attention * 0.45))
                 .into_any_element(),
             State::Done => {
                 IconGlyph::new(Icon::Check, frame.px(11.0), solid(GREEN)).into_any_element()
@@ -220,34 +234,35 @@ fn state_label(frame: &Frame, state: State, attention: f32) -> AnyElement {
 fn provider(frame: &Frame, id: &str, side: f32) -> AnyElement {
     let path = crate::assets::provider_icon_path(id);
     if id == "claude" {
-        return gpui::img(path).size(frame.px(side)).into_any_element();
+        return muxy_ui::Image::asset(frame.style, path)
+            .size(Length::scaled(side))
+            .into_any_element();
     }
-    gpui::svg()
-        .path(path)
-        .size(frame.px(side))
-        .text_color(tint(0xff_ff_ff, 0.9))
+    muxy_ui::Image::svg(frame.style, path, tint(0xff_ff_ff, 0.9))
+        .size(Length::scaled(side))
         .into_any_element()
 }
 
-fn notification(frame: &Frame, local: f32) -> Div {
+fn notification(frame: &Frame, local: f32) -> Stack {
     let shown = span(local, 3.4, 7.6, 0.4);
     let y = PANEL_Y + HEADER + ROW * 4.0 + 14.0 + (1.0 - shown) * 14.0;
     card(frame, PANEL_X + 40.0, y, PANEL_WIDTH - 80.0, 58.0)
         .opacity(shown)
-        .bg(solid(super::kit::RAISED))
-        .border_color(tint(AMBER, 0.4))
-        .flex()
-        .items_center()
-        .gap(frame.px(11.0))
-        .px(frame.px(12.0))
+        .background(solid(super::kit::RAISED))
+        .border_paint(tint(AMBER, 0.4))
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .gap(Space::scaled(11.0))
+        .padding_on(Sides::HORIZONTAL, Space::S6)
         .child(provider(frame, "claude", 22.0))
         .child(
-            v_flex()
-                .flex_1()
-                .min_w(runtime::px(0.0))
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .flexible()
+                .min_width(Length::ZERO)
                 .child(
                     text(frame, 11.0, tint(TEXT, 0.97), tr!("Claude Code needs you"))
-                        .font_weight(FontWeight::SEMIBOLD),
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
                 )
                 .child(text(
                     frame,
@@ -259,7 +274,7 @@ fn notification(frame: &Frame, local: f32) -> Div {
         .child(IconGlyph::new(Icon::Bell, frame.px(14.0), solid(AMBER)))
 }
 
-fn providers(frame: &Frame) -> Div {
+fn providers(frame: &Frame) -> Stack {
     const PITCH: f32 = 36.0;
     const SIDE: f32 = 22.0;
     let count = units(PROVIDERS.len());

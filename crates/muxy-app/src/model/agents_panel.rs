@@ -232,7 +232,7 @@ pub(crate) struct AgentsPanel {
     pub(crate) focus: FocusHandle,
     pub(crate) selected: Option<EntryKey>,
     pub(crate) drag: Option<Drag>,
-    pub(crate) scroll: gpui::ScrollHandle,
+    pub(crate) scroll: muxy_ui::ScrollState,
     pub(crate) resize: PanelResizeState,
     pub(crate) docked_height: std::rc::Rc<std::cell::Cell<Pixels>>,
     pub(crate) owner: runtime::Entity<()>,
@@ -247,7 +247,7 @@ impl AgentsPanel {
             focus: cx.focus_handle(),
             selected: None,
             drag: None,
-            scroll: gpui::ScrollHandle::new(),
+            scroll: muxy_ui::ScrollState::new(),
             resize: PanelResizeState::default(),
             docked_height: std::rc::Rc::default(),
             owner: cx.new(|_| ()),
@@ -620,7 +620,7 @@ impl AppModel {
         } else {
             0
         };
-        self.agents_panel.scroll.scroll_to_item(next + headings);
+        self.agents_panel.scroll.reveal_item(next + headings);
         cx.notify();
     }
 

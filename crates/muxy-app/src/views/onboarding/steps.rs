@@ -1,16 +1,15 @@
 use std::sync::Arc;
 
-use gpui::{
-    ClickEvent, Div, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-};
 use muxy_app_core::qr::{QUIET_ZONE, QrCode};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
-use muxy_ui::controls;
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, SharedString, Window, px,
+    self, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, SharedString, Window,
+};
+use muxy_ui::{
+    Align, BorderWidth, ClickInfo, Cursor, Direction, Justify, Length, LiveRegion, Paint, Radius,
+    Sides, Space, Stack, TextStyle, accessibility, controls,
 };
 
 use super::art::kit::units;
@@ -24,7 +23,7 @@ pub(super) fn body(
     art_shown: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
-) -> Div {
+) -> Stack {
     match step {
         Step::Welcome => welcome(model),
         Step::Server => server(model),
@@ -38,124 +37,127 @@ pub(super) fn body(
     }
 }
 
-fn intro(title: SharedString, text: SharedString, model: &AppModel) -> Div {
-    let m = model.metrics;
-    v_flex()
-        .gap(m.spacing4())
+fn intro(title: SharedString, text: SharedString, model: &AppModel) -> Stack {
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(
-            div()
-                .debug_selector(|| "onboarding-title".into())
-                .text_size(m.font_hero())
-                .line_height(m.scaled(30.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(model.theme.fg)
+            Stack::block(&model.style())
+                .test_selector(|| "onboarding-title".into())
+                .text_style(TextStyle::HERO.line_height(Length::scaled(30.0)))
+                .text_style(TextStyle::default().weight(FontWeight::BOLD))
+                .text_paint(Paint::Fg)
                 .child(accessibility::label("onboarding-title", title)),
         )
         .child(
-            div()
-                .text_size(m.font_emphasis())
-                .line_height(m.scaled(19.0))
-                .text_color(model.theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::EMPHASIS.line_height(Length::scaled(19.0)))
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label("onboarding-text", text)),
         )
 }
 
-fn column(model: &AppModel) -> Div {
-    v_flex().gap(model.metrics.spacing8())
+fn column(model: &AppModel) -> Stack {
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .gap(Space::S8)
 }
 
-fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) -> Div {
+fn point(icon: Icon, title: SharedString, text: SharedString, model: &AppModel) -> Stack {
     let m = model.metrics;
     let theme = &model.theme;
-    div()
-        .flex()
-        .items_start()
-        .gap(m.spacing6())
+    Stack::new(&model.style())
+        .align(Align::Start)
+        .gap(Space::S6)
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(m.scaled(28.0))
-                .rounded(m.radius_md())
-                .bg(theme.accent_soft)
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::Center)
+                .size(Length::scaled(28.0))
+                .radius(Radius::MD)
+                .background(Paint::AccentSoft)
                 .child(IconGlyph::new(icon, m.icon_md(), theme.accent)),
         )
         .child(
-            v_flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .gap(m.spacing1())
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .flexible()
+                .min_width(Length::ZERO)
+                .gap(Space::S1)
                 .child(
-                    div()
-                        .text_size(m.font_body())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.fg)
+                    Stack::block(&model.style())
+                        .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
+                        .text_paint(Paint::Fg)
                         .child(title),
                 )
                 .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .line_height(m.scaled(15.0))
-                        .text_color(theme.fg_muted)
+                    Stack::block(&model.style())
+                        .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
+                        .text_paint(Paint::FgMuted)
                         .child(text),
                 ),
         )
 }
 
-fn points(items: impl IntoIterator<Item = Div>, model: &AppModel) -> Div {
-    v_flex().gap(model.metrics.spacing7()).children(items)
+fn points(items: impl IntoIterator<Item = Stack>, model: &AppModel) -> Stack {
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .gap(Space::S7)
+        .children(items)
 }
 
-fn confirmation(text: SharedString, model: &AppModel) -> Div {
+fn confirmation(text: SharedString, model: &AppModel) -> Stack {
     let m = model.metrics;
-    h_flex()
-        .gap(m.spacing3())
-        .min_w(px(0.0))
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .gap(Space::S3)
+        .min_width(Length::ZERO)
         .child(IconGlyph::new(
             Icon::CheckCircle,
             m.icon_md(),
             model.theme.diff_add,
         ))
         .child(
-            div()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(m.font_footnote())
-                .text_color(model.theme.fg)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::Fg)
                 .child(text),
         )
 }
 
 fn problem(text: SharedString, model: &AppModel) -> AnyElement {
-    let m = model.metrics;
-    accessibility::announced(
-        div()
-            .id("onboarding-problem")
-            .debug_selector(|| "onboarding-problem".into())
-            .text_size(m.font_footnote())
-            .line_height(m.scaled(15.0))
-            .text_color(model.theme.danger),
-        text.clone(),
-        true,
-    )
-    .child(text)
-    .into_any_element()
+    Stack::block(&model.style())
+        .id("onboarding-problem")
+        .test_selector(|| "onboarding-problem".into())
+        .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
+        .text_paint(Paint::Danger)
+        .label(text.clone())
+        .live_region(LiveRegion::Assertive)
+        .child(text)
+        .into_any_element()
 }
 
 fn action(
     id: &'static str,
     button: controls::Button,
     model: &AppModel,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut runtime::App) + 'static,
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut runtime::App) + 'static,
 ) -> impl IntoElement {
     let style = &model.style();
-    div()
-        .flex_none()
-        .debug_selector(move || id.into())
-        .child(controls::button(style, id, button, on_click))
+    Stack::block(style)
+        .fixed()
+        .test_selector(move || id.into())
+        .child(
+            button
+                .target(style, format!("settings-button-{id}"))
+                .on_activate(on_click),
+        )
 }
 
-fn welcome(model: &AppModel) -> Div {
+fn welcome(model: &AppModel) -> Stack {
     column(model)
         .child(intro(
             tr!("Welcome to Muxy"),
@@ -189,7 +191,7 @@ fn welcome(model: &AppModel) -> Div {
         ))
 }
 
-fn server(model: &AppModel) -> Div {
+fn server(model: &AppModel) -> Stack {
     column(model)
         .child(intro(
             tr!("Your terminals live on a server"),
@@ -223,7 +225,7 @@ fn server(model: &AppModel) -> Div {
         ))
 }
 
-fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
+fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let added = model
         .onboarding
         .tour
@@ -238,8 +240,8 @@ fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             model,
         ))
         .child(
-            h_flex()
-                .gap(model.metrics.spacing6())
+            Stack::new(&model.style()).align(Align::Center)
+                .gap(Space::S6)
                 .child(action(
                     "onboarding-add-project",
                     controls::Button::secondary(&tr!("Add a Project…")),
@@ -278,8 +280,7 @@ fn projects(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         ))
 }
 
-fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
-    let m = model.metrics;
+fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let unavailable = model
         .onboarding
         .offers
@@ -299,29 +300,32 @@ fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     };
     let button = controls::Button::primary(&label).enabled(to_install > 0);
     column(model)
-        .gap(m.spacing7())
+        .gap(Space::S7)
         .child(intro(
             tr!("Add the essentials"),
             tr!("Most people start with these two. Find more anytime in Settings → Extensions."),
             model,
         ))
         .child(
-            v_flex().gap(m.spacing4()).children(
-                (0..model.onboarding.offers.len()).map(|index| offer_card(index, model, cx)),
-            ),
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .gap(Space::S4)
+                .children(
+                    (0..model.onboarding.offers.len()).map(|index| offer_card(index, model, cx)),
+                ),
         )
         .child(
-            div()
-                .text_size(m.font_caption())
-                .line_height(m.scaled(14.0))
-                .text_color(model.theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::CAPTION.line_height(Length::scaled(14.0)))
+                .text_paint(Paint::FgMuted)
                 .child(tr!(
                     "Commands and file or Git changes ask for permission when used."
                 )),
         )
         .child(
-            h_flex()
-                .gap(m.spacing4())
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .gap(Space::S4)
                 .when(!all_enabled, |row| {
                     row.child(action(
                         "onboarding-install",
@@ -345,7 +349,7 @@ fn offer_card(index: usize, model: &AppModel, cx: &mut Context<AppModel>) -> Any
     let m = model.metrics;
     let theme = &model.theme;
     let Some(offer) = model.onboarding.offers.get(index) else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let name = offer.name;
     let (icon, title, summary) = if name == "files" {
@@ -384,41 +388,40 @@ fn offer_card(index: usize, model: &AppModel, cx: &mut Context<AppModel>) -> Any
         OfferState::Failed(error) | OfferState::Unavailable(error) => Some(error.clone()),
         _ => None,
     };
-    v_flex()
-        .debug_selector(move || format!("onboarding-offer-card-{name}"))
-        .gap(m.spacing3())
-        .p(m.spacing6())
-        .rounded(m.radius_lg())
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.sunken())
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .test_selector(move || format!("onboarding-offer-card-{name}"))
+        .gap(Space::S3)
+        .padding(Space::S6)
+        .radius(Radius::LG)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .background(Paint::Sunken)
         .child(
-            h_flex()
-                .gap(m.spacing5())
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .gap(Space::S5)
                 .child(IconGlyph::new(icon, m.icon_lg(), theme.accent))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .text_size(m.font_emphasis())
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme.fg)
+                    Stack::block(&model.style())
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
+                        .text_paint(Paint::Fg)
                         .child(title),
                 )
-                .child(div().flex_none().child(trailing)),
+                .child(Stack::block(&model.style()).fixed().child(trailing)),
         )
         .child(
-            div()
-                .text_size(m.font_footnote())
-                .line_height(m.scaled(15.0))
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
+                .text_paint(Paint::FgMuted)
                 .child(summary),
         )
         .children(permissions.map(|permissions| {
-            div()
-                .text_size(m.font_caption())
-                .line_height(m.scaled(14.0))
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::CAPTION.line_height(Length::scaled(14.0)))
+                .text_paint(Paint::FgMuted)
                 .child(permissions)
         }))
         .children(error.map(|error| problem(error.into(), model)))
@@ -432,7 +435,6 @@ fn offer_control(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let name = offer.name;
     if enabled {
         return confirmation(tr!("Enabled"), model).into_any_element();
@@ -446,22 +448,23 @@ fn offer_control(
             let style = &model.style();
             return controls::checkbox(
                 style,
-                &format!("onboarding-offer-{name}"),
+                format!("checkbox-onboarding-offer-{name}"),
                 &tr!("Install %@", title.as_str()),
                 offer.selected,
                 false,
                 cx.listener(move |model, _, _, cx| model.toggle_offer(name, cx)),
-            );
+            )
+            .into_any_element();
         }
     };
-    div()
-        .text_size(m.font_footnote())
-        .text_color(model.theme.fg_muted)
+    Stack::block(&model.style())
+        .text_style(TextStyle::FOOTNOTE)
+        .text_paint(Paint::FgMuted)
         .child(label)
         .into_any_element()
 }
 
-fn agents(model: &AppModel) -> Div {
+fn agents(model: &AppModel) -> Stack {
     column(model)
         .child(intro(
             tr!("Made for AI coding agents"),
@@ -498,7 +501,7 @@ fn agents(model: &AppModel) -> Div {
         ))
 }
 
-fn composer(model: &AppModel) -> Div {
+fn composer(model: &AppModel) -> Stack {
     column(model)
         .child(intro(
             tr!("Room to write"),
@@ -533,7 +536,7 @@ fn composer(model: &AppModel) -> Div {
         ))
 }
 
-fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
+fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let added = model
         .onboarding
         .tour
@@ -548,8 +551,8 @@ fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
             model,
         ))
         .child(
-            h_flex()
-                .gap(model.metrics.spacing6())
+            Stack::new(&model.style()).align(Align::Center)
+                .gap(Space::S6)
                 .child(action(
                     "onboarding-add-server",
                     controls::Button::secondary(&tr!("Add a Server…")),
@@ -583,12 +586,11 @@ fn remote(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         ))
 }
 
-fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Div {
-    let m = model.metrics;
+fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let tour = model.onboarding.tour.as_ref();
     let access = model.client_access();
     column(model)
-        .gap(m.spacing7())
+        .gap(Space::S7)
         .child(intro(
             tr!("Take your terminals with you"),
             tr!(
@@ -598,9 +600,8 @@ fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Div 
         ))
         .child(numbered("1", tr!("Get the app"), model))
         .child(
-            div()
-                .flex()
-                .gap(m.spacing6())
+            Stack::new(&model.style())
+                .gap(Space::S6)
                 .child(store_code(
                     "onboarding-app-store",
                     tr!("App Store"),
@@ -626,28 +627,27 @@ fn mobile(art_shown: bool, model: &AppModel, cx: &mut Context<AppModel>) -> Div 
                 .pairing
                 .as_ref()
                 .filter(|pairing| !art_shown || pairing.qr().is_none())
-                .map(|pairing| crate::views::clients::code(pairing.qr(), m)),
+                .map(|pairing| crate::views::clients::code(pairing.qr(), &model.style())),
         )
 }
 
-fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
-    let m = model.metrics;
-    let theme = &model.theme;
+fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let tour = model.onboarding.tour.as_ref();
     let access = model.client_access();
-    let column = v_flex().gap(m.spacing4());
+    let column = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .gap(Space::S4);
     if access.pairing.is_some() {
         return column
             .child(
-                div()
-                    .text_size(m.font_footnote())
-                    .line_height(m.scaled(15.0))
-                    .text_color(theme.fg_muted)
+                Stack::block(&model.style())
+                    .text_style(TextStyle::FOOTNOTE.line_height(Length::scaled(15.0)))
+                    .text_paint(Paint::FgMuted)
                     .child(tr!(
                         "Scan the code with the Muxy app. It works once and expires in 5 minutes."
                     )),
             )
-            .child(div().flex().child(action(
+            .child(Stack::new(&model.style()).child(action(
                 "onboarding-cancel-pairing",
                 controls::Button::secondary(&tr!("Cancel")),
                 model,
@@ -664,8 +664,8 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     };
     column
         .child(
-            h_flex()
-                .gap(m.spacing6())
+            Stack::new(&model.style()).align(Align::Center)
+                .gap(Space::S6)
                 .child(action(
                     "onboarding-pair",
                     controls::Button::secondary(&label).enabled(ready),
@@ -675,10 +675,9 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 .children(paired.map(|name| confirmation(tr!("Paired with %@", name), model))),
         )
         .child(
-            div()
-                .text_size(m.font_caption())
-                .line_height(m.scaled(14.0))
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::CAPTION.line_height(Length::scaled(14.0)))
+                .text_paint(Paint::FgMuted)
                 .child(if model.client_access_available() {
                     tr!(
                         "This turns on Allow clients. A paired phone gets full terminal access; revoke it anytime in Settings → Clients."
@@ -689,28 +688,26 @@ fn pairing_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         )
 }
 
-fn numbered(number: &'static str, title: SharedString, model: &AppModel) -> Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    h_flex()
-        .gap(m.spacing4())
+fn numbered(number: &'static str, title: SharedString, model: &AppModel) -> Stack {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .gap(Space::S4)
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(m.scaled(16.0))
-                .rounded_full()
-                .bg(theme.accent_soft)
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme.accent)
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::Center)
+                .size(Length::scaled(16.0))
+                .radius(Radius::FULL)
+                .background(Paint::AccentSoft)
+                .text_style(TextStyle::CAPTION.weight(FontWeight::BOLD))
+                .text_paint(Paint::Accent)
                 .child(number),
         )
         .child(
-            div()
-                .text_size(m.font_body())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg)
+            Stack::block(&model.style())
+                .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
+                .text_paint(Paint::Fg)
                 .child(title),
         )
 }
@@ -723,40 +720,38 @@ fn store_code(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> impl IntoElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    v_flex()
+    Stack::new(&model.style())
+        .direction(Direction::Column)
         .id(id)
-        .debug_selector(move || id.into())
+        .test_selector(move || id.into())
         .accessibility_id(id)
         .role(runtime::Role::Link)
-        .aria_label(name.clone())
-        .items_center()
-        .gap(m.spacing3())
-        .p(m.spacing4())
-        .rounded(m.radius_lg())
-        .border_1()
-        .border_color(theme.border)
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.hover))
-        .focus(|style| style.border_color(theme.accent))
-        .button_interaction(cx.listener(move |_, _, _, cx| cx.open_url(url)))
+        .label(name.clone())
+        .align(Align::Center)
+        .gap(Space::S3)
+        .padding(Space::S4)
+        .radius(Radius::LG)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.background(Paint::Hover))
+        .focused(|style| style.border_paint(Paint::Accent))
+        .on_activate(cx.listener(move |_, _, _, cx| cx.open_url(url)))
         .children(code.map(|code| {
             let side = units(code.size() + 2 * QUIET_ZONE) * STORE_QR_MODULE;
-            crate::views::clients::qr(code)
-                .flex_none()
-                .size(m.scaled(side))
+            crate::views::clients::qr(&model.style(), code)
+                .fixed()
+                .size(Length::scaled(side))
         }))
         .child(
-            div()
-                .text_size(m.font_caption())
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_style(TextStyle::CAPTION)
+                .text_paint(Paint::FgMuted)
                 .child(name),
         )
 }
 
-fn shortcuts(model: &AppModel) -> Div {
-    let m = model.metrics;
+fn shortcuts(model: &AppModel) -> Stack {
     let rows = [
         (ShortcutId::ToggleCommandPalette, tr!("Command palette")),
         (ShortcutId::AddProject, tr!("Add a project")),
@@ -769,7 +764,7 @@ fn shortcuts(model: &AppModel) -> Div {
         (ShortcutId::OpenSettings, tr!("Settings")),
     ];
     column(model)
-        .gap(m.spacing7())
+        .gap(Space::S7)
         .child(intro(
             tr!("A few keys to remember"),
             tr!(
@@ -778,42 +773,42 @@ fn shortcuts(model: &AppModel) -> Div {
             model,
         ))
         .child(
-            v_flex()
-                .gap(m.spacing2())
+            Stack::new(&model.style()).direction(Direction::Column)
+                .gap(Space::S2)
                 .children(rows.into_iter().map(|(id, label)| {
                     shortcut_row(id, label, model)
                 })),
         )
 }
 
-fn shortcut_row(id: ShortcutId, label: SharedString, model: &AppModel) -> Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    h_flex()
-        .justify_between()
-        .gap(m.spacing6())
-        .h(m.scaled(28.0))
+fn shortcut_row(id: ShortcutId, label: SharedString, model: &AppModel) -> Stack {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .justify(Justify::SpaceBetween)
+        .gap(Space::S6)
+        .height(Length::scaled(28.0))
         .child(
-            div()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(m.font_body())
-                .text_color(theme.fg)
+                .text_style(TextStyle::BODY)
+                .text_paint(Paint::Fg)
                 .child(label),
         )
-        .child(div().flex().flex_none().gap(m.spacing1()).children(
+        .child(Stack::new(&model.style()).fixed().gap(Space::S1).children(
             key_caps(id, model).into_iter().map(|cap| {
-                h_flex()
-                    .justify_center()
-                    .min_w(m.scaled(20.0))
-                    .h(m.scaled(20.0))
-                    .px(m.spacing2())
-                    .rounded(m.radius_sm())
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.sunken())
-                    .text_size(m.font_footnote())
-                    .text_color(theme.fg_muted)
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .justify(Justify::Center)
+                    .min_width(Length::scaled(20.0))
+                    .height(Length::scaled(20.0))
+                    .padding_on(Sides::HORIZONTAL, Space::S2)
+                    .radius(Radius::SM)
+                    .border_width(Sides::ALL, BorderWidth::Hairline)
+                    .border_paint(Paint::Border)
+                    .background(Paint::Sunken)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::FgMuted)
                     .child(cap)
             }),
         ))

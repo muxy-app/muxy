@@ -2091,6 +2091,38 @@ mod gpui_regression_tests {
     }
 
     #[gpui::test]
+    fn keyboard_navigation_skips_disabled_picker_footer_actions(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Modal, true);
+        let popover = host.read_with(cx, |host, _| host.popover.clone());
+        popover.update(cx, |popover, cx| {
+            popover.config.footer_style = PickerFooterStyle::Compact;
+            popover.set_footer_actions(
+                vec![
+                    PickerAction::new("primary", "Open"),
+                    PickerAction::new("disabled", "Remove").disabled(true),
+                    PickerAction::new("folder", "Choose Folder").icon_only(Icon::Folder),
+                ],
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(Window::focus_next);
+            cx.simulate_keystrokes("space");
+        }
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::FooterAction("primary".into()),
+                    PickerEvent::FooterAction("folder".into()),
+                ]
+            );
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
     fn icon_footer_actions_remain_independently_clickable(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
         let popover = host.read_with(cx, |host, _| host.popover.clone());
@@ -2121,6 +2153,7 @@ mod gpui_regression_tests {
         });
     }
 
+    #[cfg(debug_assertions)]
     #[gpui::test]
     fn compact_footer_keeps_long_shortcuts_visible_when_the_panel_narrows(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);

@@ -1,5 +1,5 @@
 macro_rules! forward_element {
-    ($inner:ty $(, $prepare:ident)?) => {
+    ($inner:ty $(, $prepare:ident, $before_paint:ident)?) => {
         type RequestLayoutState = <$inner as gpui::Element>::RequestLayoutState;
         type PrepaintState = <$inner as gpui::Element>::PrepaintState;
 
@@ -57,6 +57,7 @@ macro_rules! forward_element {
             window: &mut gpui::Window,
             cx: &mut gpui::App,
         ) {
+            $(self.$before_paint(id, bounds, window);)?
             self.element
                 .paint(id, inspector_id, bounds, state, prepaint, window, cx);
         }

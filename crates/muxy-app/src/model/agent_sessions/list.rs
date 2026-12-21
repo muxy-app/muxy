@@ -1,6 +1,6 @@
-use gpui::{ListAlignment, ListState};
 use muxy_app_core::agent_sessions::{PROVIDERS, Session};
 use muxy_protocol::AgentProvider;
+use muxy_ui::VirtualListState;
 use muxy_ui::runtime::px;
 use muxy_ui::scrollbar::ListScrollbar;
 
@@ -30,7 +30,7 @@ pub(crate) enum Entry {
 }
 
 pub(crate) struct SessionList {
-    pub(crate) state: ListState,
+    pub(crate) state: VirtualListState,
     pub(crate) scrollbar: ListScrollbar,
     pub(crate) entries: Vec<Entry>,
     pub(crate) selected: Option<Key>,
@@ -40,14 +40,16 @@ pub(crate) struct SessionList {
 
 impl SessionList {
     pub(crate) fn remeasure(&self) {
-        muxy_ui::scrollbar::remeasure_list(&self.state);
+        let offset = self.state.logical_scroll_top();
+        self.state.reset(self.entries.len());
+        self.state.scroll_to(offset);
     }
 }
 
 impl Default for SessionList {
     fn default() -> Self {
         Self {
-            state: ListState::new(0, ListAlignment::Top, px(300.0)),
+            state: VirtualListState::new(0, px(300.0)),
             scrollbar: ListScrollbar::default(),
             entries: Vec::new(),
             selected: None,

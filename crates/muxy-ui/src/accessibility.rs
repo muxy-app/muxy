@@ -23,18 +23,40 @@ impl OnPress for Stateful<Div> {
     }
 }
 
+pub fn action(
+    style: &crate::Style,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    on_press: impl Fn(&Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> crate::Stack<crate::Identified> {
+    crate::Stack::from_element(
+        style,
+        action_surface(id.into(), name, move |point, window, cx| {
+            on_press(&point, window, cx);
+        }),
+    )
+}
+
 pub fn hidden_button(
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     on_press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id = id.into();
+    action_surface(id.into().into(), name, on_press)
+}
+
+fn action_surface(
+    id: ElementId,
+    name: impl Into<SharedString>,
+    on_press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     let position = Rc::new(Cell::new(None));
     let anchor = position.clone();
+    let author_id = id.to_string();
     div()
-        .id(id.clone())
+        .id(id)
         .role(Role::Button)
-        .accessibility_id(id)
+        .accessibility_id(author_id)
         .aria_label(name)
         .absolute()
         .size(px(1.0))

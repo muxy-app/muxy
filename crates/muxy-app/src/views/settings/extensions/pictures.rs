@@ -1,14 +1,14 @@
-use muxy_ui::icon::Icon;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{ObjectFit, ParentElement, Styled, StyledImage, img};
 use muxy_app_core::extensions::Extension;
-use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::components::IconGlyph;
+use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{self, Context, Pixels, RenderImage};
 use muxy_ui::task::then;
+use muxy_ui::{Align, BorderWidth, Justify, Paint, Radius, Sides, Stack};
 
 use super::ExtensionsView;
 use crate::extensions::pictures::{self, Size, Source};
@@ -174,24 +174,25 @@ impl ExtensionsView {
         source: Option<&Source>,
         side: Pixels,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let radius = side * 0.22;
-        let tile = h_flex()
-            .flex_none()
-            .justify_center()
+        let tile = Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .justify(Justify::Center)
             .size(side)
-            .rounded(radius);
+            .radius(Radius::px(f32::from(radius)));
         match source.and_then(|source| self.picture(source, Size::Icon, cx)) {
             Some(image) => tile.child(
-                img(image)
-                    .size_full()
-                    .rounded(radius)
-                    .object_fit(ObjectFit::Contain),
+                muxy_ui::Image::bitmap(&self.style(), image)
+                    .fill()
+                    .radius(Radius::px(f32::from(radius)))
+                    .fit(muxy_ui::ImageFit::Contain),
             ),
             None => tile
-                .bg(self.theme.hover)
-                .border_1()
-                .border_color(self.theme.border)
+                .background(Paint::Hover)
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
                 .child(IconGlyph::new(
                     Icon::Puzzle,
                     side * 0.5,
@@ -204,17 +205,21 @@ impl ExtensionsView {
         &self,
         source: Option<&Source>,
         size: Size,
-        rounding: impl Fn(gpui::Img) -> gpui::Img,
+        rounding: impl Fn(muxy_ui::Image) -> muxy_ui::Image,
         cx: &Context<Self>,
     ) -> runtime::AnyElement {
         use muxy_ui::runtime::IntoElement;
         match source.and_then(|source| self.picture(source, size, cx)) {
-            Some(image) => {
-                rounding(img(image).size_full().object_fit(ObjectFit::Cover)).into_any_element()
-            }
-            None => h_flex()
-                .size_full()
-                .justify_center()
+            Some(image) => rounding(
+                muxy_ui::Image::bitmap(&self.style(), image)
+                    .fill()
+                    .fit(muxy_ui::ImageFit::Cover),
+            )
+            .into_any_element(),
+            None => Stack::new(&self.style())
+                .align(Align::Center)
+                .fill()
+                .justify(Justify::Center)
                 .child(IconGlyph::new(
                     Icon::Image,
                     self.metrics.icon_xxl(),

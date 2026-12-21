@@ -1,9 +1,5 @@
-use gpui::{
-    ClickEvent, InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, div,
-};
 use muxy_app_core::ServerId;
-use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{self, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
@@ -12,10 +8,14 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::Metrics;
+use muxy_ui::{
+    Align, BorderWidth, ClickInfo, Cursor, Direction, Length, LiveRegion, Paint, PressInfo, Radius,
+    Sides, Space, Spacer, Stack, TextStyle, accessibility,
+};
 
 use super::remote_servers::{dot, status_color, status_label};
 use super::server_menu::{Action, Servers, connect_choice};
-use super::sidebar::client_button;
+
 use crate::l10n::{tr, tr_key};
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
@@ -235,13 +235,13 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
             group_section(&section, model, cx)
         })
         .collect();
-    div()
+    Stack::block(&style(model))
         .id("servers-tab")
-        .debug_selector(|| "servers-tab".into())
-        .w_full()
-        .min_w(px(0.0))
-        .text_color(model.theme.fg)
-        .text_size(model.servers_page.metrics.font_body())
+        .test_selector(|| "servers-tab".into())
+        .width(Length::FULL)
+        .min_width(Length::ZERO)
+        .text_paint(Paint::Fg)
+        .text_style(TextStyle::BODY)
         .child(sections(&selected, &shown, groups, model, cx))
         .into_any_element()
 }
@@ -256,96 +256,73 @@ fn icon_button(
     tooltip: SharedString,
     name: SharedString,
     model: &AppModel,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut runtime::App) + 'static,
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut runtime::App) + 'static,
 ) -> AnyElement {
     let theme = &model.theme;
-    div()
-        .debug_selector({
+    Stack::block(&style(model))
+        .test_selector({
             let id = id.clone();
             move || id.clone()
         })
         .child(
-            IconButton::new(
+            controls::IconButton::compact(
+                &style(model),
                 SharedString::from(id),
                 tooltip,
                 icon,
                 model.servers_page.metrics.icon_sm(),
-                model.servers_page.metrics.control_small(),
                 theme.fg_muted,
-                theme.fg,
             )
-            .named(name)
-            .tooltip(theme)
-            .on_click(on_click),
+            .label(name)
+            .on_accessible_click(on_click),
         )
         .into_any_element()
 }
 
-fn badge(server: &RemoteServer, model: &AppModel) -> gpui::Div {
-    let m = model.servers_page.metrics;
-    let theme = &model.theme;
-    let connected = server.status == ServerStatus::Connected;
-    div()
-        .flex_none()
-        .px(m.spacing3())
-        .py(m.spacing1())
-        .rounded(m.radius_sm())
-        .text_size(m.font_footnote())
-        .text_color(if connected {
-            theme.accent
-        } else {
-            theme.fg_muted
-        })
-        .bg(if connected {
-            theme.accent_soft
-        } else {
-            theme.hover
-        })
+fn badge(server: &RemoteServer, model: &AppModel) -> Stack {
+    controls::badge(&style(model), server.status == ServerStatus::Connected)
         .child(status_label(server))
 }
 
-pub(super) fn card(model: &AppModel) -> gpui::Div {
-    v_flex()
-        .min_w(px(0.0))
-        .rounded(model.servers_page.metrics.radius_lg())
-        .bg(model.theme.surface)
-        .border_1()
-        .border_color(model.theme.border)
+pub(super) fn card(model: &AppModel) -> Stack {
+    controls::card(&style(model)).flex_layout(Direction::Column)
 }
 
 fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    let m = model.servers_page.metrics;
-    h_flex()
-        .flex_wrap()
-        .gap(m.spacing4())
-        .pt(m.spacing4())
+    Stack::new(&style(model))
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S4)
+        .padding_on(Sides::TOP, Space::S4)
         .children(model.servers_page.search_input().map(|input| {
-            div().flex_1().min_w(m.scaled(200.0)).child(
-                controls::search_field(&style(model), "servers-search", input)
-                    .debug_selector(|| "servers-search".into()),
-            )
+            Stack::block(&style(model))
+                .flexible()
+                .min_width(Length::scaled(200.0))
+                .child(
+                    controls::search(&style(model), "servers-search", input)
+                        .test_selector(|| "servers-search".into()),
+                )
         }))
         .child(
-            div()
-                .flex()
-                .gap(m.spacing3())
+            Stack::new(&style(model))
+                .gap(Space::S3)
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         &style(model),
-                        "servers-pair",
-                        controls::Button::secondary(&tr!("Pair with Link…")),
-                        cx.listener(|model, _, _, cx| model.open_pair_form(None, cx)),
+                        "settings-button-servers-pair",
+                        &tr!("Pair with Link…"),
                     )
-                    .debug_selector(|| "servers-pair".into()),
+                    .on_activate(cx.listener(|model, _, _, cx| model.open_pair_form(None, cx)))
+                    .test_selector(|| "servers-pair".into()),
                 )
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         &style(model),
-                        "servers-add",
-                        controls::Button::secondary(&tr!("Add Server…")),
-                        cx.listener(|model, _, _, cx| model.open_server_form(None, cx)),
+                        "settings-button-servers-add",
+                        &tr!("Add Server…"),
                     )
-                    .debug_selector(|| "servers-add".into()),
+                    .on_activate(cx.listener(|model, _, _, cx| model.open_server_form(None, cx)))
+                    .test_selector(|| "servers-add".into()),
                 ),
         )
         .into_any_element()
@@ -358,11 +335,11 @@ fn sections(
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    let m = model.servers_page.metrics;
     let count: usize = shown.iter().map(|(_, members)| members.len()).sum();
-    v_flex()
-        .gap(m.spacing6())
-        .pb(m.spacing7())
+    Stack::new(&style(model))
+        .direction(Direction::Column)
+        .gap(Space::S6)
+        .padding_on(Sides::BOTTOM, Space::S7)
         .child(toolbar(model, cx))
         .when(count > 0, |body| {
             body.child(select_bar(selected, count, model, cx))
@@ -389,52 +366,52 @@ fn select_bar(
         .iter()
         .any(|server| model.can_disconnect_remote(server.entry.id));
     let button = |id: &'static str, label: SharedString, enabled: bool, action: Action| {
-        controls::button(
-            &style(model),
-            id,
-            controls::Button::secondary(&label).enabled(enabled),
-            cx.listener(move |model, _, window, cx| {
+        controls::Button::new(&style(model), format!("settings-button-{id}"), &label)
+            .enabled(enabled)
+            .on_activate(cx.listener(move |model, _, window, cx| {
                 let position = window.mouse_position();
                 model.perform_server_menu(Servers::Selected, action, position, window, cx);
-            }),
-        )
-        .debug_selector(move || id.into())
+            }))
+            .test_selector(move || id.into())
     };
-    h_flex()
-        .debug_selector(|| "servers-selection".into())
-        .flex_wrap()
-        .gap(m.spacing3())
-        .min_h(m.control_medium() + m.spacing3() * 2.0 + px(2.0))
-        .px(m.spacing6())
-        .py(m.spacing3())
-        .rounded(m.radius_lg())
-        .border_1()
-        .border_color(if any { theme.accent_soft } else { theme.border })
-        .bg(if any {
+    Stack::new(&style(model))
+        .align(Align::Center)
+        .test_selector(|| "servers-selection".into())
+        .wrap(true)
+        .gap(Space::S3)
+        .min_height(m.control_medium() + m.spacing3() * 2.0 + px(2.0))
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .padding_on(Sides::VERTICAL, Space::S3)
+        .radius(Radius::LG)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(if any { theme.accent_soft } else { theme.border })
+        .background(if any {
             theme.accent_soft
         } else {
             theme.surface
         })
         .child(controls::checkbox(
             &style(model),
-            "servers-select-all",
+            "checkbox-servers-select-all",
             &tr!("Select all"),
             all,
             any && !all,
             cx.listener(|model, _, _, cx| model.tick_all_servers(cx)),
         ))
         .child(
-            div()
+            Stack::block(&style(model))
                 .id("servers-select-all-label")
-                .debug_selector(|| "servers-select-all-label".into())
-                .flex_1()
-                .min_w(px(0.0))
-                .pl(m.spacing2())
-                .when(any, |label| label.font_weight(FontWeight::MEDIUM))
+                .test_selector(|| "servers-select-all-label".into())
+                .flexible()
+                .min_width(Length::ZERO)
+                .padding_on(Sides::LEFT, Space::S2)
+                .when(any, |label| {
+                    label.text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                })
                 .when(!any, |label| {
                     label
-                        .text_color(theme.fg_muted)
-                        .cursor_pointer()
+                        .text_paint(Paint::FgMuted)
+                        .cursor(Cursor::PointingHand)
                         .on_click(cx.listener(|model, _, _, cx| model.tick_all_servers(cx)))
                 })
                 .child(if any {
@@ -457,16 +434,16 @@ fn select_bar(
                 Action::Disconnect,
             ))
             .child(
-                controls::button(
+                controls::Button::new(
                     &style(model),
-                    "servers-move",
-                    controls::Button::secondary(&tr!("Move to Group…")),
-                    cx.listener(|model, _, window, cx| {
-                        let position = window.mouse_position();
-                        model.open_move_menu(Servers::Selected, position, window, cx);
-                    }),
+                    "settings-button-servers-move",
+                    &tr!("Move to Group…"),
                 )
-                .debug_selector(|| "servers-move".into()),
+                .on_activate(cx.listener(|model, _, window, cx| {
+                    let position = window.mouse_position();
+                    model.open_move_menu(Servers::Selected, position, window, cx);
+                }))
+                .test_selector(|| "servers-move".into()),
             )
             .child(button(
                 "servers-remove",
@@ -496,31 +473,33 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         )
     };
     card(model)
-        .items_center()
-        .gap(m.spacing6())
-        .p(m.spacing9())
+        .align(Align::Center)
+        .gap(Space::S6)
+        .padding(Space::S9)
         .child(IconGlyph::new(Icon::Network, m.icon_xxl(), theme.fg_muted))
         .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
+            Stack::block(&style(model))
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
                 .child(accessibility::label("servers-empty-title", title)),
         )
         .child(
-            div()
-                .text_color(theme.fg_muted)
-                .text_center()
+            Stack::block(&style(model))
+                .text_paint(Paint::FgMuted)
+                .text_style(TextStyle::default().align(muxy_ui::TextAlign::Center))
                 .child(accessibility::label(
                     "servers-empty-description",
                     description,
                 )),
         )
         .when(none, |empty| {
-            empty.child(controls::button(
-                &style(model),
-                "servers-empty-add",
-                controls::Button::secondary(&tr!("Add Server…")),
-                cx.listener(|model, _, _, cx| model.open_server_form(None, cx)),
-            ))
+            empty.child(
+                controls::Button::new(
+                    &style(model),
+                    "settings-button-servers-empty-add",
+                    &tr!("Add Server…"),
+                )
+                .on_activate(cx.listener(|model, _, _, cx| model.open_server_form(None, cx))),
+            )
         })
         .into_any_element()
 }
@@ -539,16 +518,15 @@ fn group_section(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>
         .iter()
         .enumerate()
         .map(|(index, server)| row(server, index == 0, selected(server), model, cx));
-    v_flex()
-        .gap(model.servers_page.metrics.spacing4())
+    Stack::new(&style(model))
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(heading(section, model, cx))
-        .child(card(model).overflow_hidden().children(rows))
+        .child(card(model).clip(true).children(rows))
         .into_any_element()
 }
 
 fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    let m = model.servers_page.metrics;
-    let theme = &model.theme;
     let group = section.group;
     let key = group.unwrap_or_default().to_owned();
     let servers = model.group_servers(group).unwrap_or(Servers::Group(None));
@@ -566,63 +544,68 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
     } else {
         tr!("Connect %@", &title)
     };
-    h_flex()
+    Stack::new(&style(model))
+        .align(Align::Center)
         .id(SharedString::from(format!("servers-group-{key}")))
-        .debug_selector({
+        .test_selector({
             let key = key.clone();
             move || format!("servers-group-{key}")
         })
-        .gap(m.spacing4())
-        .on_mouse_down(
+        .gap(Space::S4)
+        .on_press(
             MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 model.open_group_menu(menu_name.as_deref(), event.position, window, cx);
                 cx.stop_propagation();
             }),
         )
         .child(
-            div()
-                .min_w(px(0.0))
+            Stack::block(&style(model))
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(m.font_emphasis())
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
                 .child(accessibility::label(
                     SharedString::from(format!("servers-group-title-{key}")),
                     title.clone(),
                 )),
         )
         .child(
-            div()
-                .flex_none()
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_muted)
+            Stack::block(&style(model))
+                .fixed()
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
                 .child(section.members.len().to_string()),
         )
-        .child(client_button(
+        .child(accessibility::action(
+            &style(model),
             format!("servers-group-actions-{key}"),
             tr!("Actions for %@", &title),
-            cx,
-            move |model, position, window, cx| {
-                model.open_group_menu(hidden_name.as_deref(), position, window, cx);
-            },
+            cx.listener(
+                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                    model.open_group_menu(hidden_name.as_deref(), *position, window, cx);
+                },
+            ),
         ))
-        .child(div().flex_1())
+        .child(Spacer::new(&style(model)))
         .child(
-            h_flex()
-                .flex_none()
-                .gap(m.spacing2())
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .child(controls::button(
-                    &style(model),
-                    &format!("servers-group-connect-{key}"),
-                    controls::Button::secondary(&connect)
-                        .named(&connect_name)
-                        .enabled(!section.whole.is_empty()),
-                    cx.listener(move |model, _, window, cx| {
+            Stack::new(&style(model))
+                .align(Align::Center)
+                .fixed()
+                .gap(Space::S2)
+                .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .child(
+                    controls::Button::new(
+                        &style(model),
+                        format!("settings-button-servers-group-connect-{key}"),
+                        &connect,
+                    )
+                    .named(&connect_name)
+                    .enabled(!section.whole.is_empty())
+                    .on_activate(cx.listener(move |model, _, window, cx| {
                         let position = window.mouse_position();
                         model.perform_server_menu(servers, action, position, window, cx);
-                    }),
-                ))
+                    })),
+                )
                 .child(icon_button(
                     format!("servers-group-more-{key}"),
                     Icon::More,
@@ -646,111 +629,114 @@ fn row(
     cx: &Context<AppModel>,
 ) -> AnyElement {
     let m = model.servers_page.metrics;
-    let theme = &model.theme;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    div()
+    Stack::new(&style(model))
         .id(group.clone())
         .role(Role::Group)
-        .aria_label(server.entry.name.clone())
-        .aria_description(format!(
+        .label(server.entry.name.clone())
+        .description(format!(
             "{}, {}",
             status_label(server),
             server.entry.destination()
         ))
         .group(group.clone())
-        .debug_selector(move || format!("servers-row-{id}"))
-        .flex()
-        .items_start()
-        .gap(m.spacing5())
-        .px(m.spacing6())
-        .py(m.spacing5())
-        .when(!first, |row| row.border_t_1().border_color(theme.border))
-        .on_mouse_down(
+        .test_selector(move || format!("servers-row-{id}"))
+        .align(Align::Start)
+        .gap(Space::S5)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .padding_on(Sides::VERTICAL, Space::S5)
+        .when(!first, |row| {
+            row.border_width(Sides::TOP, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+        })
+        .on_press(
             MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 model.open_server_menu(id, true, event.position, window, cx);
                 cx.stop_propagation();
             }),
         )
         .child(
-            h_flex()
-                .flex_none()
-                .h(m.control_small())
-                .gap(m.spacing5())
+            Stack::new(&style(model))
+                .align(Align::Center)
+                .fixed()
+                .height(m.control_small())
+                .gap(Space::S5)
                 .child(controls::checkbox(
                     &style(model),
-                    &format!("server-{id}"),
+                    format!("checkbox-server-{id}"),
                     &tr!("Select %@", server.entry.name.as_str()),
                     selected,
                     false,
-                    cx.listener(move |model, event: &ClickEvent, _, cx| {
-                        model.tick_server(id, event.modifiers().shift, cx);
+                    cx.listener(move |model, event: &ClickInfo, _, cx| {
+                        model.tick_server(id, event.modifiers.shift, cx);
                     }),
                 ))
                 .child(dot(status_color(server, model), model)),
         )
         .child(row_text(server, model))
         .child(row_actions(id, &server.entry.name, group, model, cx))
-        .child(client_button(
+        .child(accessibility::action(
+            &style(model),
             format!("servers-actions-{id}"),
             tr!("Actions for %@", server.entry.name.as_str()),
-            cx,
-            move |model, position, window, cx| {
-                model.open_server_menu(id, true, position, window, cx);
-            },
+            cx.listener(
+                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                    model.open_server_menu(id, true, *position, window, cx);
+                },
+            ),
         ))
         .into_any_element()
 }
 
 fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
-    let theme = &model.theme;
     let error = super::remote_servers::install_error(server);
     let note = super::remote_servers::install_note(server, model);
-    v_flex()
-        .flex_1()
-        .min_w(px(0.0))
-        .gap(m.spacing1())
+    Stack::new(&style(model))
+        .direction(Direction::Column)
+        .flexible()
+        .min_width(Length::ZERO)
+        .gap(Space::S1)
         .child(
-            h_flex()
-                .h(m.control_small())
-                .gap(m.spacing4())
+            Stack::new(&style(model))
+                .align(Align::Center)
+                .height(m.control_small())
+                .gap(Space::S4)
                 .child(
-                    div()
-                        .min_w(px(0.0))
+                    Stack::block(&style(model))
+                        .min_width(Length::ZERO)
                         .truncate()
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
                         .child(server.entry.name.clone()),
                 )
                 .child(badge(server, model)),
         )
         .child(
-            div()
+            Stack::block(&style(model))
                 .truncate()
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_muted)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
                 .child(server.entry.destination().to_owned()),
         )
         .children(error.map(|error| {
-            accessibility::announced(
-                div()
-                    .id(SharedString::from(format!(
-                        "servers-row-error-{}",
-                        server.entry.id
-                    )))
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger)
-                    .line_clamp(2),
-                error.clone(),
-                true,
-            )
-            .child(error)
+            Stack::block(&style(model))
+                .id(SharedString::from(format!(
+                    "servers-row-error-{}",
+                    server.entry.id
+                )))
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::Danger)
+                .line_clamp(2)
+                .label(error.clone())
+                .live_region(LiveRegion::Assertive)
+                .child(error)
         }))
         .children(note.map(|(note, color)| {
-            div()
-                .text_size(m.font_footnote())
-                .text_color(color)
+            Stack::block(&style(model))
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(color)
                 .line_clamp(2)
                 .child(accessibility::label(
                     SharedString::from(format!("servers-row-update-{}", server.entry.id)),
@@ -767,13 +753,14 @@ fn row_actions(
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    h_flex()
-        .debug_selector(move || format!("servers-row-actions-{id}"))
-        .flex_none()
-        .gap(model.servers_page.metrics.spacing1())
+    Stack::new(&style(model))
+        .align(Align::Center)
+        .test_selector(move || format!("servers-row-actions-{id}"))
+        .fixed()
+        .gap(Space::S1)
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_button(
             format!("servers-new-tab-{id}"),
             Icon::Terminal,

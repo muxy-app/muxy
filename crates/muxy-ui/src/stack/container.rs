@@ -1,5 +1,30 @@
 macro_rules! layout {
     () => {
+        pub fn size(self, side: impl Into<Length>) -> Self {
+            let side = side.into();
+            self.width(side).height(side)
+        }
+
+        pub fn truncate(mut self) -> Self {
+            self.element = self.element.truncate();
+            self
+        }
+
+        pub fn no_wrap(mut self) -> Self {
+            self.element = self.element.whitespace_nowrap();
+            self
+        }
+
+        pub fn ellipsis(mut self) -> Self {
+            self.element = self.element.text_ellipsis();
+            self
+        }
+
+        pub fn line_clamp(mut self, lines: usize) -> Self {
+            self.element = self.element.line_clamp(lines.max(1));
+            self
+        }
+
         pub fn direction(mut self, direction: Direction) -> Self {
             self.element = match direction {
                 Direction::Row => self.element.flex_row(),
@@ -7,6 +32,16 @@ macro_rules! layout {
                 Direction::RowReverse => self.element.flex_row_reverse(),
                 Direction::ColumnReverse => self.element.flex_col_reverse(),
             };
+            self
+        }
+
+        pub fn fixed(mut self) -> Self {
+            self.element = self.element.flex_none();
+            self
+        }
+
+        pub fn flexible(mut self) -> Self {
+            self.element = self.element.flex_1();
             self
         }
 
@@ -362,6 +397,20 @@ macro_rules! identified_interactions {
             self
         }
 
+        pub fn tab_group(mut self) -> Self {
+            self.element = self.element.tab_group();
+            self
+        }
+
+        pub fn on_accessible_click(
+            mut self,
+            handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element =
+                crate::accessibility::OnPress::on_press(self.element, click_handler(handler));
+            self
+        }
+
         pub fn on_click(
             mut self,
             handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
@@ -394,7 +443,14 @@ macro_rules! identified_interactions {
             payload: T,
             preview: impl Fn(&T, Point<Pixels>, &mut Window, &mut App) -> Entity<V> + 'static,
         ) -> Self {
-            self.element = self.element.on_drag(payload, preview);
+            self.element = self
+                .element
+                .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                    if let Some(press) = cx.try_global::<SliderPress>() {
+                        press.blocks_drag.set(true);
+                    }
+                })
+                .on_drag(payload, preview);
             self
         }
 

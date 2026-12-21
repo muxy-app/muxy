@@ -34,10 +34,7 @@ impl FontPicker {
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut names = cx.text_system().all_font_names();
-        names.retain(|name| !name.starts_with('.'));
-        names.sort_unstable_by_key(|name| name.to_lowercase());
-        names.dedup();
+        let names = muxy_ui::font::visible_families(cx);
         let picker = cx.new(|cx| {
             Picker::new(
                 PickerConfig::dropdown("font-browser", tr!("Search fonts…")),

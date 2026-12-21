@@ -1,5 +1,8 @@
 mod list;
 
+use crate::{Drawing, Identified, ScrollState, Stack, Style};
+use gpui::{App, Bounds, ElementId, MouseButton, Pixels, Window, point, px, size};
+
 pub use list::ListScrollbar;
 
 use std::time::Duration;
@@ -67,6 +70,100 @@ impl ThumbGeometry {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct ScrollGrab {
+    pub pointer: Pixels,
+    pub ratio: f32,
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct Scrollbar {
+    track: Stack<Identified>,
+    state: ScrollState,
+    bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
+}
+
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "The track and its thumb fit in window pixels"
+)]
+fn thumb(state: &ScrollState, height: Pixels) -> Option<(f32, f32)> {
+    let visible = f64::from(f32::from(state.bounds().size.height));
+    let max = f64::from(f32::from(state.max_offset().y));
+    let geometry = ThumbGeometry::from_lengths(
+        visible + max,
+        visible,
+        f64::from(f32::from(-state.offset().y)),
+        f64::from(f32::from(height)),
+        MINIMUM_THUMB_LENGTH,
+    )?;
+    Some((geometry.origin as f32, geometry.length as f32))
+}
+
+impl Scrollbar {
+    pub fn new(style: &Style, id: impl Into<ElementId>, state: &ScrollState) -> Self {
+        let handle = state.clone();
+        let width = style.metrics.scaled(WIDTH);
+        let color = style.theme.fg_dim.opacity(0.5);
+        let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
+        let painted = bounds.clone();
+        let track = Stack::block(style).id(id).width(width).child(
+            Drawing::new(style, move |bounds, drawing| {
+                painted.set(bounds);
+                let Some((origin, length)) = thumb(&handle, bounds.size.height) else {
+                    return;
+                };
+                drawing.rect(
+                    Bounds::new(
+                        point(bounds.left(), bounds.top() + px(origin)),
+                        size(bounds.size.width, px(length)),
+                    ),
+                    width / 2.0,
+                    color,
+                );
+            })
+            .fill(),
+        );
+        Self {
+            track,
+            state: state.clone(),
+            bounds,
+        }
+    }
+
+    pub fn on_grab(
+        self,
+        start: impl Fn(&ScrollGrab, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        let state = self.state;
+        self.track
+            .on_press(MouseButton::Left, move |event, window, cx| {
+                let track = self.bounds.get();
+                let Some((origin, length)) = thumb(&state, track.size.height) else {
+                    return;
+                };
+                cx.stop_propagation();
+                let travel = (f32::from(track.size.height) - length).max(1.0);
+                let max = f32::from(state.max_offset().y);
+                let ratio = max / travel;
+                let y = f32::from(event.position.y - track.top());
+                if y < origin || y > origin + length {
+                    let target = ((y - length / 2.0) * ratio).clamp(0.0, max);
+                    state.set_offset(point(state.offset().x, -px(target)));
+                }
+                start(
+                    &ScrollGrab {
+                        pointer: event.position.y,
+                        ratio,
+                    },
+                    window,
+                    cx,
+                );
+            })
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ScrollbarRevealState {
     revealed_until: Option<Duration>,
@@ -93,7 +190,5 @@ impl ScrollbarRevealState {
 }
 
 pub fn remeasure_list(list: &gpui::ListState) {
-    let offset = list.logical_scroll_top();
-    list.reset(list.item_count());
-    list.scroll_to(offset);
+    list.remeasure_items(0..list.item_count());
 }

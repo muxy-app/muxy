@@ -67,6 +67,37 @@ pub fn toggle(
     value: bool,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 ) -> gpui::Stateful<gpui::Div> {
+    switch_surface(style, format!("settings-toggle-{id}").into(), name, value)
+        .button_interaction(on_click)
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct Switch(Stack<Identified>);
+
+impl Switch {
+    pub fn new(style: &Style, id: impl Into<ElementId>, name: &str, value: bool) -> Self {
+        Self(Stack::from_element(
+            style,
+            switch_surface(style, id.into(), name, value),
+        ))
+    }
+
+    pub fn on_activate(
+        self,
+        handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack<Identified> {
+        self.0.on_activate(handler)
+    }
+}
+
+fn switch_surface(
+    style: &Style,
+    id: ElementId,
+    name: &str,
+    value: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let selector = id.to_string();
     let Style { theme, metrics } = style;
     let knob = div()
         .size(metrics.scaled(12.0))
@@ -79,15 +110,12 @@ pub fn toggle(
         });
 
     h_flex()
-        .id(SharedString::from(format!("settings-toggle-{id}")))
+        .id(id)
         .role(Role::Switch)
-        .accessibility_id(format!("settings-toggle-{id}"))
+        .accessibility_id(selector.clone())
         .aria_label(name.to_owned())
         .aria_toggled(toggled(value))
-        .debug_selector({
-            let selector = format!("settings-toggle-{id}");
-            move || selector.clone()
-        })
+        .debug_selector(move || selector.clone())
         .flex_row()
         .flex_none()
         .w(metrics.scaled(28.0))
@@ -101,36 +129,61 @@ pub fn toggle(
         .when(value, Styled::justify_end)
         .child(knob)
         .focus(choice_focus(theme, value))
-        .button_interaction(on_click)
 }
 
 fn toggled(on: bool) -> Toggled {
     if on { Toggled::True } else { Toggled::False }
 }
 
+pub fn card(style: &Style) -> Stack {
+    Stack::block(style)
+        .min_width(crate::Length::ZERO)
+        .radius(Radius::LG)
+        .background(crate::Paint::Surface)
+        .border_width(crate::Sides::ALL, BorderWidth::Hairline)
+        .border_paint(crate::Paint::Border)
+}
+
+pub fn badge(style: &Style, active: bool) -> Stack {
+    Stack::block(style)
+        .fixed()
+        .padding_on(crate::Sides::HORIZONTAL, Space::S3)
+        .padding_on(crate::Sides::VERTICAL, Space::S1)
+        .radius(Radius::SM)
+        .text_style(TextStyle::FOOTNOTE)
+        .text_paint(if active {
+            crate::Paint::Accent
+        } else {
+            crate::Paint::FgMuted
+        })
+        .background(if active {
+            crate::Paint::AccentSoft
+        } else {
+            crate::Paint::Hover
+        })
+}
+
 pub fn checkbox(
     style: &Style,
-    id: &str,
+    id: impl Into<ElementId>,
     name: &str,
     checked: bool,
     mixed: bool,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+) -> Stack<Identified> {
     let Style { theme, metrics } = style;
     let on = checked || mixed;
-    h_flex()
-        .id(SharedString::from(format!("checkbox-{id}")))
+    let id = id.into();
+    let selector = id.to_string();
+    let element = h_flex()
+        .id(id)
         .role(Role::CheckBox)
-        .accessibility_id(format!("checkbox-{id}"))
+        .accessibility_id(selector.clone())
         .aria_label(name.to_owned())
         .aria_toggled(if mixed && !checked {
             Toggled::Mixed
         } else {
             toggled(checked)
-        })
-        .debug_selector({
-            let selector = format!("checkbox-{id}");
-            move || selector.clone()
         })
         .flex_none()
         .justify_center()
@@ -161,9 +214,10 @@ pub fn checkbox(
             )
         })
         .focus(choice_focus(theme, on))
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-        .button_interaction(on_click)
-        .into_any_element()
+        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default());
+    Stack::from_element(style, element)
+        .test_selector(|| selector)
+        .on_activate(on_click)
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -172,6 +226,7 @@ pub enum ButtonKind {
     #[default]
     Secondary,
     Danger,
+    Outlined,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -185,6 +240,21 @@ pub struct Button<'a, Target = ()> {
 }
 
 impl<'a> Button<'a> {
+    pub fn target(
+        self,
+        style: &'a Style,
+        id: impl Into<ElementId>,
+    ) -> Button<'a, ButtonTarget<'a>> {
+        Button {
+            label: self.label,
+            name: self.name,
+            icon: self.icon,
+            kind: self.kind,
+            enabled: self.enabled,
+            target: Button::new(style, id, self.label).target,
+        }
+    }
+
     pub fn primary(label: &'a str) -> Self {
         Self::config(ButtonKind::Primary, label)
     }
@@ -326,6 +396,36 @@ fn button_surface(
         ),
         ButtonKind::Secondary => (theme.surface, theme.border, theme.fg, theme.accent),
         ButtonKind::Danger => (theme.surface, theme.border, theme.danger, theme.danger),
+        ButtonKind::Outlined => {
+            return div()
+                .id(id)
+                .role(Role::Button)
+                .accessibility_id(accessibility_id)
+                .aria_label(button.name.unwrap_or(button.label).to_owned())
+                .aria_disabled(!button.enabled)
+                .px(metrics.scaled(9.0))
+                .py(metrics.spacing2())
+                .rounded(metrics.radius_sm())
+                .border_1()
+                .border_color(theme.border)
+                .map(|row| style.apply_text(row, TextStyle::EMPHASIS))
+                .text_color(theme.fg_muted)
+                .when(!button.enabled, |row| row.opacity(0.4))
+                .when(button.enabled, |row| {
+                    row.cursor_pointer()
+                        .hover(|hover| hover.bg(theme.hover).text_color(theme.fg))
+                        .focus(|focus| focus.border_color(theme.accent))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                })
+                .when_some(button.icon, |row, icon| {
+                    row.child(IconGlyph::new(
+                        icon,
+                        metrics.font_footnote(),
+                        theme.fg_muted,
+                    ))
+                })
+                .child(SharedString::from(button.label.to_owned()));
+        }
     };
     let text = TextStyle::FOOTNOTE
         .weight(FontWeight::MEDIUM)
@@ -353,7 +453,7 @@ fn button_surface(
                 .cursor_pointer()
                 .map(|element| match button.kind {
                     ButtonKind::Primary => element.hover(|hover| hover.opacity(0.85)),
-                    ButtonKind::Secondary | ButtonKind::Danger => {
+                    ButtonKind::Secondary | ButtonKind::Danger | ButtonKind::Outlined => {
                         element.hover(|hover| hover.bg(theme.hover))
                     }
                 })
@@ -377,6 +477,84 @@ fn button_surface(
 pub struct IconButton(Stack<Identified>);
 
 impl IconButton {
+    pub fn toolbar(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        icon: Icon,
+    ) -> Stack<Identified> {
+        let name = name.into();
+        Stack::new(style)
+            .id(id)
+            .role(Role::Button)
+            .label(name.clone())
+            .align(crate::Align::Center)
+            .relative()
+            .shrink(0.0)
+            .justify(crate::Justify::Center)
+            .size(style.metrics.control_medium())
+            .margin(crate::Sides::RIGHT, Space::S2)
+            .radius(Radius::SM)
+            .cursor(crate::Cursor::PointingHand)
+            .hover(|state| state.background(crate::Paint::Hover))
+            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .tooltip(name)
+            .child(IconGlyph::new(
+                icon,
+                style.metrics.icon_lg(),
+                style.theme.fg_muted,
+            ))
+    }
+
+    pub fn tile(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        size: impl Into<crate::Length>,
+    ) -> Stack<Identified> {
+        let name = name.into();
+        let id = id.into();
+        let selector = SharedString::from(id.to_string());
+        Stack::new(style)
+            .id(id)
+            .role(Role::Button)
+            .accessibility_id(selector.clone())
+            .label(name.clone())
+            .test_selector(|| selector.to_string())
+            .group(selector)
+            .relative()
+            .shrink(0.0)
+            .align(crate::Align::Center)
+            .justify(crate::Justify::Center)
+            .size(size)
+            .radius(Radius::MD)
+            .cursor(crate::Cursor::PointingHand)
+            .hover(|state| state.background(crate::Paint::Hover))
+            .focused(|state| state.background(crate::Paint::Hover))
+            .tooltip(name)
+    }
+
+    pub fn compact(
+        style: &Style,
+        id: impl Into<ElementId>,
+        tooltip: impl Into<SharedString>,
+        icon: Icon,
+        size: Pixels,
+        color: Hsla,
+    ) -> Stack<Identified> {
+        let button = crate::components::IconButton::new(
+            id,
+            tooltip,
+            icon,
+            size,
+            style.metrics.control_small(),
+            color,
+            style.theme.fg,
+        )
+        .tooltip(&style.theme);
+        Stack::from_element(style, button.into_button())
+    }
+
     pub fn new(
         style: &Style,
         id: impl Into<ElementId>,
@@ -542,10 +720,28 @@ pub fn segmented(
     group.into_any_element()
 }
 
+#[derive(Clone, Debug, Default)]
+pub struct SliderDrag(pub(crate) Rc<crate::drag::GrabState<Bounds<Pixels>>>);
+
+impl SliderDrag {
+    pub fn start(&self, grab: &Grab) -> f32 {
+        self.0.set(Some(grab.bounds));
+        fraction_at(grab.bounds, grab.position)
+    }
+
+    pub fn cancel(&self) {
+        self.0.set(None);
+    }
+
+    pub(crate) fn bounds(&self) -> Option<Bounds<Pixels>> {
+        self.0.read(|bounds| *bounds)
+    }
+}
+
 #[derive(Debug)]
 pub struct Grab {
-    pub bounds: Bounds<Pixels>,
-    pub position: Point<Pixels>,
+    bounds: Bounds<Pixels>,
+    position: Point<Pixels>,
 }
 
 pub fn fraction_at(bounds: Bounds<Pixels>, position: Point<Pixels>) -> f32 {
@@ -580,7 +776,7 @@ pub fn slider(
     let step = span * SLIDER_STEP;
     let (min, max) = range;
 
-    h_flex()
+    let control = h_flex()
         .id(SharedString::from(format!("settings-slider-{id}")))
         .role(Role::Slider)
         .accessibility_id(format!("settings-slider-{id}"))
@@ -599,14 +795,6 @@ pub fn slider(
         .w(width)
         .h(metrics.control_medium())
         .cursor_pointer()
-        .child(
-            canvas(
-                move |bounds, _, _| recorder.set(Some(bounds)),
-                |_, (): (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
-        )
         .child(
             div()
                 .absolute()
@@ -650,7 +838,9 @@ pub fn slider(
                     cx,
                 );
             },
-        )
+        );
+    Stack::<Identified>::from_element(style, control)
+        .gesture(move |_, bounds, _| recorder.set(Some(bounds)))
         .into_any_element()
 }
 
@@ -741,6 +931,14 @@ pub fn text_field(
         .into_any_element()
 }
 
+pub fn search(
+    style: &Style,
+    id: impl Into<ElementId>,
+    input: &Entity<TextInput>,
+) -> Stack<Identified> {
+    Stack::from_element(style, search_field(style, id, input))
+}
+
 pub fn search_field(
     style: &Style,
     id: impl Into<ElementId>,
@@ -769,7 +967,7 @@ pub fn search_field(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::components::ActivateButton;
+    use crate::shortcuts;
     use crate::theme::{ColorScheme, Metrics};
     use gpui::{Context, Render, TestAppContext};
     use std::cell::RefCell;
@@ -789,29 +987,37 @@ mod tests {
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
             ];
-            div().children(kinds.into_iter().map(|kind| {
-                let pressed = self.pressed.clone();
-                let label = kind.label;
-                let kind = kind.enabled(self.enabled);
-                button(style, label, kind, move |_, _, _| {
-                    pressed.borrow_mut().push(kind.kind);
-                })
-            }))
+            let pressed = self.pressed.clone();
+            let outlined = Button::new(style, "browse", "Browse")
+                .kind(ButtonKind::Outlined)
+                .enabled(self.enabled)
+                .on_activate(move |_, _, _| pressed.borrow_mut().push(ButtonKind::Outlined));
+            div()
+                .children(kinds.into_iter().map(|kind| {
+                    let pressed = self.pressed.clone();
+                    let label = kind.label;
+                    let kind = kind.enabled(self.enabled);
+                    button(style, label, kind, move |_, _, _| {
+                        pressed.borrow_mut().push(kind.kind);
+                    })
+                }))
+                .child(outlined)
         }
     }
 
     fn press_each_from_the_keyboard(enabled: bool, cx: &mut TestAppContext) -> Vec<ButtonKind> {
         let pressed = Rc::new(RefCell::new(Vec::new()));
         let buttons = pressed.clone();
+        cx.update(|cx| shortcuts::register(shortcuts::defaults(), cx));
         let (_, cx) = cx.add_window_view(move |_, _| Buttons {
             theme: Theme::from_scheme(&ColorScheme::default()).into(),
             enabled,
             pressed: buttons,
         });
         cx.run_until_parked();
-        for _ in 0..3 {
+        for _ in 0..4 {
             cx.update(Window::focus_next);
-            cx.dispatch_action(ActivateButton);
+            cx.simulate_keystrokes("enter");
         }
         pressed.take()
     }
@@ -903,7 +1109,8 @@ mod tests {
             [
                 ButtonKind::Primary,
                 ButtonKind::Secondary,
-                ButtonKind::Danger
+                ButtonKind::Danger,
+                ButtonKind::Outlined
             ]
         );
     }
@@ -911,5 +1118,46 @@ mod tests {
     #[gpui::test]
     fn a_disabled_button_cannot_be_pressed(cx: &mut TestAppContext) {
         assert_eq!(press_each_from_the_keyboard(false, cx), []);
+    }
+}
+
+#[derive(Debug)]
+#[must_use]
+pub struct WindowDragArea(Stack<Identified>);
+
+impl WindowDragArea {
+    pub fn new(style: &Style, id: impl Into<ElementId>) -> Self {
+        let id = id.into();
+        let area = Stack::block(style)
+            .id(id.clone())
+            .test_selector(|| id.to_string());
+        #[cfg(target_os = "linux")]
+        let area = area.on_press(MouseButton::Right, |event, window, cx| {
+            cx.stop_propagation();
+            if window.window_controls().window_menu {
+                window.show_window_menu(event.position);
+            }
+        });
+        Self(area)
+    }
+
+    pub fn on_drag(
+        self,
+        begin: impl Fn(&crate::PressInfo, &mut Window, &mut App) + 'static,
+        zoom: impl gpui::Action + Clone,
+    ) -> Stack<Identified> {
+        self.0
+            .on_press(MouseButton::Left, move |event, window, cx| {
+                cx.stop_propagation();
+                if event.click_count == 1 {
+                    begin(event, window, cx);
+                }
+            })
+            .on_click(move |event, window, cx| {
+                if event.click_count == 2 {
+                    cx.stop_propagation();
+                    window.dispatch_action(Box::new(zoom.clone()), cx);
+                }
+            })
     }
 }

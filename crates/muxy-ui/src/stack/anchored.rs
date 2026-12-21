@@ -73,6 +73,12 @@ impl Anchored {
         }
     }
 
+    pub fn order(self, order: i32) -> gpui::AnyElement {
+        gpui::deferred(self)
+            .with_priority(super::deferred_priority(order))
+            .into_any_element()
+    }
+
     pub fn position(mut self, position: impl Into<AnchorPosition>) -> Self {
         self.element = match position.into() {
             AnchorPosition::Point(point) => self.element.position(point),

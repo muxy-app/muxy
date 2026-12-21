@@ -323,6 +323,10 @@ pub struct FloatingCard {
 }
 
 impl FloatingCard {
+    pub fn child(self, child: impl IntoElement) -> Self {
+        ParentElement::child(self, child)
+    }
+
     pub fn new(
         id: impl Into<ElementId>,
         frame: FloatingFrame,

@@ -1,5 +1,5 @@
 use crate::components::{h_flex, v_flex};
-use crate::controls::Style;
+use crate::{ClickInfo, Identified, LiveRegion, Paint, Stack, Style, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
@@ -56,6 +56,94 @@ pub fn advance_focus_within(
             container.focus(window, cx);
             break;
         }
+    }
+}
+
+#[derive(Debug)]
+pub struct Form<'a>(&'a Style);
+
+impl<'a> Form<'a> {
+    pub fn new(style: &'a Style) -> Self {
+        Self(style)
+    }
+
+    pub fn labeled(&self, label: &str, control: AnyElement) -> Stack {
+        Stack::from_element(self.0, labeled(self.0, label, control))
+    }
+
+    pub fn labeled_toggle(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        label: &str,
+        value: bool,
+        on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    ) -> Stack {
+        Stack::new(self.0)
+            .align(crate::Align::Center)
+            .gap(crate::Space::S3)
+            .child(crate::controls::Switch::new(self.0, id, label, value).on_activate(on_click))
+            .child(
+                Stack::block(self.0)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .child(label.to_owned()),
+            )
+    }
+
+    pub fn message(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        text: impl Into<SharedString>,
+        paint: impl Into<Paint>,
+        assertive: bool,
+    ) -> Stack<Identified> {
+        let text = text.into();
+        let id = id.into();
+        let selector = id.to_string();
+        Stack::block(self.0)
+            .id(id)
+            .accessibility_id(selector.clone())
+            .test_selector(|| selector)
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(paint)
+            .label(text.clone())
+            .live_region(if assertive {
+                LiveRegion::Assertive
+            } else {
+                LiveRegion::Polite
+            })
+            .child(text)
+    }
+
+    pub fn row(
+        &self,
+        label: &str,
+        description: Option<&str>,
+        control: AnyElement,
+        stacked: bool,
+    ) -> Stack {
+        Stack::from_element(self.0, row(self.0, label, description, control, stacked))
+    }
+
+    pub fn list_row(
+        &self,
+        label: &str,
+        description: Option<&str>,
+        action: AnyElement,
+        items: Option<AnyElement>,
+        compact: bool,
+    ) -> Stack {
+        Stack::from_element(
+            self.0,
+            list_row(self.0, label, description, action, items, compact),
+        )
+    }
+
+    pub fn section_heading(&self, id: impl Into<gpui::ElementId>, title: &str) -> Stack {
+        Stack::from_element(self.0, section_heading(self.0, id, title))
+    }
+
+    pub fn note(&self, text: &str, error: bool) -> Stack {
+        Stack::from_element(self.0, note(self.0, text, error))
     }
 }
 

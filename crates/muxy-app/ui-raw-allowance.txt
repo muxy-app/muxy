@@ -1,16 +1,9 @@
 src/model/tests/commands.rs 1
 src/profiler/element.rs 1
-src/views/agents_panel.rs 1
 src/views/browser/mod.rs 1
 src/views/browser/toolbar.rs 1
-src/views/clients.rs 2
 src/views/composer.rs 4
-src/views/font_picker.rs 1
 src/views/move_drag.rs 9
-src/views/onboarding/art/kit.rs 2
-src/views/onboarding/art/mod.rs 1
-src/views/project_editor/logo.rs 1
-src/views/settings/mod.rs 2
 src/views/sidebar/island.rs 9
 src/views/splits.rs 5
 src/views/splits/drag.rs 3

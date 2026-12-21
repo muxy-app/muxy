@@ -1,8 +1,7 @@
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
 use crate::l10n::{tr, tr_key, translate};
-use gpui::{ParentElement, Styled, div};
-use muxy_ui::controls;
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
+use muxy_ui::{Space, Stack, controls};
 
 pub(super) fn ready(snapshot: &Snapshot) -> bool {
     snapshot.connected && snapshot.server.is_some()
@@ -57,28 +56,29 @@ pub(super) fn server_controls(
 ) -> AnyElement {
     let enabled = !pane.snapshot.server_busy;
     if !pane.snapshot.connected {
-        return controls::button(
+        return controls::Button::new(
             &pane.style(),
-            "server-connect",
-            controls::Button::secondary(&tr!("Connect")).enabled(enabled),
-            cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Connect)),
+            "settings-button-server-connect",
+            &tr!("Connect"),
         )
+        .enabled(enabled)
+        .on_activate(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::Connect)))
         .into_any_element();
     }
     let control = |label: &'static str, restart: bool, cx: &mut Context<SettingsView>| {
-        controls::button(
+        controls::Button::new(
             &pane.style(),
-            label,
-            controls::Button::secondary(&translate(label)).enabled(enabled),
-            cx.listener(move |_, _, _, cx| {
-                cx.emit(SettingsEvent::ServerControl { restart });
-            }),
+            format!("settings-button-{label}"),
+            &translate(label),
         )
+        .enabled(enabled)
+        .on_activate(cx.listener(move |_, _, _, cx| {
+            cx.emit(SettingsEvent::ServerControl { restart });
+        }))
     };
-    div()
-        .flex()
-        .flex_wrap()
-        .gap(pane.metrics.spacing3())
+    Stack::new(&pane.style())
+        .wrap(true)
+        .gap(Space::S3)
         .child(control(tr_key!("Restart Server…"), true, cx))
         .child(control(tr_key!("Stop Server…"), false, cx))
         .into_any_element()
@@ -90,12 +90,12 @@ pub(super) fn background_activity(
     _: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    controls::button(
+    controls::Button::new(
         &pane.style(),
-        id,
-        controls::Button::secondary(&translate(crate::views::confirm::OPEN_LOGIN_ITEMS)),
-        cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)),
+        format!("settings-button-{id}"),
+        &translate(crate::views::confirm::OPEN_LOGIN_ITEMS),
     )
+    .on_activate(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::OpenLoginItems)))
     .into_any_element()
 }
 

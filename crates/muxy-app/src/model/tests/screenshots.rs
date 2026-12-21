@@ -179,6 +179,12 @@ impl Screens<'_> {
             .cx
             .capture_screenshot(self.window.into())
             .expect("Metal frame");
+        let tree = muxy_ui::testing::accessibility_tree(&mut self.visual);
+        std::fs::write(
+            path.with_extension("json"),
+            serde_json::to_vec_pretty(&tree).expect("accessibility JSON"),
+        )
+        .expect("save accessibility tree");
         if self.writers.len() == 4 {
             self.writers
                 .pop_front()
@@ -362,6 +368,183 @@ impl Screens<'_> {
         self.update(AppModel::insert_path);
     }
 
+    fn projects(&mut self) {
+        use crate::views::project_editor::Field;
+        let position = point(px(148.), px(130.));
+        self.overlay("project-menu", |model, window, cx| {
+            let project = model.state.project(PROJECT).expect("project");
+            model.open_menu(model.project_menu(project), position, window, cx);
+        });
+        for (name, field) in [("project-name", Field::Name), ("project-icon", Field::Icon)] {
+            self.overlay(name, |model, window, cx| {
+                model.open_project_editor(PROJECT, field, position, window, cx);
+            });
+        }
+        self.update(|model, _, cx| {
+            let path = model.path.with_file_name("logo.png");
+            image::RgbaImage::from_fn(160, 120, |x, y| {
+                image::Rgba(if x < y {
+                    [255, 170, 64, 255]
+                } else {
+                    [34, 96, 180, 255]
+                })
+            })
+            .save(&path)
+            .expect("logo fixture");
+            model.choose_project_logo_with(PROJECT, |_, _| async move { Ok(Some(path)) }, cx);
+        });
+        self.draw();
+        self.update(|model, _, _| assert!(matches!(model.overlay, Some(Overlay::ProjectLogo(_)))));
+        self.capture("project-logo");
+        self.update(|model, _, cx| {
+            model.dismiss_overlay(cx);
+            model.appearance.open_in_app_button = true;
+            model.appearance.top_bar_buttons_visible = true;
+            model.project_apps.listed = Some(
+                [("com.apple.finder", "Finder"), ("dev.zed.Zed", "Zed")]
+                    .map(|(id, name)| crate::model::project_apps::Listed {
+                        app: crate::opener::ProjectApp {
+                            id: id.into(),
+                            name: name.into(),
+                            path: PathBuf::from(format!("/Applications/{name}.app")),
+                        },
+                        icon: None,
+                    })
+                    .into(),
+            );
+            cx.notify();
+        });
+        self.capture("project-apps");
+        self.overlay("project-apps-menu", AppModel::open_project_apps_menu);
+        self.overlay("server-status", AppModel::toggle_server_popover);
+        self.overlay("server-menu", |model, window, cx| {
+            model.open_server_menu(model.settings.servers[0].id, false, position, window, cx);
+        });
+        self.overlay("server-menu-over-list", |model, window, cx| {
+            model.toggle_remote_popover(window, cx);
+            model.open_server_menu(model.settings.servers[0].id, false, position, window, cx);
+        });
+        self.update(|model, _, cx| model.dismiss_overlay(cx));
+    }
+
+    fn sessions(&mut self) {
+        self.update(AppModel::toggle_agent_sessions);
+        self.capture("agent-sessions-empty");
+        self.update(|model, _, cx| {
+            model
+                .agent_sessions
+                .listing
+                .sessions
+                .push(muxy_app_core::agent_sessions::Session {
+                    provider: muxy_protocol::AgentProvider::Codex,
+                    id: "session-123".into(),
+                    title: "Review terminal search".into(),
+                    directory: model
+                        .state
+                        .project(PROJECT)
+                        .expect("project")
+                        .directory
+                        .clone(),
+                    path: model.path.with_file_name("session.jsonl"),
+                    modified: std::time::SystemTime::now() - Duration::from_mins(65),
+                });
+            model.filter_agent_sessions(cx);
+        });
+        self.capture("agent-sessions");
+        self.overlay("session-providers", AppModel::toggle_session_providers);
+        self.update(AppModel::toggle_agent_sessions);
+    }
+
+    fn onboarding(&mut self) {
+        use crate::model::onboarding::{Offer, OfferState, Step};
+        self.update(|model, _, cx| {
+            model.open_onboarding(cx);
+            model.onboarding.offers = ["files", "git"]
+                .map(|name| Offer {
+                    name,
+                    selected: true,
+                    details: None,
+                    state: OfferState::Ready,
+                })
+                .into();
+        });
+        for step in Step::ALL {
+            if step != Step::Welcome {
+                self.update(|model, _, cx| model.show_onboarding_step(step, cx));
+            }
+            self.draw();
+            self.cx.advance_clock(Duration::from_secs(4));
+            if step == Step::Welcome {
+                self.capture("onboarding");
+                let viewport = self.visual.update(|window, _| window.viewport_size());
+                self.visual.simulate_resize(size(px(520.), px(620.)));
+                self.capture("onboarding-narrow");
+                self.visual.simulate_resize(viewport);
+            } else {
+                self.capture(&format!("onboarding-{step:?}").to_lowercase());
+            }
+        }
+    }
+
+    fn git_actions(&mut self) {
+        let saved = self
+            .window
+            .update(&mut self.cx, |model, _, _| {
+                let repo = model.git.projects.entry(PROJECT).or_default();
+                let saved = std::mem::take(repo);
+                repo.summary.clone_from(&saved.summary);
+                repo.loaded = true;
+                saved
+            })
+            .expect("repository");
+        let request = GitRequest {
+            project: PROJECT,
+            action: GitAction::PullRequest(muxy_protocol::GitPullRequestAction::Info),
+        };
+        self.update(|model, _, cx| {
+            model.receive_git(&request, Ok(GitReply::PullRequest(None)), cx);
+        });
+        self.draw();
+        click(&mut self.visual, "ai-create-pr-provider");
+        self.capture("git-provider");
+        click(&mut self.visual, "ai-project-prompt-edit");
+        self.capture("git-prompt");
+        self.update(|model, _, cx| {
+            assert!(matches!(model.overlay, Some(Overlay::AiProvider(_))));
+            model.dismiss_overlay(cx);
+            let pr = muxy_protocol::GitPullRequest {
+                number: 42,
+                url: "https://example.com/pull/42".into(),
+                title: "Keep terminal search open between tabs".into(),
+                author: "dev".into(),
+                head_branch: "search".into(),
+                head_oid: "0123abcd".into(),
+                base_branch: "main".into(),
+                state: "OPEN".into(),
+                draft: false,
+                updated_at: None,
+                mergeable: Some(true),
+                merge_state: "CLEAN".into(),
+                cross_repository: false,
+                checks: muxy_protocol::GitChecks {
+                    passing: 3,
+                    failing: 0,
+                    pending: 1,
+                },
+            };
+            model.receive_git(&request, Ok(GitReply::PullRequest(Some(Box::new(pr)))), cx);
+        });
+        self.draw();
+        click(&mut self.visual, "git-pr-status");
+        self.capture("git-pull-request");
+        self.update(|model, _, cx| {
+            assert!(matches!(model.overlay, Some(Overlay::PullRequest(_))));
+            model.dismiss_overlay(cx);
+            model.git.projects.insert(PROJECT, saved);
+            cx.notify();
+        });
+    }
+
     fn overlays(&mut self, tab: TabId) {
         self.overlay("command-palette", AppModel::toggle_command_palette);
         self.overlay("theme-picker", AppModel::open_theme_picker);
@@ -502,6 +685,9 @@ fn render_screens() {
         screens.workspace_details(tab);
         screens.overlays(tab);
         screens.pickers(&requests);
+        screens.git_actions();
+        screens.projects();
+        screens.sessions();
         screens.update(|model, window, cx| {
             model.servers.local.activity.loaded = true;
             model.receive_activity(
@@ -524,10 +710,7 @@ fn render_screens() {
         screens.update(AppModel::toggle_agents_panel);
         screens.banners();
         screens.settings();
-        screens.update(|model, _, cx| model.open_onboarding(cx));
-        screens.draw();
-        screens.cx.advance_clock(Duration::from_secs(4));
-        screens.capture("onboarding");
+        screens.onboarding();
         for writer in screens.writers {
             writer.join().expect("PNG writer");
         }
@@ -569,6 +752,31 @@ impl Screens<'_> {
         self.visual
             .simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::default());
         self.update(|model, _, cx| model.dismiss_problem(cx));
+    }
+
+    fn client_pairing(&mut self) {
+        use muxy_protocol::{PairingInvite, PairingOffer};
+        self.update(|model, _, cx| {
+            let expires_at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_secs()
+                + 300;
+            model.receive_pairing(
+                Ok(PairingOffer {
+                    invite: PairingInvite {
+                        hosts: vec!["192.0.2.1".into()],
+                        port: 7419,
+                        fingerprint: [1; 32],
+                        secret: [2; 16],
+                    },
+                    expires_at,
+                }),
+                cx,
+            );
+            assert!(model.client_access().pairing.is_some());
+        });
+        self.capture("clients-pairing");
     }
 
     fn settings(&mut self) {
@@ -635,7 +843,14 @@ impl Screens<'_> {
                 });
             }
             self.capture(&format!("settings-{category:?}").to_lowercase());
+            if category == Category::Clients {
+                self.client_pairing();
+            }
             if category == Category::Extensions {
+                click(&mut self.visual, "extension-layout-grid");
+                self.capture("extension-grid");
+                click(&mut self.visual, "extension-layout-list");
+                self.draw();
                 click(&mut self.visual, "extension-row-reader");
                 click(&mut self.visual, "extension-section-link-settings");
                 self.capture("extension-settings");

@@ -1,8 +1,7 @@
-use gpui::{InteractiveElement, ParentElement, div};
 use muxy_desktop_core::repository_actions::Action as AiAction;
-use muxy_ui::controls;
 pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
 use muxy_ui::runtime::{self, Context, IntoElement};
+use muxy_ui::{Stack, controls};
 
 use super::{SettingsEvent, SettingsView};
 
@@ -114,6 +113,7 @@ impl SettingsView {
 }
 
 pub(crate) fn dropdown(
+    style: &muxy_ui::Style,
     picker: runtime::AnyElement,
     source: PickerRequest,
     cx: &mut Context<super::tab::SettingsTab>,
@@ -121,8 +121,8 @@ pub(crate) fn dropdown(
     let model = cx.weak_entity();
     muxy_ui::popover::anchored_popover(
         source.anchor,
-        div()
-            .debug_selector(|| "settings-dropdown".into())
+        Stack::block(style)
+            .test_selector(|| "settings-dropdown".into())
             .child(picker)
             .into_any_element(),
         move |window, cx| {

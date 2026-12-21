@@ -91,7 +91,16 @@ impl ScrollState {
 
     pub fn set_offset(&self, offset: Point<Pixels>) {
         self.0.target.set(None);
+        self.set_offset_preserving_target(offset);
+    }
+
+    pub fn set_offset_preserving_target(&self, offset: Point<Pixels>) {
         self.0.handle.set_offset(self.axis().project(offset));
+    }
+
+    pub fn reveal_item(&self, index: usize) {
+        self.0.target.set(None);
+        self.0.handle.scroll_to_item(index);
     }
 
     pub fn scroll_to_item(&self, index: usize) {
@@ -144,6 +153,11 @@ impl Scroll {
             axis: ScrollAxis::Vertical,
             state,
         }
+    }
+
+    pub fn block(mut self) -> Self {
+        self.element.style().display = None;
+        self
     }
 
     pub fn axis(mut self, axis: ScrollAxis) -> Self {

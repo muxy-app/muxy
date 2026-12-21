@@ -1,8 +1,9 @@
-use std::rc::Rc;
+use std::cell::{Cell, RefCell};
+use std::rc::{Rc, Weak};
 
 use gpui::{
-    App, DispatchPhase, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    Styled, Window, canvas,
+    App, DispatchPhase, GlobalElementId, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, Pixels, Point, Styled, Window, canvas,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -10,6 +11,120 @@ pub enum Pointer {
     Moved(Point<Pixels>),
     Released(Point<Pixels>),
     Lost,
+}
+
+type Slot<T> = RefCell<Option<T>>;
+
+#[derive(Debug)]
+pub(crate) struct GrabState<T> {
+    slot: RefCell<Weak<Slot<T>>>,
+}
+
+impl<T> Default for GrabState<T> {
+    fn default() -> Self {
+        Self {
+            slot: RefCell::default(),
+        }
+    }
+}
+
+impl<T: 'static> GrabState<T> {
+    pub(crate) fn set(&self, value: Option<T>) {
+        if let Some(slot) = self.slot.borrow().upgrade() {
+            slot.replace(value);
+        }
+    }
+
+    pub(crate) fn read<R>(&self, read: impl FnOnce(&T) -> R) -> Option<R> {
+        self.slot.borrow().upgrade()?.borrow().as_ref().map(read)
+    }
+
+    pub(crate) fn track(
+        &self,
+        id: &GlobalElementId,
+        window: &mut Window,
+        update: impl Fn(&mut T, Point<Pixels>, &mut Window, &mut App) -> bool + 'static,
+        finish: impl Fn(&mut Window, &mut App) + 'static,
+    ) {
+        let slot = window.with_element_state(id, |slot: Option<Rc<Slot<T>>>, _| {
+            let slot = slot.unwrap_or_default();
+            (slot.clone(), slot)
+        });
+        *self.slot.borrow_mut() = Rc::downgrade(&slot);
+        capture_drag(window, move |pointer, window, cx| {
+            if let Pointer::Moved(at) = pointer {
+                return slot
+                    .borrow_mut()
+                    .as_mut()
+                    .is_some_and(|grab| update(grab, at, window, cx));
+            }
+            if slot.take().is_some() {
+                finish(window, cx);
+            }
+            false
+        });
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct SliderPress {
+    pub(crate) blocks_drag: Rc<Cell<bool>>,
+}
+
+impl gpui::Global for SliderPress {}
+
+impl SliderPress {
+    pub(crate) fn track(
+        id: &GlobalElementId,
+        window: &mut Window,
+        slider: crate::controls::SliderDrag,
+    ) {
+        let press = window.with_element_state(id, |press: Option<Self>, _| {
+            let press = press.unwrap_or_default();
+            (press.clone(), press)
+        });
+        let release = press.clone();
+        let movement = press.clone();
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+            if event.button != MouseButton::Left {
+                return;
+            }
+            if phase == DispatchPhase::Capture {
+                press.blocks_drag.set(false);
+            } else if slider.bounds().is_some() && !cx.has_global::<Self>() {
+                cx.set_global(press.clone());
+                cx.defer(|cx| {
+                    cx.remove_global::<Self>();
+                });
+            }
+        });
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, _, _| {
+            if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                release.blocks_drag.set(false);
+            }
+        });
+        window.on_mouse_event(move |_: &MouseMoveEvent, phase, _, cx| {
+            if phase.bubble() && movement.blocks_drag.get() {
+                cx.stop_propagation();
+            }
+        });
+    }
+}
+
+pub(crate) fn capture_drag(
+    window: &mut Window,
+    on_pointer: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
+) {
+    let on_pointer = Rc::new(on_pointer);
+    let on_press = on_pointer.clone();
+    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+            on_press(Pointer::Lost, window, cx);
+        }
+    });
+    track_drag(window, move |pointer, window, cx| {
+        on_pointer(pointer, window, cx) && matches!(pointer, Pointer::Moved(_))
+    });
 }
 
 pub fn track_drag(
@@ -22,10 +137,10 @@ pub fn track_drag(
         if phase != DispatchPhase::Capture {
             return;
         }
-        let pointer = if event.pressed_button == Some(MouseButton::Left) {
-            Pointer::Moved(event.position)
-        } else {
-            Pointer::Lost
+        let pointer = match event.pressed_button {
+            Some(MouseButton::Left) => Pointer::Moved(event.position),
+            None => Pointer::Lost,
+            Some(_) => return,
         };
         if on_move(pointer, window, cx) {
             cx.stop_propagation();
@@ -74,6 +189,7 @@ mod tests {
         cx.run_until_parked();
         let at = point(px(10.0), px(20.0));
         cx.simulate_mouse_move(at, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(at, MouseButton::Right, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Right, Modifiers::default());
         cx.simulate_mouse_move(at, None, Modifiers::default());
         cx.simulate_mouse_up(at, MouseButton::Left, Modifiers::default());

@@ -68,6 +68,47 @@ impl<'a> Popover<'a> {
             .label(label)
     }
 
+    pub fn dialog(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Stack<crate::Identified> {
+        self.modal(viewport, id, label, width)
+            .into_element()
+            .clip(true)
+    }
+
+    pub fn row(
+        &self,
+        id: impl Into<ElementId>,
+        enabled: bool,
+        highlighted: bool,
+    ) -> Stack<crate::Identified> {
+        Stack::from_element(
+            self.style,
+            row(
+                &self.style.theme,
+                self.style.metrics,
+                id,
+                enabled,
+                highlighted,
+            ),
+        )
+    }
+
+    pub fn backdrop(&self, content: impl IntoElement) -> Stack {
+        Stack::new(self.style)
+            .direction(crate::Direction::Column)
+            .absolute()
+            .inset(crate::Sides::ALL, Length::ZERO)
+            .align(crate::Align::Center)
+            .background(crate::Paint::Backdrop)
+            .padding_on(crate::Sides::TOP, crate::Space::scaled(MODAL_TOP))
+            .child(content)
+    }
+
     pub fn header(&self) -> Stack {
         Stack::from_element(self.style, header(&self.style.theme, self.style.metrics))
     }
