@@ -79,13 +79,12 @@ pub fn action(
     label: &str,
     kind: ButtonKind,
     shortcut: Option<String>,
-    on_activate: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> Stack<Identified> {
     Button::new(style, id, label)
         .kind(kind)
-        .preserve_focus()
-        .on_activate(on_activate)
-        .tab_stop(false)
+        .surface()
+        .on_click(on_click)
         .when_some(shortcut, |button, hint| {
             button.child(
                 Stack::block(style)

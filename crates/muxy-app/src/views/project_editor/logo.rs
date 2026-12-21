@@ -403,6 +403,7 @@ fn render(
                     width,
                 )
                 .test_selector(|| "project-logo-cropper".into())
+                .padding_on(Sides::TOP, Space::S6)
                 .gap(Space::S6)
                 .track_focus(&model.overlay_focus)
                 .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {

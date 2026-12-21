@@ -216,7 +216,7 @@ fn modal_surface(
         .w(width.min((window.width - px(16.0)).max(px(0.0))))
         .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
         .px(metrics.spacing8())
-        .pt(metrics.scaled(14.0))
+        .pt(metrics.scaled(15.0))
         .gap(metrics.scaled(14.0))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }

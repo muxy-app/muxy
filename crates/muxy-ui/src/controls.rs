@@ -491,13 +491,18 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
         self,
         handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
     ) -> Stack<Identified> {
+        let enabled = self.enabled;
+        self.surface()
+            .when(enabled, |button| button.on_activate(handler))
+    }
+
+    pub(crate) fn surface(self) -> Stack<Identified> {
         let style = self.target.style;
         let element = button_surface(style, self.target.id.clone(), &self);
         Stack::from_element(style, element)
             .when_some(self.target.selector, |button, selector| {
                 button.test_selector(|| selector)
             })
-            .when(self.enabled, |button| button.on_activate(handler))
             .when(self.target.preserve_focus, |button| {
                 button.on_press(MouseButton::Left, |_, window, _| window.prevent_default())
             })
