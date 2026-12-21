@@ -225,6 +225,26 @@ pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
         .into_any_element()
 }
 
+fn row_menu_action(
+    id: ServerId,
+    name: &str,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Stack<Identified> {
+    let source = SharedString::from(format!("remote-server-{id}"));
+    accessibility::action(
+        &model.style(),
+        format!("remote-server-actions-{id}"),
+        tr!("Actions for %@", name),
+        cx.listener(
+            move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                model.open_server_menu(id, false, *position, window, cx);
+                model.mark_menu_source(&source);
+            },
+        ),
+    )
+}
+
 fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let m = model.metrics;
     let id = server.entry.id;
@@ -233,7 +253,6 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let hint = install_note(server, model);
     let name = server.entry.name.clone();
     let source = group.clone();
-    let actions_source = group.clone();
     let open = model.menu_opened_from(&source);
     Stack::new(&model.style())
         .direction(Direction::Column)
@@ -281,17 +300,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                         )
                         .child(edit_button(id, &name, group, model, cx)),
                 )
-                .child(accessibility::action(
-                    &model.style(),
-                    format!("remote-server-actions-{id}"),
-                    tr!("Actions for %@", &name),
-                    cx.listener(
-                        move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
-                            model.open_server_menu(id, false, *position, window, cx);
-                            model.mark_menu_source(&actions_source);
-                        },
-                    ),
-                )),
+                .child(row_menu_action(id, &name, model, cx)),
         )
         .children(error.map(|error| {
             Stack::block(&model.style())
