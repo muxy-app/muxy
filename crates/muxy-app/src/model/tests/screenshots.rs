@@ -1084,6 +1084,13 @@ impl Screens<'_> {
         self.capture("drag-ghost");
         self.update(|model, _, cx| {
             model.cancel_titlebar_drag(cx);
+        });
+        let away = point(px(0.), px(0.));
+        self.visual
+            .simulate_mouse_move(away, runtime::MouseButton::Left, Modifiers::none());
+        self.visual
+            .simulate_mouse_up(away, runtime::MouseButton::Left, Modifiers::none());
+        self.update(|model, _, cx| {
             model.appearance.sidebar_expanded = false;
             model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
             cx.notify();
