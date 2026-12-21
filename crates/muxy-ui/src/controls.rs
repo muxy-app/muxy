@@ -171,7 +171,7 @@ pub fn card(style: &Style) -> Stack {
     Stack::block(style)
         .min_width(Length::ZERO)
         .radius(Radius::LG)
-        .background(Paint::Raised)
+        .background(Paint::Bg)
         .border_width(crate::Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::Border)
 }

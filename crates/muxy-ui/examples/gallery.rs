@@ -515,15 +515,14 @@ impl Gallery {
 
     fn collections(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let all = self.checks.iter().all(|selected| *selected);
-        let mut list = controls::card(style).clip(true);
+        let mut list = Stack::block(style);
         for (index, (name, address)) in [("Build", "dev@build"), ("Test", "dev@test")]
             .into_iter()
             .enumerate()
         {
             let selected = self.checks[index];
-            let position = collection::RowPosition::new(index, self.checks.len());
             list = list.child(
-                collection::selectable_row(style, position, selected)
+                collection::selectable_row(style, selected)
                     .id(("server", index))
                     .child(
                         Checkbox::new(style, ("select", index), name, selected).on_activate(

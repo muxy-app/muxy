@@ -26,6 +26,8 @@ pub(super) type Choices = &'static [(Key, Key)];
 type ListRenderer =
     fn(&SettingsView, &str, &mut Context<SettingsView>) -> (AnyElement, Option<AnyElement>);
 
+type CustomRenderer = fn(&SettingsView, Key, &str, &mut Context<SettingsView>) -> AnyElement;
+
 enum Control {
     Toggle(fn(&Snapshot) -> bool, fn(bool) -> Change),
     TerminalToggle(fn(&Snapshot) -> bool),
@@ -46,7 +48,8 @@ enum Control {
     StyleFont(FontSlot),
     List(ListRenderer),
     Stacked(fn(&SettingsView, &mut Context<SettingsView>) -> AnyElement),
-    Custom(fn(&SettingsView, Key, &str, &mut Context<SettingsView>) -> AnyElement),
+    Custom(CustomRenderer),
+    ActionGroup(CustomRenderer),
     FileRules,
     Registrations,
     DescribedPicker(
@@ -56,9 +59,9 @@ enum Control {
 }
 
 use Control::{
-    Adjustment, Color, Custom, DescribedPicker, FileRules, List, Number, Picker, Prompt,
-    Registrations, Scale, Segments, Stacked, StyleFont, TerminalChoice, TerminalToggle, Text,
-    Toggle,
+    ActionGroup, Adjustment, Color, Custom, DescribedPicker, FileRules, List, Number, Picker,
+    Prompt, Registrations, Scale, Segments, Stacked, StyleFont, TerminalChoice, TerminalToggle,
+    Text, Toggle,
 };
 
 pub(super) struct Field {
@@ -145,17 +148,17 @@ fields! {
                 => Custom(backup::actions);
             "backup-restore", tr_key!("Restore backup"),
                 tr_key!("Choose a .muxy backup or a 1.x settings.json file. Review the import before applying it on the next launch.")
-                => Custom(backup::actions);
+                => ActionGroup(backup::actions);
         }
         tr_key!("Migration") => {
             "backup-legacy", tr_key!("Import from Muxy 1.x"),
                 tr_key!("Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped.")
-                => Custom(backup::actions);
+                => ActionGroup(backup::actions);
         }
         tr_key!("Configuration") => {
             "backup-files", tr_key!("Configuration files"),
                 tr_key!("Open configuration files in the system editor. After editing app settings, run muxy config reload or restart Muxy. Terminal settings reload when Muxy or Settings becomes active.")
-                => Custom(backup::files);
+                => ActionGroup(backup::files);
         }
     }
     Ai {
@@ -803,7 +806,8 @@ impl MatchedField {
         let label = &translate(self.setting.label);
         let snapshot = &pane.snapshot;
         let mut description = None;
-        let stacked = pane.compact || matches!(self.control, Prompt(_) | Stacked(_));
+        let stacked =
+            pane.compact || matches!(self.control, Prompt(_) | Stacked(_) | ActionGroup(_));
         let control = match *self.control {
             Toggle(read, write) => {
                 let value = read(snapshot);
@@ -878,7 +882,7 @@ impl MatchedField {
                 );
             }
             Stacked(render) => render(pane, cx),
-            Custom(render) => render(pane, id, label, cx),
+            Custom(render) | ActionGroup(render) => render(pane, id, label, cx),
             FileRules | Registrations => {
                 return self.frame(
                     pane,

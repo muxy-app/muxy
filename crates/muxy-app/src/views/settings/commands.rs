@@ -1,7 +1,10 @@
 use muxy_app_core::settings::CustomCommand;
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
-use muxy_ui::{Direction, Space, Stack, controls};
+use muxy_ui::{
+    Direction, Stack,
+    controls::{self, ButtonKind, collection},
+};
 
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
@@ -26,12 +29,11 @@ pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
 pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     Stack::new(&pane.layout_style())
         .direction(Direction::Column)
-        .gap(Space::S4)
         .child(pane.note(&tr!(
             "Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette."
         ), false))
         .child(
-            Stack::new(&pane.layout_style()).child(
+            Form::new(&pane.layout_style()).action_row().child(
                 controls::Button::new(
                     &pane.layout_style(),
                     "settings-button-add-command",
@@ -66,21 +68,21 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     Stack::new(&pane.layout_style())
         .direction(Direction::Column)
-        .child(Form::new(&pane.layout_style()).row(
+        .child(Form::new(&pane.layout_style()).framed_row(
             &tr!("Name"),
             None,
             pane.field("command-name"),
             pane.compact,
         ))
-        .child(Form::new(&pane.layout_style()).row(
+        .child(Form::new(&pane.layout_style()).framed_row(
             &tr!("Command"),
             Some(tr!("A single-line shell command, such as cargo test or npm run dev.").as_str()),
             pane.field("command-text"),
             pane.compact,
         ))
         .child(
-            Stack::new(&pane.layout_style())
-                .gap(Space::S3)
+            Form::new(&pane.layout_style())
+                .action_row()
                 .child(
                     controls::Button::new(
                         &pane.layout_style(),
@@ -107,7 +109,8 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     let command = &pane.snapshot.settings.commands[index];
     let id = command.shortcut_id();
     let chord = pane.snapshot.settings.keymap.binding(&id);
-    let label = if pane.recording.as_deref() == Some(id.as_str()) {
+    let recording = pane.recording.as_deref() == Some(id.as_str());
+    let label = if recording {
         tr!("Press a shortcut…")
     } else {
         chord.map_or_else(
@@ -120,17 +123,16 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     let (record, unassign, edit, delete) =
         (id.clone(), id.clone(), command.clone(), command.id.clone());
     let style = &pane.layout_style();
-    let controls = Stack::new(style)
+    let controls = collection::actions(style)
         .test_selector({
             let id = id.clone();
             move || format!("settings-command-actions-{id}")
         })
         .min_height(pane.metrics.control_medium())
-        .align(muxy_ui::Align::Center)
         .wrap(true)
-        .gap(Space::S3)
         .child(
             controls::Button::new(style, format!("settings-button-{id}"), &label)
+                .kind(ButtonKind::Recorder { recording })
                 .size(controls::ControlSize::Small)
                 .named(&tr!("%@: %@", &command.name, &label))
                 .enabled(enabled)
@@ -149,6 +151,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
+            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &command.name))
             .enabled(enabled && chord.is_some())
@@ -181,6 +184,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                 format!("settings-button-delete-{id}"),
                 &tr!("Delete"),
             )
+            .kind(ButtonKind::Danger)
             .size(controls::ControlSize::Small)
             .named(&tr!("Delete %@", &command.name))
             .enabled(enabled)

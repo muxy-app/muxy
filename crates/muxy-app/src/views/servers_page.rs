@@ -1,6 +1,7 @@
 use muxy_app_core::ServerId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{self, ButtonKind, Style, collection};
+use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement,
@@ -283,16 +284,10 @@ fn badge(server: &RemoteServer, model: &AppModel) -> Stack {
         .child(status_label(server))
 }
 
-pub(super) fn card(model: &AppModel) -> Stack {
-    controls::card(&style(model)).flex_layout(Direction::Column)
-}
-
 fn toolbar(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    Stack::new(&style(model))
-        .align(Align::Center)
-        .wrap(true)
+    Form::new(&model.style())
+        .action_row()
         .gap(Space::S4)
-        .padding_on(Sides::TOP, Space::S4)
         .children(model.servers_page.search_input().map(|input| {
             Stack::new(&style(model))
                 .flexible()
@@ -335,8 +330,6 @@ fn sections(
     let count: usize = shown.iter().map(|(_, members)| members.len()).sum();
     Stack::new(&style(model))
         .direction(Direction::Column)
-        .gap(Space::S6)
-        .padding_on(Sides::BOTTOM, Space::S7)
         .child(toolbar(model, cx))
         .when(count > 0, |body| {
             body.child(select_bar(selected, count, model, cx))
@@ -381,7 +374,7 @@ fn select_bar(
             }))
             .test_selector(move || id.into())
     };
-    collection::selection_bar(&style(model), any)
+    collection::selection_bar(&model.style(), any)
         .test_selector(|| "servers-selection".into())
         .child(checkbox)
         .child(
@@ -458,7 +451,8 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
             tr!("Try a different name or clear your search."),
         )
     };
-    card(model)
+    Stack::new(&style(model))
+        .direction(Direction::Column)
         .align(Align::Center)
         .gap(Space::S6)
         .padding(Space::S9)
@@ -499,15 +493,13 @@ struct Section<'a> {
 
 fn group_section(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let selected = |server: &RemoteServer| section.selection.contains(&server.entry.id);
-    let rows = section.members.iter().enumerate().map(|(index, server)| {
-        let position = collection::RowPosition::new(index, section.members.len());
-        row(server, position, selected(server), model, cx)
-    });
-    Stack::new(&style(model))
-        .direction(Direction::Column)
-        .gap(Space::S4)
+    let rows = section
+        .members
+        .iter()
+        .map(|server| row(server, selected(server), model, cx));
+    Stack::block(&style(model))
         .child(heading(section, model, cx))
-        .child(card(model).clip(true).children(rows))
+        .children(rows)
         .into_any_element()
 }
 
@@ -529,7 +521,9 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
     } else {
         tr!("Connect %@", &title)
     };
-    Stack::new(&style(model))
+    Form::new(&model.style())
+        .section_header()
+        .flex_layout(Direction::Row)
         .align(Align::Center)
         .id(SharedString::from(format!("servers-group-{key}")))
         .test_selector({
@@ -545,7 +539,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
             }),
         )
         .child(
-            collection::heading(&style(model))
+            collection::heading(&model.style())
                 .truncate()
                 .child(accessibility::label(
                     SharedString::from(format!("servers-group-title-{key}")),
@@ -605,7 +599,6 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
 
 fn row(
     server: &RemoteServer,
-    position: collection::RowPosition,
     selected: bool,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -613,7 +606,7 @@ fn row(
     let m = model.servers_page.metrics;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    collection::selectable_row(&style(model), position, selected)
+    collection::selectable_row(&model.style(), selected)
         .id(group.clone())
         .role(Role::Group)
         .label(server.entry.name.clone())

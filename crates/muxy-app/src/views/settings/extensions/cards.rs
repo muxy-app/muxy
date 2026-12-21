@@ -444,17 +444,11 @@ impl ExtensionsView {
                 }
                 Stack::block(&self.style()).child(grid)
             }
-            ExtensionsLayout::List => {
-                let mut rows = self
-                    .card()
-                    .clip(true)
-                    .test_selector(|| "extension-list".into());
-                for (index, entry) in entries.iter().enumerate() {
-                    let position = collection::RowPosition::new(index, entries.len());
-                    rows = rows.child(self.row_entry(entry, position, cx));
-                }
-                rows
-            }
+            ExtensionsLayout::List => Stack::block(&self.style())
+                .width(Length::FULL)
+                .fixed()
+                .test_selector(|| "extension-list".into())
+                .children(entries.iter().map(|entry| self.row_entry(entry, cx))),
         }
     }
 
@@ -474,7 +468,7 @@ impl ExtensionsView {
         let open = entry.open.clone();
         let loading = matches!(&self.loading, Some(Loading::Details(name)) if *name == entry.name);
         shell
-            .button(&self.style(), id)
+            .button(&self.layout_style(), id)
             .label(entry.name.clone())
             .value_only(
                 entry
@@ -533,7 +527,7 @@ impl ExtensionsView {
             cx,
         );
         self.entry_shell(collection::Entry::Card, entry, cx)
-            .child(collection::artwork(&self.style(), shot).child(screenshot))
+            .child(collection::artwork(&self.layout_style(), shot).child(screenshot))
             .child(
                 Stack::new(&self.style())
                     .direction(Direction::Column)
@@ -586,17 +580,12 @@ impl ExtensionsView {
             )
     }
 
-    fn row_entry(
-        &self,
-        entry: &Entry,
-        position: collection::RowPosition,
-        cx: &Context<Self>,
-    ) -> Stack<Identified> {
+    fn row_entry(&self, entry: &Entry, cx: &Context<Self>) -> Stack<Identified> {
         let byline = Self::byline(&entry.about);
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
         });
-        self.entry_shell(collection::Entry::Row(position), entry, cx)
+        self.entry_shell(collection::Entry::Row, entry, cx)
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
                 Stack::new(&self.style())

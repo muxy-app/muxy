@@ -339,24 +339,7 @@ impl SettingsView {
         for anchor in self.picker_anchors.values() {
             anchor.bounds.set(None);
         }
-        if self.category == Category::Extensions
-            && self.query.is_empty()
-            && let Some(extensions) = &self.extensions
-        {
-            return Stack::block(&self.layout_style())
-                .width(Length::FULL)
-                .min_width(Length::ZERO)
-                .min_height(Length::ZERO)
-                .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::px(f32::from(inset)))
-                .when(cfg!(target_os = "linux"), |content| {
-                    content.padding_on(Sides::TOP, Space::S10)
-                })
-                .child(extensions.clone())
-                .into_any_element();
-        }
-        let view = cx.entity();
-        Stack::new(&self.layout_style())
+        let content = Stack::new(&self.layout_style())
             .direction(Direction::Column)
             .relative()
             .width(Length::FULL)
@@ -373,7 +356,23 @@ impl SettingsView {
                             .get(id)
                             .map(|error| self.dismissible_error(id, error, cx))
                     }),
-            )
+            );
+        if self.category == Category::Extensions
+            && self.query.is_empty()
+            && let Some(extensions) = &self.extensions
+        {
+            return content
+                .child(
+                    Stack::block(&self.layout_style())
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .min_height(Length::ZERO)
+                        .child(extensions.clone()),
+                )
+                .into_any_element();
+        }
+        let view = cx.entity();
+        content
             .child(
                 Stack::block(&self.layout_style())
                     .id("settings-sections")

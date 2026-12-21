@@ -995,7 +995,8 @@ impl Render for ExtensionsView {
             .child(
                 header
                     .fixed()
-                    .padding_on(Sides::VERTICAL, Space::S7)
+                    .padding_on(Sides::TOP, Space::S2)
+                    .padding_on(Sides::BOTTOM, Space::S7)
                     .border_width(Sides::BOTTOM, BorderWidth::Hairline)
                     .border_paint(Paint::Border),
             )
@@ -1021,7 +1022,13 @@ impl Render for ExtensionsView {
                             }))
                             .fill()
                             .gap(Space::S7)
-                            .padding_on(Sides::VERTICAL, Space::S7)
+                            .padding_on(Sides::BOTTOM, Space::S7)
+                            .when(
+                                self.selected.is_some()
+                                    || self.layout(cx)
+                                        == muxy_app_core::settings::ExtensionsLayout::Grid,
+                                |scroll| scroll.padding_on(Sides::TOP, Space::S7),
+                            )
                             .children(children),
                     ),
             )
@@ -1090,23 +1097,13 @@ impl ExtensionsView {
     }
 
     fn header(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> Stack {
-        let heading = Stack::new(&self.style())
-            .align(Align::Center)
-            .fixed()
-            .gap(Space::S4)
-            .child(IconGlyph::new(
-                Icon::Puzzle,
-                self.metrics.icon_md(),
-                self.theme.fg_muted,
-            ))
-            .child(
-                Stack::block(&self.style())
-                    .text_style(TextStyle::TITLE.weight(FontWeight::SEMIBOLD))
-                    .child(accessibility::label(
-                        "extensions-heading",
-                        tr!("Extensions"),
-                    )),
-            );
+        let heading =
+            collection::page_title(&self.layout_style())
+                .fixed()
+                .child(accessibility::label(
+                    "extensions-heading",
+                    tr!("Extensions"),
+                ));
         let tabs = Stack::block(&self.style())
             .fixed()
             .child(self.tab_control(installed.len(), cx));
@@ -1358,7 +1355,7 @@ impl ExtensionsView {
         content: impl IntoElement,
     ) -> Stack {
         collection::section(
-            &self.style(),
+            &self.layout_style(),
             accessibility::label(
                 SharedString::from(format!("extension-section-{title}")),
                 title.to_owned(),
@@ -1462,7 +1459,9 @@ impl ExtensionsView {
         };
         let (owner, removed) = (owner.to_owned(), rule.clone());
         let name = tr!("Remove %@ %@ %@", &decision, rule.gate.name(), &scope);
-        collection::inset_row(&self.style())
+        Form::new(&self.layout_style())
+            .action_row()
+            .wrap(false)
             .child(
                 Stack::block(&self.style())
                     .fixed()
@@ -1502,8 +1501,10 @@ impl ExtensionsView {
     }
 
     fn empty_state(&self, title: &str, description: &str) -> Stack {
-        self.card()
-            .flex_layout(Direction::Column)
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .fixed()
+            .width(Length::FULL)
             .align(Align::Center)
             .gap(Space::S6)
             .padding(Space::S9)

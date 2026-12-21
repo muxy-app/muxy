@@ -39,8 +39,8 @@ use muxy_ui::runtime::{
 use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
-    BorderWidth, FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint,
-    Responsive, Sides, Space, Stack, TextStyle,
+    FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint, Responsive,
+    Sides, Space, Stack, TextStyle,
 };
 
 use crate::l10n::{tr, tr_key, translate};
@@ -196,7 +196,7 @@ pub(crate) struct SettingsView {
     command_editor: Option<muxy_app_core::settings::CustomCommand>,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
-    compact: bool,
+    pub(super) compact: bool,
     active_picker: Option<PickerKind>,
     picker_anchors: HashMap<PickerKind, PickerAnchor>,
     subscriptions: Vec<Subscription>,
@@ -552,11 +552,8 @@ impl SettingsView {
     }
 
     pub(crate) fn show_extensions(&mut self, cx: &mut Context<Self>) {
-        self.category = Category::Extensions;
-        self.query.clear();
-        self.search.update(cx, |input, cx| input.set_text("", cx));
+        self.show_page(Category::Extensions, cx);
         cx.emit(SettingsEvent::CheckExtensionUpdates);
-        cx.notify();
     }
 
     pub(crate) fn show_page(&mut self, category: Category, cx: &mut Context<Self>) {
@@ -646,16 +643,14 @@ impl SettingsView {
         let focus = self.results.row_focus[id].clone();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.get() == Some(id);
-        Stack::block(&self.style())
+        Form::new(&self.layout_style())
+            .frame()
             .relative()
             .track_focus(&focus)
             .test_selector({
                 let id = id.to_owned();
                 move || format!("settings-row-{id}")
             })
-            .min_width(Length::ZERO)
-            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
             .when_some(section, |row, setting| {
                 row.child(self.subsection_heading(setting.category, setting.section))
             })

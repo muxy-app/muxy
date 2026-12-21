@@ -138,6 +138,33 @@ impl<'a> Form<'a> {
             })
     }
 
+    pub fn frame(&self) -> Stack {
+        Stack::block(self.0)
+            .min_width(Length::ZERO)
+            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
+    }
+
+    pub fn action_row(&self) -> Stack {
+        self.frame()
+            .flex_layout(Direction::Row)
+            .align(crate::Align::Center)
+            .wrap(true)
+            .gap(Space::S3)
+            .padding_on(Sides::VERTICAL, Space::S8)
+    }
+
+    pub fn framed_row(
+        &self,
+        label: &str,
+        description: Option<&str>,
+        control: AnyElement,
+        stacked: bool,
+    ) -> Stack {
+        self.frame()
+            .child(self.row(label, description, control, stacked))
+    }
+
     pub fn row(
         &self,
         label: &str,
@@ -162,19 +189,17 @@ impl<'a> Form<'a> {
         )
     }
 
-    pub fn section_heading(&self, id: impl Into<gpui::ElementId>, title: &str) -> Stack {
-        Stack::block(self.0)
+    pub fn section_header(&self) -> Stack {
+        self.frame()
             .padding_on(Sides::TOP, Space::S8)
             .padding_on(Sides::BOTTOM, Space::S6)
-            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-            .text_style(
-                TextStyle::HEADLINE
-                    .weight(FontWeight::SEMIBOLD)
-                    .line_height(Length::scaled(15.6)),
-            )
-            .text_paint(Paint::Fg)
-            .child(crate::accessibility::label(id, title.to_owned()))
+    }
+
+    pub fn section_heading(&self, id: impl Into<gpui::ElementId>, title: &str) -> Stack {
+        self.section_header().child(
+            crate::controls::collection::heading(self.0)
+                .child(crate::accessibility::label(id, title.to_owned())),
+        )
     }
 
     pub fn note(&self, text: &str, error: bool) -> Stack {

@@ -332,21 +332,13 @@ impl SettingsView {
             Category::Backup => super::backup::rows(self, cx),
             Category::About => super::about::rows(self, cx),
             Category::Keyboard | Category::Commands => Vec::new(),
-            Category::Extensions => {
-                if self.matches(Category::Extensions, tr_key!("Manage extensions marketplace installed unpacked")) {
-                    vec![
-                        controls::Button::new(
-                            &self.layout_style(),
-                            "settings-button-manage-extensions",
-                            &tr!("Manage Extensions"),
-                        )
-                        .on_activate(cx.listener(|view, _, _, cx| view.show_extensions(cx)))
-                        .into_any_element(),
-                    ]
-                } else {
-                    Vec::new()
-                }
-            }
+            Category::Extensions => self.page_rows(
+                Category::Extensions,
+                None,
+                tr_key!("Manage extensions marketplace installed unpacked"),
+                ("manage-extensions", tr_key!("Manage Extensions")),
+                cx,
+            ),
             Category::LocalServer => server::rows(self, cx),
             Category::RemoteServers => self.page_rows(
                 Category::RemoteServers,
@@ -374,7 +366,7 @@ impl SettingsView {
         (id, label): (&'static str, &'static str),
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if self.query.is_empty() {
+        if self.query.is_empty() && category != Category::Extensions {
             if category != self.category {
                 return Vec::new();
             }
@@ -388,14 +380,24 @@ impl SettingsView {
             return Vec::new();
         }
         vec![
-            controls::Button::new(
-                &self.layout_style(),
-                format!("settings-button-{id}"),
-                &translate(label),
-            )
-            .on_activate(cx.listener(move |view, _, _, cx| view.show_page(category, cx)))
-            .test_selector(move || format!("settings-{id}"))
-            .into_any_element(),
+            Form::new(&self.layout_style())
+                .action_row()
+                .child(
+                    controls::Button::new(
+                        &self.layout_style(),
+                        format!("settings-button-{id}"),
+                        &translate(label),
+                    )
+                    .on_activate(cx.listener(move |view, _, _, cx| {
+                        if category == Category::Extensions {
+                            view.show_extensions(cx);
+                        } else {
+                            view.show_page(category, cx);
+                        }
+                    }))
+                    .test_selector(move || format!("settings-{id}")),
+                )
+                .into_any_element(),
         ]
     }
 

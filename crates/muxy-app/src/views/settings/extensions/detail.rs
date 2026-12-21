@@ -231,7 +231,7 @@ impl ExtensionsView {
                             .gap(Space::S4)
                             .min_width(Length::ZERO)
                             .child(
-                                collection::page_title(&self.style())
+                                collection::page_title(&self.layout_style())
                                     .min_width(Length::ZERO)
                                     .truncate()
                                     .child(accessibility::label(

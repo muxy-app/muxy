@@ -2,7 +2,7 @@ use muxy_core::capability::Feature;
 use muxy_core::release::Channel;
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement};
-use muxy_ui::{BorderWidth, Paint, Sides, Space, Stack, accessibility, controls};
+use muxy_ui::{accessibility, controls};
 
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::{tr, tr_key, translate};
@@ -45,14 +45,12 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
         }
         rows.push(
             Form::new(&view.layout_style())
-                .row(
+                .framed_row(
                     &translate(label),
                     None,
                     accessibility::label(id, value),
                     view.compact,
                 )
-                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
                 .test_selector(move || format!("settings-{id}"))
                 .into_any_element(),
         );
@@ -61,8 +59,8 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
         && view.matches(Category::About, tr_key!("Check for Updates…"))
     {
         rows.push(
-            Stack::block(&view.layout_style())
-                .padding_on(Sides::VERTICAL, Space::S7)
+            Form::new(&view.layout_style())
+                .action_row()
                 .child(
                     controls::Button::new(
                         &view.layout_style(),

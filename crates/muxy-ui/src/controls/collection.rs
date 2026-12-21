@@ -1,6 +1,7 @@
 use super::appearance::{button_fill, emphasis, tint};
 use super::{ControlSize, DISABLED, card, focus_ring, pressed, toggled};
 use crate::components::{IconGlyph, h_flex};
+use crate::form::Form;
 use crate::icon::Icon;
 use crate::{
     Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
@@ -40,7 +41,11 @@ pub fn actions(style: &Style) -> Stack {
 pub fn heading(style: &Style) -> Stack {
     Stack::block(style)
         .min_width(Length::ZERO)
-        .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
+        .text_style(
+            TextStyle::HEADLINE
+                .weight(FontWeight::SEMIBOLD)
+                .line_height(Length::scaled(15.6)),
+        )
         .text_paint(Paint::Fg)
 }
 
@@ -51,14 +56,15 @@ pub fn page_title(style: &Style) -> Stack {
 }
 
 pub fn section(style: &Style, label: impl IntoElement, end: impl IntoElement) -> Stack {
-    card(style)
+    Stack::new(style)
+        .direction(Direction::Column)
         .fixed()
         .width(Length::FULL)
-        .padding(Space::S7)
-        .flex_layout(Direction::Column)
-        .gap(Space::S6)
+        .gap(Space::S8)
         .child(
-            Stack::new(style)
+            Form::new(style)
+                .section_header()
+                .flex_layout(Direction::Row)
                 .align(Align::Center)
                 .wrap(true)
                 .justify(Justify::SpaceBetween)
@@ -75,98 +81,44 @@ pub fn row(style: &Style) -> Stack {
         .gap(Space::S6)
 }
 
-fn divided(row: Stack, separator: bool) -> Stack {
-    row.when(separator, |row| {
-        row.border_width(Sides::TOP, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-    })
-}
-
-pub fn grouped_row(style: &Style, separator: bool) -> Stack {
-    divided(row(style), separator)
-        .justify(Justify::SpaceBetween)
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S5)
-}
-
-pub fn inset_row(style: &Style) -> Stack {
-    row(style)
-        .padding_on(Sides::HORIZONTAL, Space::S5)
-        .padding_on(Sides::VERTICAL, Space::S3)
-        .radius(Radius::SM)
-        .background(Paint::Sunken)
-}
-
 fn selection_fill(style: &Style) -> gpui::Hsla {
-    style.theme.raised().blend(style.theme.accent_soft)
+    style.theme.bg.blend(style.theme.accent_soft)
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct RowPosition {
-    first: bool,
-    last: bool,
+fn list_row(style: &Style) -> Stack {
+    Form::new(style).action_row().wrap(false).gap(Space::S6)
 }
 
-impl RowPosition {
-    pub fn new(index: usize, count: usize) -> Self {
-        Self {
-            first: index == 0,
-            last: index + 1 == count,
-        }
-    }
-
-    fn round(self, style: &Style, row: Stack) -> Stack {
-        let radius = Radius::px(f32::from(
-            style.radius(Radius::LG) - style.border_width(BorderWidth::Hairline),
-        ));
-        row.when(self.first, |row| row.radius_on(Sides::TOP, radius))
-            .when(self.last, |row| row.radius_on(Sides::BOTTOM, radius))
-    }
-}
-
-pub fn selectable_row(style: &Style, position: RowPosition, selected: bool) -> Stack {
-    let theme = &style.theme;
+pub fn selectable_row(style: &Style, selected: bool) -> Stack {
     let fill = if selected {
         selection_fill(style)
     } else {
-        theme.raised()
+        style.theme.bg
     };
-    position
-        .round(style, grouped_row(style, !position.first))
+    list_row(style)
         .align(Align::Start)
-        .justify(Justify::Start)
         .gap(Space::S5)
         .when(selected, |row| row.background(fill))
-        .hover(|row| row.background(fill.blend(theme.hover)))
+        .hover(|row| row.background(fill.blend(style.theme.hover)))
 }
 
 pub fn selection_bar(style: &Style, selected: bool) -> Stack {
-    let metrics = style.metrics;
-    card(style)
-        .flex_layout(Direction::Row)
-        .align(Align::Center)
-        .wrap(true)
-        .gap(Space::S3)
-        .min_height(metrics.control_medium() + metrics.spacing3() * 2.0 + gpui::px(2.0))
-        .padding_on(Sides::HORIZONTAL, Space::S6)
-        .padding_on(Sides::VERTICAL, Space::S3)
-        .when(selected, |bar| {
-            bar.border_paint(style.theme.accent.opacity(0.35))
-                .background(selection_fill(style))
-        })
+    Form::new(style)
+        .action_row()
+        .when(selected, |bar| bar.background(selection_fill(style)))
 }
 
 #[derive(Clone, Copy, Debug)]
 pub enum Entry {
     Card,
-    Row(RowPosition),
+    Row,
 }
 
 impl Entry {
     pub fn button(self, style: &Style, id: impl Into<SharedString>) -> Stack<Identified> {
         let id = id.into();
         let theme = &style.theme;
-        let fill = theme.raised();
+        let fill = theme.bg;
         let hover = fill.blend(theme.hover);
         let active = fill.blend(pressed(theme));
         let item = match self {
@@ -178,10 +130,7 @@ impl Entry {
                         .background(hover)
                 })
                 .focused(|card| card.border_paint(emphasis(theme, theme.accent, active))),
-            Self::Row(position) => position
-                .round(style, divided(row(style), !position.first))
-                .padding_on(Sides::HORIZONTAL, Space::S7)
-                .padding_on(Sides::VERTICAL, Space::S6)
+            Self::Row => list_row(style)
                 .id(id.clone())
                 .hover(|row| row.background(hover))
                 .focused(|row| row.background(selection_fill(style))),

@@ -107,7 +107,13 @@ impl ExtensionsView {
         if extension.manifest.settings.is_empty() {
             return None;
         }
-        let mut rows = Stack::new(&self.style()).direction(Direction::Column);
+        let layout = self.layout_style();
+        let form = Form::new(&layout);
+        let title = tr!("Settings");
+        let mut rows = Stack::block(&layout).fixed().child(form.section_heading(
+            muxy_ui::runtime::SharedString::from(format!("extension-section-{title}")),
+            &title,
+        ));
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
             let control = if setting.kind == SettingKind::Bool {
@@ -137,14 +143,14 @@ impl ExtensionsView {
             } else {
                 continue;
             };
-            rows = rows.child(Form::new(&self.style()).row(
+            rows = rows.child(form.framed_row(
                 &setting.title,
                 setting.description.as_deref(),
                 control,
                 false,
             ));
         }
-        Some(self.section(&tr!("Settings"), rows))
+        Some(rows)
     }
 
     pub(super) fn logs_section(
