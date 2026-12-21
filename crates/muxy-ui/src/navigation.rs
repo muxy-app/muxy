@@ -263,7 +263,12 @@ pub fn tile_glyph(
     } else {
         theme.fg_muted
     };
-    IconGlyph::new(icon, style.length(size), color).hover_in_group(group, theme.fg)
+    let glyph = IconGlyph::new(icon, style.length(size), color);
+    if state.disabled {
+        glyph
+    } else {
+        glyph.hover_in_group(group, theme.fg)
+    }
 }
 
 pub fn choice_glyph(style: &Style, icon: Icon, selected: bool) -> IconGlyph {

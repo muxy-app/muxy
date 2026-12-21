@@ -233,6 +233,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let hint = install_note(server, model);
     let name = server.entry.name.clone();
     let source = group.clone();
+    let actions_source = group.clone();
     let open = model.menu_opened_from(&source);
     Stack::new(&model.style())
         .direction(Direction::Column)
@@ -287,6 +288,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                     cx.listener(
                         move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
                             model.open_server_menu(id, false, *position, window, cx);
+                            model.mark_menu_source(&actions_source);
                         },
                     ),
                 )),
