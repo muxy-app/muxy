@@ -895,8 +895,13 @@ fn composer_actions_run_once_and_return_the_keyboard_to_the_draft(cx: &mut TestA
     let composer = view.read_with(cx, |model, _| {
         model.composer.view.clone().expect("composer")
     });
+    let files = if cfg!(windows) {
+        [r"C:\tmp\a.rs", r"C:\tmp\b.rs"]
+    } else {
+        ["/tmp/a.rs", "/tmp/b.rs"]
+    };
     composer.update(cx, |composer, _| {
-        composer.draft.file_attachments = vec!["/tmp/a.rs".into(), "/tmp/b.rs".into()];
+        composer.draft.file_attachments = files.map(String::from).to_vec();
     });
     let typing = |action: &str, text: &str, cx: &mut VisualTestContext| {
         cx.run_until_parked();
@@ -935,7 +940,7 @@ fn composer_actions_run_once_and_return_the_keyboard_to_the_draft(cx: &mut TestA
     cx.simulate_keystrokes("enter");
     typing("Remove a.rs", "better", cx);
     composer.read_with(cx, |composer, _| {
-        assert_eq!(composer.draft.file_attachments, ["/tmp/b.rs"]);
+        assert_eq!(composer.draft.file_attachments, files[1..]);
     });
 
     cx.update(Window::blur);
