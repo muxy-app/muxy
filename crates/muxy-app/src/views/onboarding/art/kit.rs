@@ -1,9 +1,11 @@
-use gpui::{
-    AnyElement, BoxShadow, Div, Hsla, IntoElement, ParentElement, PathBuilder, Pixels, Point,
-    SharedString, Styled, canvas, div, point, px, size,
+use muxy_ui::runtime::{
+    self, AnyElement, Color, IntoElement, Pixels, Point, SharedString, point, px, size,
 };
-use muxy_ui::components::h_flex;
 use muxy_ui::theme::Metrics;
+use muxy_ui::{
+    Align, BorderWidth, Direction, FontFamily, Justify, Length, Radius, Sides, Space, Stack,
+    TextStyle,
+};
 
 use super::timeline::wave;
 use crate::model::AppModel;
@@ -27,25 +29,25 @@ pub(super) const PANEL: u32 = 0x16_15_1d;
 pub(super) const RAISED: u32 = 0x20_1e_29;
 pub(super) const TEXT: u32 = 0xf2_f0_f7;
 
-pub(super) fn tint(hex: u32, alpha: f32) -> Hsla {
-    let mut color: Hsla = gpui::rgb(hex).into();
+pub(super) fn tint(hex: u32, alpha: f32) -> Color {
+    let mut color: Color = muxy_ui::color::rgb(hex);
     color.a = alpha;
     color
 }
 
-pub(super) fn solid(hex: u32) -> Hsla {
-    gpui::rgb(hex).into()
+pub(super) fn solid(hex: u32) -> Color {
+    muxy_ui::color::rgb(hex)
 }
 
-pub(super) fn muted() -> Hsla {
+pub(super) fn muted() -> Color {
     tint(WHITE, 0.62)
 }
 
-pub(super) fn dim() -> Hsla {
+pub(super) fn dim() -> Color {
     tint(WHITE, 0.38)
 }
 
-pub(super) fn line() -> Hsla {
+pub(super) fn line() -> Color {
     tint(WHITE, 0.1)
 }
 
@@ -56,6 +58,7 @@ pub(crate) fn units(value: usize) -> f32 {
 pub(super) struct Frame<'a> {
     pub(super) t: f32,
     pub(super) m: Metrics,
+    pub(super) style: &'a muxy_ui::Style,
     pub(super) model: &'a AppModel,
 }
 
@@ -65,94 +68,94 @@ impl Frame<'_> {
     }
 }
 
-pub(super) fn place(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Div {
-    div()
+pub(super) fn place(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Stack {
+    Stack::block(frame.style)
         .absolute()
-        .left(frame.px(x))
-        .top(frame.px(y))
-        .w(frame.px(width))
-        .h(frame.px(height))
+        .left(Length::scaled(x))
+        .top(Length::scaled(y))
+        .width(Length::scaled(width))
+        .height(Length::scaled(height))
 }
 
 pub(super) fn text(
     frame: &Frame,
     points: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
-) -> Div {
-    div()
-        .flex_none()
-        .text_size(frame.px(points))
-        .line_height(frame.px(points * 1.4))
-        .text_color(color)
-        .whitespace_nowrap()
+) -> Stack {
+    Stack::block(frame.style)
+        .fixed()
+        .text_style(TextStyle::default().size(Length::scaled(points)))
+        .text_style(TextStyle::default().line_height(Length::scaled(points * 1.4)))
+        .text_paint(color)
+        .no_wrap()
         .child(content.into())
 }
 
 pub(super) fn mono(
     frame: &Frame,
     points: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
-) -> Div {
-    text(frame, points, color, content).font_family(muxy_ui::font::monospace())
+) -> Stack {
+    text(frame, points, color, content)
+        .text_style(TextStyle::default().family(FontFamily::Monospace))
 }
 
-fn window_shadow(frame: &Frame) -> Vec<BoxShadow> {
+fn window_shadow(frame: &Frame) -> Vec<muxy_ui::Shadow> {
     vec![
-        BoxShadow {
-            inset: false,
+        muxy_ui::Shadow {
             color: tint(BLACK, 0.55),
             offset: point(px(0.0), frame.px(18.0)),
-            blur_radius: frame.px(38.0),
-            spread_radius: frame.px(-6.0),
+            blur: frame.px(38.0),
+            spread: frame.px(-6.0),
         },
-        BoxShadow {
-            inset: false,
+        muxy_ui::Shadow {
             color: tint(BLACK, 0.35),
             offset: point(px(0.0), frame.px(2.0)),
-            blur_radius: frame.px(6.0),
-            spread_radius: px(0.0),
+            blur: frame.px(6.0),
+            spread: px(0.0),
         },
     ]
 }
 
-pub(super) fn card(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Div {
+pub(super) fn card(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Stack {
     place(frame, x, y, width, height)
-        .rounded(frame.px(10.0))
-        .bg(solid(PANEL))
-        .border_1()
-        .border_color(line())
-        .shadow(window_shadow(frame))
+        .radius(Radius::XL)
+        .background(solid(PANEL))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(line())
+        .shadows(window_shadow(frame))
 }
 
-pub(super) fn app_window(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Div {
+pub(super) fn app_window(frame: &Frame, x: f32, y: f32, width: f32, height: f32) -> Stack {
     card(frame, x, y, width, height)
-        .overflow_hidden()
+        .clip(true)
         .child(traffic_lights(frame, 10.0, 9.0))
 }
 
-fn traffic_lights(frame: &Frame, x: f32, y: f32) -> Div {
+fn traffic_lights(frame: &Frame, x: f32, y: f32) -> Stack {
     let light = |offset: f32, hex: u32| {
         place(frame, x + offset, y, 7.0, 7.0)
-            .rounded_full()
-            .bg(tint(hex, 0.9))
+            .radius(Radius::FULL)
+            .background(tint(hex, 0.9))
     };
-    div()
+    Stack::block(frame.style)
         .child(light(0.0, 0xff_5f_57))
         .child(light(11.0, 0xfe_bc_2e))
         .child(light(22.0, 0x28_c8_40))
 }
 
-pub(super) fn letter_icon(frame: &Frame, side: f32, color: Hsla, letter: &str) -> Div {
-    h_flex()
-        .flex_none()
-        .justify_center()
-        .size(frame.px(side))
-        .rounded(frame.px(side * 0.26))
-        .bg(color)
-        .text_size(frame.px(side * 0.58))
-        .text_color(solid(WHITE))
+pub(super) fn letter_icon(frame: &Frame, side: f32, color: Color, letter: &str) -> Stack {
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .fixed()
+        .justify(Justify::Center)
+        .size(Length::scaled(side))
+        .radius(Radius::scaled(side * 0.26))
+        .background(color)
+        .text_style(TextStyle::default().size(Length::scaled(side * 0.58)))
+        .text_paint(solid(WHITE))
         .child(letter.to_owned())
 }
 
@@ -160,57 +163,57 @@ pub(super) fn caption(
     frame: &Frame,
     y: f32,
     opacity: f32,
-    color: Hsla,
+    color: Color,
     content: impl Into<SharedString>,
-) -> Div {
+) -> Stack {
     place(frame, 0.0, y, W, 28.0)
-        .flex()
-        .justify_center()
+        .flex_layout(Direction::Row)
+        .justify(Justify::Center)
         .opacity(opacity)
         .child(
-            h_flex()
-                .flex_none()
-                .h(frame.px(28.0))
-                .px(frame.px(13.0))
-                .rounded_full()
-                .bg(tint(INK, 0.72))
-                .border_1()
-                .border_color(line())
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .fixed()
+                .height(Length::scaled(28.0))
+                .padding_on(Sides::HORIZONTAL, Space::scaled(13.0))
+                .radius(Radius::FULL)
+                .background(tint(INK, 0.72))
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(line())
                 .child(text(frame, 11.0, color, content)),
         )
 }
 
-pub(super) fn keycap(frame: &Frame, side: f32, pressed: f32, cap: String) -> Div {
+pub(super) fn keycap(frame: &Frame, side: f32, pressed: f32, cap: String) -> Stack {
     let depth = (1.0 - pressed) * 3.0;
-    h_flex()
-        .flex_none()
-        .justify_center()
-        .min_w(frame.px(side))
-        .h(frame.px(side))
-        .px(frame.px(side * 0.22))
-        .mt(frame.px(3.0 - depth))
-        .rounded(frame.px(side * 0.2))
-        .bg(tint(RAISED, 1.0))
-        .border_1()
-        .border_color(tint(WHITE, 0.14 + pressed * 0.4))
-        .shadow(vec![
-            BoxShadow {
-                inset: false,
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .fixed()
+        .justify(Justify::Center)
+        .min_width(Length::scaled(side))
+        .height(Length::scaled(side))
+        .padding_on(Sides::HORIZONTAL, Space::scaled(side * 0.22))
+        .margin(Sides::TOP, Length::scaled(3.0 - depth))
+        .radius(Radius::scaled(side * 0.2))
+        .background(tint(RAISED, 1.0))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(tint(WHITE, 0.14 + pressed * 0.4))
+        .shadows(vec![
+            muxy_ui::Shadow {
                 color: tint(BLACK, 0.7),
                 offset: point(px(0.0), frame.px(depth)),
-                blur_radius: px(0.0),
-                spread_radius: px(0.0),
+                blur: px(0.0),
+                spread: px(0.0),
             },
-            BoxShadow {
-                inset: false,
+            muxy_ui::Shadow {
                 color: tint(VIOLET, pressed * 0.45),
                 offset: point(px(0.0), px(0.0)),
-                blur_radius: frame.px(18.0),
-                spread_radius: px(0.0),
+                blur: frame.px(18.0),
+                spread: px(0.0),
             },
         ])
-        .text_size(frame.px(side * 0.42))
-        .text_color(tint(TEXT, 0.82 + pressed * 0.18))
+        .text_style(TextStyle::default().size(Length::scaled(side * 0.42)))
+        .text_paint(tint(TEXT, 0.82 + pressed * 0.18))
         .child(cap)
 }
 
@@ -218,14 +221,14 @@ pub(super) enum Mark {
     Line {
         points: Vec<(f32, f32)>,
         width: f32,
-        color: Hsla,
+        color: Color,
         dash: Option<f32>,
     },
     Dot {
         x: f32,
         y: f32,
         r: f32,
-        color: Hsla,
+        color: Color,
     },
 }
 
@@ -262,56 +265,42 @@ impl Curve {
 
 pub(super) fn paint_marks(frame: &Frame, marks: Vec<Mark>) -> AnyElement {
     let m = frame.m;
-    canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| {
-            let at = |(x, y): (f32, f32)| -> Point<Pixels> {
-                bounds.origin + point(m.scaled(x), m.scaled(y))
-            };
-            for mark in marks {
-                match mark {
-                    Mark::Line {
-                        points,
-                        width,
+    muxy_ui::Drawing::new(frame.style, move |bounds, drawing| {
+        let at = |(x, y): (f32, f32)| -> Point<Pixels> {
+            bounds.origin + point(m.scaled(x), m.scaled(y))
+        };
+        for mark in marks {
+            match mark {
+                Mark::Line {
+                    points,
+                    width,
+                    color,
+                    dash,
+                } => {
+                    drawing.stroke(
+                        points.into_iter().map(at),
+                        m.scaled(width),
+                        dash.map(|value| m.scaled(value)),
                         color,
-                        dash,
-                    } => {
-                        let mut builder = PathBuilder::stroke(m.scaled(width));
-                        if let Some(dash) = dash {
-                            builder = builder.dash_array(&[m.scaled(dash), m.scaled(dash)]);
-                        }
-                        let mut points = points.into_iter();
-                        let Some(first) = points.next() else {
-                            continue;
-                        };
-                        builder.move_to(at(first));
-                        for next in points {
-                            builder.line_to(at(next));
-                        }
-                        if let Ok(path) = builder.build() {
-                            window.paint_path(path, color);
-                        }
-                    }
-                    Mark::Dot { x, y, r, color } => {
-                        let center = at((x, y));
-                        let radius = m.scaled(r);
-                        let side = radius * 2.0;
-                        window.paint_quad(
-                            gpui::fill(
-                                gpui::Bounds::new(center - point(radius, radius), size(side, side)),
-                                color,
-                            )
-                            .corner_radii(radius),
-                        );
-                    }
+                    );
+                }
+                Mark::Dot { x, y, r, color } => {
+                    let center = at((x, y));
+                    let radius = m.scaled(r);
+                    let side = radius * 2.0;
+                    drawing.rect(
+                        runtime::Bounds::new(center - point(radius, radius), size(side, side)),
+                        radius,
+                        color,
+                    );
                 }
             }
-        },
-    )
+        }
+    })
     .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
+    .top(Length::ZERO)
+    .left(Length::ZERO)
+    .fill()
     .into_any_element()
 }
 
@@ -331,7 +320,7 @@ pub(super) fn packet(marks: &mut Vec<Mark>, curve: Curve, x: f32, r: f32, hex: u
     });
 }
 
-pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Hsla) -> Mark {
+pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Color) -> Mark {
     const SEGMENTS: usize = 18;
     let start = t * std::f32::consts::TAU * 1.1;
     let sweep = std::f32::consts::TAU * 0.72;
@@ -349,12 +338,12 @@ pub(super) fn spinner(t: f32, x: f32, y: f32, r: f32, color: Hsla) -> Mark {
     }
 }
 
-pub(super) fn cursor(frame: &Frame, points: f32, color: Hsla) -> Div {
+pub(super) fn cursor(frame: &Frame, points: f32, color: Color) -> Stack {
     let blink = if wave(frame.t, 1.1) > 0.5 { 1.0 } else { 0.25 };
-    div()
-        .flex_none()
-        .w(frame.px(points * 0.6))
-        .h(frame.px(points * 1.2))
-        .bg(color)
+    Stack::block(frame.style)
+        .fixed()
+        .width(Length::scaled(points * 0.6))
+        .height(Length::scaled(points * 1.2))
+        .background(color)
         .opacity(blink)
 }

@@ -1,17 +1,18 @@
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement, backdrop, place};
+use crate::l10n::translate;
 use crate::model::AppModel;
-use gpui::{
-    AnyElement, App, Context, FocusHandle, IntoElement, ParentElement, Pixels, Point, Styled,
-    Window, div,
-};
 use muxy_app_core::PROJECT_COLORS;
 use muxy_ui::menu::{self, Popup};
+use muxy_ui::runtime::{
+    self, AnyElement, App, Context, FocusHandle, IntoElement, Pixels, Point, Window,
+};
+use muxy_ui::{Length, Stack};
 
 mod shortcuts;
 
 pub(crate) use menu::{
     CloseSubmenu, ConfirmHighlighted, DismissMenu, HighlightNext, HighlightPrevious, MenuIcon,
-    OpenSubmenu, register_shortcuts,
+    OpenSubmenu,
 };
 pub(crate) use shortcuts::resolved_chord;
 pub(crate) type Item = menu::Item<Command>;
@@ -60,7 +61,7 @@ pub(crate) enum Command {
     RemoteServers(super::server_menu::Servers, super::server_menu::Action),
     OpenRemoteCopy,
     CopyRemotePath,
-    Composer(gpui::EntityId, super::composer::menu::Command),
+    Composer(runtime::EntityId, super::composer::menu::Command),
     OpenInBrowser(muxy_app_core::PaneId, Option<usize>),
     BrowserProfile(muxy_app_core::PaneId, usize),
     BrowserInspect(muxy_app_core::PaneId),
@@ -77,10 +78,10 @@ pub(crate) fn color_items(current: Option<&str>, command: impl Fn(usize) -> Comm
         .iter()
         .enumerate()
         .map(|(index, (name, hex))| {
-            let item = Item::action(muxy_ui::l10n::translate(name), command(index))
-                .checked_if(current == Some(*hex));
-            match muxy_ui::theme::parse_hex(hex) {
-                Some(color) => item.swatch(color.into()),
+            let item =
+                Item::action(translate(name), command(index)).checked_if(current == Some(*hex));
+            match muxy_ui::color::hex(hex) {
+                Some(color) => item.swatch(color),
                 None => item,
             }
         })
@@ -348,13 +349,13 @@ impl OverlayView for Menu {
             model,
             cx,
         );
-        div()
+        Stack::block(&model.style())
             .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
+            .top(Length::ZERO)
+            .left(Length::ZERO)
+            .fill()
             .child(remote)
-            .child(backdrop(cx))
+            .child(backdrop(model, cx))
             .child(layer)
             .into_any_element()
     }

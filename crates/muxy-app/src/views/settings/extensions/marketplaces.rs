@@ -1,15 +1,14 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Context, InteractiveElement, ParentElement, SharedString, Styled, Window, div};
 use muxy_app_core::extensions::Marketplace;
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::l10n::tr_key;
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{self, Context, FluentBuilder, SharedString, Window};
 use muxy_ui::task::then;
-use muxy_ui::{accessibility, controls, form, tr};
+use muxy_ui::{Align, Direction, Length, Paint, Space, Stack, accessibility, controls};
 
 use super::{ExtensionsView, Mutation, Tab};
+use crate::l10n::{tr, tr_key};
 
 impl ExtensionsView {
-    pub(super) fn marketplaces(&self, cx: &gpui::App) -> Vec<Marketplace> {
+    pub(super) fn marketplaces(&self, cx: &runtime::App) -> Vec<Marketplace> {
         self.model.upgrade().map_or_else(
             || vec![Marketplace::official()],
             |model| model.read(cx).extensions.registry.marketplaces(),
@@ -84,18 +83,21 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    pub(super) fn marketplaces_section(&self, cx: &Context<Self>) -> gpui::Div {
-        let mut rows = v_flex().gap(self.metrics.spacing4());
+    pub(super) fn marketplaces_section(&self, cx: &Context<Self>) -> Stack {
+        let mut rows = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S4);
         for (index, marketplace) in self.marketplaces(cx).into_iter().enumerate() {
             let unavailable = self.unavailable.contains(&marketplace);
             let name = marketplace.to_string();
-            let mut row = h_flex()
+            let mut row = Stack::new(&self.style())
+                .align(Align::Center)
                 .id(SharedString::from(format!("extension-marketplace-{index}")))
-                .gap(self.metrics.spacing5())
+                .gap(Space::S5)
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
+                    Stack::block(&self.style())
+                        .flexible()
+                        .min_width(Length::ZERO)
                         .truncate()
                         .child(accessibility::label(
                             SharedString::from(format!("extension-marketplace-name-{index}")),
@@ -118,39 +120,44 @@ impl ExtensionsView {
             }
             rows = rows.child(row);
         }
-        let add =
-            h_flex()
-                .flex_wrap()
-                .gap(self.metrics.spacing4())
-                .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
-                    controls::text_field(
-                        self.style(),
+        let add = Stack::new(&self.style())
+            .align(Align::Center)
+            .wrap(true)
+            .gap(Space::S4)
+            .child(
+                Stack::block(&self.style())
+                    .flexible()
+                    .min_width(Length::scaled(180.0))
+                    .child(controls::text_field(
+                        &self.style(),
                         "extension-marketplace-input",
                         &self.marketplace_input,
                         None,
-                    ),
-                ))
-                .child(self.button(
-                    "extension-marketplace-add",
-                    tr_key!("Add Marketplace"),
-                    Self::add_marketplace,
-                    cx,
-                ));
-        let content = v_flex()
-            .gap(self.metrics.spacing6())
-            .child(div().text_color(self.theme.fg_muted).child(tr!(
-                "Browse lists extensions from these GitHub repositories. Muxy reviews only the official marketplace. Extensions from others can ask for any permission they list, so add only repositories you trust."
-            )))
+                    )),
+            )
+            .child(self.button(
+                "extension-marketplace-add",
+                tr_key!("Add Marketplace"),
+                Self::add_marketplace,
+                cx,
+            ));
+        let content = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S6)
+            .child(
+                Stack::block(&self.style())
+                    .text_paint(Paint::FgMuted)
+                    .child(tr!(
+                        "Browse lists extensions from these GitHub repositories. Muxy reviews only the official marketplace. Extensions from others can ask for any permission they list, so add only repositories you trust."
+                    )),
+            )
             .when(!self.unavailable.is_empty(), |content| {
                 let names: Vec<String> = self.unavailable.iter().map(ToString::to_string).collect();
-                content.child(form::note(
-                    self.style(),
-                    &tr!("Couldn't load %@. Showing the other marketplaces.", names.join(", ")),
-                    false,
-                ))
+                content
+                    .child(Form::new(&self.style()).note(&tr!("Couldn't load %@. Showing the other marketplaces.", names.join(", ")), false))
             })
             .child(rows)
             .child(add);
-        self.section_with_actions(&tr!("Marketplaces"), div(), content)
+        self.section_with_actions(&tr!("Marketplaces"), Stack::block(&self.style()), content)
     }
 }

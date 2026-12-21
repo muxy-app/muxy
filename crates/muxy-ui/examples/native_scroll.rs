@@ -32,7 +32,7 @@ mod adapter {
         unsafe {
             window.setReleasedWhenClosed(false);
         }
-        window.setTitle(&NSString::from_str("Muxy Native Scroll Probe"));
+        window.setTitle(&NSString::from_str("Native Scroll Probe"));
         let positions = Rc::new(RefCell::new(Vec::new()));
         let received = Rc::clone(&positions);
         let native = NativeScrollView::in_window(window.clone(), move |position| {

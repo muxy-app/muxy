@@ -1,9 +1,10 @@
+use muxy_ui::runtime;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dialogs_asked_together_are_shown_one_after_the_other(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -32,7 +33,7 @@ fn dialogs_asked_together_are_shown_one_after_the_other(cx: &mut TestAppContext)
 
 struct ShownDialog {
     events: Rc<RefCell<Vec<&'static str>>>,
-    cx: gpui::AsyncApp,
+    cx: runtime::AsyncApp,
 }
 
 impl Drop for ShownDialog {
@@ -44,7 +45,7 @@ impl Drop for ShownDialog {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_dismissed_dialog_closes_before_the_next_one_opens(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

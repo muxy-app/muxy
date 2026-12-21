@@ -12,7 +12,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[ivars = Cell<Option<usize>>]
-    #[name = "MuxyNativeMenuTarget"]
+    #[name = "MuxyUINativeMenuTarget"]
     struct MenuTarget;
 
     unsafe impl NSObjectProtocol for MenuTarget {}

@@ -1,5 +1,5 @@
-use gpui::Context;
 use muxy_app_core::extensions::Request;
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, Call};
 use crate::extensions::{http, io};

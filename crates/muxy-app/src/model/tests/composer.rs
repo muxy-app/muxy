@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn composer_text(view: &Entity<AppModel>, cx: &VisualTestContext) -> String {
     view.read_with(cx, |model, cx| {
@@ -58,7 +59,7 @@ fn delivery(
         .expect("acknowledged terminal input")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composer_delivery_preserves_edits_and_failures_then_clears_confirmed_draft(
     cx: &mut TestAppContext,
 ) {
@@ -114,7 +115,7 @@ fn composer_delivery_preserves_edits_and_failures_then_clears_confirmed_draft(
     assert_eq!(composer_text(&view, cx), "");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -174,7 +175,7 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_panes_clears_the_composer_error(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -196,7 +197,7 @@ fn switching_panes_clears_the_composer_error(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn stored_clipboard_strategy_sends_an_image_path_without_a_clipboard_backend(
     cx: &mut TestAppContext,
 ) {
@@ -232,15 +233,18 @@ fn stored_clipboard_strategy_sends_an_image_path_without_a_clipboard_backend(
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     cx: &mut TestAppContext,
 ) {
     use crate::views::overlays::Overlay;
-    use gpui::Focusable;
+    use muxy_ui::runtime::Focusable;
 
     let (view, cx, _requests) = attached_composer(cx);
-    let button = gpui::Bounds::new(gpui::point(px(120.0), px(300.0)), size(px(20.0), px(20.0)));
+    let button = runtime::Bounds::new(
+        runtime::point(px(120.0), px(300.0)),
+        size(px(20.0), px(20.0)),
+    );
     let composer = view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, _| composer.sending = true);
@@ -270,14 +274,17 @@ fn the_app_drawn_composer_menu_opens_at_its_button_and_hands_the_keyboard_back(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_terminal(
     cx: &mut TestAppContext,
 ) {
     use crate::views::composer::menu::Command;
 
     let (view, cx, _requests) = attached_composer(cx);
-    let button = gpui::Bounds::new(gpui::point(px(120.0), px(300.0)), size(px(20.0), px(20.0)));
+    let button = runtime::Bounds::new(
+        runtime::point(px(120.0), px(300.0)),
+        size(px(20.0), px(20.0)),
+    );
     view.update(cx, |model, cx| {
         let composer = model.composer.view.clone().expect("composer");
         composer.update(cx, |composer, cx| {
@@ -313,7 +320,7 @@ fn a_floating_composer_closed_by_its_menu_row_leaves_the_keyboard_to_the_termina
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pinned_composer_keeps_its_saved_size_and_scales_with_the_interface(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_resize(size(px(2400.0), px(1600.0)));
@@ -347,7 +354,7 @@ fn a_pinned_composer_keeps_its_saved_size_and_scales_with_the_interface(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pinned_composer_leaves_room_for_the_workspace_in_a_small_window(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     let width = 640.0;
@@ -378,7 +385,7 @@ fn a_pinned_composer_leaves_room_for_the_workspace_in_a_small_window(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn enhancing_an_empty_or_whitespace_composer_stops_before_calling_a_cli(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     view.update(cx, |model, cx| {
@@ -405,7 +412,7 @@ fn enhancing_an_empty_or_whitespace_composer_stops_before_calling_a_cli(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_draft(
     cx: &mut TestAppContext,
 ) {
@@ -480,7 +487,7 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
     assert_eq!(composer_text(&view, cx), "fix the login bug");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn enhancing_rejects_a_second_request_while_one_is_running(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_input("fix the login bug");
@@ -501,7 +508,7 @@ fn enhancing_rejects_a_second_request_while_one_is_running(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn finishing_prompt_enhancement_previews_then_appends_or_discards_and_keeps_edits(
     cx: &mut TestAppContext,
 ) {
@@ -596,7 +603,7 @@ fn finishing_prompt_enhancement_previews_then_appends_or_discards_and_keeps_edit
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn finishing_prompt_enhancement_while_closed_restores_preview_on_reopen_and_replaces(
     cx: &mut TestAppContext,
 ) {
@@ -656,7 +663,7 @@ fn finishing_prompt_enhancement_while_closed_restores_preview_on_reopen_and_repl
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn replacing_with_an_enhanced_prompt_preserves_pasted_image_attachments(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     let mut png = Vec::new();
@@ -696,7 +703,7 @@ fn replacing_with_an_enhanced_prompt_preserves_pasted_image_attachments(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn submitting_the_composer_cancels_only_its_own_in_flight_prompt_enhancement(
     cx: &mut TestAppContext,
 ) {
@@ -760,7 +767,7 @@ fn submitting_the_composer_cancels_only_its_own_in_flight_prompt_enhancement(
     assert_eq!(composer_text(&view, cx), "");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn editing_the_draft_while_a_preview_is_open_dismisses_the_stale_preview(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_input("fix login");

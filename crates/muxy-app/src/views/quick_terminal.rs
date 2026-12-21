@@ -1,19 +1,23 @@
+use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::model::capabilities::service_error;
 use crate::views::terminal::pane::TerminalPane;
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Entity, FontWeight, InteractiveElement, IntoElement, ParentElement,
-    Render, Role, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, px,
-};
+use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, h_flex, v_flex};
+use muxy_ui::controls::{Glyph, IconButton};
+use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, EffectiveAppearance};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
-use muxy_ui::popover;
-use muxy_ui::quick_terminal::panel::{EffectiveAppearance, QuickTerminalConfiguration};
-use muxy_ui::quick_terminal::platform::PanelAdapter;
+use muxy_ui::runtime::{
+    self, AnyElement, App, Color, Context, Entity, FluentBuilder, FontWeight, IntoElement, Render,
+    Role, Subscription, WeakEntity, Window,
+};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
+use muxy_ui::{
+    Align, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
+    TextStyle,
+};
+use std::rc::Rc;
 use std::time::Duration;
 
 #[derive(Clone, Copy)]
@@ -24,9 +28,9 @@ pub(crate) enum BridgeAction {
 }
 
 pub(crate) struct QuickTerminalViewModel {
-    pub configuration: QuickTerminalConfiguration,
+    pub configuration: DropDownPanelConfiguration,
     pub appearance: EffectiveAppearance,
-    pub theme: Theme,
+    pub theme: Rc<Theme>,
     pub metrics: Metrics,
     pub status: String,
     pub shortcut: String,
@@ -42,15 +46,15 @@ enum MenuAction {
 }
 
 pub(crate) struct QuickTerminalView {
-    panel: Result<PanelAdapter, String>,
+    panel: Result<DropDownPanel, String>,
     owner: WeakEntity<AppModel>,
     terminal: Option<Entity<TerminalPane>>,
     model: QuickTerminalViewModel,
     visible: bool,
     pub(crate) confirm_close: bool,
     menu: Option<FlatMenu<MenuAction>>,
-    menu_focus: gpui::FocusHandle,
-    confirmation_focus: gpui::FocusHandle,
+    menu_focus: runtime::FocusHandle,
+    confirmation_focus: runtime::FocusHandle,
     _activation_subscription: Subscription,
     _bounds_subscription: Subscription,
 }
@@ -89,7 +93,8 @@ impl QuickTerminalView {
                 panel.forget_previous_focus();
             }
         });
-        let panel = PanelAdapter::configure(window);
+        let panel = DropDownPanel::configure(window)
+            .map_err(|error| service_error(Feature::QuickTerminal, error));
         let bounds_subscription = cx.observe_window_bounds(window, |view, _, _| {
             if let Ok(panel) = &view.panel {
                 panel.sync_bounds(view.visible);
@@ -154,7 +159,7 @@ impl QuickTerminalView {
 
     pub(crate) fn open_menu(
         &mut self,
-        position: gpui::Point<gpui::Pixels>,
+        position: runtime::Point<runtime::Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -216,9 +221,10 @@ impl Render for QuickTerminalView {
             terminal.update(cx, |pane, cx| pane.set_native_visible(visible, cx));
         }
         let menu = self.render_menu(window, cx);
+        let style = &muxy_ui::Style::new(self.model.theme.clone(), self.model.metrics);
         let accessibility_nodes = window
             .is_a11y_active()
-            .then(|| accessibility_nodes(&self.model.status))
+            .then(|| accessibility_nodes(style, &self.model.status))
             .into_iter()
             .flatten();
         let owner_settings = self.owner.clone();
@@ -235,12 +241,12 @@ impl Render for QuickTerminalView {
         let bridge_muted = theme.fg_alpha(0.58);
         let bridge_control = theme.fg_alpha(0.1);
         let ready = theme.diff_add;
-        let metrics = self.model.metrics;
-        v_flex()
+        Stack::new(style)
+            .direction(Direction::Column)
             .key_context(if self.confirm_close {
-                "QuickTerminalConfirmation"
+                crate::shortcuts::QUICK_TERMINAL_CONFIRMATION
             } else {
-                "QuickTerminal"
+                crate::shortcuts::QUICK_TERMINAL
             })
             .on_action(
                 cx.listener(|view, _: &crate::views::workspace::CloseTab, _, cx| {
@@ -355,106 +361,112 @@ impl Render for QuickTerminalView {
                 },
             ))
             .relative()
-            .size_full()
-            .overflow_hidden()
-            .rounded(metrics.scaled(20.0))
+            .fill()
+            .clip(true)
+            .radius(Radius::scaled(20.0))
             .child(
-                h_flex()
-                    .h(metrics.scaled(34.0))
-                    .flex_none()
-                    .gap(metrics.spacing4())
-                    .px(metrics.spacing5())
-                    .bg(bridge_background)
-                    .child(div().size(metrics.scaled(6.0)).rounded_full().bg(ready))
+                Stack::new(style)
+                    .align(Align::Center)
+                    .height(Length::scaled(34.0))
+                    .fixed()
+                    .gap(Space::S4)
+                    .padding_on(Sides::HORIZONTAL, Space::S5)
+                    .background(bridge_background)
                     .child(
-                        div()
-                            .text_size(metrics.font_body())
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(bridge_foreground)
+                        Stack::block(style)
+                            .size(Length::scaled(6.0))
+                            .radius(Radius::FULL)
+                            .background(ready),
+                    )
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
+                            .text_paint(bridge_foreground)
                             .child(tr!("Quick Terminal")),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .text_size(metrics.font_footnote())
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(bridge_muted)
+                        Stack::block(style)
+                            .flexible()
+                            .clip(true)
+                            .ellipsis()
+                            .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
+                            .text_paint(bridge_muted)
                             .child(status),
                     )
                     .child(bridge_header_button(
                         "quick-terminal-shortcut",
                         shortcut,
                         owner_shortcut,
-                        metrics,
+                        style,
                         bridge_foreground,
                         bridge_muted,
                         bridge_control,
                     ))
                     .child(
-                        IconButton::new(
+                        IconButton::glyph(
+                            style,
                             "quick-terminal-settings",
                             tr!("Settings"),
-                            Icon::Settings,
-                            metrics.icon_sm(),
-                            metrics.control_medium(),
-                            bridge_muted,
-                            bridge_foreground,
+                            Glyph::new(Icon::Settings, Length::ICON_SM)
+                                .colors(bridge_muted, bridge_foreground),
+                            Length::CONTROL_MEDIUM,
+                            None,
                         )
-                        .named(tr!("Open Quick Terminal settings"))
-                        .tooltip(&theme)
-                        .on_click(move |_, _, cx| {
+                        .label(tr!("Open Quick Terminal settings"))
+                        .on_accessible_click(move |_, _, cx| {
                             dispatch_bridge_action(&owner_settings, BridgeAction::OpenSettings, cx);
                         }),
                     )
                     .child(
-                        IconButton::new(
+                        IconButton::glyph(
+                            style,
                             "quick-terminal-pin",
                             if pinned { tr!("Unpin") } else { tr!("Pin") },
-                            Icon::Pin,
-                            metrics.icon_sm(),
-                            metrics.control_medium(),
-                            if pinned {
-                                bridge_foreground
-                            } else {
-                                bridge_muted
-                            },
-                            bridge_foreground,
+                            Glyph::new(Icon::Pin, Length::ICON_SM).colors(
+                                if pinned {
+                                    bridge_foreground
+                                } else {
+                                    bridge_muted
+                                },
+                                bridge_foreground,
+                            ),
+                            Length::CONTROL_MEDIUM,
+                            None,
                         )
-                        .named(if pinned {
+                        .label(if pinned {
                             tr!("Unpin Quick Terminal")
                         } else {
                             tr!("Pin Quick Terminal")
                         })
-                        .selected(pinned, bridge_control, metrics.radius_sm())
-                        .tooltip(&theme)
-                        .on_click(move |_, _, cx| {
+                        .selected(pinned)
+                        .when(pinned, |button| {
+                            button.background(bridge_control).radius(Radius::SM)
+                        })
+                        .on_accessible_click(move |_, _, cx| {
                             dispatch_bridge_action(&owner_pin, BridgeAction::TogglePin, cx);
                         }),
                     )
                     .child(
-                        IconButton::new(
+                        IconButton::glyph(
+                            style,
                             "quick-terminal-close",
                             tr!("Close"),
-                            Icon::X,
-                            metrics.icon_sm(),
-                            metrics.control_medium(),
-                            bridge_muted,
-                            bridge_foreground,
+                            Glyph::new(Icon::X, Length::ICON_SM)
+                                .colors(bridge_muted, bridge_foreground),
+                            Length::CONTROL_MEDIUM,
+                            None,
                         )
-                        .named(tr!("Close Quick Terminal"))
-                        .tooltip(&theme)
-                        .on_click(move |_, _, cx| {
+                        .label(tr!("Close Quick Terminal"))
+                        .on_accessible_click(move |_, _, cx| {
                             dispatch_bridge_action(&owner_close, BridgeAction::Close, cx);
                         }),
                     ),
             )
             .child(
-                div()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
+                Stack::block(style)
+                    .flexible()
+                    .min_height(Length::ZERO)
+                    .clip(true)
                     .children(terminal),
             )
             .children(accessibility_nodes)
@@ -463,8 +475,7 @@ impl Render for QuickTerminalView {
                 panel.child(confirmation_dialog(
                     &self.owner,
                     &self.confirmation_focus,
-                    &theme,
-                    metrics,
+                    style,
                     window,
                 ))
             })
@@ -475,30 +486,30 @@ fn bridge_header_button(
     id: &'static str,
     label: impl Into<String>,
     owner: WeakEntity<AppModel>,
-    metrics: Metrics,
-    foreground: gpui::Hsla,
-    muted: gpui::Hsla,
-    background: gpui::Hsla,
+    style: &muxy_ui::Style,
+    foreground: Color,
+    muted: Color,
+    background: Color,
 ) -> AnyElement {
     let label = label.into();
-    h_flex()
+    Stack::new(style)
+        .align(Align::Center)
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(tr!("Quick Terminal shortcut"))
-        .aria_value(label.clone())
-        .h(metrics.control_small())
-        .px(metrics.spacing4())
-        .rounded(metrics.radius_sm())
-        .cursor_pointer()
-        .bg(background)
-        .text_size(metrics.font_caption())
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(muted)
+        .label(tr!("Quick Terminal shortcut"))
+        .value_only(label.clone())
+        .height(style.metrics.control_small())
+        .padding_on(Sides::HORIZONTAL, Space::S4)
+        .radius(Radius::SM)
+        .cursor(Cursor::PointingHand)
+        .background(background)
+        .text_style(TextStyle::CAPTION.weight(FontWeight::MEDIUM))
+        .text_paint(muted)
         .hover(move |style| {
             let mut hover = foreground;
             hover.a = 0.16;
-            style.bg(hover).text_color(foreground)
+            style.background(hover).text_paint(foreground)
         })
         .on_click(move |_, _, cx| dispatch_bridge_action(&owner, BridgeAction::OpenSettings, cx))
         .child(label)
@@ -516,44 +527,44 @@ fn dispatch_bridge_action(owner: &WeakEntity<AppModel>, action: BridgeAction, cx
     });
 }
 
-fn accessibility_nodes(status: &str) -> impl Iterator<Item = gpui::Stateful<gpui::Div>> {
+fn accessibility_nodes(
+    style: &muxy_ui::Style,
+    status: &str,
+) -> impl Iterator<Item = Stack<Identified>> {
     [
-        div()
+        Stack::block(style)
             .id("quick-terminal")
             .role(Role::Group)
             .accessibility_id("quick-terminal")
-            .aria_label(tr!("Quick Terminal").to_string())
-            .aria_value(String::new())
+            .label(tr!("Quick Terminal").to_string())
+            .value_only(String::new())
             .absolute()
-            .inset_0(),
-        div()
+            .inset(Sides::ALL, Length::ZERO),
+        Stack::block(style)
             .id("quick-terminal-status")
             .role(Role::Status)
             .accessibility_id("quick-terminal-status")
-            .aria_label(tr!("Quick Terminal status").to_string())
-            .aria_value(status.to_owned())
+            .label(tr!("Quick Terminal status").to_string())
+            .value_only(status.to_owned())
             .absolute()
-            .inset_0(),
+            .inset(Sides::ALL, Length::ZERO),
     ]
     .into_iter()
 }
 
 fn confirmation_dialog(
     owner: &WeakEntity<AppModel>,
-    focus: &gpui::FocusHandle,
-    theme: &Theme,
-    metrics: Metrics,
+    focus: &runtime::FocusHandle,
+    style: &muxy_ui::Style,
     window: &Window,
 ) -> AnyElement {
-    let style = muxy_ui::controls::Style {
-        theme,
-        metrics: &metrics,
-    };
+    let metrics = style.metrics;
     let cancel_owner = owner.clone();
     let confirm_owner = owner.clone();
     let cancel_click = owner.clone();
     let confirm_click = owner.clone();
-    h_flex()
+    Stack::new(style)
+        .align(Align::Center)
         .track_focus(focus)
         .on_action(move |_: &muxy_ui::picker::Dismiss, _, cx| {
             resolve_confirmation(&cancel_owner, false, cx);
@@ -562,52 +573,58 @@ fn confirmation_dialog(
             resolve_confirmation(&confirm_owner, true, cx);
         })
         .absolute()
-        .inset_0()
-        .justify_center()
-        .occlude()
-        .bg(theme.backdrop)
+        .inset(Sides::ALL, Length::ZERO)
+        .justify(Justify::Center)
+        .occlude(true)
+        .background(Paint::Backdrop)
         .child(
-            popover::modal_card(
-                theme,
-                metrics,
-                window.viewport_size(),
-                "quick-terminal-confirmation",
-                tr!("Close active terminal?"),
-                metrics.scaled(420.0),
-            )
-            .child(
-                div()
-                    .text_size(metrics.font_title())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr!("Close active terminal?")),
-            )
-            .child(
-                div()
-                    .text_size(metrics.font_body())
-                    .text_color(theme.fg_muted)
-                    .child(accessibility::label(
-                        "quick-terminal-confirm-message",
-                        tr!("A process is still running in this terminal."),
-                    )),
-            )
-            .child(
-                div()
-                    .flex()
-                    .justify_end()
-                    .gap(metrics.spacing4())
-                    .child(muxy_ui::controls::button(
-                        style,
-                        "quick-terminal-confirm-cancel",
-                        muxy_ui::controls::Button::secondary(&tr!("Cancel")),
-                        move |_, _, cx| resolve_confirmation(&cancel_click, false, cx),
-                    ))
-                    .child(muxy_ui::controls::button(
-                        style,
-                        "quick-terminal-confirm-approve",
-                        muxy_ui::controls::Button::primary(&tr!("Close")),
-                        move |_, _, cx| resolve_confirmation(&confirm_click, true, cx),
-                    )),
-            ),
+            muxy_ui::popover::Popover::new(style)
+                .modal(
+                    window.viewport_size(),
+                    "quick-terminal-confirmation",
+                    tr!("Close active terminal?"),
+                    metrics.scaled(420.0),
+                )
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::TITLE.weight(FontWeight::SEMIBOLD))
+                        .child(tr!("Close active terminal?")),
+                )
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::BODY)
+                        .text_paint(Paint::FgMuted)
+                        .child(accessibility::label(
+                            "quick-terminal-confirm-message",
+                            tr!("A process is still running in this terminal."),
+                        )),
+                )
+                .child(
+                    Stack::new(style)
+                        .justify(Justify::End)
+                        .gap(Space::S4)
+                        .child(
+                            muxy_ui::controls::Button::new(
+                                style,
+                                "settings-button-quick-terminal-confirm-cancel",
+                                &tr!("Cancel"),
+                            )
+                            .on_activate(move |_, _, cx| {
+                                resolve_confirmation(&cancel_click, false, cx);
+                            }),
+                        )
+                        .child(
+                            muxy_ui::controls::Button::new(
+                                style,
+                                "settings-button-quick-terminal-confirm-approve",
+                                &tr!("Close"),
+                            )
+                            .kind(muxy_ui::controls::ButtonKind::Primary)
+                            .on_activate(move |_, _, cx| {
+                                resolve_confirmation(&confirm_click, true, cx);
+                            }),
+                        ),
+                ),
         )
         .into_any_element()
 }
@@ -678,8 +695,8 @@ mod tests {
     use super::hide_for_activation_change;
 
     #[cfg(target_os = "macos")]
-    #[gpui::test]
-    fn accessibility_clients_read_the_panel_status(cx: &mut gpui::TestAppContext) {
+    #[muxy_ui::test]
+    fn accessibility_clients_read_the_panel_status(cx: &mut muxy_ui::runtime::TestAppContext) {
         use crate::model::tests::{accessibility_tree, connect_local, launch, stub_boot};
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
         let (model, cx) = launch(boot, cx);
@@ -690,7 +707,7 @@ mod tests {
         });
         cx.run_until_parked();
         let panel = model.read_with(cx, |model, _| model.quick.panel.unwrap());
-        let mut panel_cx = gpui::VisualTestContext::from_window(panel.into(), cx);
+        let mut panel_cx = muxy_ui::runtime::VisualTestContext::from_window(panel.into(), cx);
         panel_cx.simulate_accessibility_activation();
         let mut status = || {
             let tree = accessibility_tree(&mut panel_cx);

@@ -1,6 +1,6 @@
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_client::{Backoff, RemoteReason};
+use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::after;
 
 use super::{AppModel, ConnectionState, Quitting};

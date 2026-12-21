@@ -1,14 +1,16 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, CursorStyle, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px, svg,
-};
 use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, App, Color, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Role,
+    SharedString, Window, px,
+};
+use muxy_ui::{
+    Align, ClickInfo, Cursor, Justify, Length, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+};
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 #[derive(Clone, Copy)]
@@ -39,7 +41,7 @@ struct Action {
     perform: Perform,
 }
 
-pub(super) fn colors(pane: PaneId, model: &AppModel, cx: &App) -> (Hsla, Hsla) {
+pub(super) fn colors(pane: PaneId, model: &AppModel, cx: &App) -> (Color, Color) {
     model.terminal(&pane).map_or_else(
         || (model.theme.bg, model.theme.fg),
         |terminal| terminal.view.read(cx).header_colors(),
@@ -69,73 +71,62 @@ pub(super) fn header(
         + edges.trailing
         + m.control_small() * f32::from(count)
         + m.spacing2() * f32::from(count.saturating_sub(1));
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(format!("pane-header-{id}")))
-        .debug_selector(move || format!("pane-header-{id}"))
-        .flex_none()
-        .gap(m.spacing3())
+        .test_selector(move || format!("pane-header-{id}"))
+        .fixed()
+        .gap(Space::S3)
         .relative()
-        .min_w(px(0.0))
-        .overflow_hidden()
-        .h(m.title_bar_height())
-        .pl(m.spacing6() + edges.leading)
-        .pr(if active {
-            shown
-        } else {
-            m.spacing4() + edges.trailing
-        })
-        .group_hover(group.clone(), move |style| style.pr(shown))
-        .bg(background)
-        .when(zoomed, |header| {
-            header.rounded_t((m.radius_lg() - px(1.0)).max(px(0.0)))
-        })
-        .text_size(m.font_emphasis())
-        .text_color(foreground)
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
-                model.focus_pane(id, cx);
-                model.focus_active(window, cx);
-                if let Some(carried) = edges.carries
-                    && event.click_count == 1
-                {
-                    model.begin_tab_window_move(carried, window);
-                } else if let Some(float) = edges.floats {
-                    model.enter_float(float, cx);
-                    model.begin_floating_drag(
-                        &crate::model::tab_windows::floating::panel(float),
-                        None,
-                        event.position,
-                        window,
-                        cx,
-                    );
-                    window.prevent_default();
-                    cx.stop_propagation();
-                }
-            }),
+        .min_width(Length::ZERO)
+        .clip(true)
+        .height(m.title_bar_height())
+        .padding_on(
+            Sides::LEFT,
+            Space::px(f32::from(m.spacing6() + edges.leading)),
         )
-        .on_mouse_down(MouseButton::Right, open_menu(id, cx))
+        .padding_on(
+            Sides::RIGHT,
+            Space::px(f32::from(if active {
+                shown
+            } else {
+                m.spacing4() + edges.trailing
+            })),
+        )
+        .group_hover(group.clone(), move |style| {
+            style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
+        })
+        .background(background)
+        .when(zoomed, |header| {
+            header.radius_on(
+                Sides::TOP,
+                Radius::px(f32::from((m.radius_lg() - px(1.0)).max(px(0.0)))),
+            )
+        })
+        .text_style(TextStyle::EMPHASIS)
+        .text_paint(foreground)
+        .on_press(MouseButton::Left, press_header(id, edges, cx))
+        .on_press(MouseButton::Right, open_menu(id, cx))
         .when(edges.carries.is_some(), |header| {
-            header.on_click(cx.listener(|_, event: &gpui::ClickEvent, window, _| {
-                if event.click_count() == 2 {
+            header.on_click(cx.listener(|_, event: &ClickInfo, window, _| {
+                if event.click_count == 2 {
                     window.zoom_window();
                 }
             }))
         })
         .child(handle(pane, tab, bell, foreground, model, cx))
         .child(
-            div()
-                .debug_selector(move || format!("pane-header-actions-{id}"))
+            Stack::new(&model.style())
+                .test_selector(move || format!("pane-header-actions-{id}"))
                 .absolute()
                 .top(((m.title_bar_height() - m.control_small()) / 2.0).max(px(0.0)))
                 .left(m.spacing6() + edges.leading)
                 .right(m.spacing4() + edges.trailing)
-                .h(m.control_small())
-                .overflow_hidden()
-                .flex()
-                .flex_row_reverse()
-                .flex_wrap()
-                .gap(m.spacing2())
+                .height(m.control_small())
+                .clip(true)
+                .direction(muxy_ui::Direction::RowReverse)
+                .wrap(true)
+                .gap(Space::S2)
                 .opacity(if active { 1.0 } else { 0.0 })
                 .group_hover(group, |style| style.opacity(1.0))
                 .children(
@@ -148,11 +139,38 @@ pub(super) fn header(
         .into_any_element()
 }
 
+fn press_header(
+    id: PaneId,
+    edges: crate::model::tab_windows::HeaderEdges,
+    cx: &Context<AppModel>,
+) -> impl Fn(&PressInfo, &mut Window, &mut App) + 'static {
+    cx.listener(move |model, event: &PressInfo, window, cx| {
+        model.focus_pane(id, cx);
+        model.focus_active(window, cx);
+        if let Some(carried) = edges.carries
+            && event.click_count == 1
+        {
+            model.begin_tab_window_move(carried, window);
+        } else if let Some(float) = edges.floats {
+            model.enter_float(float, cx);
+            model.begin_floating_drag(
+                &crate::model::tab_windows::floating::panel(float),
+                None,
+                event.position,
+                window,
+                cx,
+            );
+            window.prevent_default();
+            cx.stop_propagation();
+        }
+    })
+}
+
 fn open_menu(
     id: PaneId,
     cx: &Context<AppModel>,
-) -> impl Fn(&gpui::MouseDownEvent, &mut Window, &mut App) + 'static {
-    cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+) -> impl Fn(&PressInfo, &mut Window, &mut App) + 'static {
+    cx.listener(move |model, event: &PressInfo, window, cx| {
         cx.stop_propagation();
         model.focus_pane(id, cx);
         model.focus_active(window, cx);
@@ -171,7 +189,7 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
-    foreground: Hsla,
+    foreground: Color,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
@@ -183,23 +201,24 @@ fn handle(
     let hover = foreground.opacity(0.08);
     let title = title(pane, model, cx);
     let directory = directory(pane, &title, model, cx);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(group.clone())
-        .debug_selector(move || format!("pane-handle-{id}"))
+        .test_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
-        .flex_shrink(1.)
-        .gap(m.spacing3())
-        .min_w(px(0.0))
-        .overflow_hidden()
-        .h(m.control_medium())
-        .ml(-m.spacing3())
-        .px(m.spacing3())
-        .rounded(m.radius_md())
+        .shrink(1.)
+        .gap(Space::S3)
+        .min_width(Length::ZERO)
+        .clip(true)
+        .height(m.control_medium())
+        .margin(Sides::LEFT, -m.spacing3())
+        .padding_on(Sides::HORIZONTAL, Space::S3)
+        .radius(Radius::MD)
         .when(movable, |handle| {
             handle
                 .cursor(CursorStyle::OpenHand)
-                .hover(move |style| style.bg(hover))
-                .on_mouse_down(
+                .hover(move |style| style.background(hover))
+                .on_press(
                     MouseButton::Left,
                     cx.listener(move |model, event, window, cx| {
                         model.begin_pane_handle_drag(id, event, window, cx);
@@ -207,14 +226,14 @@ fn handle(
                 )
         })
         .child(
-            h_flex()
+            Stack::new(&model.style())
+                .align(Align::Center)
                 .relative()
-                .flex_none()
-                .justify_center()
+                .fixed()
+                .justify(Justify::Center)
                 .size(size)
                 .child(
-                    div()
-                        .flex()
+                    Stack::new(&model.style())
                         .when(movable, |glyph| {
                             glyph.group_hover(group.clone(), |style| style.opacity(0.0))
                         })
@@ -222,13 +241,12 @@ fn handle(
                 )
                 .when(movable, |glyph| {
                     glyph.child(
-                        svg()
-                            .debug_selector(move || format!("pane-move-{id}"))
-                            .absolute()
-                            .inset_0()
-                            .path(Icon::Move.path())
+                        muxy_ui::Image::icon(&model.style(), Icon::Move, foreground)
                             .size(size)
-                            .text_color(foreground)
+                            .into_element()
+                            .test_selector(move || format!("pane-move-{id}"))
+                            .absolute()
+                            .inset(Sides::ALL, Length::ZERO)
                             .opacity(0.0)
                             .group_hover(group, |style| style.opacity(1.0)),
                     )
@@ -236,24 +254,21 @@ fn handle(
         )
         .child({
             let selector = format!("pane-title-{id}-{title}");
-            div()
-                .debug_selector(move || selector.clone())
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .test_selector(move || selector.clone())
+                .min_width(Length::ZERO)
                 .truncate()
                 .child(title)
         })
         .when_some(directory, |handle, directory| {
             let selector = format!("pane-directory-{id}-{directory}");
             handle.child(
-                div()
-                    .debug_selector(move || selector.clone())
-                    .min_w(px(0.0))
-                    .map(|mut path| {
-                        path.style().flex_shrink = Some(1000.0);
-                        path
-                    })
+                Stack::block(&model.style())
+                    .test_selector(move || selector.clone())
+                    .min_width(Length::ZERO)
+                    .shrink(1000.0)
                     .truncate()
-                    .text_color(foreground.opacity(0.55))
+                    .text_paint(foreground.opacity(0.55))
                     .child(directory),
             )
         })
@@ -276,7 +291,7 @@ fn title(pane: &Pane, model: &AppModel, cx: &App) -> String {
         .unwrap_or_else(|| model.pane_title(pane, cx).to_owned())
 }
 
-fn glyph(pane: &Pane, bell: bool, foreground: Hsla, model: &AppModel, cx: &App) -> AnyElement {
+fn glyph(pane: &Pane, bell: bool, foreground: Color, model: &AppModel, cx: &App) -> AnyElement {
     let size = model.metrics.scaled(13.0);
     if let Some(page) = model.page_glyph(pane, size, foreground, cx) {
         return page;
@@ -412,7 +427,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
 fn button(
     id: PaneId,
     action: Action,
-    foreground: Hsla,
+    foreground: Color,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
@@ -424,32 +439,28 @@ fn button(
     let name = action.name;
     let perform = action.perform;
     let hover = foreground.opacity(0.12);
-    super::super::titlebar::with_tooltip(
-        h_flex()
-            .id(SharedString::from(format!("pane-{name}-{id}")))
-            .debug_selector(move || format!("pane-{name}-{id}"))
-            .role(Role::Button)
-            .aria_label(action.label)
-            .flex_none()
-            .justify_center()
-            .size(m.control_small())
-            .rounded(m.radius_sm())
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(move |model, _, window: &mut Window, cx| {
-                cx.stop_propagation();
-                perform.run(model, id, cx);
-                model.focus_active(window, cx);
-            }))
-            .child(
-                svg()
-                    .path(action.icon.path())
-                    .size(m.icon_md())
-                    .text_color(foreground.opacity(0.55)),
-            ),
-        tooltip,
-        model,
-    )
-    .into_any_element()
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .id(SharedString::from(format!("pane-{name}-{id}")))
+        .test_selector(move || format!("pane-{name}-{id}"))
+        .role(Role::Button)
+        .label(action.label)
+        .fixed()
+        .justify(Justify::Center)
+        .size(m.control_small())
+        .radius(Radius::SM)
+        .cursor(Cursor::PointingHand)
+        .hover(move |style| style.background(hover))
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_click(cx.listener(move |model, _, window: &mut Window, cx| {
+            cx.stop_propagation();
+            perform.run(model, id, cx);
+            model.focus_active(window, cx);
+        }))
+        .child(
+            muxy_ui::Image::icon(&model.style(), action.icon, foreground.opacity(0.55))
+                .size(m.icon_md()),
+        )
+        .tooltip(tooltip)
+        .into_any_element()
 }

@@ -6,7 +6,6 @@ use std::rc::Rc;
 use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
 use gpui::{Bounds, CursorStyle, Pixels, Rgba, Window};
-use muxy_core::worker::WorkerPool;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{
@@ -26,14 +25,14 @@ use objc2_web_kit::{
 };
 
 use super::host::{Host, Signal};
-use super::{AssetResult, Event, Pointer, assets, assets::Source, rules};
-use crate::tr;
-use muxy_core::capability::Capability;
+use super::{AssetResult, Event, Failure, Pointer, assets, assets::Source, rules};
+use crate::worker::WorkerPool;
+use crate::{ServiceError, Support, tr};
 use std::path::Path;
 
-pub const CAPABILITY: Capability = Capability::Supported;
+pub const CAPABILITY: Support<Failure> = Ok(());
 pub(super) const DRAWN_BY_APP: bool = false;
-pub(super) fn probe() -> Capability {
+pub(super) fn probe() -> Support<Failure> {
     CAPABILITY
 }
 pub(super) fn set_data_directory(_directory: &Path) {}
@@ -78,7 +77,12 @@ fn reject(reply: &DynBlock<dyn Fn(*mut AnyObject, *mut NSString)>, error: &str) 
 }
 
 fn own_url(url: &NSURL, owner: &str) -> bool {
-    rules::owns(&part(url.scheme()), &part(url.host()), owner)
+    rules::owns(
+        rules::scheme(),
+        &part(url.scheme()),
+        &part(url.host()),
+        owner,
+    )
 }
 
 fn part(text: Option<Retained<NSString>>) -> String {
@@ -88,7 +92,7 @@ fn part(text: Option<Retained<NSString>>) -> String {
 define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "MuxyWebviewDelegate"]
+    #[name = "MuxyUIWebviewDelegate"]
     #[ivars = State]
     #[derive(Debug)]
     struct Delegate;
@@ -156,6 +160,7 @@ define_class!(
         ) {
             let allowed = unsafe { action.request() }.URL().is_some_and(|url| {
                 rules::may_navigate(
+                    rules::scheme(),
                     &part(url.scheme()),
                     &part(url.host()),
                     &self.ivars().source.owner,
@@ -256,7 +261,7 @@ define_class!(
 
 fn fail_asset(task: &ProtocolObject<dyn WKURLSchemeTask>) {
     let error = unsafe {
-        NSError::errorWithDomain_code_userInfo(&NSString::from_str("MuxyWebviewAsset"), 1, None)
+        NSError::errorWithDomain_code_userInfo(&NSString::from_str("MuxyUIWebviewAsset"), 1, None)
     };
     unsafe {
         task.didFailWithError(&error);
@@ -277,7 +282,7 @@ impl NativeWebview {
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
         let url = source.entry_url().map_err(|error| error.to_string())?;
         let mtm = MainThreadMarker::new().ok_or("webview must be created on the main thread")?;
         let parent = crate::appkit::gpui_view(window)?;
@@ -298,12 +303,12 @@ impl NativeWebview {
         unsafe {
             configuration.setURLSchemeHandler_forURLScheme(
                 Some(ProtocolObject::from_ref(&*delegate)),
-                &NSString::from_str("muxy-ext"),
+                &NSString::from_str(rules::scheme()),
             );
             controller.addScriptMessageHandlerWithReply_contentWorld_name(
                 ProtocolObject::from_ref(&*delegate),
                 &WKContentWorld::pageWorld(mtm),
-                &NSString::from_str(rules::HANDLER),
+                &NSString::from_str(rules::handler()),
             );
         }
         install_script(&controller, script, mtm);
@@ -589,7 +594,7 @@ fn asset_response(
             &*NSString::from_str(content_type),
             &*NSString::from_str(&length.to_string()),
             &*NSString::from_str("no-store"),
-            &*NSString::from_str(rules::CONTENT_SECURITY_POLICY),
+            &*NSString::from_str(&rules::content_security_policy(rules::scheme())),
         ],
     );
     objc2_foundation::NSHTTPURLResponse::initWithURL_statusCode_HTTPVersion_headerFields(

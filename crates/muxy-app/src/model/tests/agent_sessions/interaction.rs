@@ -1,5 +1,5 @@
 use super::*;
-use gpui::Focusable;
+use muxy_ui::runtime::Focusable;
 use std::time::{Duration, SystemTime};
 
 fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<AppModel>) {
@@ -19,7 +19,7 @@ fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<
     model.filter_agent_sessions(cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let state = state_with_project();
@@ -75,7 +75,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
@@ -140,7 +140,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());

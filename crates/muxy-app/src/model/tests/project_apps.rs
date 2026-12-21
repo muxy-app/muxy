@@ -35,7 +35,7 @@ fn launched(launches: &mpsc::Receiver<(PathBuf, String)>) -> (PathBuf, String) {
         .expect("the project opened")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let project = state
@@ -116,7 +116,7 @@ fn the_control_opens_the_project_in_the_chosen_app_and_remembers_it(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn projects_on_other_computers_have_no_open_in_ide_control(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let server = ServerId::new();
@@ -140,7 +140,7 @@ fn projects_on_other_computers_have_no_open_in_ide_control(cx: &mut TestAppConte
     assert!(launches.try_recv().is_err());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let project = state
@@ -181,7 +181,7 @@ fn a_choice_that_cannot_be_saved_still_opens_and_says_so(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 async fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let project = state
@@ -238,7 +238,7 @@ async fn a_failed_launch_forgets_editors_that_were_uninstalled(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hiding_the_control_is_saved_and_keeps_the_shortcut_working(cx: &mut TestAppContext) {
     let mut state = AppState::bootstrap().expect("state");
     let project = state

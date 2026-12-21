@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use async_channel::Receiver;
 #[cfg(any(test, feature = "test-support"))]
 use async_channel::Sender;
-#[cfg(any(test, feature = "test-support"))]
-use muxy_core::sync::Unpoison;
 
+#[cfg(any(test, feature = "test-support"))]
+use crate::sync::Unpoison;
 #[cfg(target_os = "macos")]
 use macos::Service;
 

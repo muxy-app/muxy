@@ -35,7 +35,7 @@ fn listed(path: &std::path::Path) -> Vec<ServerEntry> {
     Settings::load(path).expect("settings").servers
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let mut state = state_with_project();
@@ -93,7 +93,7 @@ fn a_saved_remote_connects_and_refreshes_the_sidebar_without_opening_tabs(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
     cx: &mut TestAppContext,
 ) {
@@ -140,7 +140,7 @@ fn remote_catalogs_use_the_cached_local_identity_after_local_startup_fails(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppContext) {
     let (alias, remote) = (ServerId::new(), ServerId::new());
     let mut state = AppState::bootstrap().expect("state");
@@ -229,7 +229,7 @@ fn local_recovery_reclaims_its_alias_after_a_catalog_timeout(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
     let alias = ServerId::new();
     let mut state = AppState::bootstrap().expect("state");
@@ -294,7 +294,7 @@ fn a_failed_local_adoption_keeps_the_alias_connected(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
     cx: &mut TestAppContext,
 ) {
@@ -337,7 +337,7 @@ fn a_remote_alias_cannot_claim_the_replaced_local_servers_identity_on_launch(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     cx: &mut TestAppContext,
 ) {
@@ -430,7 +430,7 @@ fn remote_devices_are_added_edited_and_forgotten_in_settings_and_the_runtime(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (boot, local_work, remotes) = boot_with(vec![entry(remote, "box")]);
@@ -495,7 +495,7 @@ fn the_status_bar_shows_and_restarts_the_current_projects_server(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn saving_a_device_also_takes_in_devices_edited_by_hand(cx: &mut TestAppContext) {
     let (boot, _, remotes) = boot_with(vec![]);
     let path = boot.state_path.with_file_name("settings.toml");
@@ -544,7 +544,7 @@ fn saving_a_device_also_takes_in_devices_edited_by_hand(cx: &mut TestAppContext)
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_server_control_stays_on_this_computer_while_a_remote_project_is_open(
     cx: &mut TestAppContext,
 ) {
@@ -636,7 +636,7 @@ fn short_socket() -> (tempfile::TempDir, PathBuf) {
     (directory, socket)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let remote = ServerId::new();
@@ -688,7 +688,7 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     assert_eq!(connects, 1, "only the typed password connected");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let remote = ServerId::new();
@@ -737,7 +737,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_key_file_or_login_reconnects_through_a_new_worker(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (boot, _, remotes) = boot_with(vec![]);

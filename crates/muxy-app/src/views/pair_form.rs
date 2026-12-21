@@ -1,17 +1,14 @@
-use gpui::{
-    AnyElement, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Window, div,
-};
 use muxy_app_core::ServerId;
-use muxy_ui::components::h_flex;
-use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{labeled, message};
-use muxy_ui::l10n::tr_key;
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, Entity, Focusable, IntoElement, Subscription, Window,
+};
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
+use muxy_ui::{Align, Sides, Space, Spacer, Stack, controls};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
+use crate::l10n::{tr, tr_key};
 use crate::model::{AppModel, PairingForm};
 
 pub(crate) struct PairForm {
@@ -24,7 +21,7 @@ pub(crate) struct PairForm {
 }
 
 impl PairForm {
-    fn submitted(&self, cx: &gpui::App) -> PairingForm {
+    fn submitted(&self, cx: &runtime::App) -> PairingForm {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         PairingForm {
             link: text(&self.link),
@@ -139,9 +136,8 @@ fn render(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     let editing = form.server.is_some();
     let pairing = model.pairing_running();
@@ -172,46 +168,30 @@ fn render(
     };
     let card = form::modal(model, window, "pair-form", heading);
     form::traversal(card, model, cx)
-        .child(labeled(
-            style,
-            &tr!("Pairing Link"),
-            text("pair-link", &form.link),
-        ))
-        .child(labeled(style, &tr!("Name"), text("pair-name", &form.name)))
-        .child(labeled(
-            style,
-            &tr!("Group"),
-            text("pair-group", &form.group),
-        ))
-        .child(message(
-            style,
-            "pair-form-status",
-            status,
-            color,
-            form.error.is_some(),
-        ))
+        .child(Form::new(style).labeled(&tr!("Pairing Link"), text("pair-link", &form.link)))
+        .child(Form::new(style).labeled(&tr!("Name"), text("pair-name", &form.name)))
+        .child(Form::new(style).labeled(&tr!("Group"), text("pair-group", &form.group)))
+        .child(Form::new(style).message("pair-form-status", status, color, form.error.is_some()))
         .child(
-            h_flex()
-                .gap(m.spacing3())
-                .pt(m.spacing3())
-                .child(div().flex_1())
-                .child(controls::button(
-                    style,
-                    "pair-cancel",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                ))
+            Stack::new(style)
+                .align(Align::Center)
+                .gap(Space::S3)
+                .padding_on(Sides::TOP, Space::S3)
+                .child(Spacer::new(style))
                 .child(
-                    controls::button(
+                    controls::Button::new(style, "settings-button-pair-cancel", &tr!("Cancel"))
+                        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+                )
+                .child(
+                    controls::Button::new(
                         style,
-                        "pair-submit",
-                        controls::Button::primary(
-                            &(if editing { tr!("Save") } else { tr!("Pair") }),
-                        )
-                        .enabled(ready && !pairing),
-                        cx.listener(|model, _, _, cx| model.submit_pair_form(cx)),
+                        "settings-button-pair-submit",
+                        &(if editing { tr!("Save") } else { tr!("Pair") }),
                     )
-                    .debug_selector(|| "pair-submit".into()),
+                    .kind(controls::ButtonKind::Primary)
+                    .enabled(ready && !pairing)
+                    .on_activate(cx.listener(|model, _, _, cx| model.submit_pair_form(cx)))
+                    .test_selector(|| "pair-submit".into()),
                 ),
         )
         .into_any_element()

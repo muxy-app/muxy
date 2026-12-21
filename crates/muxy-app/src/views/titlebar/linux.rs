@@ -1,12 +1,13 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, ClickEvent, Decorations, Div, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, svg,
-};
-use muxy_ui::components::h_flex;
+use crate::l10n::tr;
 use muxy_ui::icon::Icon;
-use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, App, Decorations, FluentBuilder, IntoElement, MouseButton, Role, SharedString,
+    Window,
+};
+use muxy_ui::theme::Metrics;
+use muxy_ui::{
+    Align, ClickInfo, Cursor, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
+};
 
 const BUTTON_SIZE: f32 = 24.0;
 const BUTTON_GAP: f32 = 4.0;
@@ -29,32 +30,31 @@ pub(in crate::views) fn controls_width(window: &Window, metrics: Metrics) -> f32
 
 pub(in crate::views) fn controls(
     window: &Window,
-    theme: &Theme,
-    metrics: Metrics,
-    close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Option<Stateful<Div>> {
+    style: &muxy_ui::Style,
+    close: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
+) -> Option<Stack<Identified>> {
     if !matches!(window.window_decorations(), Decorations::Client { .. }) {
         return None;
     }
     let capabilities = window.window_controls();
     Some(
-        h_flex()
+        Stack::new(style)
+            .align(Align::Center)
             .id("window-controls")
-            .debug_selector(|| "window-controls".into())
-            .flex_none()
-            .h_full()
-            .gap(metrics.scaled(BUTTON_GAP))
-            .ml(metrics.scaled(GROUP_MARGIN))
-            .px(metrics.scaled(GROUP_PADDING))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .test_selector(|| "window-controls".into())
+            .fixed()
+            .height(Length::FULL)
+            .gap(Space::scaled(BUTTON_GAP))
+            .margin(Sides::LEFT, Length::scaled(GROUP_MARGIN))
+            .padding_on(Sides::HORIZONTAL, Space::scaled(GROUP_PADDING))
+            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_press(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .when(capabilities.minimize, |controls| {
                 controls.child(button(
                     "window-minimize",
                     tr!("Minimize"),
                     Icon::Minus,
-                    theme,
-                    metrics,
+                    style,
                     |_, window, _| window.minimize_window(),
                 ))
             })
@@ -71,8 +71,7 @@ pub(in crate::views) fn controls(
                     } else {
                         Icon::Square
                     },
-                    theme,
-                    metrics,
+                    style,
                     |_, window, _| window.zoom_window(),
                 ))
             })
@@ -80,8 +79,7 @@ pub(in crate::views) fn controls(
                 "window-close",
                 tr!("Close Window"),
                 Icon::X,
-                theme,
-                metrics,
+                style,
                 close,
             )),
     )
@@ -91,38 +89,35 @@ fn button(
     id: &'static str,
     label: SharedString,
     icon: Icon,
-    theme: &Theme,
-    metrics: Metrics,
-    action: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    style: &muxy_ui::Style,
+    action: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> AnyElement {
+    let theme = &style.theme;
     let foreground = theme.fg;
-    h_flex()
+    Stack::new(style)
+        .align(Align::Center)
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(label.clone())
+        .label(label.clone())
         .group(id)
-        .debug_selector(move || id.into())
-        .flex_none()
-        .justify_center()
-        .size(metrics.scaled(BUTTON_SIZE))
-        .rounded_full()
-        .hover(|style| style.bg(theme.hover))
-        .cursor_pointer()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .test_selector(move || id.into())
+        .fixed()
+        .justify(Justify::Center)
+        .size(Length::scaled(BUTTON_SIZE))
+        .radius(Radius::FULL)
+        .hover(|style| style.background(Paint::Hover))
+        .cursor(Cursor::PointingHand)
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_press(MouseButton::Right, |_, _, cx| cx.stop_propagation())
         .on_click(move |event, window, cx| {
             cx.stop_propagation();
             action(event, window, cx);
         })
-        .tooltip(muxy_ui::components::tooltip(label, theme))
+        .tooltip(label)
         .child(
-            svg()
-                .path(icon.path())
-                .size(metrics.scaled(16.0))
-                .flex_none()
-                .text_color(theme.fg_muted)
-                .group_hover(id, |style| style.text_color(foreground)),
+            muxy_ui::components::IconGlyph::new(icon, style.metrics.scaled(16.0), theme.fg_muted)
+                .hover_in_group(id, foreground),
         )
         .into_any_element()
 }

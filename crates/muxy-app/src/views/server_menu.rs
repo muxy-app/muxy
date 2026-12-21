@@ -1,9 +1,9 @@
-use gpui::{Context, Pixels, Point, SharedString, Window};
 use muxy_app_core::ServerId;
-use muxy_ui::tr;
+use muxy_ui::runtime::{Context, Pixels, Point, SharedString, Window};
 
 use super::menu::{Command, Item};
 use super::overlays::Overlay;
+use crate::l10n::tr;
 use crate::model::{AppModel, RemoteServer, ServerStatus};
 
 #[derive(Clone, Copy, Debug)]

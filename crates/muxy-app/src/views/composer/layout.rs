@@ -1,21 +1,21 @@
 use super::{Close, Composer, ComposerEvent, Insert, Submit};
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, FontWeight, MouseButton, Pixels, Point, Size, size};
-use gpui::{
-    Context, InteractiveElement, IntoElement, ParentElement, Role, StatefulInteractiveElement,
-    Styled, Window, div, px,
-};
+use crate::l10n::{tr, tr_key, translate};
 use muxy_app_core::settings::{ComposerPosition, ComposerPresentation};
-use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    self, AnyElement, FluentBuilder, FontWeight, MouseButton, Pixels, Point, Size, size,
+};
+use muxy_ui::runtime::{Context, IntoElement, Role, Window, px};
+use muxy_ui::{
+    Align, BorderWidth, Cursor, Direction, Justify, Length, LiveRegion, Paint, PressInfo, Radius,
+    Sides, Space, Spacer, Stack, TextStyle,
+};
 use muxy_ui::{
     accessibility,
-    components::{ButtonInteraction, IconGlyph},
+    components::IconGlyph,
     controls::{self, Style},
-    drag::{Pointer, drag_tracker},
+    drag::Pointer,
     icon::Icon,
-    l10n::{tr_key, translate},
     panel::{PanelAction, PanelChrome, PanelControl, PanelFrame, PanelStyle},
-    tr,
 };
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -48,6 +48,10 @@ struct GlyphButton {
 }
 
 impl Composer {
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
+    }
+
     pub(crate) fn floating_size(&self, available: Size<Pixels>) -> Size<Pixels> {
         let m = self.metrics;
         let desired = if self.settings.expanded {
@@ -93,40 +97,39 @@ impl Composer {
         if !enabled {
             color = theme.fg_dim;
         }
-        h_flex()
+        Stack::new(&self.style())
+            .align(Align::Center)
             .id(id)
             .group(id)
-            .debug_selector(move || id.into())
+            .test_selector(move || id.into())
             .role(Role::Button)
             .accessibility_id(id)
-            .aria_label(translate(label))
-            .aria_disabled(!enabled)
-            .flex_none()
-            .justify_center()
+            .label(translate(label))
+            .disabled(!enabled)
+            .fixed()
+            .justify(Justify::Center)
             .size(box_size)
-            .when(id == "composer-more", |button| button.w(m.control_small()))
+            .when(id == "composer-more", |button| {
+                button.width(m.control_small())
+            })
             .when(id == "composer-more", |button| {
                 let anchor = self.menu_anchor.clone();
                 button.relative().child(
-                    gpui::canvas(move |bounds, _, _| anchor.set(bounds), |_, (), _, _| {})
-                        .absolute()
-                        .size_full(),
+                    muxy_ui::Measure::new(&self.style(), move |bounds| anchor.set(bounds))
+                        .into_element()
+                        .inset(Sides::ALL, Length::auto())
+                        .fill(),
                 )
             })
-            .rounded(m.radius_xl())
+            .radius(Radius::XL)
             .child(IconGlyph::new(icon, glyph_size, color))
-            .tooltip(muxy_ui::components::tooltip(
-                if id == "composer-close" {
-                    muxy_ui::shortcuts::tooltip_text(translate(label), &Close, cx)
-                } else {
-                    translate(label)
-                },
-                &theme,
-            ))
+            .tooltip(if id == "composer-close" {
+                muxy_ui::shortcuts::tooltip_text(translate(label), &Close, cx)
+            } else {
+                translate(label)
+            })
             .when(enabled, |button| {
-                button.button_interaction(
-                    cx.listener(move |view, _, window, cx| action(view, window, cx)),
-                )
+                button.on_activate(cx.listener(move |view, _, window, cx| action(view, window, cx)))
             })
             .into_any_element()
     }
@@ -249,35 +252,34 @@ impl Composer {
     }
 
     fn metadata(&self, cx: &mut Context<Self>) -> AnyElement {
-        let m = self.metrics;
-        h_flex()
-            .flex_none()
-            .gap(m.spacing3())
-            .h(m.scaled(22.0))
+        Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
+            .height(Length::scaled(22.0))
             .child(
-                div()
-                    .size(m.scaled(6.0))
-                    .rounded_full()
-                    .bg(self.theme.diff_add)
-                    .flex_none(),
+                Stack::block(&self.style())
+                    .size(Length::scaled(6.0))
+                    .radius(Radius::FULL)
+                    .background(Paint::DiffAdd)
+                    .fixed(),
             )
             .child(
-                div()
-                    .min_w_0()
+                Stack::block(&self.style())
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(m.font_caption())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(self.theme.fg_muted)
+                    .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
+                    .text_paint(Paint::FgMuted)
                     .child(self.context_label.clone()),
             )
             .child(
-                div()
-                    .flex_none()
-                    .text_size(m.font_caption())
-                    .text_color(self.theme.fg_dim)
+                Stack::block(&self.style())
+                    .fixed()
+                    .text_style(TextStyle::CAPTION)
+                    .text_paint(Paint::FgDim)
                     .child(tr!("· active pane")),
             )
-            .child(div().flex_1())
+            .child(Spacer::new(&self.style()))
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-expand",
@@ -316,19 +318,20 @@ impl Composer {
 
     fn enhancing_status(&self) -> AnyElement {
         let m = self.metrics;
-        h_flex()
+        Stack::new(&self.style())
+            .align(Align::Center)
             .id("composer-enhancing-status")
-            .debug_selector(|| "composer-enhancing-status".into())
-            .flex_none()
-            .gap(m.spacing3())
-            .px(m.spacing4())
-            .py(m.spacing3())
-            .rounded(m.radius_md())
-            .bg(self.theme.surface)
-            .border_1()
-            .border_color(self.theme.border)
-            .text_size(m.font_caption())
-            .text_color(self.theme.fg_muted)
+            .test_selector(|| "composer-enhancing-status".into())
+            .fixed()
+            .gap(Space::S3)
+            .padding_on(Sides::HORIZONTAL, Space::S4)
+            .padding_on(Sides::VERTICAL, Space::S3)
+            .radius(Radius::MD)
+            .background(Paint::Surface)
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
+            .text_style(TextStyle::CAPTION)
+            .text_paint(Paint::FgMuted)
             .child(IconGlyph::new(
                 Icon::Sparkles,
                 m.font_caption(),
@@ -343,39 +346,41 @@ impl Composer {
         key: &muxy_app_core::composer::DraftId,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let m = self.metrics;
         let append_key = key.clone();
         let replace_key = key.clone();
-        let style = Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        };
-        h_flex()
-            .flex_none()
-            .justify_end()
-            .gap(m.spacing3())
-            .child(controls::button(
-                style,
-                "composer-enhance-append",
-                controls::Button::secondary(&tr!("Append Below")),
-                cx.listener(move |_, _, _, cx| {
+        let style = &self.style();
+        Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .justify(Justify::End)
+            .gap(Space::S3)
+            .child(
+                controls::Button::new(
+                    style,
+                    "settings-button-composer-enhance-append",
+                    &tr!("Append Below"),
+                )
+                .on_activate(cx.listener(move |_, _, _, cx| {
                     cx.emit(ComposerEvent::AcceptEnhancement {
                         key: append_key.clone(),
                         append: true,
                     });
-                }),
-            ))
-            .child(controls::button(
-                style,
-                "composer-enhance-replace",
-                controls::Button::primary(&tr!("Replace")),
-                cx.listener(move |_, _, _, cx| {
+                })),
+            )
+            .child(
+                controls::Button::new(
+                    style,
+                    "settings-button-composer-enhance-replace",
+                    &tr!("Replace"),
+                )
+                .kind(controls::ButtonKind::Primary)
+                .on_activate(cx.listener(move |_, _, _, cx| {
                     cx.emit(ComposerEvent::AcceptEnhancement {
                         key: replace_key.clone(),
                         append: false,
                     });
-                }),
-            ))
+                })),
+            )
             .into_any_element()
     }
 
@@ -387,33 +392,34 @@ impl Composer {
         let (key, preview) = self.enhanced_preview.as_ref()?;
         let discard_key = key.clone();
         Some(
-            v_flex()
+            Stack::new(&self.style())
+                .direction(Direction::Column)
                 .id("composer-enhance-preview")
-                .debug_selector(|| "composer-enhance-preview".into())
-                .flex_shrink(1.)
-                .min_h_0()
-                .overflow_hidden()
-                .gap(m.spacing3())
-                .p(m.spacing4())
-                .rounded(m.radius_md())
-                .bg(self.theme.surface)
-                .border_1()
-                .border_color(self.theme.accent.opacity(0.45))
+                .test_selector(|| "composer-enhance-preview".into())
+                .shrink(1.)
+                .min_height(Length::ZERO)
+                .clip(true)
+                .gap(Space::S3)
+                .padding(Space::S4)
+                .radius(Radius::MD)
+                .background(Paint::Surface)
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(self.theme.accent.opacity(0.45))
                 .child(
-                    h_flex()
-                        .flex_none()
-                        .gap(m.spacing2())
+                    Stack::new(&self.style())
+                        .align(Align::Center)
+                        .fixed()
+                        .gap(Space::S2)
                         .child(IconGlyph::new(
                             Icon::Sparkles,
                             m.font_caption(),
                             self.theme.accent,
                         ))
                         .child(
-                            div()
-                                .flex_1()
-                                .text_size(m.font_caption())
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(self.theme.fg_muted)
+                            Stack::block(&self.style())
+                                .flexible()
+                                .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
+                                .text_paint(Paint::FgMuted)
                                 .child(tr!("Enhanced Prompt")),
                         )
                         .child(self.glyph_button(
@@ -431,14 +437,13 @@ impl Composer {
                         )),
                 )
                 .child(
-                    div()
-                        .id("composer-enhance-preview-text")
-                        .flex_1()
-                        .min_h_0()
-                        .max_h(m.scaled(160.0))
-                        .overflow_y_scroll()
-                        .text_size(m.font_body())
-                        .text_color(self.theme.fg)
+                    muxy_ui::Scroll::new(&self.style(), "composer-enhance-preview-text")
+                        .block()
+                        .flexible()
+                        .min_height(Length::ZERO)
+                        .max_height(Length::scaled(160.0))
+                        .text_style(TextStyle::BODY)
+                        .text_paint(Paint::Fg)
                         .child(preview.clone()),
                 )
                 .child(self.enhancement_preview_actions(key, cx))
@@ -450,51 +455,56 @@ impl Composer {
         let error = self.error.as_ref()?;
         let m = self.metrics;
         Some(
-            accessibility::announced(
-                h_flex()
-                    .id("composer-error")
-                    .flex_none()
-                    .gap(m.spacing4())
-                    .h(m.scaled(26.0))
-                    .px(m.spacing1())
-                    .text_size(m.font_caption())
-                    .text_color(self.theme.diff_remove),
-                error.clone(),
-                true,
-            )
-            .child(IconGlyph::new(
-                Icon::AlertCircle,
-                m.font_caption(),
-                self.theme.diff_remove,
-            ))
-            .child(div().min_w_0().flex_1().truncate().child(error.clone()))
-            .child(self.glyph_button(
-                GlyphButton {
-                    id: "composer-dismiss-error",
-                    icon: Icon::X,
-                    label: tr_key!("Dismiss Error"),
-                    control: Control::Dismiss,
-                    enabled: true,
-                },
-                |view, _, cx| {
-                    view.error = None;
-                    cx.notify();
-                },
-                cx,
-            ))
-            .into_any_element(),
+            Stack::new(&self.style())
+                .align(Align::Center)
+                .id("composer-error")
+                .fixed()
+                .gap(Space::S4)
+                .height(Length::scaled(26.0))
+                .padding_on(Sides::HORIZONTAL, Space::S1)
+                .text_style(TextStyle::CAPTION)
+                .text_paint(Paint::DiffRemove)
+                .label(error.clone())
+                .live_region(LiveRegion::Assertive)
+                .child(IconGlyph::new(
+                    Icon::AlertCircle,
+                    m.font_caption(),
+                    self.theme.diff_remove,
+                ))
+                .child(
+                    Stack::block(&self.style())
+                        .min_width(Length::ZERO)
+                        .flexible()
+                        .truncate()
+                        .child(error.clone()),
+                )
+                .child(self.glyph_button(
+                    GlyphButton {
+                        id: "composer-dismiss-error",
+                        icon: Icon::X,
+                        label: tr_key!("Dismiss Error"),
+                        control: Control::Dismiss,
+                        enabled: true,
+                    },
+                    |view, _, cx| {
+                        view.error = None;
+                        cx.notify();
+                    },
+                    cx,
+                ))
+                .into_any_element(),
         )
     }
 
     fn attachments(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
-        let mut row = h_flex()
-            .id("composer-attachments")
-            .flex_none()
-            .gap(m.spacing3())
-            .h(m.scaled(28.0))
-            .px(m.spacing1())
-            .overflow_x_scroll();
+        let mut row = muxy_ui::Scroll::new(&self.style(), "composer-attachments")
+            .axis(muxy_ui::ScrollAxis::Horizontal)
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
+            .height(Length::scaled(28.0))
+            .padding_on(Sides::HORIZONTAL, Space::S1);
         for (index, path) in self.draft.file_attachments.iter().enumerate() {
             let name = std::path::Path::new(path)
                 .file_name()
@@ -503,23 +513,24 @@ impl Composer {
                 .into_owned();
             let remove = tr!("Remove %@", name.as_str());
             row = row.child(
-                h_flex()
-                    .flex_none()
-                    .gap(m.spacing2())
-                    .px(m.spacing4())
-                    .py(m.spacing2())
-                    .rounded(m.radius_md())
-                    .bg(self.theme.surface)
-                    .text_color(self.theme.fg_muted)
-                    .text_size(m.font_xs())
+                Stack::new(&self.style())
+                    .align(Align::Center)
+                    .fixed()
+                    .gap(Space::S2)
+                    .padding_on(Sides::HORIZONTAL, Space::S4)
+                    .padding_on(Sides::VERTICAL, Space::S2)
+                    .radius(Radius::MD)
+                    .background(Paint::Surface)
+                    .text_paint(Paint::FgMuted)
+                    .text_style(TextStyle::XS)
                     .child(IconGlyph::new(Icon::File, m.font_xs(), self.theme.fg_muted))
                     .child(name)
                     .child(
-                        div()
+                        Stack::block(&self.style())
                             .id(("composer-remove-file", index))
                             .role(Role::Button)
-                            .aria_label(remove)
-                            .button_interaction(cx.listener(move |view, _, _, cx| {
+                            .label(remove)
+                            .on_activate(cx.listener(move |view, _, _, cx| {
                                 if index < view.draft.file_attachments.len() {
                                     view.draft.file_attachments.remove(index);
                                     cx.emit(ComposerEvent::Changed);
@@ -536,10 +547,11 @@ impl Composer {
     fn toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
         let enabled = !self.sending;
-        h_flex()
-            .flex_none()
-            .gap(m.spacing2())
-            .pt(m.spacing4())
+        Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S2)
+            .padding_on(Sides::TOP, Space::S4)
             .child(self.glyph_button(
                 GlyphButton {
                     id: "composer-attach",
@@ -574,11 +586,11 @@ impl Composer {
                 cx,
             ))
             .child(
-                div()
-                    .min_w_0()
+                Stack::block(&self.style())
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(m.font_xs())
-                    .text_color(self.theme.fg_dim)
+                    .text_style(TextStyle::XS)
+                    .text_paint(Paint::FgDim)
                     .child(accessibility::label(
                         "composer-destination",
                         if self.settings.broadcast {
@@ -588,43 +600,43 @@ impl Composer {
                         },
                     )),
             )
-            .child(div().flex_1().min_w(m.spacing4()))
+            .child(Stack::block(&self.style()).flexible().min_width(Space::S4))
             .child(
-                h_flex()
+                Stack::new(&self.style())
+                    .align(Align::Center)
                     .id("composer-send")
-                    .debug_selector(|| "composer-send".into())
+                    .test_selector(|| "composer-send".into())
                     .role(Role::Button)
                     .accessibility_id("composer-send")
-                    .aria_label(tr!("Send"))
-                    .aria_disabled(!enabled)
-                    .flex_none()
-                    .justify_center()
+                    .label(tr!("Send"))
+                    .disabled(!enabled)
+                    .fixed()
+                    .justify(Justify::Center)
                     .size(m.control_large())
-                    .rounded(m.radius_xl())
-                    .bg(self.theme.accent)
+                    .radius(Radius::XL)
+                    .background(Paint::Accent)
                     .child(IconGlyph::new(
                         Icon::ArrowUp,
                         m.font_body(),
                         self.theme.accent_foreground,
                     ))
                     .when(enabled, |button| {
-                        button
-                            .button_interaction(cx.listener(|view, _, _, cx| view.submit(true, cx)))
+                        button.on_activate(cx.listener(|view, _, _, cx| view.submit(true, cx)))
                     }),
             )
             .into_any_element()
     }
 
     fn body(&self, cx: &mut Context<Self>) -> AnyElement {
-        let m = self.metrics;
-        v_flex()
+        Stack::new(&self.style())
+            .direction(Direction::Column)
             .id("composer-body")
-            .debug_selector(|| "composer-body".into())
-            .key_context("Composer")
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .p(m.scaled(14.0))
+            .test_selector(|| "composer-body".into())
+            .key_context(crate::shortcuts::COMPOSER)
+            .fill()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .padding(Space::scaled(14.0))
             .on_action(cx.listener(|view, _: &Submit, _, cx| view.submit(true, cx)))
             .on_action(cx.listener(|view, _: &Insert, _, cx| view.submit(false, cx)))
             .on_action(cx.listener(|_, _: &Close, _, cx| cx.emit(ComposerEvent::Close)))
@@ -634,7 +646,7 @@ impl Composer {
             .on_action(cx.listener(
                 |view, _: &crate::views::workspace::DecreaseFontSize, _, cx| view.zoom(-1.0, cx),
             ))
-            .on_drop(cx.listener(|_, paths: &gpui::ExternalPaths, _, cx| {
+            .on_drop(cx.listener(|_, paths: &runtime::ExternalPaths, _, cx| {
                 cx.emit(ComposerEvent::Files(paths.paths().to_vec()));
             }))
             .when(
@@ -642,31 +654,35 @@ impl Composer {
                 |body| body.child(self.metadata(cx)),
             )
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_h_0()
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .flexible()
+                    .min_height(Length::ZERO)
                     .child(
-                        v_flex()
+                        Stack::new(&self.style())
+                            .direction(Direction::Column)
                             .id("composer-editor")
-                            .debug_selector(|| "composer-editor".into())
-                            .flex_1()
-                            .min_w_0()
-                            .min_h(m.scaled(48.0))
-                            .px(m.spacing1())
-                            .py(m.spacing6())
+                            .test_selector(|| "composer-editor".into())
+                            .flexible()
+                            .min_width(Length::ZERO)
+                            .min_height(Length::scaled(48.0))
+                            .padding_on(Sides::HORIZONTAL, Space::S1)
+                            .padding_on(Sides::VERTICAL, Space::S6)
                             .child(self.input.clone()),
                     )
                     .children(self.enhancement_preview(cx).map(|preview| {
-                        v_flex()
-                            .flex_shrink(1.)
-                            .min_h_0()
-                            .pt(m.spacing2())
+                        Stack::new(&self.style())
+                            .direction(Direction::Column)
+                            .shrink(1.)
+                            .min_height(Length::ZERO)
+                            .padding_on(Sides::TOP, Space::S2)
                             .child(preview)
                     }))
-                    .children(
-                        self.error_row(cx)
-                            .map(|error| div().pt(m.spacing2()).child(error)),
-                    ),
+                    .children(self.error_row(cx).map(|error| {
+                        Stack::block(&self.style())
+                            .padding_on(Sides::TOP, Space::S2)
+                            .child(error)
+                    })),
             )
             .when(!self.draft.file_attachments.is_empty(), |body| {
                 body.child(self.attachments(cx))
@@ -729,18 +745,28 @@ impl Composer {
         dimensions: Size<Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let m = self.metrics;
-        v_flex()
+        Stack::new(&self.style())
+            .direction(Direction::Column)
             .id("floating-composer-card")
-            .debug_selector(|| "floating-composer-card".into())
+            .test_selector(|| "floating-composer-card".into())
             .relative()
-            .w(dimensions.width)
-            .h(dimensions.height)
-            .rounded(m.scaled(18.0))
-            .bg(self.theme.raised())
-            .shadow(muxy_ui::theme::Elevation::Elevated.shadow(self.theme.bg))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(drag_tracker(cx.processor(Self::resize_pointer)))
+            .width(dimensions.width)
+            .height(dimensions.height)
+            .radius(Radius::scaled(18.0))
+            .background(Paint::Raised)
+            .shadow(muxy_ui::Elevation::Elevated)
+            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .move_drag(
+                {
+                    let owner = cx.weak_entity();
+                    move |_, cx| {
+                        owner
+                            .upgrade()
+                            .is_some_and(|entity| entity.read(cx).floating_resize.is_some())
+                    }
+                },
+                cx.processor(Self::resize_pointer),
+            )
             .child(body)
             .children(
                 [
@@ -805,16 +831,16 @@ impl Composer {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let m = self.metrics;
-        let handle = div()
+        let handle = Stack::block(&self.style())
             .id(match edge {
                 ResizeEdge::Leading => "composer-resize-leading",
                 ResizeEdge::Trailing => "composer-resize-trailing",
                 ResizeEdge::Bottom => "composer-resize-bottom",
             })
             .absolute()
-            .on_mouse_down(
+            .on_press(
                 MouseButton::Left,
-                cx.listener(move |view, event: &gpui::MouseDownEvent, _, cx| {
+                cx.listener(move |view, event: &PressInfo, _, cx| {
                     view.size_motion = None;
                     view.floating_resize = Some((event.position, dimensions, edge));
                     cx.stop_propagation();
@@ -822,23 +848,23 @@ impl Composer {
             );
         match edge {
             ResizeEdge::Leading => handle
-                .top_0()
-                .bottom_0()
-                .left_0()
-                .w(m.resize_handle_hit_area())
-                .cursor_ew_resize(),
+                .top(Length::ZERO)
+                .bottom(Length::ZERO)
+                .left(Length::ZERO)
+                .width(m.resize_handle_hit_area())
+                .cursor(Cursor::ResizeLeftRight),
             ResizeEdge::Trailing => handle
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .w(m.resize_handle_hit_area())
-                .cursor_ew_resize(),
+                .top(Length::ZERO)
+                .bottom(Length::ZERO)
+                .right(Length::ZERO)
+                .width(m.resize_handle_hit_area())
+                .cursor(Cursor::ResizeLeftRight),
             ResizeEdge::Bottom => handle
-                .bottom_0()
-                .left_0()
-                .right_0()
-                .h(m.resize_handle_hit_area())
-                .cursor_ns_resize(),
+                .bottom(Length::ZERO)
+                .left(Length::ZERO)
+                .right(Length::ZERO)
+                .height(m.resize_handle_hit_area())
+                .cursor(Cursor::ResizeUpDown),
         }
         .into_any_element()
     }

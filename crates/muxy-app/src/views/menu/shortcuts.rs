@@ -1,9 +1,9 @@
-use gpui::App;
 use muxy_app_core::{
     Direction,
     settings::{KeyChord, TerminalAction, TerminalBindings},
 };
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime::{self, App};
 
 use super::Command;
 use crate::model::AppModel;
@@ -135,16 +135,16 @@ pub(crate) fn resolved_chord<'a>(
 }
 
 fn application_handles(chord: &KeyChord, cx: &App) -> bool {
-    let Ok(key) = gpui::Keystroke::parse_with_os(chord.as_str(), crate::OS) else {
+    let Ok(key) = runtime::Keystroke::parse_with_os(chord.as_str(), crate::OS) else {
         return true;
     };
     let mut contexts = [
-        gpui::KeyContext::new_with_defaults(cx.platform_info().os),
-        gpui::KeyContext::default(),
-        gpui::KeyContext::default(),
+        runtime::KeyContext::new_with_defaults(cx.platform_info().os),
+        runtime::KeyContext::default(),
+        runtime::KeyContext::default(),
     ];
-    contexts[1].add("WorkspaceTabs");
-    contexts[2].add("TerminalPane");
+    contexts[1].add(crate::shortcuts::WORKSPACE);
+    contexts[2].add(crate::shortcuts::TERMINAL_PANE);
     let (bindings, pending) = cx
         .key_bindings()
         .borrow()

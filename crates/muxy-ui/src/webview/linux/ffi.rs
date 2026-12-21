@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 
 use libloading::Library;
 
-use crate::tr;
+use crate::webview::Failure;
 
 pub(super) type gboolean = c_int;
 pub(super) type gpointer = *mut c_void;
@@ -506,20 +506,12 @@ libraries! {
     }
 }
 
-static API: OnceLock<Result<Api, String>> = OnceLock::new();
+static API: OnceLock<Result<Api, Failure>> = OnceLock::new();
 
-pub(super) fn load() -> Result<&'static Api, String> {
-    API.get_or_init(|| {
-        Api::bind().map_err(|error| {
-            tr!(
-                "Extension pages need WebKitGTK 4.1, which could not be loaded: %@",
-                error.to_string()
-            )
-            .to_string()
-        })
-    })
-    .as_ref()
-    .map_err(Clone::clone)
+pub(super) fn load() -> Result<&'static Api, Failure> {
+    API.get_or_init(|| Api::bind().map_err(|error| Failure::MissingWebKit(error.to_string())))
+        .as_ref()
+        .map_err(Clone::clone)
 }
 
 pub(super) fn loaded() -> Option<&'static Api> {

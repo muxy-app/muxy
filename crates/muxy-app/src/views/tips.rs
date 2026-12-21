@@ -1,12 +1,13 @@
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
-    StatefulInteractiveElement, Styled, Window, div, px,
-};
-use muxy_ui::components::{IconGlyph, h_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::{Button, ButtonKind};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
+use muxy_ui::{
+    Align, Justify, Length, LiveRegion, Paint, Radius, Space, Stack, Style, Text, TextStyle,
+};
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 pub(super) fn toast(
@@ -15,103 +16,94 @@ pub(super) fn toast(
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
     let toast = model.tips.toast.as_ref()?;
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let progress = toast.motion.sample(window);
     let status_bar = if model.appearance.status_bar_visible {
-        m.status_bar_height()
+        style.metrics.status_bar_height()
     } else {
         px(0.0)
     };
     let text = model.tips.current();
-    let card = muxy_ui::popover::surface(theme, m)
+    let card = Popover::new(style)
+        .surface()
         .id("tip-toast")
         .accessibility_id("tip-toast")
-        .aria_label(tr!("MUXY TIP"))
-        .debug_selector(|| "tip-toast".into())
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .live_region(LiveRegion::Polite)
+        .label(format!("{}\n{text}", tr!("MUXY TIP")))
+        .test_selector(|| "tip-toast".into())
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_hover(cx.listener(|model, hovered: &bool, _, cx| model.hover_tip(*hovered, cx)))
-        .gap(m.spacing5())
-        .w(m.scaled(300.0))
-        .max_w((window.viewport_size().width - m.spacing7()).max(px(0.0)))
-        .p(m.spacing7())
-        .child(heading(model))
+        .gap(Space::S5)
+        .width(Length::scaled(300.0))
+        .max_width((window.viewport_size().width - style.space(Space::S7)).max(px(0.0)))
+        .padding(Space::S7)
+        .child(heading(style))
         .child(
-            div()
-                .debug_selector(|| "tip-text".into())
-                .text_size(m.font_body())
-                .text_color(theme.fg)
-                .child(text.clone()),
+            Text::new(style, text)
+                .test_selector(|| "tip-text".into())
+                .text_style(TextStyle::BODY)
+                .text_paint(Paint::Fg),
         )
-        .child(actions(model, cx))
+        .child(actions(style, cx))
         .child(model.webview_occlusion());
     Some(
-        div()
+        Stack::block(style)
             .absolute()
-            .right(m.spacing6())
-            .bottom(status_bar + m.spacing6() - m.scaled(8.0) * (1.0 - progress))
+            .right(Space::S6)
+            .bottom(status_bar + style.space(Space::S6) - style.space(Space::S4) * (1.0 - progress))
             .opacity(progress)
-            .child(muxy_ui::accessibility::announced(
-                card,
-                format!("{}\n{text}", tr!("MUXY TIP")),
-                false,
-            ))
+            .child(card)
             .into_any_element(),
     )
 }
 
-fn heading(model: &AppModel) -> gpui::Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    h_flex()
-        .gap(m.spacing3())
+fn heading(style: &Style) -> Stack {
+    let size = style.metrics.control_small();
+    Stack::new(style)
+        .align(Align::Center)
+        .gap(Space::S3)
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(m.control_small())
-                .rounded(m.radius_md())
-                .bg(theme.accent_soft)
-                .child(IconGlyph::new(Icon::Lightbulb, m.icon_xs(), theme.accent)),
+            Stack::new(style)
+                .align(Align::Center)
+                .shrink(0.0)
+                .justify(Justify::Center)
+                .width(size)
+                .height(size)
+                .radius(Radius::MD)
+                .background(Paint::AccentSoft)
+                .child(IconGlyph::new(
+                    Icon::Lightbulb,
+                    style.metrics.icon_xs(),
+                    style.paint(Paint::Accent),
+                )),
         )
         .child(
-            div()
-                .flex_1()
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme.accent)
-                .child(tr!("MUXY TIP")),
+            Text::new(style, tr!("MUXY TIP"))
+                .text_style(TextStyle::CAPTION.weight(FontWeight::BOLD))
+                .text_paint(Paint::Accent)
+                .into_element()
+                .grow(1.0)
+                .basis(Length::relative(0.0)),
         )
 }
 
-fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    div()
-        .flex()
-        .flex_wrap()
-        .justify_end()
-        .gap(m.spacing3())
-        .child(
-            div().debug_selector(|| "tip-turn-off".into()).child(
-                controls::button(
-                    Style { theme, metrics: &m },
-                    "tip-turn-off",
-                    controls::Button::secondary(&tr!("Don't Show Tips")),
-                    cx.listener(|model, _, _, cx| model.turn_off_tips(cx)),
-                )
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()),
-            ),
-        )
-        .child(
-            div().debug_selector(|| "tip-got-it".into()).child(
-                controls::button(
-                    Style { theme, metrics: &m },
-                    "tip-got-it",
-                    controls::Button::primary(&tr!("Got It")),
-                    cx.listener(|model, _, _, cx| model.hide_tip(cx)),
-                )
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default()),
-            ),
-        )
+fn actions(style: &Style, cx: &mut Context<AppModel>) -> Stack {
+    let turn_off = Button::new(
+        style,
+        "settings-button-tip-turn-off",
+        &tr!("Don't Show Tips"),
+    )
+    .preserve_focus()
+    .test_selector(|| "tip-turn-off".into())
+    .on_activate(cx.listener(|model, _, _, cx| model.turn_off_tips(cx)));
+    let got_it = Button::new(style, "settings-button-tip-got-it", &tr!("Got It"))
+        .kind(ButtonKind::Primary)
+        .preserve_focus()
+        .test_selector(|| "tip-got-it".into())
+        .on_activate(cx.listener(|model, _, _, cx| model.hide_tip(cx)));
+    Stack::new(style)
+        .wrap(true)
+        .justify(Justify::End)
+        .gap(Space::S3)
+        .children([turn_off, got_it].map(|button| Stack::block(style).child(button)))
 }

@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 pub(super) fn grouped(id: ServerId, name: &str, group: Option<&str>) -> ServerEntry {
     ServerEntry {
@@ -7,7 +8,10 @@ pub(super) fn grouped(id: ServerId, name: &str, group: Option<&str>) -> ServerEn
     }
 }
 
-pub(super) fn bounds(cx: &mut VisualTestContext, selector: String) -> gpui::Point<gpui::Pixels> {
+pub(super) fn bounds(
+    cx: &mut VisualTestContext,
+    selector: String,
+) -> runtime::Point<runtime::Pixels> {
     cx.run_until_parked();
     cx.debug_bounds(selector.leak()).expect("shown").center()
 }
@@ -21,8 +25,8 @@ pub(super) fn press_with(cx: &mut VisualTestContext, selector: String, modifiers
 pub(super) fn right_click(cx: &mut VisualTestContext, selector: String) {
     let at = bounds(cx, selector);
     cx.simulate_mouse_move(at, None, Modifiers::none());
-    cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::none());
-    cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_down(at, runtime::MouseButton::Right, Modifiers::none());
+    cx.simulate_mouse_up(at, runtime::MouseButton::Right, Modifiers::none());
     cx.run_until_parked();
 }
 
@@ -69,7 +73,7 @@ fn servers_are_listed_by_group_in_their_order_with_the_ungrouped_last() {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestAppContext) {
     let (api, devbox) = (ServerId::new(), ServerId::new());
     let (boot, _, _) = boot_with(vec![
@@ -104,7 +108,7 @@ fn a_server_removed_from_the_popover_menu_takes_only_its_projects(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_ungrouped_heading_removes_only_ungrouped_servers(cx: &mut TestAppContext) {
     let (team, loose, other) = (ServerId::new(), ServerId::new(), ServerId::new());
     let (boot, _, _) = boot_with(vec![
@@ -127,7 +131,7 @@ fn the_ungrouped_heading_removes_only_ungrouped_servers(cx: &mut TestAppContext)
     assert_eq!(groups(&path), [in_group("team", "Team")]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppContext) {
     let (api, db, devbox) = (ServerId::new(), ServerId::new(), ServerId::new());
     let (boot, _, _) = boot_with(vec![
@@ -200,7 +204,7 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
     assert_eq!(groups(&path)[3], in_group("ci", "Build"));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_rows_edit_button_opens_its_form(cx: &mut TestAppContext) {
     let devbox = ServerId::new();
     let (boot, _, _) = boot_with(vec![grouped(devbox, "devbox", None)]);
@@ -214,7 +218,7 @@ fn a_rows_edit_button_opens_its_form(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let (open, first, second) = (ServerId::new(), ServerId::new(), ServerId::new());

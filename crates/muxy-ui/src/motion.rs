@@ -75,3 +75,29 @@ fn ease_in_out(progress: f32) -> f32 {
     let time = f32::midpoint(low, high);
     3.0 * (1.0 - time) * time * time + time * time * time
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum Easing {
+    Linear,
+    EaseOutQuint,
+}
+
+pub trait Animate: gpui::IntoElement + Sized + 'static {
+    fn animate(
+        self,
+        id: impl Into<gpui::ElementId>,
+        duration: Duration,
+        easing: Easing,
+        frame: impl Fn(Self, f32) -> Self + 'static,
+    ) -> gpui::AnyElement {
+        use gpui::{AnimationExt as _, IntoElement as _};
+        let animation = gpui::Animation::new(duration);
+        let animation = match easing {
+            Easing::Linear => animation,
+            Easing::EaseOutQuint => animation.with_easing(gpui::ease_out_quint()),
+        };
+        self.with_animation(id, animation, frame).into_any_element()
+    }
+}
+
+impl<T: gpui::IntoElement + 'static> Animate for T {}

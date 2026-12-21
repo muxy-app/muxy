@@ -1,18 +1,18 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gpui::{AppContext as _, Context, Entity};
 use muxy_app_core::qr::QrCode;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{DeviceId, ListenerStatus, RemoteAccessSettings};
+use muxy_ui::runtime::{self, AppContext as _, Context, Entity};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::AppModel;
 use super::extensions::ActiveInstall;
 use crate::boot::Work;
 use crate::extensions::io;
 use crate::extensions::marketplace::{self, ExtensionDetails};
+use crate::l10n::tr;
 use crate::views::onboarding::art::ArtView;
 use crate::views::overlays::Overlay;
 
@@ -230,7 +230,7 @@ impl AppModel {
 
     pub(crate) fn add_project_from_onboarding(
         &mut self,
-        window: &mut gpui::Window,
+        window: &mut runtime::Window,
         cx: &mut Context<Self>,
     ) {
         let known = self.project_ids();
@@ -302,7 +302,11 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn hold_onboarding_focus(&self, window: &mut gpui::Window, cx: &mut gpui::App) {
+    pub(crate) fn hold_onboarding_focus(
+        &self,
+        window: &mut runtime::Window,
+        cx: &mut runtime::App,
+    ) {
         if matches!(self.overlay, Some(Overlay::Onboarding))
             && !self.dialogs.is_open()
             && !self.overlay_focus.contains_focused(window, cx)

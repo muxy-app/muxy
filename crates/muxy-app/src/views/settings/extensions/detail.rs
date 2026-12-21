@@ -1,16 +1,14 @@
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::icon::Icon;
 use std::borrow::Cow;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
-    SharedString, StatefulInteractiveElement, Styled, div, px,
-};
 use muxy_app_core::extensions::Extension;
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString,
+    px,
+};
 use muxy_ui::{
-    accessibility,
-    components::{ButtonInteraction, IconGlyph},
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
+    Space, Stack, TextStyle, accessibility, components::IconGlyph,
 };
 
 use super::pictures::Art;
@@ -19,8 +17,7 @@ use crate::extensions::{
     marketplace::{self, ExtensionDetails},
     pictures::Size,
 };
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
+use crate::l10n::{tr, tr_key, translate};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Section {
@@ -75,7 +72,7 @@ impl ExtensionsView {
         &self,
         details: &ExtensionDetails,
         installed: &'a [(Extension, bool, bool)],
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<&'a (Extension, bool, bool)> {
         installed.iter().find(|(extension, _, unpacked)| {
             extension.name == details.name
@@ -117,23 +114,24 @@ impl ExtensionsView {
         details: &ExtensionDetails,
         installed: &[(Extension, bool, bool)],
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let local = self.local(details, installed, cx);
         let shown = shown(details, local);
         let art = self.art(details, local);
-        v_flex()
-            .gap(self.metrics.spacing6())
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S6)
             .child(
-                div().flex().child(
+                Stack::new(&self.style()).child(
                     self.button(
                         "extension-back",
                         tr_key!("Extensions"),
                         |view, _, cx| view.close_details(cx),
                         cx,
                     )
-                    .aria_label(tr!("Back to Extensions"))
-                    .flex_row_reverse()
-                    .gap(self.metrics.spacing3())
+                    .label(tr!("Back to Extensions"))
+                    .direction(Direction::RowReverse)
+                    .gap(Space::S3)
                     .child(IconGlyph::new(
                         Icon::ChevronLeft,
                         self.metrics.icon_sm(),
@@ -155,7 +153,7 @@ impl ExtensionsView {
         art: &Art,
         local: Option<&(Extension, bool, bool)>,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let version = details
             .version
             .as_ref()
@@ -201,9 +199,10 @@ impl ExtensionsView {
             )
         };
         let byline = Self::byline(&details.about);
-        let actions = h_flex()
-            .flex_none()
-            .gap(self.metrics.spacing3())
+        let actions = Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
             .when_some(local, |actions, (extension, _, unpacked)| {
                 actions.children(self.manage_actions(extension, *unpacked, cx))
             })
@@ -213,27 +212,25 @@ impl ExtensionsView {
         } else {
             (None, Some(actions))
         };
-        div()
-            .flex()
-            .items_start()
-            .gap(self.metrics.spacing7())
+        Stack::new(&self.style())
+            .align(Align::Start)
+            .gap(Space::S7)
             .child(self.icon_tile(art.icon.as_ref(), self.metrics.scaled(56.0), cx))
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(self.metrics.spacing2())
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .gap(Space::S2)
                     .child(
-                        div()
-                            .flex()
-                            .items_baseline()
-                            .gap(self.metrics.spacing4())
-                            .min_w_0()
+                        Stack::new(&self.style())
+                            .align(Align::Baseline)
+                            .gap(Space::S4)
+                            .min_width(Length::ZERO)
                             .child(
-                                div()
-                                    .text_size(self.metrics.font_display())
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .min_w_0()
+                                Stack::block(&self.style())
+                                    .text_style(TextStyle::DISPLAY.weight(FontWeight::SEMIBOLD))
+                                    .min_width(Length::ZERO)
                                     .truncate()
                                     .child(accessibility::label(
                                         "extension-detail-name",
@@ -242,36 +239,39 @@ impl ExtensionsView {
                             )
                             .when_some(version, |heading, version| {
                                 heading.child(
-                                    div().flex_none().text_color(self.theme.fg_muted).child(
-                                        accessibility::label(
+                                    Stack::block(&self.style())
+                                        .fixed()
+                                        .text_paint(Paint::FgMuted)
+                                        .child(accessibility::label(
                                             "extension-detail-version",
                                             format!("v{version}"),
-                                        ),
-                                    ),
+                                        )),
                                 )
                             }),
                     )
                     .when_some(byline, |column, byline| {
                         column.child(
-                            div()
-                                .text_size(self.metrics.font_footnote())
-                                .text_color(self.theme.fg_muted)
+                            Stack::block(&self.style())
+                                .text_style(TextStyle::FOOTNOTE)
+                                .text_paint(Paint::FgMuted)
                                 .child(byline),
                         )
                     })
-                    .child(div().text_color(self.theme.fg_muted).line_clamp(2).child(
-                        accessibility::label(
-                            "extension-detail-description",
-                            details.description.clone(),
-                        ),
-                    ))
+                    .child(
+                        Stack::block(&self.style())
+                            .text_paint(Paint::FgMuted)
+                            .line_clamp(2)
+                            .child(accessibility::label(
+                                "extension-detail-description",
+                                details.description.clone(),
+                            )),
+                    )
                     .when(!badges.is_empty(), |column| {
                         column.child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap(self.metrics.spacing3())
-                                .pt(self.metrics.spacing2())
+                            Stack::new(&self.style())
+                                .wrap(true)
+                                .gap(Space::S3)
+                                .padding_on(Sides::TOP, Space::S2)
                                 .children(
                                     badges
                                         .into_iter()
@@ -279,52 +279,53 @@ impl ExtensionsView {
                                 ),
                         )
                     })
-                    .children(
-                        inline
-                            .map(|actions| div().flex().pt(self.metrics.spacing4()).child(actions)),
-                    ),
+                    .children(inline.map(|actions| {
+                        Stack::new(&self.style())
+                            .padding_on(Sides::TOP, Space::S4)
+                            .child(actions)
+                    })),
             )
             .children(trailing)
     }
 
-    fn section_links(&self, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn section_links(&self, cx: &Context<Self>) -> Stack<Identified> {
         let current = self.current_section();
-        let mut links = div()
+        let mut links = Stack::new(&self.style())
             .id("extension-sections")
-            .role(gpui::Role::TabList)
-            .aria_label(tr!("Sections"))
-            .flex()
-            .flex_wrap()
-            .gap(self.metrics.spacing2());
+            .role(runtime::Role::TabList)
+            .label(tr!("Sections"))
+            .wrap(true)
+            .gap(Space::S2);
         for (section, index) in self.sections.iter().copied() {
             let selected = current == Some(section);
             let id = format!("extension-section-link-{}", section.id());
             let selector = id.clone();
             links = links.child(
-                h_flex()
+                Stack::new(&self.style())
+                    .align(Align::Center)
                     .id(SharedString::from(id.clone()))
-                    .role(gpui::Role::Tab)
+                    .role(runtime::Role::Tab)
                     .accessibility_id(id)
-                    .debug_selector(move || selector.clone())
-                    .aria_label(translate(section.label()))
-                    .aria_selected(selected)
-                    .h(self.metrics.control_medium())
-                    .px(self.metrics.spacing5())
-                    .rounded(self.metrics.radius_sm())
-                    .text_size(self.metrics.font_footnote())
-                    .cursor_pointer()
+                    .test_selector(move || selector.clone())
+                    .label(translate(section.label()))
+                    .selected(selected)
+                    .height(self.metrics.control_medium())
+                    .padding_on(Sides::HORIZONTAL, Space::S5)
+                    .radius(Radius::SM)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .cursor(Cursor::PointingHand)
                     .map(|link| {
                         if selected {
-                            link.bg(self.theme.accent_soft)
-                                .text_color(self.theme.accent)
-                                .font_weight(FontWeight::MEDIUM)
+                            link.background(Paint::AccentSoft)
+                                .text_paint(Paint::Accent)
+                                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
                         } else {
-                            link.text_color(self.theme.fg_muted)
-                                .hover(|link| link.bg(self.theme.hover).text_color(self.theme.fg))
+                            link.text_paint(Paint::FgMuted)
+                                .hover(|link| link.background(Paint::Hover).text_paint(Paint::Fg))
                         }
                     })
-                    .focus(|link| link.bg(self.theme.hover))
-                    .button_interaction(cx.listener(move |view, _, _, cx| {
+                    .focused(|link| link.background(Paint::Hover))
+                    .on_activate(cx.listener(move |view, _, _, cx| {
                         view.detail_scroll.scroll_to_top_of_item(index);
                         view.jumped = Some(section);
                         cx.notify();
@@ -404,7 +405,7 @@ impl ExtensionsView {
         extension: &Extension,
         unpacked: bool,
         cx: &Context<Self>,
-    ) -> Vec<gpui::Stateful<gpui::Div>> {
+    ) -> Vec<Stack<Identified>> {
         let name = extension.name.clone();
         let mut actions = vec![self.icon_button(
             "extension-reload",
@@ -488,7 +489,7 @@ impl ExtensionsView {
         art: &Art,
         local: Option<&(Extension, bool, bool)>,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let width = self.width.get();
         let wide = width >= self.metrics.scaled(TWO_COLUMNS);
         let gap = self.metrics.spacing7();
@@ -500,12 +501,12 @@ impl ExtensionsView {
         };
         let review = local.is_some_and(|(_, enabled, _)| !enabled);
         let info = self.info(details, cx);
-        v_flex()
-            .gap(gap)
+        Stack::new(&self.style()).direction(Direction::Column)
+            .gap(Space::px(f32::from(gap)))
             .when(review, |overview| {
                 overview.child(
-                    div()
-                        .text_color(self.theme.fg_muted)
+                    Stack::block(&self.style())
+                        .text_paint(Paint::FgMuted)
                         .child(accessibility::label(
                             "extension-review-permissions",
                             tr!("Review the permissions below, then enable this extension to use it."),
@@ -513,70 +514,69 @@ impl ExtensionsView {
                 )
             })
             .child(
-                div()
-                    .flex()
-                    .when(wide, |row| row.flex_row().items_start())
-                    .when(!wide, Styled::flex_col)
-                    .gap(gap)
+                Stack::new(&self.style())
+                    .when(wide, |row| row.direction(Direction::Row).align(Align::Start))
+                    .when(!wide, |row| row.direction(Direction::Column))
+                    .gap(Space::px(f32::from(gap)))
                     .when(!art.screenshots.is_empty(), |row| {
                         row.child(self.gallery(art, gallery_width, cx))
                     })
                     .child(if wide && !art.screenshots.is_empty() {
-                        info.w(info_width).flex_none()
+                        info.width(info_width).fixed()
                     } else {
-                        info.w_full()
+                        info.width(Length::FULL)
                     }),
             )
     }
 
     #[allow(clippy::too_many_lines, reason = "One gallery's declarative layout")]
-    fn gallery(&self, art: &Art, width: Pixels, cx: &Context<Self>) -> gpui::Div {
+    fn gallery(&self, art: &Art, width: Pixels, cx: &Context<Self>) -> Stack {
         let count = art.screenshots.len();
         let index = self.screenshot.min(count.saturating_sub(1));
-        let radius = self.metrics.radius_lg();
-        let solid = gpui::Hsla {
+        let solid = Color {
             a: 1.0,
             ..self.theme.raised()
         };
         let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
-            h_flex()
+            Stack::new(&self.style())
+                .align(Align::Center)
                 .id(id)
-                .role(gpui::Role::Button)
+                .role(runtime::Role::Button)
                 .accessibility_id(id)
-                .debug_selector(move || id.into())
-                .aria_label(name)
+                .test_selector(move || id.into())
+                .label(name)
                 .absolute()
                 .top(width * 0.3125 - self.metrics.scaled(14.0))
-                .justify_center()
-                .size(self.metrics.scaled(28.0))
-                .rounded_full()
-                .bg(solid)
-                .border_1()
-                .border_color(self.theme.border)
-                .cursor_pointer()
-                .hover(|button| button.bg(self.theme.hover))
-                .focus(|button| button.border_color(self.theme.accent))
-                .button_interaction(cx.listener(move |view, _, _, cx| {
+                .justify(Justify::Center)
+                .size(Length::scaled(28.0))
+                .radius(Radius::FULL)
+                .background(solid)
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+                .cursor(Cursor::PointingHand)
+                .hover(|button| button.background(Paint::Hover))
+                .focused(|button| button.border_paint(Paint::Accent))
+                .on_activate(cx.listener(move |view, _, _, cx| {
                     view.screenshot = to;
                     cx.notify();
                 }))
                 .child(IconGlyph::new(icon, self.metrics.icon_sm(), self.theme.fg))
         };
-        let main = div()
+        let main = Stack::block(&self.style())
             .id("extension-screenshot")
             .relative()
-            .w_full()
-            .h(width * 0.625)
-            .rounded_t(radius)
-            .when(count < 2, |main| main.rounded_b(radius))
-            .bg(self.theme.hover)
+            .width(Length::FULL)
+            .height(width * 0.625)
+            .radius_on(Sides::TOP, Radius::LG)
+            .when(count < 2, |main| main.radius_on(Sides::BOTTOM, Radius::LG))
+            .background(Paint::Hover)
             .child(self.screenshot_fill(
                 art.screenshots.get(index),
                 Size::Full,
                 |image| {
-                    let image = image.rounded_t(radius);
+                    let image = image.radius_on(Sides::TOP, Radius::LG);
                     if count < 2 {
-                        image.rounded_b(radius)
+                        image.radius_on(Sides::BOTTOM, Radius::LG)
                     } else {
                         image
                     }
@@ -591,7 +591,7 @@ impl ExtensionsView {
                         tr!("Previous screenshot"),
                         (index + count - 1) % count,
                     )
-                    .left(self.metrics.spacing5()),
+                    .left(Space::S5),
                 )
                 .child(
                     step(
@@ -600,19 +600,19 @@ impl ExtensionsView {
                         tr!("Next screenshot"),
                         (index + 1) % count,
                     )
-                    .right(self.metrics.spacing5()),
+                    .right(Space::S5),
                 )
                 .child(
-                    div()
+                    Stack::block(&self.style())
                         .absolute()
-                        .bottom(self.metrics.spacing5())
-                        .right(self.metrics.spacing5())
-                        .px(self.metrics.spacing4())
-                        .py(self.metrics.spacing1())
-                        .rounded(self.metrics.radius_sm())
-                        .bg(solid)
-                        .text_size(self.metrics.font_footnote())
-                        .text_color(self.theme.fg)
+                        .bottom(Space::S5)
+                        .right(Space::S5)
+                        .padding_on(Sides::HORIZONTAL, Space::S4)
+                        .padding_on(Sides::VERTICAL, Space::S1)
+                        .radius(Radius::SM)
+                        .background(solid)
+                        .text_style(TextStyle::FOOTNOTE)
+                        .text_paint(Paint::Fg)
                         .child(accessibility::label(
                             "extension-screenshot-position",
                             tr!("%@ of %@", (index + 1).to_string(), count.to_string()),
@@ -621,76 +621,80 @@ impl ExtensionsView {
             });
         let thumb_width = self.metrics.scaled(88.0);
         let strip = (count > 1).then(|| {
-            div()
-                .id("extension-screenshot-strip")
-                .flex()
-                .gap(self.metrics.spacing4())
-                .p(self.metrics.spacing5())
-                .overflow_x_scroll()
+            muxy_ui::Scroll::new(&self.style(), "extension-screenshot-strip")
+                .axis(muxy_ui::ScrollAxis::Horizontal)
+                .gap(Space::S4)
+                .padding(Space::S5)
                 .children(art.screenshots.iter().enumerate().map(|(at, source)| {
                     let selected = at == index;
                     let id = format!("extension-screenshot-{at}");
-                    div()
+                    Stack::block(&self.style())
                         .id(SharedString::from(id.clone()))
-                        .role(gpui::Role::Button)
+                        .role(runtime::Role::Button)
                         .accessibility_id(id)
-                        .aria_label(tr!("Screenshot %@", (at + 1).to_string()))
-                        .aria_selected(selected)
-                        .flex_none()
-                        .w(thumb_width)
-                        .h(thumb_width * 0.625)
-                        .rounded(self.metrics.radius_sm())
-                        .bg(self.theme.hover)
-                        .border_2()
-                        .border_color(if selected {
+                        .label(tr!("Screenshot %@", (at + 1).to_string()))
+                        .selected(selected)
+                        .fixed()
+                        .width(thumb_width)
+                        .height(thumb_width * 0.625)
+                        .radius(Radius::SM)
+                        .background(Paint::Hover)
+                        .border_width(Sides::ALL, BorderWidth::Thick)
+                        .border_paint(if selected {
                             self.theme.accent
                         } else {
-                            gpui::transparent_black()
+                            muxy_ui::color::transparent_black()
                         })
-                        .cursor_pointer()
+                        .cursor(Cursor::PointingHand)
                         .when(!selected, |thumb| {
                             thumb.opacity(0.75).hover(|thumb| thumb.opacity(1.0))
                         })
-                        .focus(|thumb| thumb.border_color(self.theme.accent))
-                        .button_interaction(cx.listener(move |view, _, _, cx| {
+                        .focused(|thumb| thumb.border_paint(Paint::Accent))
+                        .on_activate(cx.listener(move |view, _, _, cx| {
                             view.screenshot = at;
                             cx.notify();
                         }))
                         .child(self.screenshot_fill(
                             Some(source),
                             Size::Card,
-                            |image| image.rounded(self.metrics.radius_sm()),
+                            |image| image.radius(Radius::SM),
                             cx,
                         ))
                 }))
         });
         self.card()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
+            .flexible()
+            .min_width(Length::ZERO)
+            .flex_layout(Direction::Column)
             .child(main)
             .children(strip)
     }
 
-    fn info(&self, details: &ExtensionDetails, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn info(&self, details: &ExtensionDetails, cx: &Context<Self>) -> Stack<Identified> {
         let about = &details.about;
         let version = details
             .version
             .as_ref()
             .or(details.current_version.as_ref());
         let fact = |label: SharedString, value: AnyElement| {
-            v_flex()
-                .gap(self.metrics.spacing1())
+            Stack::new(&self.style())
+                .direction(Direction::Column)
+                .gap(Space::S1)
                 .child(
-                    div()
-                        .text_size(self.metrics.font_footnote())
-                        .text_color(self.theme.fg_muted)
+                    Stack::block(&self.style())
+                        .text_style(TextStyle::FOOTNOTE)
+                        .text_paint(Paint::FgMuted)
                         .child(label),
                 )
                 .child(value)
         };
-        let text = |value: String| div().min_w_0().truncate().child(value).into_any_element();
+        let text = |value: String| {
+            Stack::block(&self.style())
+                .min_width(Length::ZERO)
+                .truncate()
+                .child(value)
+                .into_any_element()
+        };
         let link = |id: &'static str, label: &'static str, url: &String| {
             let url = url.clone();
             self.button(
@@ -724,10 +728,9 @@ impl ExtensionsView {
         .collect();
         self.card()
             .id("extension-info")
-            .flex()
-            .flex_col()
-            .gap(self.metrics.spacing6())
-            .p(self.metrics.spacing7())
+            .flex_layout(Direction::Column)
+            .gap(Space::S6)
+            .padding(Space::S7)
             .when_some(version, |info, version| {
                 info.child(fact(tr!("Version"), text(version.clone())))
             })
@@ -743,10 +746,9 @@ impl ExtensionsView {
             .when(!about.categories.is_empty(), |info| {
                 info.child(fact(
                     tr!("Categories"),
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(self.metrics.spacing3())
+                    Stack::new(&self.style())
+                        .wrap(true)
+                        .gap(Space::S3)
                         .children(
                             about
                                 .categories
@@ -758,10 +760,9 @@ impl ExtensionsView {
             })
             .when(!links.is_empty(), |info| {
                 info.child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(self.metrics.spacing4())
+                    Stack::new(&self.style())
+                        .wrap(true)
+                        .gap(Space::S4)
                         .children(links),
                 )
             })
@@ -772,7 +773,7 @@ impl ExtensionsView {
         extension: &Extension,
         details: &ExtensionDetails,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let source = self.installed_from(&extension.name, cx);
         let removed = !self
             .model
@@ -782,10 +783,9 @@ impl ExtensionsView {
             marketplace::available_update(extension, &source, details).filter(|_| !removed);
         let owner = extension.name.clone();
         let checked = source.clone();
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .gap(self.metrics.spacing4())
+        let actions = Stack::new(&self.style())
+            .wrap(true)
+            .gap(Space::S4)
             .when(!removed, |actions| {
                 actions.child(self.button(
                     "extension-check-update",
@@ -819,9 +819,10 @@ impl ExtensionsView {
         } else {
             tr!("Check the marketplace for a newer version.")
         };
-        let mut content = v_flex()
-            .gap(self.metrics.spacing4())
-            .text_color(self.theme.fg_muted)
+        let mut content = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S4)
+            .text_paint(Paint::FgMuted)
             .child(accessibility::label("extension-update-status", message));
         if available.is_some() {
             let added: Vec<_> = details
@@ -844,33 +845,34 @@ impl ExtensionsView {
         self.section_with_actions(&tr!("Updates"), actions, content)
     }
 
-    fn permissions_body(&self, details: &ExtensionDetails) -> gpui::Div {
+    fn permissions_body(&self, details: &ExtensionDetails) -> Stack {
         let permissions = details.permissions.as_ref();
-        let mut permission_tags = div().flex().flex_wrap().gap(self.metrics.spacing4());
+        let mut permission_tags = Stack::new(&self.style()).wrap(true).gap(Space::S4);
         for permission in permissions.into_iter().flatten() {
             permission_tags = permission_tags.child(
                 self.badge(permission.clone(), false)
                     .id(SharedString::from(format!(
                         "extension-permission-{permission}"
                     )))
-                    .role(gpui::Role::Label)
-                    .aria_value(permission.clone()),
+                    .role(runtime::Role::Label)
+                    .value_only(permission.clone()),
             );
         }
-        v_flex()
-            .gap(self.metrics.spacing6())
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S6)
             .child(permission_tags)
             .when_some(permissions_note(permissions), |body, note| {
                 body.child(
-                    div()
-                        .text_color(self.theme.fg_muted)
+                    Stack::block(&self.style())
+                        .text_paint(Paint::FgMuted)
                         .child(accessibility::label("extension-permissions-note", note)),
                 )
             })
             .child(
-                div()
-                    .text_size(self.metrics.font_footnote())
-                    .text_color(self.theme.fg_muted)
+                Stack::block(&self.style())
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::FgMuted)
                     .child(tr!(
                         "Commands and file or Git changes ask for permission when used."
                     )),

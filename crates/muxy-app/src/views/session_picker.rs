@@ -1,15 +1,15 @@
 use std::collections::HashMap;
 
 use super::overlays::Overlay;
+use crate::l10n::tr;
 use crate::{boot::Work, model::AppModel};
-use gpui::Context;
 use muxy_app_core::{ProjectId, ServerId};
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionId};
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
     Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
 };
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
 
 #[derive(Default)]
 pub(crate) struct ExistingSessions {
@@ -25,9 +25,9 @@ struct Listing {
 }
 
 pub(crate) struct SessionPicker {
-    _events: gpui::Subscription,
+    _events: runtime::Subscription,
     pub(crate) project: ProjectId,
-    pub(crate) picker: gpui::Entity<Picker>,
+    pub(crate) picker: runtime::Entity<Picker>,
 }
 
 impl AppModel {

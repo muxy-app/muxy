@@ -1,9 +1,9 @@
-use gpui::{AppContext, Context, FocusHandle, Pixels, Point, Window, px};
 use muxy_app_core::settings::{AgentsPanelDock, AgentsPanelGrouping};
 use muxy_app_core::{PaneContent, PaneId, ProjectId, ServerId, TabId};
 use muxy_protocol::{ActivityKind, AgentProvider, AgentState, AgentTab, SessionId};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::runtime::{self, AppContext, Context, FocusHandle, Pixels, Point, Window, px};
 use muxy_ui::task::{after, every};
 
 use super::AppModel;
@@ -232,11 +232,11 @@ pub(crate) struct AgentsPanel {
     pub(crate) focus: FocusHandle,
     pub(crate) selected: Option<EntryKey>,
     pub(crate) drag: Option<Drag>,
-    pub(crate) scroll: gpui::ScrollHandle,
+    pub(crate) scroll: muxy_ui::ScrollState,
     pub(crate) resize: PanelResizeState,
     pub(crate) docked_height: std::rc::Rc<std::cell::Cell<Pixels>>,
-    pub(crate) owner: gpui::Entity<()>,
-    pub(crate) clock: Option<gpui::Task<()>>,
+    pub(crate) owner: runtime::Entity<()>,
+    pub(crate) clock: Option<runtime::Task<()>>,
     pub(crate) pending_switch: Option<(PaneId, EntryKey, std::time::Instant)>,
     pub(crate) switching: Option<(EntryKey, std::time::Instant)>,
 }
@@ -247,7 +247,7 @@ impl AgentsPanel {
             focus: cx.focus_handle(),
             selected: None,
             drag: None,
-            scroll: gpui::ScrollHandle::new(),
+            scroll: muxy_ui::ScrollState::new(),
             resize: PanelResizeState::default(),
             docked_height: std::rc::Rc::default(),
             owner: cx.new(|_| ()),
@@ -620,7 +620,7 @@ impl AppModel {
         } else {
             0
         };
-        self.agents_panel.scroll.scroll_to_item(next + headings);
+        self.agents_panel.scroll.reveal_item(next + headings);
         cx.notify();
     }
 
@@ -881,12 +881,12 @@ impl AppModel {
             && self.appearance.agents_panel_grouping == AgentsPanelGrouping::Agents
     }
 
-    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window, cx: &mut gpui::App) {
+    pub(crate) fn focus_agents_panel(&mut self, window: &mut Window, cx: &mut runtime::App) {
         self.agents_panel.selected = None;
         self.focus_owner.place(&self.agents_panel.focus, window, cx);
     }
 
-    pub(crate) fn agents_panel_frame(&self, viewport: gpui::Size<Pixels>) -> [f32; 4] {
+    pub(crate) fn agents_panel_frame(&self, viewport: runtime::Size<Pixels>) -> [f32; 4] {
         self.appearance
             .agents_panel_frame
             .map(FloatingFrame::from_array)
@@ -896,9 +896,9 @@ impl AppModel {
             .to_array()
     }
 
-    fn agents_area(&self, viewport: gpui::Size<Pixels>) -> gpui::Size<f32> {
+    fn agents_area(&self, viewport: runtime::Size<Pixels>) -> runtime::Size<f32> {
         let scale = self.metrics.multiplier();
-        gpui::Size {
+        runtime::Size {
             width: f32::from(viewport.width) / scale,
             height: f32::from(viewport.height) / scale,
         }
@@ -953,7 +953,7 @@ impl AppModel {
                 let scroll = &self.agents_panel.scroll;
                 let max = scroll.max_offset().y;
                 let target = (offset + (pointer.y - from) * ratio).clamp(px(0.0), max);
-                scroll.set_offset(gpui::point(scroll.offset().x, -target));
+                scroll.set_offset(runtime::point(scroll.offset().x, -target));
             }
             Drag::Floating(drag) => {
                 let frame = drag.frame_at(
@@ -981,7 +981,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn clamp_docked_height(&self, height: f32, viewport: gpui::Size<Pixels>) -> f32 {
+    pub(crate) fn clamp_docked_height(&self, height: f32, viewport: runtime::Size<Pixels>) -> f32 {
         let scale = self.metrics.multiplier();
         let max = (f32::from(viewport.height) / scale * 0.7).max(MIN_HEIGHT);
         height.clamp(MIN_HEIGHT, max)

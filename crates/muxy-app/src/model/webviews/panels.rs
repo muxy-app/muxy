@@ -1,4 +1,3 @@
-use gpui::{Context, Entity, FocusHandle, Window};
 use muxy_app_core::extensions::PanelControl as Hidden;
 use muxy_app_core::extensions::panels::{
     FrameSpec, MAX_PANELS, PanelChrome, PanelOptions, PanelScope, Rect, SizeSpec,
@@ -6,13 +5,14 @@ use muxy_app_core::extensions::panels::{
 use muxy_app_core::{Project, ProjectId};
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::runtime::{self, Context, Entity, FocusHandle, Window};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
 
 use super::panel_sessions::SavedPanel;
 use super::{AppModel, Page, Request, Surface, SurfaceKind, Webview};
+use crate::l10n::tr;
 
 const DEFAULT_FRAME: [f32; 4] = [80.0, 80.0, 360.0, 260.0];
 const CASCADE: f32 = 24.0;
@@ -89,7 +89,7 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
-    fn is_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+    fn is_focused(&self, window: &Window, cx: &runtime::App) -> bool {
         self.surface.view.read(cx).focus.is_focused(window)
             || self
                 .controls
@@ -98,8 +98,8 @@ impl Panel {
                 .any(|focus| focus.is_focused(window))
     }
 
-    fn apply_style(&mut self, options: &PanelOptions, area: gpui::Size<f32>) {
-        let size = |size: SizeSpec| gpui::Size {
+    fn apply_style(&mut self, options: &PanelOptions, area: runtime::Size<f32>) {
+        let size = |size: SizeSpec| runtime::Size {
             width: size.width,
             height: size.height,
         };
@@ -185,21 +185,21 @@ impl PanelSize {
 
 fn limits_of(min: Option<SizeSpec>, max: Option<SizeSpec>) -> SizeLimits {
     let min = min.map_or(
-        gpui::Size {
+        runtime::Size {
             width: MIN_SIZE.0,
             height: MIN_SIZE.1,
         },
-        |size| gpui::Size {
+        |size| runtime::Size {
             width: size.width,
             height: size.height,
         },
     );
     let max = max.map_or(
-        gpui::Size {
+        runtime::Size {
             width: f32::INFINITY,
             height: f32::INFINITY,
         },
-        |size| gpui::Size {
+        |size| runtime::Size {
             width: size.width,
             height: size.height,
         },
@@ -563,7 +563,7 @@ impl AppModel {
 
     fn measure_panel_area(&mut self, window: &Window) {
         let viewport = window.viewport_size();
-        self.webviews.area = gpui::Size {
+        self.webviews.area = runtime::Size {
             width: f32::from(viewport.width),
             height: f32::from(viewport.height),
         };
@@ -1024,7 +1024,7 @@ impl AppModel {
         owner: &str,
         kind: &str,
         instance: Option<&str>,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         let mut payload = json!({"extensionID": owner, "panelID": kind});
         if let Some(instance) = instance {
@@ -1223,9 +1223,9 @@ impl AppModel {
                 regions
                     .iter()
                     .map(|rect| {
-                        gpui::Bounds::new(
-                            gpui::point(gpui::px(rect.x), gpui::px(rect.y)),
-                            gpui::size(gpui::px(rect.width), gpui::px(rect.height)),
+                        runtime::Bounds::new(
+                            runtime::point(runtime::px(rect.x), runtime::px(rect.y)),
+                            runtime::size(runtime::px(rect.width), runtime::px(rect.height)),
                         )
                     })
                     .collect()
@@ -1270,7 +1270,7 @@ impl AppModel {
             .map(|panel| panel.surface.view.read(cx).native.clone())
             .collect();
         let natives: Vec<_> = natives.iter().map(AsRef::as_ref).collect();
-        muxy_ui::webview::NativeWebview::order_front(&natives);
+        crate::views::webview::NativeWebview::order_front(&natives);
     }
 }
 
@@ -1285,9 +1285,9 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 mod tests {
     use super::{PanelScope, panel_id};
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
-        cx: &mut gpui::TestAppContext,
+        cx: &mut muxy_ui::runtime::TestAppContext,
     ) {
         let (boot, _work) =
             crate::model::tests::stub_boot(muxy_app_core::AppState::bootstrap().expect("state"));

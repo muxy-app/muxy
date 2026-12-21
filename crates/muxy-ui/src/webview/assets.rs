@@ -16,6 +16,7 @@ pub struct Source {
 
 impl Source {
     pub fn entry_url(&self) -> io::Result<String> {
+        let scheme = &crate::identity::current().webview_scheme;
         if self.owner.is_empty()
             || !self
                 .owner
@@ -37,7 +38,7 @@ impl Source {
                 }
             })
             .collect();
-        Ok(format!("muxy-ext://{}/{escaped}", self.owner))
+        Ok(format!("{scheme}://{}/{escaped}", self.owner))
     }
 }
 
@@ -112,7 +113,7 @@ mod tests {
     use super::*;
     #[test]
     fn containment_and_symlinks() -> io::Result<()> {
-        let root = std::env::temp_dir().join(format!("muxy-web-assets-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("muxy-ui-web-assets-{}", std::process::id()));
         std::fs::create_dir_all(root.join("inside"))?;
         std::fs::write(root.join("inside/index.html"), "hello")?;
         #[cfg(unix)]

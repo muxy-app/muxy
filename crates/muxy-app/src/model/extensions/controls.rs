@@ -1,9 +1,9 @@
-use gpui::Context;
 use muxy_app_core::settings::ProjectOrder;
 use muxy_app_core::{
     Direction, FloatScope, PaneContent, PaneId, Project, ProjectId, ProjectStatus, TabCloseScope,
     TabId, TabPlace, TabSide,
 };
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call, workspace::parse_color};

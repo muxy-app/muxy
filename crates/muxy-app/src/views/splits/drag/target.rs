@@ -1,5 +1,5 @@
-use gpui::{Bounds, Pixels, Point, point, px};
 use muxy_app_core::{Direction, Layout, PaneId};
+use muxy_ui::runtime::{Bounds, Pixels, Point, point, px};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum DropTarget {

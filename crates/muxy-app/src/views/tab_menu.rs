@@ -1,11 +1,10 @@
-use gpui::SharedString;
 use muxy_app_core::{
     Color, PaneContent, PaneId, Project, ProjectId, TabCloseScope, TabId, TabSide,
 };
-
-use muxy_ui::tr;
+use muxy_ui::runtime::SharedString;
 
 use super::menu::{Command, Item, color_items};
+use crate::l10n::tr;
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Action {

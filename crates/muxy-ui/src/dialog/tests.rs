@@ -2,16 +2,12 @@ use super::*;
 use gpui::{
     Context, Entity, FocusHandle, InteractiveElement, IntoElement, Render, TestAppContext, div, rgb,
 };
-use std::sync::LazyLock;
 
-static THEME: LazyLock<Theme> = LazyLock::new(|| Theme::from_scheme(&ColorScheme::default()));
-static METRICS: Metrics = Metrics::new(1.0);
-
-fn style() -> Style<'static> {
-    Style {
-        theme: &THEME,
-        metrics: &METRICS,
-    }
+fn style() -> Style {
+    Style::new(
+        Rc::new(Theme::from_scheme(&ColorScheme::default())),
+        Metrics::new(1.0),
+    )
 }
 
 struct Host {
@@ -51,7 +47,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete data?",
             "Delete",
             None,
-            style(),
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("first prompt")
@@ -71,7 +67,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete other data?",
             "Delete",
             None,
-            style(),
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("second prompt")
@@ -87,7 +83,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Leave session?",
             "Leave",
             None,
-            style(),
+            &style(),
             |_| {},
         )
         .expect("third prompt")
@@ -121,7 +117,7 @@ fn cancellation_releases_the_prompt_before_delivering_its_answer(cx: &mut TestAp
             "Permission",
             "Execute a command?",
             "Block extension",
-            style(),
+            &style(),
             move |answer| {
                 assert_eq!(answer, ConsentResponse::Cancel);
                 let next = window_handle
@@ -132,7 +128,7 @@ fn cancellation_releases_the_prompt_before_delivering_its_answer(cx: &mut TestAp
                             "Permission",
                             "Read files?",
                             "Block extension",
-                            style(),
+                            &style(),
                             |_| {},
                         )
                         .expect("next pending request")
@@ -165,7 +161,7 @@ fn consent_dismissal_never_grants_permission_and_rejects_overlapping_prompts(
             "Permission",
             "Execute a command?",
             "Block extension",
-            style(),
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("consent prompt")
@@ -179,7 +175,7 @@ fn consent_dismissal_never_grants_permission_and_rejects_overlapping_prompts(
                 "Other request",
                 "Allow",
                 None,
-                style(),
+                &style(),
                 |_| {}
             )
             .is_err()
@@ -204,7 +200,7 @@ fn the_trust_button_asks_for_trust_unless_blocking_is_ticked(cx: &mut TestAppCon
                 "Permission",
                 "Execute a command?",
                 "Block extension",
-                style(),
+                &style(),
                 move |answer| answers.borrow_mut().push(answer),
             )
             .expect("consent prompt")
@@ -242,7 +238,7 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
             "A process is still running.",
             "Close",
             None,
-            style(),
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("prompt")
@@ -259,32 +255,29 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
 #[gpui::test]
 fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
-    let light = Theme::from_scheme(&ColorScheme {
+    let light = Rc::new(Theme::from_scheme(&ColorScheme {
         background: Some(rgb(0xff_ff_ff)),
         foreground: Some(rgb(0x1c_1c_1c)),
         ..ColorScheme::default()
-    });
+    }));
     let metrics = Metrics::new(1.5);
-    let look = Style {
-        theme: &light,
-        metrics: &metrics,
-    };
+    let look = Style::new(light, metrics);
     let prompt = cx.update(|window, cx| {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             "Install?",
             ["Update", "Not Now"],
             "Also restart the server",
-            look,
+            &look,
             |_| {},
         )
         .expect("prompt")
     });
     cx.update(|window, cx| {
         let (background, unit) = active(window, cx).read(cx).look();
-        assert_eq!(background, light.bg);
+        assert_eq!(background, look.theme.bg);
         assert_eq!(unit, metrics.scaled(1.0));
     });
     drop(prompt);
@@ -293,19 +286,16 @@ fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_choice_takes_the_parents_theme_and_reports_the_button_chosen(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
-    let light = Theme::from_scheme(&ColorScheme {
+    let light = Rc::new(Theme::from_scheme(&ColorScheme {
         background: Some(rgb(0xff_ff_ff)),
         foreground: Some(rgb(0x1c_1c_1c)),
         ..ColorScheme::default()
-    });
+    }));
     let answer = Rc::new(RefCell::new(None));
     cx.update(|window, cx| {
         let parent = Parent::new(
             window.window_handle(),
-            Style {
-                theme: &light,
-                metrics: &METRICS,
-            },
+            Style::new(light.clone(), Metrics::new(1.0)),
         );
         let answer = answer.clone();
         cx.spawn(async move |cx| {
@@ -315,7 +305,7 @@ fn a_choice_takes_the_parents_theme_and_reports_the_button_chosen(cx: &mut TestA
                 "Not Now",
             ];
             *answer.borrow_mut() =
-                Some(choose(&parent, "Muxy Update", "Restart?", &buttons, cx).await);
+                Some(choose(&parent, "Software Update", "Restart?", &buttons, cx).await);
         })
         .detach();
     });
@@ -342,11 +332,11 @@ fn a_long_dialog_keeps_its_buttons_in_a_short_window(cx: &mut TestAppContext) {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             &message,
             ["Update", "Not Now"],
             "Also restart the server",
-            style(),
+            &style(),
             |_| {},
         )
         .expect("prompt")

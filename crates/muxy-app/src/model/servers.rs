@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use gpui::Context;
 use muxy_app_core::settings::ServerEntry;
 use muxy_app_core::{PaneId, Project, ServerId};
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ChannelId, SessionId, SessionProgress};
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
 
 use super::{AppModel, ConnectionState, Quitting, activity, catalog};
 use crate::boot::{Target, Work, Worker, Workers};
+use crate::l10n::tr;
 use crate::views::terminal::pane::PaneState;
 
 pub(crate) struct Runtime {
@@ -365,7 +365,11 @@ impl AppModel {
         }
     }
 
-    pub(super) fn attachment(&self, pane: PaneId, cx: &gpui::App) -> Option<(ServerId, ChannelId)> {
+    pub(super) fn attachment(
+        &self,
+        pane: PaneId,
+        cx: &runtime::App,
+    ) -> Option<(ServerId, ChannelId)> {
         self.terminal(&pane)
             .and_then(|view| view.view.read(cx).attachment())
     }

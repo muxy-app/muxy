@@ -78,7 +78,7 @@ fn close_servers_tab(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
     view.read_with(cx, |model, cx| {
@@ -98,7 +98,7 @@ fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_page_pairs_only_once_clients_are_allowed(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(false, None, Vec::new()));
     assert!(cx.debug_bounds("clients-access-row").is_some());
@@ -128,7 +128,7 @@ fn the_page_pairs_only_once_clients_are_allowed(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(false, None, Vec::new()));
     view.update(cx, |model, cx| model.set_client_port("80", cx));
@@ -172,7 +172,7 @@ fn with_push(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     assert!(cx.debug_bounds("clients-push-row").is_none());
@@ -205,7 +205,7 @@ fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &mut TestAppContext) {
     let phone = phone_with_push(muxy_protocol::PushStatus::Active);
     let (view, cx, requests) = servers_tab(cx, access(true, None, vec![phone]));
@@ -268,7 +268,7 @@ fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &m
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn resetting_a_phones_notifications_asks_and_goes_to_the_server(cx: &mut TestAppContext) {
     let phone = phone_with_push(muxy_protocol::PushStatus::Active);
     let id = phone.id;
@@ -288,7 +288,7 @@ fn resetting_a_phones_notifications_asks_and_goes_to_the_server(cx: &mut TestApp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn device_changes_refresh_only_while_the_page_is_open(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, AppModel::remote_access_changed);
@@ -310,7 +310,7 @@ fn device_changes_refresh_only_while_the_page_is_open(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_cancel_during_another_request_still_reaches_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -335,7 +335,7 @@ fn a_cancel_during_another_request_still_reaches_the_server(cx: &mut TestAppCont
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -353,7 +353,7 @@ fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_settings_withdraws_a_pending_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, AppModel::show_pairing_code);
@@ -374,7 +374,7 @@ fn closing_settings_withdraws_a_pending_code(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -394,7 +394,7 @@ fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut
     assert!(reads_access(&drain_work(&requests)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn searching_hides_the_page_and_withdraws_a_shown_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -413,7 +413,7 @@ fn searching_hides_the_page_and_withdraws_a_shown_code(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_page_reads_access_again_when_its_server_returns(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -435,7 +435,7 @@ fn the_page_reads_access_again_when_its_server_returns(cx: &mut TestAppContext) 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_tabs_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let (settings, terminal) = view.update(cx, |model, cx| {
@@ -466,7 +466,7 @@ fn switching_tabs_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut T
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn focusing_a_split_beside_settings_keeps_a_shown_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -529,7 +529,7 @@ fn cancels_code(work: &[Work]) -> bool {
     work.iter().any(|work| matches!(work, Work::CancelPairing))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_uses_the_code_on_screen(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let code = offer(now() + 300);
@@ -544,7 +544,7 @@ fn copying_the_link_uses_the_code_on_screen(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     copy_link(&view, cx);
@@ -571,7 +571,7 @@ fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_copied_code_outlives_the_page_but_a_shown_one_does_not(cx: &mut TestAppContext) {
     for copied in [true, false] {
         let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
@@ -591,7 +591,7 @@ fn a_copied_code_outlives_the_page_but_a_shown_one_does_not(cx: &mut TestAppCont
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_again_replaces_a_code_used_meanwhile(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     for expires_at in [now() + 300, now() + 301] {
@@ -610,7 +610,7 @@ fn copying_again_replaces_a_code_used_meanwhile(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     copy_link(&view, cx);
@@ -625,7 +625,7 @@ fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_code_cancelled_before_it_arrives_is_not_copied(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     copy_link(&view, cx);
@@ -645,7 +645,7 @@ fn a_code_cancelled_before_it_arrives_is_not_copied(cx: &mut TestAppContext) {
     assert_eq!(clipboard(cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let input = view.read_with(cx, |model, _| {

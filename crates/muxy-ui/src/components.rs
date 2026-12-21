@@ -1,11 +1,3 @@
-use muxy_core::shortcuts::ShortcutId;
-
-gpui::actions!(button, [ActivateButton]);
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::ButtonActivate, &ActivateButton);
-}
-
 use crate::accessibility::OnPress;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
@@ -15,17 +7,20 @@ use gpui::{
     Styled, Window, div, px,
 };
 
-pub fn h_flex() -> gpui::Div {
+gpui::actions!(button, [ActivateButton]);
+
+pub const BUTTON_CONTEXT: &str = "Button";
+pub(crate) const BUTTON_TAB_INDEX: isize = 0;
+
+pub(crate) fn h_flex() -> gpui::Div {
     div().flex().items_center()
 }
 
-pub fn v_flex() -> gpui::Div {
+pub(crate) fn v_flex() -> gpui::Div {
     div().flex().flex_col()
 }
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-
-pub trait ButtonInteraction: Sized {
+pub(crate) trait ButtonInteraction: Sized {
     #[must_use]
     fn button_interaction(
         self,
@@ -38,32 +33,41 @@ impl ButtonInteraction for gpui::Stateful<gpui::Div> {
         self,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let on_click = std::rc::Rc::new(on_click);
-        let on_key = on_click.clone();
-        self.key_context("Button")
-            .tab_index(0)
-            .on_action(move |_: &ActivateButton, window, cx| {
-                on_key(&ClickEvent::default(), window, cx);
-                cx.stop_propagation();
-            })
-            .on_press(move |event, window, cx| on_click(event, window, cx))
+        activate(
+            self.key_context(BUTTON_CONTEXT).tab_index(BUTTON_TAB_INDEX),
+            on_click,
+        )
     }
+}
+
+pub(crate) fn activate(
+    button: gpui::Stateful<gpui::Div>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let on_click = std::rc::Rc::new(on_click);
+    let on_key = on_click.clone();
+    button
+        .on_action(move |_: &ActivateButton, window, cx| {
+            on_key(&ClickEvent::default(), window, cx);
+            cx.stop_propagation();
+        })
+        .on_press(move |event, window, cx| on_click(event, window, cx))
 }
 
 #[derive(IntoElement, Debug)]
 #[must_use]
 pub struct IconGlyph {
     icon: Icon,
-    size: Pixels,
+    size: gpui::Length,
     color: Hsla,
     hover: Option<(SharedString, Hsla)>,
 }
 
 impl IconGlyph {
-    pub fn new(icon: Icon, size: Pixels, color: Hsla) -> Self {
+    pub fn new(icon: Icon, size: impl Into<gpui::Length>, color: Hsla) -> Self {
         Self {
             icon,
-            size,
+            size: size.into(),
             color,
             hover: None,
         }
@@ -85,12 +89,12 @@ impl RenderOnce for IconGlyph {
                 .flex_none()
                 .size(self.size)
                 .child(
-                    svg_layer(self.icon, self.size, self.color)
+                    svg_layer(self.icon, gpui::relative(1.).into(), self.color)
                         .absolute()
                         .group_hover(group.clone(), |style| style.opacity(0.0)),
                 )
                 .child(
-                    svg_layer(self.icon, self.size, hover_color)
+                    svg_layer(self.icon, gpui::relative(1.).into(), hover_color)
                         .absolute()
                         .opacity(0.0)
                         .group_hover(group, |style| style.opacity(1.0)),
@@ -100,51 +104,42 @@ impl RenderOnce for IconGlyph {
     }
 }
 
-fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
+fn svg_layer(icon: Icon, size: gpui::Length, color: Hsla) -> gpui::Div {
     div().flex_none().size(size).child(
         gpui::svg()
             .path(icon.path())
-            .size(size)
+            .size_full()
             .flex_none()
             .text_color(color),
     )
 }
 
-#[derive(IntoElement)]
 #[must_use]
-pub struct IconButton {
+pub(crate) struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
     id: ElementId,
     name: SharedString,
-    accessible_name: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    expanded: Option<bool>,
     icon: Icon,
-    glyph_size: Pixels,
-    box_size: Pixels,
+    glyph_size: S,
+    box_size: S,
     color: Hsla,
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
     shortcut: Option<SharedString>,
-    selected: Option<(bool, Hsla, Pixels)>,
-    on_click: Option<ClickHandler>,
 }
 
-impl IconButton {
-    pub fn new(
+impl<S: Into<gpui::Length> + 'static> IconButton<S> {
+    pub(crate) fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         icon: Icon,
-        glyph_size: Pixels,
-        box_size: Pixels,
+        glyph_size: S,
+        box_size: S,
         color: Hsla,
         hover_color: Hsla,
     ) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
-            accessible_name: None,
-            accessibility_id: None,
-            expanded: None,
             icon,
             glyph_size,
             box_size,
@@ -152,83 +147,36 @@ impl IconButton {
             hover_color,
             tooltip: None,
             shortcut: None,
-            selected: None,
-            on_click: None,
         }
     }
 
-    pub fn tooltip(mut self, theme: &Theme) -> Self {
+    pub(crate) fn tooltip(mut self, theme: &Theme) -> Self {
         self.tooltip = Some(Tooltip::themed(self.name.clone(), theme));
         self
     }
 
-    pub fn shortcut(mut self, key: Option<SharedString>) -> Self {
+    pub(crate) fn shortcut(mut self, key: Option<SharedString>) -> Self {
         self.shortcut = key;
         self
     }
 
-    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
-        self.accessible_name = Some(name.into());
-        self
-    }
-
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    pub fn expanded(mut self, expanded: bool) -> Self {
-        self.expanded = Some(expanded);
-        self
-    }
-
-    pub fn selected(mut self, selected: bool, background: Hsla, radius: Pixels) -> Self {
-        self.selected = Some((selected, background, radius));
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Box::new(handler));
-        self
-    }
-}
-
-impl RenderOnce for IconButton {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    pub(crate) fn into_button(self) -> gpui::Stateful<gpui::Div> {
         let group = SharedString::from(format!("icon-button-{}", self.id));
-        let accessibility_id = self
-            .accessibility_id
-            .unwrap_or_else(|| SharedString::from(self.id.to_string()));
-        let name = self.name;
+        let accessibility_id = self.id.to_string();
         let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
-            .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
+            .aria_label(self.name)
             .group(group.clone())
             .flex_none()
             .justify_center()
-            .size(self.box_size)
+            .size(self.box_size.into())
             .cursor_pointer()
             .child(
                 IconGlyph::new(self.icon, self.glyph_size, self.color)
                     .hover_in_group(group, self.hover_color),
             );
-        if let Some(expanded) = self.expanded {
-            button = button.aria_expanded(expanded);
-        }
-        if let Some((selected, background, radius)) = self.selected {
-            button = button.aria_selected(selected);
-            if selected {
-                button = button.rounded(radius).bg(background);
-            }
-        }
-        if let Some(handler) = self.on_click {
-            button = button.on_press(move |event, window, cx| handler(event, window, cx));
-        }
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
                 tooltip.text = crate::shortcuts::with_key(&tooltip.text, &key);
@@ -474,7 +422,7 @@ impl RenderOnce for TemplateGlyph {
 
 fn symbol_layer(symbol: &SharedString, size: Pixels, color: Hsla, scale: f32) -> Option<gpui::Div> {
     if let Some(icon) = Icon::from_symbol(symbol) {
-        return Some(svg_layer(icon, size, color));
+        return Some(svg_layer(icon, size.into(), color));
     }
     native_symbol_layer(symbol, size, color, scale)
 }
@@ -511,17 +459,6 @@ pub fn draws_symbol(symbol: &str) -> bool {
     Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
-impl std::fmt::Debug for IconButton {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("IconButton")
-            .field("id", &self.id)
-            .field("icon", &self.icon)
-            .field("glyph_size", &self.glyph_size)
-            .field("box_size", &self.box_size)
-            .finish_non_exhaustive()
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -529,7 +466,7 @@ mod tests {
     use crate::theme::ColorScheme;
 
     #[test]
-    fn themed_tooltips_keep_the_name_and_share_the_raised_colors() {
+    fn themed_tooltips_share_the_raised_colors() {
         let theme = Theme::from_scheme(&ColorScheme::default());
         let button = IconButton::new(
             "find-previous",
@@ -540,7 +477,6 @@ mod tests {
             theme.fg_muted,
             theme.fg,
         )
-        .named("Previous match in terminal")
         .tooltip(&theme);
         let tooltip = button.tooltip.as_ref().unwrap();
         assert_eq!(tooltip.text.as_ref(), "Previous match");

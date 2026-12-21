@@ -19,7 +19,7 @@ fn first_pane(state: &AppState, tab: TabId) -> PaneId {
         .expect("pane")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn back_and_forward_walk_projects_that_have_no_tabs(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let [a, b, c] = [(); 3].map(|()| project(&mut state));
@@ -42,7 +42,7 @@ fn back_and_forward_walk_projects_that_have_no_tabs(cx: &mut TestAppContext) {
 
 type Jump = fn(&mut AppModel, ProjectId, TabId, PaneId, &mut Context<AppModel>);
 
-#[gpui::test]
+#[muxy_ui::test]
 fn going_to_an_agent_in_another_project_is_one_step(cx: &mut TestAppContext) {
     let jumps: [Jump; 2] = [AppModel::focus_agent, AppModel::jump_to_pane];
     for jump in jumps {
@@ -72,7 +72,7 @@ fn go_to_agent(jump: Jump, cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn going_back_reaches_a_floating_tab_and_leaves_it(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -101,7 +101,7 @@ fn going_back_reaches_a_floating_tab_and_leaves_it(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_a_project_float_for_another_project_is_a_step(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -126,7 +126,7 @@ fn leaving_a_project_float_for_another_project_is_a_step(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typing_in_a_floating_tab_keeps_the_forward_history(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -158,7 +158,7 @@ fn typing_in_a_floating_tab_keeps_the_forward_history(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn focusing_a_tab_window_is_a_step(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);

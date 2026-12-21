@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{MouseButton, point};
 use muxy_app_core::{Direction, FloatScope, TabWindowId};
+use muxy_ui::runtime::{self, MouseButton, point};
 
 use crate::model::tab_windows::Surface;
 use crate::model::tab_windows::floating::panel;
@@ -53,7 +53,7 @@ fn floated(
     (view, cx, home, other, main, pane)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_floating_pane_takes_the_keyboard_and_splits_inside_itself(cx: &mut TestAppContext) {
     let (view, cx, home, _, main, pane) = floated(cx);
     assert_eq!(windows(cx), 1);
@@ -77,7 +77,7 @@ fn a_floating_pane_takes_the_keyboard_and_splits_inside_itself(cx: &mut TestAppC
     assert!(cx.debug_bounds("floating-tab").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_project_float_shows_only_over_its_project(cx: &mut TestAppContext) {
     let (view, cx, home, other, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -98,7 +98,7 @@ fn a_project_float_shows_only_over_its_project(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("floating-tab").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn toggling_hides_every_float_and_hands_the_keyboard_back(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -116,7 +116,7 @@ fn toggling_hides_every_float_and_hands_the_keyboard_back(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_a_pane_in_a_hidden_float_reveals_it_over_its_project(cx: &mut TestAppContext) {
     let (view, cx, home, other, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -130,11 +130,11 @@ fn showing_a_pane_in_a_hidden_float_reveals_it_over_its_project(cx: &mut TestApp
     });
 }
 
-fn bounds(cx: &mut VisualTestContext, selector: String) -> gpui::Bounds<gpui::Pixels> {
+fn bounds(cx: &mut VisualTestContext, selector: String) -> runtime::Bounds<runtime::Pixels> {
     cx.debug_bounds(selector.leak()).expect("drawn")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_pane_header_moves_the_float_and_holds_its_scope_and_dock_buttons(cx: &mut TestAppContext) {
     let (view, cx, home, _, _, pane) = floated(cx);
     let id = view.read_with(cx, |model, _| float_of(model, pane));
@@ -192,7 +192,7 @@ fn the_pane_header_moves_the_float_and_holds_its_scope_and_dock_buttons(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_float_shows_a_bar_of_its_own_without_pane_headers(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -208,7 +208,7 @@ fn a_float_shows_a_bar_of_its_own_without_pane_headers(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_float_becomes_a_window_of_its_own_and_back(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -233,7 +233,7 @@ fn a_float_becomes_a_window_of_its_own_and_back(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pane_dropped_over_a_float_lands_in_the_float(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     let center = cx
@@ -248,7 +248,7 @@ fn a_pane_dropped_over_a_float_lands_in_the_float(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_palette_acts_on_the_float_that_opened_it(cx: &mut TestAppContext) {
     let (view, cx, home, _, _, pane) = floated(cx);
     let id = view.read_with(cx, |model, _| float_of(model, pane));
@@ -271,7 +271,7 @@ fn the_command_palette_acts_on_the_float_that_opened_it(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_tabs_around_a_float_leaves_the_main_windows_tabs(cx: &mut TestAppContext) {
     use muxy_core::shortcuts::ShortcutId;
 
@@ -292,7 +292,7 @@ fn closing_tabs_around_a_float_leaves_the_main_windows_tabs(cx: &mut TestAppCont
         }
     });
     for action in [
-        Box::new(crate::views::workspace::CloseOtherTabs) as Box<dyn gpui::Action>,
+        Box::new(crate::views::workspace::CloseOtherTabs) as Box<dyn runtime::Action>,
         Box::new(crate::views::workspace::CloseTabsToTheLeft),
         Box::new(crate::views::workspace::CloseTabsToTheRight),
     ] {
@@ -305,7 +305,7 @@ fn closing_tabs_around_a_float_leaves_the_main_windows_tabs(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_float_holding_the_keyboard_stays_the_surface_shortcuts_act_on(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     let id = view.read_with(cx, |model, _| float_of(model, pane));
@@ -328,7 +328,7 @@ fn the_float_holding_the_keyboard_stays_the_surface_shortcuts_act_on(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn floating_a_tab_windows_only_pane_gives_the_float_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -348,7 +348,7 @@ fn floating_a_tab_windows_only_pane_gives_the_float_the_keyboard(cx: &mut TestAp
     view.read_with(cx, |model, _| assert_eq!(model.key_float(), Some(id)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_press_just_inside_the_corner_resizes_the_float(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     let id = view.read_with(cx, |model, _| float_of(model, pane));
@@ -385,7 +385,7 @@ fn a_press_just_inside_the_corner_resizes_the_float(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_pane_header_floats_a_terminal_in_place_of_detaching_it(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, _) = floated(cx);
     let float = bounds(cx, format!("pane-float-{main}")).center();
@@ -398,7 +398,7 @@ fn the_pane_header_floats_a_terminal_in_place_of_detaching_it(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_the_main_window_takes_the_keyboard_from_a_float_at_once(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     let focused = |cx: &mut VisualTestContext, id: PaneId| {
@@ -425,7 +425,7 @@ fn clicking_the_main_window_takes_the_keyboard_from_a_float_at_once(cx: &mut Tes
     assert!(!focused(cx, pane));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_floats_again_puts_the_one_with_the_keyboard_in_front(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -447,7 +447,7 @@ fn showing_floats_again_puts_the_one_with_the_keyboard_in_front(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn floating_a_tab_windows_terminal_shows_it_over_its_own_project(cx: &mut TestAppContext) {
     let (view, cx, home, other, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -465,7 +465,7 @@ fn floating_a_tab_windows_terminal_shows_it_over_its_own_project(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selecting_the_shown_tab_from_a_float_gives_the_main_pane_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     let tab = view.read_with(cx, |model, _| model.state.pane_tab(main).expect("tab"));
@@ -490,7 +490,7 @@ fn selecting_the_shown_tab_from_a_float_gives_the_main_pane_the_keyboard(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_floats_again_gives_back_the_one_that_had_the_keyboard(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, _) = floated(cx);
     view.update(cx, |model, cx| {
@@ -570,17 +570,17 @@ fn minimize_and_restore(cx: &mut TestAppContext, headers: bool) {
     assert_eq!(bounds(cx, format!("floating-tab-{id}")), card);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_pane_header_minimizes_and_the_bottom_pill_restores(cx: &mut TestAppContext) {
     minimize_and_restore(cx, true);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_floating_bar_minimizes_without_pane_headers(cx: &mut TestAppContext) {
     minimize_and_restore(cx, false);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn minimized_floats_follow_project_scope_and_stay_minimized_when_toggled(cx: &mut TestAppContext) {
     let (view, cx, home, other, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -603,7 +603,7 @@ fn minimized_floats_follow_project_scope_and_stay_minimized_when_toggled(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn revealing_a_minimized_pane_restores_it_over_its_project(cx: &mut TestAppContext) {
     let (view, cx, home, other, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -621,7 +621,7 @@ fn revealing_a_minimized_pane_restores_it_over_its_project(cx: &mut TestAppConte
     assert!(cx.debug_bounds("floating-tab").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn minimizing_a_split_float_keeps_every_pane_and_restores_them_together(cx: &mut TestAppContext) {
     let (view, cx, _, _, main, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -641,7 +641,7 @@ fn minimizing_a_split_float_keeps_every_pane_and_restores_them_together(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn several_minimized_floats_restore_independently_and_docking_removes_the_pill(
     cx: &mut TestAppContext,
 ) {
@@ -670,7 +670,7 @@ fn several_minimized_floats_restore_independently_and_docking_removes_the_pill(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut TestAppContext) {
     let (view, cx, _, _, _, pane) = floated(cx);
     view.update(cx, |model, cx| {
@@ -694,12 +694,12 @@ fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut Test
     });
     let before = bounds(cx, format!("minimized-float-{last}"));
     assert!(before.right() > row.right());
-    cx.simulate_event(gpui::ScrollEvent {
-        source: gpui::ScrollSource::Pointer,
+    cx.simulate_event(runtime::ScrollEvent {
+        source: runtime::ScrollSource::Pointer,
         position: row.center(),
-        delta: gpui::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
+        delta: runtime::ScrollDelta::Pixels(point(px(-1000.0), px(0.0))),
         modifiers: Modifiers::none(),
-        touch_phase: gpui::TouchPhase::Moved,
+        touch_phase: runtime::TouchPhase::Moved,
     });
     redraw(cx);
     let after = bounds(cx, format!("minimized-float-{last}"));
@@ -715,7 +715,7 @@ fn minimized_floats_scroll_in_a_small_window_and_restore_inside_it(cx: &mut Test
     assert!(card.top() >= px(0.0) && card.bottom() <= px(400.0));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_working_agent_keeps_its_icon_in_the_minimized_pill(cx: &mut TestAppContext) {
     let (view, cx, home, _, _, pane) = floated(cx);
     let (id, tab) = view.update(cx, |model, cx| {
@@ -743,7 +743,7 @@ fn a_working_agent_keeps_its_icon_in_the_minimized_pill(cx: &mut TestAppContext)
     assert!(icon.size.width > px(0.0) && icon.size.height > px(0.0));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn minimized_panes_keep_keyboard_focus_across_redraws_and_restore_with_enter_or_space(
     cx: &mut TestAppContext,
 ) {

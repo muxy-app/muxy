@@ -1,15 +1,11 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    Context, FontWeight, InteractiveElement, ParentElement, Pixels, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
-};
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
-use muxy_ui::components::{h_flex, v_flex};
 use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Context, FluentBuilder, FontWeight, Pixels, SharedString, px};
 use muxy_ui::{
-    accessibility,
-    components::{ButtonInteraction, IconGlyph},
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, LiveRegion, Paint, Radius,
+    Sides, Space, Stack, TextStyle,
+    components::IconGlyph,
     controls::{self, Choice},
 };
 
@@ -20,9 +16,8 @@ use crate::extensions::{
     marketplace::{About, ExtensionDetails, Sort},
     pictures::Size,
 };
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
 pub(super) const CATEGORIES: [(Option<&str>, &str); 6] = [
     (None, tr_key!("All")),
@@ -97,7 +92,7 @@ pub(super) fn grouped(count: u64) -> String {
 }
 
 impl ExtensionsView {
-    pub(super) fn layout(&self, cx: &gpui::App) -> ExtensionsLayout {
+    pub(super) fn layout(&self, cx: &runtime::App) -> ExtensionsLayout {
         self.model
             .upgrade()
             .map_or(ExtensionsLayout::List, |model| {
@@ -145,24 +140,33 @@ impl ExtensionsView {
         }
     }
 
-    pub(super) fn toolbar(&self, cx: &Context<Self>) -> gpui::Div {
+    pub(super) fn toolbar(&self, cx: &Context<Self>) -> Stack {
         let browsing = self.tab == Tab::Marketplace;
-        v_flex()
-            .gap(self.metrics.spacing5())
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S5)
             .child(
-                h_flex()
-                    .flex_wrap()
-                    .gap(self.metrics.spacing4())
-                    .child(div().flex_1().min_w(self.metrics.scaled(180.0)).child(
-                        controls::search_field(self.style(), "extension-search", &self.search),
-                    ))
+                Stack::new(&self.style())
+                    .align(Align::Center)
+                    .wrap(true)
+                    .gap(Space::S4)
+                    .child(
+                        Stack::block(&self.style())
+                            .flexible()
+                            .min_width(Length::scaled(180.0))
+                            .child(controls::search(
+                                &self.style(),
+                                "extension-search",
+                                &self.search,
+                            )),
+                    )
                     .when(browsing, |row| row.child(self.sort_control(cx)))
                     .child(self.layout_toggle(cx)),
             )
             .when(browsing, |toolbar| toolbar.child(self.category_chips(cx)))
     }
 
-    fn sort_control(&self, cx: &Context<Self>) -> gpui::AnyElement {
+    fn sort_control(&self, cx: &Context<Self>) -> runtime::AnyElement {
         let enabled = !self.mutating(cx);
         let choices = [
             Choice::new("popular", tr!("Popular")),
@@ -174,7 +178,7 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            self.style(),
+            &self.style(),
             "extension-sort",
             &tr!("Sort extensions"),
             &choices,
@@ -194,31 +198,32 @@ impl ExtensionsView {
         )
     }
 
-    fn layout_toggle(&self, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn layout_toggle(&self, cx: &Context<Self>) -> Stack<Identified> {
         let current = self.layout(cx);
         let option = |layout: ExtensionsLayout, id: &'static str, icon: Icon, name| {
             let selected = layout == current;
-            h_flex()
+            Stack::new(&self.style())
+                .align(Align::Center)
                 .id(id)
-                .role(gpui::Role::RadioButton)
+                .role(runtime::Role::RadioButton)
                 .accessibility_id(id)
-                .debug_selector(move || id.into())
-                .aria_label(name)
-                .aria_toggled(if selected {
-                    gpui::Toggled::True
+                .test_selector(move || id.into())
+                .label(name)
+                .toggled(if selected {
+                    runtime::Toggled::True
                 } else {
-                    gpui::Toggled::False
+                    runtime::Toggled::False
                 })
-                .justify_center()
+                .justify(Justify::Center)
                 .size(self.metrics.control_medium() - px(4.0))
-                .rounded(self.metrics.radius_sm())
-                .cursor_pointer()
-                .when(selected, |button| button.bg(self.theme.accent_soft))
+                .radius(Radius::SM)
+                .cursor(Cursor::PointingHand)
+                .when(selected, |button| button.background(Paint::AccentSoft))
                 .when(!selected, |button| {
-                    button.hover(|button| button.bg(self.theme.hover))
+                    button.hover(|button| button.background(Paint::Hover))
                 })
-                .focus(|button| button.bg(self.theme.hover))
-                .button_interaction(cx.listener(move |view, _, _, cx| {
+                .focused(|button| button.background(Paint::Hover))
+                .on_activate(cx.listener(move |view, _, _, cx| {
                     view.set_layout(layout, cx);
                 }))
                 .child(IconGlyph::new(
@@ -231,17 +236,18 @@ impl ExtensionsView {
                     },
                 ))
         };
-        h_flex()
+        Stack::new(&self.style())
+            .align(Align::Center)
             .id("extension-layout")
-            .role(gpui::Role::RadioGroup)
-            .aria_label(tr!("Layout"))
-            .flex_none()
-            .gap(px(1.0))
-            .p(px(1.0))
-            .rounded(self.metrics.radius_sm())
-            .bg(self.theme.surface)
-            .border_1()
-            .border_color(self.theme.border)
+            .role(runtime::Role::RadioGroup)
+            .label(tr!("Layout"))
+            .fixed()
+            .gap(Space::px(1.0))
+            .padding(Space::px(1.0))
+            .radius(Radius::SM)
+            .background(Paint::Surface)
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
             .child(option(
                 ExtensionsLayout::Grid,
                 "extension-layout-grid",
@@ -256,61 +262,61 @@ impl ExtensionsView {
             ))
     }
 
-    fn category_chips(&self, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn category_chips(&self, cx: &Context<Self>) -> Stack<Identified> {
         let enabled = !self.mutating(cx);
-        let mut chips = div()
+        let mut chips = Stack::new(&self.style())
             .id("extension-categories")
-            .role(gpui::Role::RadioGroup)
-            .aria_label(tr!("Categories"))
-            .flex()
-            .flex_wrap()
-            .gap(self.metrics.spacing3());
+            .role(runtime::Role::RadioGroup)
+            .label(tr!("Categories"))
+            .wrap(true)
+            .gap(Space::S3);
         for (category, label) in CATEGORIES {
             let selected = self.category == category;
             let id =
                 SharedString::from(format!("extension-category-{}", category.unwrap_or("all")));
             let selector = id.clone();
             chips = chips.child(
-                h_flex()
+                Stack::new(&self.style())
+                    .align(Align::Center)
                     .id(id.clone())
-                    .role(gpui::Role::RadioButton)
+                    .role(runtime::Role::RadioButton)
                     .accessibility_id(id)
-                    .debug_selector(move || selector.to_string())
-                    .aria_label(muxy_ui::l10n::translate(label))
-                    .aria_toggled(if selected {
-                        gpui::Toggled::True
+                    .test_selector(move || selector.to_string())
+                    .label(translate(label))
+                    .toggled(if selected {
+                        runtime::Toggled::True
                     } else {
-                        gpui::Toggled::False
+                        runtime::Toggled::False
                     })
-                    .h(self.metrics.control_small())
-                    .px(self.metrics.spacing5())
-                    .rounded_full()
-                    .border_1()
-                    .text_size(self.metrics.font_footnote())
+                    .height(self.metrics.control_small())
+                    .padding_on(Sides::HORIZONTAL, Space::S5)
+                    .radius(Radius::FULL)
+                    .border_width(Sides::ALL, BorderWidth::Hairline)
+                    .text_style(TextStyle::FOOTNOTE)
                     .map(|chip| {
                         if selected {
-                            chip.bg(self.theme.accent_soft)
-                                .border_color(self.theme.accent)
-                                .text_color(self.theme.accent)
-                                .font_weight(FontWeight::MEDIUM)
+                            chip.background(Paint::AccentSoft)
+                                .border_paint(Paint::Accent)
+                                .text_paint(Paint::Accent)
+                                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
                         } else {
-                            chip.bg(self.theme.surface)
-                                .border_color(self.theme.border)
-                                .text_color(self.theme.fg_muted)
+                            chip.background(Paint::Surface)
+                                .border_paint(Paint::Border)
+                                .text_paint(Paint::FgMuted)
                         }
                     })
                     .when(!enabled, |chip| chip.opacity(0.4))
                     .when(enabled, |chip| {
-                        chip.cursor_pointer()
-                            .hover(|chip| chip.text_color(self.theme.fg))
-                            .focus(|chip| chip.border_color(self.theme.accent))
-                            .button_interaction(cx.listener(move |view, _, _, cx| {
+                        chip.cursor(Cursor::PointingHand)
+                            .hover(|chip| chip.text_paint(Paint::Fg))
+                            .focused(|chip| chip.border_paint(Paint::Accent))
+                            .on_activate(cx.listener(move |view, _, _, cx| {
                                 if !view.mutating(cx) {
                                     view.set_category(category, cx);
                                 }
                             }))
                     })
-                    .child(muxy_ui::l10n::translate(label)),
+                    .child(translate(label)),
             );
         }
         chips
@@ -409,7 +415,7 @@ impl ExtensionsView {
         &self,
         installed: &[(Extension, bool, bool)],
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let entries = self.installed_entries(installed, cx);
         if entries.is_empty() {
             return if installed.is_empty() {
@@ -418,10 +424,9 @@ impl ExtensionsView {
                     &tr!("Browse extensions to add tools to Muxy, or load an unpacked extension folder."),
                 )
                 .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap(self.metrics.spacing4())
+                    Stack::new(&self.style())
+                        .wrap(true)
+                        .gap(Space::S4)
                         .child(self.button(
                             "extension-browse",
                             tr_key!("Browse extensions"),
@@ -445,18 +450,18 @@ impl ExtensionsView {
         self.entries(entries, cx)
     }
 
-    pub(super) fn marketplace_body(&self, cx: &Context<Self>) -> gpui::Div {
-        let mut body = v_flex().gap(self.metrics.spacing7());
+    pub(super) fn marketplace_body(&self, cx: &Context<Self>) -> Stack {
+        let mut body = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S7);
         if self.loading == Some(Loading::Search) {
             body = body.child(
-                accessibility::announced(
-                    div()
-                        .text_color(self.theme.fg_muted)
-                        .id("extension-loading"),
-                    tr!("Loading extensions…"),
-                    false,
-                )
-                .child(tr!("Loading extensions…")),
+                Stack::block(&self.style())
+                    .text_paint(Paint::FgMuted)
+                    .id("extension-loading")
+                    .label(tr!("Loading extensions…"))
+                    .live_region(LiveRegion::Polite)
+                    .child(tr!("Loading extensions…")),
             );
         }
         let entries = self.browse_entries(cx);
@@ -473,19 +478,21 @@ impl ExtensionsView {
             ));
         }
         if self.has_next {
-            body = body.child(div().flex().justify_center().child(self.button(
-                "extension-more",
-                tr_key!("Load more"),
-                |view, _, cx| {
-                    view.fetch(false, cx);
-                },
-                cx,
-            )));
+            body = body.child(Stack::new(&self.style()).justify(Justify::Center).child(
+                self.button(
+                    "extension-more",
+                    tr_key!("Load more"),
+                    |view, _, cx| {
+                        view.fetch(false, cx);
+                    },
+                    cx,
+                ),
+            ));
         }
         body.child(self.marketplaces_section(cx))
     }
 
-    fn entries(&self, entries: Vec<Entry>, cx: &Context<Self>) -> gpui::Div {
+    fn entries(&self, entries: Vec<Entry>, cx: &Context<Self>) -> Stack {
         match self.layout(cx) {
             ExtensionsLayout::Grid => {
                 let gap = self.metrics.spacing6();
@@ -496,23 +503,21 @@ impl ExtensionsView {
                 } else {
                     self.metrics.scaled(CARD_WIDTH)
                 };
-                let mut grid = div()
+                let mut grid = muxy_ui::Grid::new(&self.style(), columns)
                     .id("extension-grid")
-                    .debug_selector(move || format!("extension-grid-{columns}"))
-                    .grid()
-                    .grid_cols(columns)
-                    .gap(gap)
-                    .w_full();
+                    .test_selector(move || format!("extension-grid-{columns}"))
+                    .gap(Space::S6)
+                    .width(Length::FULL);
                 for entry in entries {
                     grid = grid.child(self.card_entry(&entry, card * 0.625, cx));
                 }
-                div().child(grid)
+                Stack::block(&self.style()).child(grid)
             }
             ExtensionsLayout::List => {
                 let mut rows = self
                     .card()
-                    .overflow_hidden()
-                    .debug_selector(|| "extension-list".into());
+                    .clip(true)
+                    .test_selector(|| "extension-list".into());
                 for (index, entry) in entries.into_iter().enumerate() {
                     rows = rows.child(self.row_entry(&entry, index > 0, cx));
                 }
@@ -521,7 +526,7 @@ impl ExtensionsView {
         }
     }
 
-    fn entry_shell(&self, entry: &Entry, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn entry_shell(&self, shell: Stack, entry: &Entry, cx: &Context<Self>) -> Stack<Identified> {
         let id = match &entry.open {
             Open::Installed(_) => format!("extension-row-{}", entry.name),
             Open::Marketplace(source, _) if !source.is_official() => {
@@ -532,13 +537,13 @@ impl ExtensionsView {
         let open = entry.open.clone();
         let loading = matches!(&self.loading, Some(Loading::Details(name)) if *name == entry.name);
         let description = entry.description.clone();
-        div()
+        shell
             .id(SharedString::from(id.clone()))
-            .role(gpui::Role::Button)
+            .role(runtime::Role::Button)
             .accessibility_id(id.clone())
-            .debug_selector(move || id.clone())
-            .aria_label(entry.name.clone())
-            .aria_value(
+            .test_selector(move || id.clone())
+            .label(entry.name.clone())
+            .value_only(
                 entry
                     .badges
                     .iter()
@@ -546,10 +551,10 @@ impl ExtensionsView {
                     .collect::<Vec<_>>()
                     .join(", "),
             )
-            .aria_description(description)
-            .cursor_pointer()
+            .description(description)
+            .cursor(Cursor::PointingHand)
             .when(loading, |shell| shell.opacity(0.6))
-            .button_interaction(cx.listener(move |view, _, _, cx| {
+            .on_activate(cx.listener(move |view, _, _, cx| {
                 if view.busy(cx) {
                     return;
                 }
@@ -579,7 +584,7 @@ impl ExtensionsView {
         (!parts.is_empty()).then(|| parts.join(" · "))
     }
 
-    fn badges(&self, badges: &[(SharedString, bool)]) -> impl Iterator<Item = gpui::Div> {
+    fn badges(&self, badges: &[(SharedString, bool)]) -> impl Iterator<Item = Stack> {
         badges
             .iter()
             .map(|(text, accent)| self.badge(text.clone(), *accent))
@@ -587,70 +592,63 @@ impl ExtensionsView {
             .into_iter()
     }
 
-    fn card_entry(
-        &self,
-        entry: &Entry,
-        shot: Pixels,
-        cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
-        let radius = self.metrics.radius_lg();
+    fn card_entry(&self, entry: &Entry, shot: Pixels, cx: &Context<Self>) -> Stack<Identified> {
         let byline = Self::byline(&entry.about);
         let screenshot = self.screenshot_fill(
             entry.art.screenshots.first(),
             Size::Card,
-            |image| image.rounded_t(radius),
+            |image| image.radius_on(Sides::TOP, Radius::LG),
             cx,
         );
-        self.entry_shell(entry, cx)
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .rounded(radius)
-            .bg(self.theme.surface)
-            .border_1()
-            .border_color(self.theme.border)
-            .hover(|card| card.border_color(self.theme.accent))
-            .focus(|card| card.border_color(self.theme.accent))
+        let card = controls::card(&self.style()).flex_layout(Direction::Column);
+        self.entry_shell(card, entry, cx)
+            .hover(|card| card.border_paint(Paint::Accent))
+            .focused(|card| card.border_paint(Paint::Accent))
             .child(
-                div()
-                    .flex_none()
-                    .w_full()
-                    .h(shot)
-                    .rounded_t(radius)
-                    .bg(self.theme.hover)
-                    .border_b_1()
-                    .border_color(self.theme.border)
+                Stack::block(&self.style())
+                    .fixed()
+                    .width(Length::FULL)
+                    .height(shot)
+                    .radius_on(Sides::TOP, Radius::LG)
+                    .background(Paint::Hover)
+                    .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                    .border_paint(Paint::Border)
                     .child(screenshot),
             )
             .child(
-                v_flex()
-                    .flex_1()
-                    .gap(self.metrics.spacing4())
-                    .p(self.metrics.spacing6())
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .flexible()
+                    .gap(Space::S4)
+                    .padding(Space::S6)
                     .child(
-                        h_flex()
-                            .gap(self.metrics.spacing5())
-                            .min_w_0()
+                        Stack::new(&self.style())
+                            .align(Align::Center)
+                            .gap(Space::S5)
+                            .min_width(Length::ZERO)
                             .child(self.icon_tile(
                                 entry.art.icon.as_ref(),
                                 self.metrics.scaled(32.0),
                                 cx,
                             ))
                             .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
+                                Stack::new(&self.style())
+                                    .direction(Direction::Column)
+                                    .flexible()
+                                    .min_width(Length::ZERO)
                                     .child(
-                                        div()
-                                            .font_weight(FontWeight::SEMIBOLD)
+                                        Stack::block(&self.style())
+                                            .text_style(
+                                                TextStyle::default().weight(FontWeight::SEMIBOLD),
+                                            )
                                             .truncate()
                                             .child(entry.name.clone()),
                                     )
                                     .when_some(byline, |names, byline| {
                                         names.child(
-                                            div()
-                                                .text_size(self.metrics.font_footnote())
-                                                .text_color(self.theme.fg_muted)
+                                            Stack::block(&self.style())
+                                                .text_style(TextStyle::FOOTNOTE)
+                                                .text_paint(Paint::FgMuted)
                                                 .truncate()
                                                 .child(byline),
                                         )
@@ -658,69 +656,65 @@ impl ExtensionsView {
                             ),
                     )
                     .child(
-                        div()
-                            .flex_1()
-                            .text_size(self.metrics.font_footnote())
-                            .text_color(self.theme.fg_muted)
+                        Stack::block(&self.style())
+                            .flexible()
+                            .text_style(TextStyle::FOOTNOTE)
+                            .text_paint(Paint::FgMuted)
                             .line_clamp(2)
                             .child(entry.description.clone()),
                     )
                     .when(!entry.badges.is_empty(), |body| {
                         body.child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap(self.metrics.spacing3())
+                            Stack::new(&self.style())
+                                .wrap(true)
+                                .gap(Space::S3)
                                 .children(self.badges(&entry.badges)),
                         )
                     }),
             )
     }
 
-    fn row_entry(
-        &self,
-        entry: &Entry,
-        separator: bool,
-        cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    fn row_entry(&self, entry: &Entry, separator: bool, cx: &Context<Self>) -> Stack<Identified> {
         let byline = Self::byline(&entry.about);
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
         });
-        self.entry_shell(entry, cx)
-            .flex()
-            .items_center()
-            .gap(self.metrics.spacing6())
-            .px(self.metrics.spacing7())
-            .py(self.metrics.spacing6())
+        self.entry_shell(Stack::new(&self.style()), entry, cx)
+            .align(Align::Center)
+            .gap(Space::S6)
+            .padding_on(Sides::HORIZONTAL, Space::S7)
+            .padding_on(Sides::VERTICAL, Space::S6)
             .when(separator, |row| {
-                row.border_t_1().border_color(self.theme.border)
+                row.border_width(Sides::TOP, BorderWidth::Hairline)
+                    .border_paint(Paint::Border)
             })
-            .hover(|row| row.bg(self.theme.hover))
-            .focus(|row| row.bg(self.theme.accent_soft))
+            .hover(|row| row.background(Paint::Hover))
+            .focused(|row| row.background(Paint::AccentSoft))
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap(self.metrics.spacing2())
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .gap(Space::S2)
                     .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap(self.metrics.spacing4())
+                        Stack::new(&self.style())
+                            .align(Align::Center)
+                            .wrap(true)
+                            .gap(Space::S4)
                             .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .min_w_0()
-                                    .max_w_full()
+                                Stack::block(&self.style())
+                                    .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                                    .min_width(Length::ZERO)
+                                    .max_width(Length::FULL)
                                     .truncate()
                                     .child(entry.name.clone()),
                             )
                             .when_some(entry.version.clone(), |title, version| {
                                 title.child(
-                                    div()
-                                        .text_size(self.metrics.font_footnote())
-                                        .text_color(self.theme.fg_muted)
+                                    Stack::block(&self.style())
+                                        .text_style(TextStyle::FOOTNOTE)
+                                        .text_paint(Paint::FgMuted)
                                         .child(format!("v{version}")),
                                 )
                             })
@@ -728,25 +722,25 @@ impl ExtensionsView {
                     )
                     .when_some(byline, |text, byline| {
                         text.child(
-                            div()
-                                .text_size(self.metrics.font_footnote())
-                                .text_color(self.theme.fg_muted)
+                            Stack::block(&self.style())
+                                .text_style(TextStyle::FOOTNOTE)
+                                .text_paint(Paint::FgMuted)
                                 .truncate()
                                 .child(byline),
                         )
                     })
                     .child(
-                        div()
-                            .text_size(self.metrics.font_footnote())
-                            .text_color(self.theme.fg_muted)
+                        Stack::block(&self.style())
+                            .text_style(TextStyle::FOOTNOTE)
+                            .text_paint(Paint::FgMuted)
                             .line_clamp(2)
                             .child(entry.description.clone()),
                     ),
             )
             .children(agent.map(|button| {
                 button
-                    .flex_none()
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                    .fixed()
+                    .on_press(runtime::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation();
                     })
             }))

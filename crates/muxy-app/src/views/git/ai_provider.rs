@@ -1,20 +1,17 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, div, px, svg,
-};
 use muxy_protocol::ProjectId;
-use muxy_ui::components::{IconGlyph, v_flex};
-use muxy_ui::controls::{self, Style};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
-use muxy_ui::popover;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, FontWeight,
+    IntoElement, Role, Subscription, Window, px,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
+use muxy_ui::{Align, Direction, Length, Paint, Radius, Space, Spacer, Stack, TextStyle, controls};
 
 use crate::ai::{PROVIDERS, Provider};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::views::menu;
 use crate::views::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
@@ -114,7 +111,7 @@ impl AppModel {
                 action,
                 project: self.ai_prompt_project(project),
                 prompt: None,
-                choices: Box::new(FlatMenu::new(items, gpui::Point::default())),
+                choices: Box::new(FlatMenu::new(items, runtime::Point::default())),
                 subscription: None,
             }),
             cx,
@@ -160,28 +157,19 @@ impl AppModel {
     }
 }
 
-pub(crate) fn provider_icon_path(provider: Provider) -> SharedString {
-    let name = if provider.id == "droid" {
-        "factory"
-    } else {
-        provider.id
-    };
-    SharedString::from(format!("icons/provider-{name}.svg"))
-}
-
 fn provider_icon(provider: Option<Provider>, model: &AppModel) -> AnyElement {
     let size = model.metrics.icon_md();
     match provider {
         None => IconGlyph::new(Icon::Sparkles, size, model.theme.fg).into_any_element(),
         Some(provider) => {
-            let path = provider_icon_path(provider);
+            let path = crate::assets::provider_icon_path(provider.id);
             if provider.id == "claude" {
-                gpui::img(path).size(size).into_any_element()
-            } else {
-                svg()
-                    .path(path)
+                muxy_ui::Image::asset(&model.style(), path)
                     .size(size)
-                    .text_color(model.theme.fg)
+                    .into_any_element()
+            } else {
+                muxy_ui::Image::svg(&model.style(), path, Paint::Fg)
+                    .size(size)
                     .into_any_element()
             }
         }
@@ -224,7 +212,7 @@ fn render_provider_menu(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let project_name = model
         .state
         .project(menu.project)
@@ -248,35 +236,42 @@ fn render_provider_menu(
                 window,
                 cx,
                 |choice, label, row| {
-                    let row = row.min_w(m.scaled(220.0));
+                    let row = row.min_width(Length::scaled(220.0));
                     match choice {
                         Choice::Provider(provider) => {
                             let id = provider.map_or("", |p| p.id);
                             let key = if id.is_empty() { "auto" } else { id };
                             row.accessibility_id(format!("ai-provider-{key}"))
-                                .debug_selector(move || format!("ai-provider-{id}"))
+                                .test_selector(move || format!("ai-provider-{id}"))
                                 .child(provider_icon(provider.copied(), model))
-                                .child(div().text_size(m.font_body()).child(label))
+                                .child(Stack::block(style).text_style(TextStyle::BODY).child(label))
                         }
                         Choice::Prompt => {
                             let row = row
                                 .accessibility_id("ai-project-prompt-edit")
-                                .debug_selector(|| "ai-project-prompt-edit".into());
-                            row.aria_description(project_name.to_owned())
-                                .h(m.scaled(44.0))
+                                .test_selector(|| "ai-project-prompt-edit".into());
+                            row.description(project_name.to_owned())
+                                .height(Length::scaled(44.0))
                                 .child(IconGlyph::new(Icon::Quote, m.icon_md(), theme.fg))
                                 .child(
-                                    v_flex().gap(m.spacing1()).child(label).child(
-                                        div()
-                                            .text_size(m.font_caption())
-                                            .text_color(theme.fg_muted)
-                                            .child(project_name.to_owned()),
-                                    ),
+                                    Stack::new(style)
+                                        .direction(Direction::Column)
+                                        .gap(Space::S1)
+                                        .child(label)
+                                        .child(
+                                            Stack::block(style)
+                                                .text_style(TextStyle::CAPTION)
+                                                .text_paint(Paint::FgMuted)
+                                                .child(project_name.to_owned()),
+                                        ),
                                 )
-                                .child(div().flex_1().min_w(m.spacing6()))
+                                .child(Stack::block(style).flexible().min_width(Space::S6))
                                 .when(overridden, |row| {
                                     row.child(
-                                        div().size(m.scaled(6.0)).rounded_full().bg(theme.accent),
+                                        Stack::block(style)
+                                            .size(Length::scaled(6.0))
+                                            .radius(Radius::FULL)
+                                            .background(Paint::Accent),
                                     )
                                 })
                         }
@@ -285,38 +280,38 @@ fn render_provider_menu(
             )
             .into_any_element();
     };
-    popover::surface(theme, m)
-        .id("ai-provider-menu")
+    Popover::new(style)
+        .scroll("ai-provider-menu")
         .role(Role::Dialog)
-        .aria_label(tr!("Create PR Prompt"))
-        .debug_selector(|| "ai-provider-menu".into())
-        .key_context("Menu")
+        .label(tr!("Create PR Prompt"))
+        .test_selector(|| "ai-provider-menu".into())
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
-        .max_h((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
-        .overflow_y_scroll()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .max_height((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_action(cx.listener(|model, _: &menu::DismissMenu, window, cx| {
             model.cancel_project_pr_prompt(window, cx);
         }))
         .on_action(cx.listener(|model, _: &menu::ConfirmHighlighted, _, cx| {
             model.save_project_pr_prompt(false, cx);
         }))
-        .w(m.scaled(380.0).min(window.viewport_size().width - px(16.0)))
-        .gap(m.spacing4())
+        .width(m.scaled(380.0).min(window.viewport_size().width - px(16.0)))
+        .gap(Space::S4)
         .child(
-            popover::header(theme, m)
-                .flex_col()
-                .items_start()
-                .gap(m.spacing1())
+            Popover::new(style)
+                .header()
+                .direction(Direction::Column)
+                .align(Align::Start)
+                .gap(Space::S1)
                 .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
+                    Stack::block(style)
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
                         .child(tr!("Create PR Prompt")),
                 )
                 .child(
-                    div()
-                        .text_size(m.font_caption())
-                        .text_color(theme.fg_muted)
+                    Stack::block(style)
+                        .text_style(TextStyle::CAPTION)
+                        .text_paint(Paint::FgMuted)
                         .child(project_name.to_owned()),
                 ),
         )
@@ -327,40 +322,50 @@ fn render_provider_menu(
             Some(150.0),
         ))
         .child(
-            div()
-                .text_size(m.font_caption())
-                .text_color(theme.fg_muted)
+            Stack::block(style)
+                .text_style(TextStyle::CAPTION)
+                .text_paint(Paint::FgMuted)
                 .child(tr!(
                     "This prompt overrides Settings → AI only for this project."
                 )),
         )
         .child(
-            popover::footer(theme, m)
+            Popover::new(style)
+                .footer()
                 .child(
-                    controls::button(
+                    controls::Button::new(
                         style,
-                        "ai-project-prompt-reset",
-                        controls::Button::secondary(&tr!("Use Global Prompt")).enabled(overridden),
+                        "settings-button-ai-project-prompt-reset",
+                        &tr!("Use Global Prompt"),
+                    )
+                    .enabled(overridden)
+                    .on_activate(
                         cx.listener(|model, _, _, cx| model.save_project_pr_prompt(true, cx)),
                     )
-                    .text_color(theme.accent),
+                    .text_paint(Paint::Accent),
                 )
-                .child(div().flex_1())
-                .child(controls::button(
-                    style,
-                    "ai-project-prompt-cancel",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, window, cx| {
+                .child(Spacer::new(style))
+                .child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-ai-project-prompt-cancel",
+                        &tr!("Cancel"),
+                    )
+                    .on_activate(cx.listener(|model, _, window, cx| {
                         model.cancel_project_pr_prompt(window, cx);
-                    }),
-                ))
-                .child(controls::button(
-                    style,
-                    "ai-project-prompt-save",
-                    controls::Button::secondary(&tr!("Save"))
-                        .enabled(!input.read(cx).text().trim().is_empty()),
-                    cx.listener(|model, _, _, cx| model.save_project_pr_prompt(false, cx)),
-                )),
+                    })),
+                )
+                .child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-ai-project-prompt-save",
+                        &tr!("Save"),
+                    )
+                    .enabled(!input.read(cx).text().trim().is_empty())
+                    .on_activate(
+                        cx.listener(|model, _, _, cx| model.save_project_pr_prompt(false, cx)),
+                    ),
+                ),
         )
         .into_any_element()
 }

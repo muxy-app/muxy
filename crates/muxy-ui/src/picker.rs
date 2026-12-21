@@ -1,5 +1,3 @@
-use muxy_core::shortcuts::ShortcutId;
-
 use crate::accessibility::OnPress;
 use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
 use crate::controls::{self, Style};
@@ -17,8 +15,9 @@ use gpui::{
     StatefulInteractiveElement, Styled, Subscription, Toggled, Window, actions, div, px, relative,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 
-const KEY_CONTEXT: &str = "Picker";
+pub const KEY_CONTEXT: &str = "Picker";
 
 actions!(
     picker,
@@ -34,18 +33,6 @@ actions!(
         NavigateBack,
     ]
 );
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::PopoverSelectNext, &SelectNext);
-    registry.register(ShortcutId::PopoverSelectPrevious, &SelectPrevious);
-    registry.register(ShortcutId::PopoverConfirm, &Confirm);
-    registry.register(ShortcutId::PopoverSecondaryConfirm, &SecondaryConfirm);
-    registry.register(ShortcutId::PopoverTabPressed, &TabPressed);
-    registry.register(ShortcutId::PopoverNavigateBack, &NavigateBack);
-    registry.register(ShortcutId::PopoverDismiss, &Dismiss);
-    registry.register(ShortcutId::PopoverNextTab, &NextTab);
-    registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerPresentation {
@@ -732,7 +719,7 @@ pub struct Picker {
     input: Entity<TextInput>,
     focus_handle: FocusHandle,
     scroll: ListState,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     focused: bool,
     can_navigate_back: bool,
@@ -751,7 +738,7 @@ impl Focusable for Picker {
 impl Picker {
     pub fn new(
         config: PickerConfig,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -882,7 +869,7 @@ impl Picker {
         Ok(())
     }
 
-    pub fn set_appearance(&mut self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub fn set_appearance(&mut self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
         let style = InputStyle::compact(&theme, &metrics);
         self.theme = theme;
         self.metrics = metrics;
@@ -1566,10 +1553,7 @@ impl Picker {
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
         controls::button(
-            Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &Style::new(self.theme.clone(), self.metrics),
             &id,
             controls::Button::secondary(if action.icon_only || action.shortcut.is_some() {
                 ""
@@ -2052,7 +2036,7 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
-        cx.update(crate::bind_test_keys);
+        cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
                 Picker::new(
@@ -2073,7 +2057,7 @@ mod gpui_regression_tests {
                         completion_on_tab,
                         confirm_on_click: false,
                     },
-                    Theme::from_scheme(&ColorScheme::default()),
+                    Rc::new(Theme::from_scheme(&ColorScheme::default())),
                     Metrics::new(1.0),
                     cx,
                 )
@@ -2107,6 +2091,38 @@ mod gpui_regression_tests {
     }
 
     #[gpui::test]
+    fn keyboard_navigation_skips_disabled_picker_footer_actions(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Modal, true);
+        let popover = host.read_with(cx, |host, _| host.popover.clone());
+        popover.update(cx, |popover, cx| {
+            popover.config.footer_style = PickerFooterStyle::Compact;
+            popover.set_footer_actions(
+                vec![
+                    PickerAction::new("primary", "Open"),
+                    PickerAction::new("disabled", "Remove").disabled(true),
+                    PickerAction::new("folder", "Choose Folder").icon_only(Icon::Folder),
+                ],
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(Window::focus_next);
+            cx.simulate_keystrokes("space");
+        }
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::FooterAction("primary".into()),
+                    PickerEvent::FooterAction("folder".into()),
+                ]
+            );
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
     fn icon_footer_actions_remain_independently_clickable(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
         let popover = host.read_with(cx, |host, _| host.popover.clone());
@@ -2137,6 +2153,7 @@ mod gpui_regression_tests {
         });
     }
 
+    #[cfg(debug_assertions)]
     #[gpui::test]
     fn compact_footer_keeps_long_shortcuts_visible_when_the_panel_narrows(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);

@@ -1,11 +1,12 @@
 use super::*;
+use muxy_ui::runtime;
 
-fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut gpui::VisualTestContext) {
+fn pane(cx: &mut TestAppContext) -> (Entity<TerminalPane>, &mut runtime::VisualTestContext) {
     let pane = cx.new(|cx| scrollback_pane(10, cx));
     (pane, cx.add_empty_window())
 }
 
-fn wait(cx: &mut gpui::VisualTestContext, time: Duration) {
+fn wait(cx: &mut runtime::VisualTestContext, time: Duration) {
     cx.run_until_parked();
     cx.executor().advance_clock(time);
     cx.run_until_parked();
@@ -32,7 +33,7 @@ fn shown(pane: &TerminalPane) -> String {
         .clone()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_scroll_resting_under_a_row_above_the_bottom_returns_to_live_output(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -52,7 +53,7 @@ fn a_scroll_resting_under_a_row_above_the_bottom_returns_to_live_output(cx: &mut
 }
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_stray_native_scroll_of_a_few_pixels_returns_to_live_output(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -74,7 +75,7 @@ fn a_stray_native_scroll_of_a_few_pixels_returns_to_live_output(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_scroll_of_a_row_or_more_stays_where_it_is(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| pane.scroll_rows(1.0, cx));
@@ -86,7 +87,7 @@ fn a_scroll_of_a_row_or_more_stays_where_it_is(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_view_stays_while_scrolling_goes_on(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     for _ in 0..3 {
@@ -107,7 +108,7 @@ fn the_view_stays_while_scrolling_goes_on(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     pane.update(cx, |pane, cx| {
@@ -124,10 +125,10 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
         pane.update(cx, |pane, cx| {
             assert!(pane.scroll.view.is_some());
             pane.mouse_up(
-                &gpui::MouseUpEvent {
+                &runtime::MouseUpEvent {
                     position: point(px(30.0), px(30.0)),
                     click_count: 1,
-                    ..gpui::MouseUpEvent::default()
+                    ..runtime::MouseUpEvent::default()
                 },
                 window,
                 cx,
@@ -139,7 +140,7 @@ fn a_drag_holds_the_view_until_it_ends(cx: &mut TestAppContext) {
     pane.read_with(cx, |pane, _| assert!(pane.scroll.view.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_selection_survives_the_return_or_holds_the_view(cx: &mut TestAppContext) {
     let (pane, cx) = pane(cx);
     let first_row = |pane: &TerminalPane| {

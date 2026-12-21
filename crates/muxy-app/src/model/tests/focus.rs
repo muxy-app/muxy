@@ -3,8 +3,8 @@ use super::git;
 use super::*;
 use crate::model::{PendingRemote, RemoteIntent};
 use crate::views::overlays::Overlay;
-use gpui::Focusable;
 use muxy_app_core::Direction;
+use muxy_ui::runtime::Focusable;
 
 fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
     let mut state = state_with_project();
@@ -62,7 +62,7 @@ fn project_workspace(
 
 const OPEN_WITHOUT_THE_KEYBOARD: [&str; 2] = ["agents", "git form"];
 
-#[gpui::test]
+#[muxy_ui::test]
 fn each_overlay_hands_the_keyboard_back_to_the_active_pane(cx: &mut TestAppContext) {
     let (view, cx, pane, project) = project_workspace(cx);
     assert!(pane_focused(&view, pane, cx));
@@ -87,7 +87,7 @@ fn each_overlay_hands_the_keyboard_back_to_the_active_pane(cx: &mut TestAppConte
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn each_overlay_dismiss_cancels_only_its_own_work(cx: &mut TestAppContext) {
     let (view, cx, _, project) = project_workspace(cx);
     for (name, open) in openers(project) {
@@ -115,7 +115,7 @@ fn each_overlay_dismiss_cancels_only_its_own_work(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn session_providers_hand_the_keyboard_back_to_the_search_unless_it_hides(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     let search_focused = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
@@ -145,7 +145,7 @@ fn session_providers_hand_the_keyboard_back_to_the_search_unless_it_hides(cx: &m
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_return_belongs_to_the_overlay_that_closes(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     view.update_in(cx, AppModel::toggle_agent_sessions);
@@ -178,7 +178,7 @@ fn a_return_belongs_to_the_overlay_that_closes(cx: &mut TestAppContext) {
     assert!(pane_focused(&view, pane, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_find_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     view.update_in(cx, |model, window, cx| {
@@ -195,7 +195,7 @@ fn closing_find_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
     assert!(pane_focused(&view, pane, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone(
     cx: &mut TestAppContext,
 ) {

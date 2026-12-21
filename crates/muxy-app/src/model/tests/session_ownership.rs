@@ -15,7 +15,7 @@ fn session(project: ProjectId, id: u64) -> ProjectSession {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
     cx: &mut TestAppContext,
 ) {

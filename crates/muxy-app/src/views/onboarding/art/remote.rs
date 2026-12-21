@@ -1,14 +1,16 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{FluentBuilder, FontWeight, SharedString};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
+};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INDIGO, Mark, ORCHID, PINK, RAISED, TEXT, VIOLET, caption,
     card, dim, letter_icon, line, muted, packet, paint_marks, solid, text, tint, units,
 };
 use super::timeline::{cycle, lerp, progress, rise, span};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 4.2;
 
@@ -24,7 +26,7 @@ const LIST_Y: f32 = 276.0;
 const LIST_WIDTH: f32 = 348.0;
 const ROW: f32 = 46.0;
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let t = frame.t;
     let local = cycle(t, PERIOD);
     let reach = rise(t, 0.3, 0.9);
@@ -79,8 +81,8 @@ pub(super) fn scene(frame: &Frame) -> Div {
             );
         }
     }
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(paint_marks(frame, marks))
         .child(laptop(frame))
@@ -105,18 +107,17 @@ pub(super) fn scene(frame: &Frame) -> Div {
         ))
 }
 
-fn laptop(frame: &Frame) -> Div {
+fn laptop(frame: &Frame) -> Stack {
     card(frame, LAPTOP.0, LAPTOP.1, LAPTOP_SIZE.0, LAPTOP_SIZE.1)
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(frame.px(7.0))
+        .flex_layout(Direction::Column)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::scaled(7.0))
         .child(IconGlyph::new(Icon::Window, frame.px(22.0), solid(CYAN)))
         .child(text(frame, 11.0, tint(TEXT, 0.95), tr!("Local Server")))
 }
 
-fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Div {
+fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Stack {
     let (label, color) = if offline > 0.5 {
         (tr!("Reconnecting…"), solid(AMBER))
     } else {
@@ -124,53 +125,55 @@ fn server(frame: &Frame, y: f32, name: &str, reach: f32, offline: f32) -> Div {
     };
     card(frame, SERVER_X, y, SERVER_SIZE.0, SERVER_SIZE.1)
         .opacity(progress(reach, 0.6, 0.4))
-        .flex()
-        .items_center()
-        .gap(frame.px(10.0))
-        .px(frame.px(11.0))
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .gap(Space::S5)
+        .padding_on(Sides::HORIZONTAL, Space::scaled(11.0))
         .child(IconGlyph::new(Icon::Network, frame.px(18.0), solid(VIOLET)))
         .child(
-            v_flex()
+            Stack::new(frame.style)
+                .direction(Direction::Column)
                 .child(
                     text(frame, 11.0, tint(TEXT, 0.96), name.to_owned())
-                        .font_weight(FontWeight::SEMIBOLD),
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
                 )
                 .child(text(frame, 9.0, color, label)),
         )
 }
 
-fn lock(frame: &Frame, at: (f32, f32), reach: f32) -> Div {
-    h_flex()
+fn lock(frame: &Frame, at: (f32, f32), reach: f32) -> Stack {
+    Stack::new(frame.style)
+        .align(Align::Center)
         .absolute()
-        .left(frame.px(at.0 - 15.0))
-        .top(frame.px(at.1 - 8.0))
-        .h(frame.px(16.0))
-        .px(frame.px(5.0))
-        .rounded_full()
-        .bg(solid(RAISED))
-        .border_1()
-        .border_color(line())
+        .left(Length::scaled(at.0 - 15.0))
+        .top(Length::scaled(at.1 - 8.0))
+        .height(Length::scaled(16.0))
+        .padding_on(Sides::HORIZONTAL, Space::scaled(5.0))
+        .radius(Radius::FULL)
+        .background(solid(RAISED))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(line())
         .opacity(progress(reach, 0.8, 0.2))
         .child(text(frame, 8.0, muted(), "SSH"))
 }
 
-fn list(frame: &Frame, offline: f32) -> Div {
+fn list(frame: &Frame, offline: f32) -> Stack {
     let rows: [(&str, &str, u32, Option<SharedString>); 3] = [
         ("muxy", "M", INDIGO, None),
         ("api", "A", ORCHID, Some("devbox".into())),
         ("infra", "I", PINK, Some("prod-1".into())),
     ];
     card(frame, LIST_X, LIST_Y, LIST_WIDTH, ROW * 3.0 + 34.0)
-        .overflow_hidden()
-        .flex()
-        .flex_col()
+        .clip(true)
+        .flex_layout(Direction::Column)
         .child(
-            h_flex()
-                .flex_none()
-                .h(frame.px(34.0))
-                .px(frame.px(12.0))
-                .border_b_1()
-                .border_color(line())
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .fixed()
+                .height(Length::scaled(34.0))
+                .padding_on(Sides::HORIZONTAL, Space::S6)
+                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                .border_paint(line())
                 .child(text(frame, 10.0, dim(), tr!("All Projects"))),
         )
         .children(
@@ -179,15 +182,19 @@ fn list(frame: &Frame, offline: f32) -> Div {
                 .map(|(index, (name, letter, hex, server))| {
                     let shown = rise(frame.t, 1.2 + units(index) * 0.22, 0.5);
                     let dropped = index == 2 && offline > 0.5;
-                    h_flex()
-                        .flex_none()
-                        .gap(frame.px(10.0))
-                        .h(frame.px(ROW))
-                        .pl(frame.px(12.0 + (1.0 - shown) * 16.0))
-                        .pr(frame.px(12.0))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .fixed()
+                        .gap(Space::S5)
+                        .height(Length::scaled(ROW))
+                        .padding_on(
+                            Sides::LEFT,
+                            Space::px(f32::from(frame.px(12.0 + (1.0 - shown) * 16.0))),
+                        )
+                        .padding_on(Sides::RIGHT, Space::S6)
                         .opacity(shown * if dropped { 0.55 } else { 1.0 })
                         .child(letter_icon(frame, 22.0, solid(hex), letter))
-                        .child(div().flex_1().child(text(
+                        .child(Stack::block(frame.style).flexible().child(text(
                             frame,
                             11.5,
                             tint(TEXT, 0.96),
@@ -195,18 +202,22 @@ fn list(frame: &Frame, offline: f32) -> Div {
                         )))
                         .when_some(server, |row, server| {
                             row.child(
-                                h_flex()
-                                    .gap(frame.px(5.0))
-                                    .px(frame.px(8.0))
-                                    .h(frame.px(20.0))
-                                    .rounded_full()
-                                    .bg(tint(0xff_ff_ff, 0.07))
+                                Stack::new(frame.style)
+                                    .align(Align::Center)
+                                    .gap(Space::scaled(5.0))
+                                    .padding_on(Sides::HORIZONTAL, Space::S4)
+                                    .height(Length::scaled(20.0))
+                                    .radius(Radius::FULL)
+                                    .background(tint(0xff_ff_ff, 0.07))
                                     .child(
-                                        div().size(frame.px(5.0)).rounded_full().bg(if dropped {
-                                            solid(AMBER)
-                                        } else {
-                                            solid(GREEN)
-                                        }),
+                                        Stack::block(frame.style)
+                                            .size(Length::scaled(5.0))
+                                            .radius(Radius::FULL)
+                                            .background(if dropped {
+                                                solid(AMBER)
+                                            } else {
+                                                solid(GREEN)
+                                            }),
                                     )
                                     .child(text(frame, 9.5, muted(), server)),
                             )

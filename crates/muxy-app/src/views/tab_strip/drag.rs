@@ -1,11 +1,12 @@
+use muxy_ui::Stack;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{Bounds, Context, Div, Pixels, Point, Window, point, px, size};
 use muxy_app_core::{Direction, Project, ProjectId, ProjectStatus, TabId};
 use muxy_ui::drag::Pointer;
+use muxy_ui::runtime::{Bounds, Context, Pixels, Point, Window, point, px, size};
 
 use crate::model::AppModel;
 use crate::views::move_drag::Moving;
@@ -38,15 +39,13 @@ impl Slides {
             .map_or(px(0.0), |(from, since)| sliding(*from, *since))
     }
 
-    pub(crate) fn measure(&self, tabs: &[TabId], bounds: &[Bounds<Pixels>], window: &Window) {
+    fn measure(&self, tabs: &[TabId], bounds: &[Bounds<Pixels>]) -> bool {
         let mut lane = self.0.borrow_mut();
         for (tab, bounds) in tabs.iter().zip(bounds) {
             lane.layout.insert(*tab, bounds.left());
         }
         lane.moving.retain(|_, (_, since)| since.elapsed() < SLIDE);
-        if !lane.moving.is_empty() {
-            window.request_animation_frame();
-        }
+        !lane.moving.is_empty()
     }
 
     fn shift(&self, order: &[TabId]) {
@@ -368,10 +367,13 @@ fn half(bounds: Bounds<Pixels>, edge: Direction) -> Bounds<Pixels> {
     }
 }
 
-pub(super) fn measure_tabs(cells: Div, ids: Vec<TabId>, targets: TabBounds, slides: Slides) -> Div {
-    cells.on_children_prepainted(move |bounds, window, _| {
-        slides.measure(&ids, &bounds, window);
-        let clip = window.content_mask().bounds;
+pub(super) fn measure_tabs(
+    cells: Stack,
+    ids: Vec<TabId>,
+    targets: TabBounds,
+    slides: Slides,
+) -> Stack {
+    cells.measure_strip(move |bounds, clip| {
         let mut targets = targets.borrow_mut();
         targets.retain(|(id, _)| !ids.contains(id));
         targets.extend(
@@ -379,6 +381,7 @@ pub(super) fn measure_tabs(cells: Div, ids: Vec<TabId>, targets: TabBounds, slid
                 .zip(bounds)
                 .map(|(id, bounds)| (*id, bounds.intersect(&clip))),
         );
+        slides.measure(&ids, bounds)
     })
 }
 

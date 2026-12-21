@@ -1,43 +1,47 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas,
-    div, px,
-};
 use muxy_app_core::extensions::Side;
 use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, h_flex};
+use muxy_ui::{
+    Align, BorderWidth, Cursor, Justify, Length, LiveRegion, Measure, Paint, PressInfo, Sides,
+    Space, Stack, TextStyle,
+};
+
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
+    MouseButton, Role, SharedString,
+};
 
 use super::git::Kind;
 use super::menu::{Command, Item};
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ai::Availability, git::Presence};
 use muxy_desktop_core::repository_actions::Action as AiAction;
 
 pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;
-    let theme = &model.theme;
-    h_flex()
+
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id("project-status-bar")
         .role(Role::Group)
         .accessibility_id("project-status-bar")
-        .aria_label(tr!("Status Bar"))
-        .debug_selector(|| "project-status-bar".into())
-        .flex_none()
-        .h(m.status_bar_height())
-        .bg(theme.bg)
-        .border_t_1()
-        .border_color(theme.border)
+        .label(tr!("Status Bar"))
+        .test_selector(|| "project-status-bar".into())
+        .fixed()
+        .height(m.status_bar_height())
+        .background(Paint::Bg)
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
         .child(
-            h_flex()
-                .flex_grow(1.)
-                .min_w(px(0.0))
-                .gap(m.scaled(8.0))
-                .h_full()
-                .px(m.scaled(10.0))
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .grow(1.)
+                .min_width(Length::ZERO)
+                .gap(Space::S4)
+                .height(Length::FULL)
+                .padding_on(Sides::HORIZONTAL, Space::S5)
                 .children(path_chip(model, cx))
                 .children(path_actions(model, cx))
                 .children(git_controls(model, cx))
@@ -49,11 +53,12 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
                 ),
         )
         .child(
-            h_flex()
-                .flex_none()
-                .gap(m.scaled(8.0))
-                .h_full()
-                .px(m.scaled(10.0))
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .gap(Space::S4)
+                .height(Length::FULL)
+                .padding_on(Sides::HORIZONTAL, Space::S5)
                 .children(update_control(model, cx))
                 .children(super::disconnected::status(model, cx))
                 .child(super::proxy::control(model, cx))
@@ -68,11 +73,11 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
 }
 
 fn item_separator(model: &AppModel) -> AnyElement {
-    div()
-        .w(px(1.0))
-        .h_full()
-        .flex_none()
-        .bg(model.theme.border)
+    Stack::block(&model.style())
+        .width(Length::px(1.0))
+        .height(Length::FULL)
+        .fixed()
+        .background(Paint::Border)
         .into_any_element()
 }
 
@@ -82,7 +87,7 @@ fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyEle
         model.update_anchor().set(None);
         return None;
     }
-    let m = model.metrics;
+
     let theme = &model.theme;
     let color = if details.as_ref().is_some_and(|details| details.failed) {
         theme.warning
@@ -94,39 +99,39 @@ fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyEle
     );
     let anchor = model.update_anchor();
     Some(
-        h_flex()
+        Stack::new(&model.style())
+            .align(Align::Center)
             .id("beta-update-status")
             .role(Role::Button)
             .accessibility_id("beta-update-status")
-            .aria_label(label.clone())
-            .debug_selector(|| "beta-update-status".into())
+            .label(label.clone())
+            .test_selector(|| "beta-update-status".into())
             .relative()
-            .flex_none()
-            .h_full()
-            .gap(m.scaled(6.0))
-            .pl(m.scaled(8.0))
-            .border_l_1()
-            .border_color(theme.border)
-            .text_color(theme.fg_muted)
-            .cursor_pointer()
-            .hover(|style| style.text_color(theme.fg))
-            .focus(|style| style.bg(theme.hover))
-            .button_interaction(
+            .fixed()
+            .height(Length::FULL)
+            .gap(Space::S3)
+            .padding_on(Sides::LEFT, Space::S4)
+            .border_width(Sides::LEFT, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
+            .text_paint(Paint::FgMuted)
+            .cursor(Cursor::PointingHand)
+            .hover(|style| style.text_paint(Paint::Fg))
+            .focused(|style| style.background(Paint::Hover))
+            .on_activate(
                 cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)),
             )
             .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
+                Measure::new(&model.style(), move |bounds| {
+                    anchor.set(Some(bounds));
+                })
+                .into_element()
+                .inset(Sides::ALL, Length::auto())
+                .fill(),
             )
             .child(super::remote_servers::dot(color, model))
             .child(
-                div()
-                    .text_size(m.font_footnote())
-                    .font_weight(FontWeight::MEDIUM)
+                Stack::block(&model.style())
+                    .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                     .child(label),
             )
             .into_any_element(),
@@ -158,13 +163,13 @@ fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> 
     let id = project.id;
     let local = project.server_id.is_local();
     (project.status() == muxy_app_core::ProjectStatus::Available).then(|| {
-        super::sidebar::client_button(
+        muxy_ui::accessibility::action(
+            &model.style(),
             "status-path-actions",
             tr!("Actions for %@", tr!("Folder").as_ref()),
-            cx,
-            move |model, position, window, cx| {
-                model.open_menu(path_items(id, local), position, window, cx);
-            },
+            cx.listener(move |model, position, window, cx| {
+                model.open_menu(path_items(id, local), *position, window, cx);
+            }),
         )
         .into_any_element()
     })
@@ -195,20 +200,23 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
         display
     };
     Some(
-        h_flex()
+        Stack::new(&model.style())
+            .align(Align::Center)
             .id("status-path")
             .role(Role::Button)
             .accessibility_id("status-path")
-            .aria_label(name)
-            .aria_disabled(!(available && local))
-            .debug_selector(|| "status-path".into())
-            .flex_initial()
-            .min_w(px(0.0))
-            .gap(model.metrics.scaled(4.0))
-            .h_full()
-            .text_color(model.theme.fg_muted)
+            .label(name)
+            .disabled(!(available && local))
+            .test_selector(|| "status-path".into())
+            .grow(0.0)
+            .shrink(1.0)
+            .basis(Length::auto())
+            .min_width(Length::ZERO)
+            .gap(Space::S2)
+            .height(Length::FULL)
+            .text_paint(Paint::FgMuted)
             .when(available, |path| {
-                path.when(local, Styled::cursor_pointer)
+                path.when(local, |row| row.cursor(Cursor::PointingHand))
                     .on_click(cx.listener(move |model, _, _, cx| {
                         if let Some(project) = model.state.project(id)
                             && local
@@ -216,9 +224,9 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
                             cx.reveal_path(&project.directory);
                         }
                     }))
-                    .on_mouse_down(
+                    .on_press(
                         MouseButton::Right,
-                        cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+                        cx.listener(move |model, event: &PressInfo, window, cx| {
                             model.open_menu(path_items(id, local), event.position, window, cx);
                         }),
                     )
@@ -229,23 +237,22 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
                 model.theme.fg_muted,
             ))
             .child(
-                div()
-                    .min_w(px(0.0))
+                Stack::block(&model.style())
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(model.metrics.font_footnote())
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                     .child(display),
             ),
     )
 }
 
 fn separator(model: &AppModel) -> AnyElement {
-    div()
-        .debug_selector(|| "git-status-separator".into())
-        .w(px(1.0))
-        .h_full()
-        .flex_none()
-        .bg(model.theme.border)
+    Stack::block(&model.style())
+        .test_selector(|| "git-status-separator".into())
+        .width(Length::px(1.0))
+        .height(Length::FULL)
+        .fixed()
+        .background(Paint::Border)
         .into_any_element()
 }
 
@@ -359,9 +366,8 @@ fn ai_action_chip(
     };
     let m = model.metrics;
     let theme = &model.theme;
-    let label =
-        muxy_ui::l10n::translate(step.map_or_else(|| action.title(), |step| step.title(action)));
-    let title = muxy_ui::l10n::translate(action.title());
+    let label = translate(step.map_or_else(|| action.title(), |step| step.title(action)));
+    let title = translate(action.title());
     let id = match action {
         AiAction::Commit => "ai-commit-status",
         AiAction::CreatePullRequest => "ai-create-pr-status",
@@ -384,35 +390,37 @@ fn ai_action_chip(
     let chevron = IconGlyph::new(Icon::ChevronDown, m.icon_xs(), menu_color);
     let anchor = model.ai.anchors[action.index()].clone();
     Some(
-        h_flex()
+        Stack::new(&model.style())
+            .align(Align::Center)
             .relative()
-            .flex_none()
-            .h_full()
-            .gap(m.scaled(4.0))
+            .fixed()
+            .height(Length::FULL)
+            .gap(Space::S2)
             .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
+                Measure::new(&model.style(), move |bounds| {
+                    anchor.set(Some(bounds));
+                })
+                .into_element()
+                .inset(Sides::ALL, Length::auto())
+                .fill(),
             )
             .child(
-                h_flex()
+                Stack::new(&model.style())
+                    .align(Align::Center)
                     .id(id)
                     .role(Role::Button)
                     .accessibility_id(id)
-                    .aria_label(label.clone())
-                    .aria_disabled(!can_run)
-                    .debug_selector(move || id.into())
-                    .h_full()
-                    .gap(m.scaled(4.0))
-                    .text_color(color)
+                    .label(label.clone())
+                    .disabled(!can_run)
+                    .test_selector(move || id.into())
+                    .height(Length::FULL)
+                    .gap(Space::S2)
+                    .text_paint(color)
                     .when(can_run, |button| {
                         button
-                            .cursor_pointer()
-                            .hover(|style| style.text_color(theme.fg))
-                            .button_interaction(cx.listener(move |model, _, window, cx| {
+                            .cursor(Cursor::PointingHand)
+                            .hover(|style| style.text_paint(Paint::Fg))
+                            .on_activate(cx.listener(move |model, _, window, cx| {
                                 model.open_ai_action(action, window, cx);
                             }))
                     })
@@ -426,29 +434,29 @@ fn ai_action_chip(
                         IconGlyph::new(icon, m.icon_xs(), color).into_any_element()
                     })
                     .child(
-                        div()
-                            .text_size(m.font_footnote())
-                            .font_weight(FontWeight::MEDIUM)
+                        Stack::block(&model.style())
+                            .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                             .child(label),
                     ),
             )
             .child(
-                h_flex()
+                Stack::new(&model.style())
+                    .align(Align::Center)
                     .id(menu_id)
                     .role(Role::Button)
                     .accessibility_id(menu_id)
-                    .aria_label(tr!("Choose Provider for %@", title.as_ref()))
-                    .aria_disabled(!menu_enabled)
-                    .debug_selector(move || menu_id.into())
-                    .justify_center()
-                    .h_full()
-                    .px(m.scaled(2.0))
-                    .text_color(menu_color)
+                    .label(tr!("Choose Provider for %@", title.as_ref()))
+                    .disabled(!menu_enabled)
+                    .test_selector(move || menu_id.into())
+                    .justify(Justify::Center)
+                    .height(Length::FULL)
+                    .padding_on(Sides::HORIZONTAL, Space::S1)
+                    .text_paint(menu_color)
                     .when(menu_enabled, |button| {
                         button
                             .group(menu_id)
-                            .cursor_pointer()
-                            .button_interaction(cx.listener(move |model, _, window, cx| {
+                            .cursor(Cursor::PointingHand)
+                            .on_activate(cx.listener(move |model, _, window, cx| {
                                 model.open_ai_provider_menu(action, window, cx);
                             }))
                     })
@@ -487,24 +495,26 @@ fn progress_label(action: &GitAction) -> Option<SharedString> {
 }
 
 fn progress(label: SharedString, model: &AppModel) -> AnyElement {
-    let region = h_flex()
+    let region = Stack::new(&model.style())
+        .align(Align::Center)
         .id("git-progress-status")
         .accessibility_id("git-progress")
-        .debug_selector(|| "git-progress".into())
-        .flex_none()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(model.theme.fg_muted);
-    accessibility::announced(region, label.clone(), false)
+        .test_selector(|| "git-progress".into())
+        .fixed()
+        .gap(Space::S2)
+        .height(Length::FULL)
+        .text_paint(Paint::FgMuted);
+    region
+        .label(label.clone())
+        .live_region(LiveRegion::Polite)
         .child(super::tab_activity::spinner(
             "git-progress",
             model.metrics.icon_xs(),
             model,
         ))
         .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                 .child(label),
         )
         .into_any_element()
@@ -520,7 +530,7 @@ fn pull_request_chip(
 ) -> AnyElement {
     let anchor = model.git.pull_request_anchor.clone();
     let Some(project) = model.state.current_project_id() else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let color = if state == "OPEN" {
         if checks.failing > 0 {
@@ -542,43 +552,43 @@ fn pull_request_chip(
     } else {
         None
     };
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id("git-pr-status")
         .role(Role::Button)
         .accessibility_id("git-pr-status")
-        .aria_label(pull_request_name(number, checks_label.clone()))
-        .aria_disabled(!enabled)
-        .debug_selector(|| "git-pr-status".into())
+        .label(pull_request_name(number, checks_label.clone()))
+        .disabled(!enabled)
+        .test_selector(|| "git-pr-status".into())
         .relative()
-        .flex_none()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(color)
+        .fixed()
+        .gap(Space::S2)
+        .height(Length::FULL)
+        .text_paint(color)
         .when(enabled, |chip| {
-            chip.cursor_pointer()
-                .hover(|style| style.text_color(model.theme.fg))
-                .button_interaction(
+            chip.cursor(Cursor::PointingHand)
+                .hover(|style| style.text_paint(Paint::Fg))
+                .on_activate(
                     cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)),
                 )
         })
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| {
+                anchor.set(Some(bounds));
+            })
+            .into_element()
+            .inset(Sides::ALL, Length::auto())
+            .fill(),
         )
         .child(IconGlyph::new(Icon::Branch, model.metrics.icon_xs(), color))
         .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                 .child(tr!("PR #%lld", number)),
         )
         .children(checks_label.map(|label| {
-            div()
-                .text_size(model.metrics.font_caption())
+            Stack::block(&model.style())
+                .text_style(TextStyle::CAPTION)
                 .child(format!("· {label}"))
         }))
         .into_any_element()
@@ -586,25 +596,22 @@ fn pull_request_chip(
 
 fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(project) = model.state.current_project_id() else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
-    h_flex()
+    Stack::new(&model.style()).align(Align::Center)
         .id("git-pr-unavailable")
         .role(Role::Button)
         .accessibility_id("git-pr-unavailable")
-        .aria_label(tr!("Retry Pull Request Status"))
-        .aria_description(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."))
-        .debug_selector(|| "git-pr-unavailable".into())
-        .flex_none()
-        .h_full()
-        .px(model.metrics.scaled(2.0))
-        .cursor_pointer()
-        .hover(|style| style.text_color(model.theme.fg))
-        .tooltip(muxy_ui::components::tooltip(
-            tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI.").to_string(),
-            &model.theme,
-        ))
-        .button_interaction(
+        .label(tr!("Retry Pull Request Status"))
+        .description(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."))
+        .test_selector(|| "git-pr-unavailable".into())
+        .fixed()
+        .height(Length::FULL)
+        .padding_on(Sides::HORIZONTAL, Space::S1)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.text_paint(Paint::Fg))
+        .tooltip(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI.").to_string())
+        .on_activate(
             cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)),
         )
         .child(IconGlyph::new(
@@ -618,7 +625,7 @@ fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> Any
 fn repository_chip(
     kind: Kind,
     label: String,
-    color: Hsla,
+    color: Color,
     enabled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -636,54 +643,54 @@ fn repository_chip(
         ),
     };
     let Some(project) = model.state.current_project_id() else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let color = if enabled { color } else { model.theme.fg_dim };
     let name = match kind {
         Kind::Branches => branch_name(&label),
         Kind::Changes => changes_name(&label),
     };
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(name)
-        .aria_disabled(!enabled)
-        .debug_selector(move || id.into())
+        .label(name)
+        .disabled(!enabled)
+        .test_selector(move || id.into())
         .relative()
-        .flex_none()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(color)
+        .fixed()
+        .gap(Space::S2)
+        .height(Length::FULL)
+        .text_paint(color)
         .when(enabled, |chip| {
-            chip.cursor_pointer()
-                .hover(|style| style.text_color(model.theme.fg))
-                .on_mouse_down(
+            chip.cursor(Cursor::PointingHand)
+                .hover(|style| style.text_paint(Paint::Fg))
+                .on_press(
                     MouseButton::Left,
                     cx.listener(move |model, _, _, cx| {
                         model.open_git_picker(project, kind, cx);
                     }),
                 )
-                .on_a11y_action(
+                .on_accessible_action(
                     AccessibleAction::Click,
-                    super::sidebar::client_press(cx, move |model, _, cx| {
+                    muxy_ui::accessibility::press(cx, move |model, _, cx| {
                         model.open_git_picker(project, kind, cx);
                     }),
                 )
         })
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| {
+                anchor.set(Some(bounds));
+            })
+            .into_element()
+            .inset(Sides::ALL, Length::auto())
+            .fill(),
         )
         .child(IconGlyph::new(icon, model.metrics.icon_xs(), color))
         .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                 .child(label),
         )
         .into_any_element()

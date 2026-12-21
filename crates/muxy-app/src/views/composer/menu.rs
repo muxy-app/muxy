@@ -1,8 +1,8 @@
 use super::Composer;
+use crate::l10n::tr;
 use crate::views::menu::{Command as MenuCommand, Item};
-use gpui::Context;
 use muxy_app_core::settings::ComposerPresentation;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Command {
@@ -15,8 +15,8 @@ pub(crate) enum Command {
 }
 
 impl Composer {
-    pub(crate) fn menu_items(&self, id: gpui::EntityId) -> Vec<Item> {
-        let item = |label: gpui::SharedString, action| {
+    pub(crate) fn menu_items(&self, id: runtime::EntityId) -> Vec<Item> {
+        let item = |label: runtime::SharedString, action| {
             Item::action(label, MenuCommand::Composer(id, action))
         };
         let broadcast = if self.settings.broadcast {

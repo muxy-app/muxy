@@ -318,15 +318,23 @@ pub struct FloatingCard {
     on_drag: Option<DragHandler>,
     on_press: Option<PressHandler>,
     grip: Option<GripFactory>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
 impl FloatingCard {
+    pub fn child(self, child: impl IntoElement) -> Self {
+        ParentElement::child(self, child)
+    }
+
+    pub fn children(self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
+        ParentElement::children(self, children)
+    }
+
     pub fn new(
         id: impl Into<ElementId>,
         frame: FloatingFrame,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
     ) -> Self {
         Self {

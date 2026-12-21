@@ -1,9 +1,8 @@
-use std::cell::Cell;
-use std::rc::Rc;
 use std::time::Duration;
 
-use gpui::{Bounds, Context, Pixels, Point, Task};
+use muxy_ui::SidebarEdge;
 use muxy_ui::motion::VisibilityMotion;
+use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::after;
 
 use super::AppModel;
@@ -26,10 +25,7 @@ enum Phase {
 pub(crate) struct SidebarPeek {
     phase: Phase,
     pub(crate) motion: Option<VisibilityMotion>,
-    pub(crate) edge: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pub(crate) reach: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pointer: Option<Point<Pixels>>,
-    pressed: bool,
+    pub(crate) edge: SidebarEdge,
     dismissed: bool,
     window_hovered: bool,
     timer: Option<Task<()>>,
@@ -79,19 +75,12 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn track_sidebar_peek(
-        &mut self,
-        pointer: Option<Point<Pixels>>,
-        pressed: bool,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn track_sidebar_peek(&mut self, cx: &mut Context<Self>) {
         if !self.sidebar_auto_hides() {
             return;
         }
-        self.sidebar_peek.pointer = pointer;
-        self.sidebar_peek.pressed = pressed;
-        let at_edge = self.pointer_within(&self.sidebar_peek.edge);
-        let within = self.pointer_within(&self.sidebar_peek.reach);
+        let at_edge = self.sidebar_peek.edge.at_edge();
+        let within = self.sidebar_peek.edge.within_reach();
         match self.sidebar_peek.phase {
             Phase::Hidden
                 if self.sidebar_peek.motion.is_some() && within && !self.sidebar_peek.dismissed =>
@@ -118,32 +107,17 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn press_outside_sidebar_peek(
-        &mut self,
-        position: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        let below_title = self
-            .sidebar_peek
-            .reach
-            .get()
-            .is_some_and(|reach| position.y >= reach.top() && !reach.contains(&position));
-        if self.sidebar_peek.phase == Phase::Pinned && below_title {
+    pub(crate) fn press_outside_sidebar_peek(&mut self, cx: &mut Context<Self>) {
+        if self.sidebar_peek.phase == Phase::Pinned {
             self.dismiss_peek(cx);
-        }
-    }
-
-    pub(crate) fn sidebar_pointer_left(&mut self, cx: &mut Context<Self>) {
-        if self.sidebar_peek.pointer.is_some() {
-            self.track_sidebar_peek(None, false, cx);
         }
     }
 
     pub(crate) fn note_window_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
         let left = self.sidebar_peek.window_hovered && !hovered;
         self.sidebar_peek.window_hovered = hovered;
-        if left {
-            self.sidebar_pointer_left(cx);
+        if left && self.sidebar_peek.edge.leave() {
+            self.track_sidebar_peek(cx);
         }
     }
 
@@ -154,20 +128,14 @@ impl AppModel {
     }
 
     pub(crate) fn reset_sidebar_peek(&mut self) {
+        self.sidebar_peek.edge.leave();
         self.sidebar_peek.phase = Phase::Hidden;
         self.sidebar_peek.motion = None;
         self.sidebar_peek.timer = None;
     }
 
-    fn pointer_within(&self, area: &Cell<Option<Bounds<Pixels>>>) -> bool {
-        self.sidebar_peek
-            .pointer
-            .zip(area.get())
-            .is_some_and(|(pointer, bounds)| bounds.contains(&pointer))
-    }
-
     fn peek_held(&self) -> bool {
-        self.sidebar_peek.pressed || self.coverage().modal() || self.layout_drag_pending()
+        self.sidebar_peek.edge.held() || self.coverage().modal() || self.layout_drag_pending()
     }
 
     fn schedule_peek(&mut self, delay: Duration, cx: &mut Context<Self>) {
@@ -182,12 +150,12 @@ impl AppModel {
             return;
         }
         match self.sidebar_peek.phase {
-            Phase::Arming if self.pointer_within(&self.sidebar_peek.edge) => self.show_peek(cx),
+            Phase::Arming if self.sidebar_peek.edge.at_edge() => self.show_peek(cx),
             Phase::Arming => {
                 self.sidebar_peek.phase = Phase::Hidden;
                 self.settle_peek(cx);
             }
-            Phase::Leaving if self.pointer_within(&self.sidebar_peek.reach) => {
+            Phase::Leaving if self.sidebar_peek.edge.within_reach() => {
                 self.sidebar_peek.phase = Phase::Shown;
             }
             Phase::Leaving if self.peek_held() => self.schedule_peek(GRACE, cx),

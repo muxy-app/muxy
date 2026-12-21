@@ -1,9 +1,9 @@
 use std::path::Path;
 
-use gpui::{Context, Pixels, Point, Window};
 use muxy_app_core::{
     AppError, AppState, PaneId, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId, TabSide,
 };
+use muxy_ui::runtime::{self, Context, Pixels, Point, Window};
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::views::tab_strip::TabDrop;
@@ -215,7 +215,7 @@ impl AppModel {
     pub(crate) fn move_destinations(
         &self,
         project: ProjectId,
-    ) -> Vec<(ProjectId, gpui::SharedString)> {
+    ) -> Vec<(ProjectId, runtime::SharedString)> {
         self.sidebar_projects()
             .into_iter()
             .chain(self.state.projects().iter())

@@ -1,17 +1,16 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Div, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, StatefulInteractiveElement, Styled, Toggled, Window, div, px,
-};
 use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
-use muxy_ui::controls::{Style, button as text_button};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, MouseButton, Role,
+    Toggled, Window, px,
+};
+use muxy_ui::{Identified, Length, Paint, Stack, TextStyle};
 
 use super::{AppModel, icon_button, provider_icon};
+use crate::l10n::tr;
 use muxy_app_core::agent_sessions::{PROVIDERS, supported};
-use muxy_ui::popover;
 
 use crate::views::overlays::{Mark, OverlayView, Placement};
 
@@ -27,13 +26,13 @@ fn all_selected(model: &AppModel) -> bool {
         })
 }
 
-pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
+pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let theme = &model.theme;
     let anchor = model.agent_sessions.anchor.clone();
     let filtered = !all_selected(model);
-    div()
-        .flex_none()
-        .debug_selector(|| "session-provider-filter".into())
+    Stack::block(&model.style())
+        .fixed()
+        .test_selector(|| "session-provider-filter".into())
         .child(
             icon_button(
                 "session-provider-filter",
@@ -46,11 +45,11 @@ pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
                 },
                 model,
             )
-            .on_click(
+            .on_accessible_click(
                 cx.listener(|model, _, window, cx| model.toggle_session_providers(window, cx)),
             ),
         )
-        .on_children_prepainted(move |bounds, _, _| anchor.set(bounds.first().copied()))
+        .measure_children(move |bounds| anchor.set(bounds.first().copied()))
 }
 
 fn supported_providers() -> Vec<AgentProvider> {
@@ -86,26 +85,25 @@ impl OverlayView for ProvidersMenu {
             return None;
         }
         let input = model.agent_sessions.input.as_ref()?;
-        Some(gpui::Focusable::focus_handle(input, cx))
+        Some(runtime::Focusable::focus_handle(input, cx))
     }
 }
 
 fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
-    let mut menu = popover::surface(theme, m)
-        .id("session-providers")
+    let style = &model.style();
+    let mut menu = Popover::new(style)
+        .scroll("session-providers")
         .role(Role::Menu)
         .accessibility_id("session-providers")
-        .aria_label(tr!("Include providers"))
-        .debug_selector(|| "session-providers".into())
-        .key_context("Menu")
+        .label(tr!("Include providers"))
+        .test_selector(|| "session-providers".into())
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
-        .w(m.scaled(240.0))
-        .max_h((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
-        .overflow_y_scroll()
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .width(Length::scaled(240.0))
+        .max_height((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_action(
             cx.listener(|model, _: &super::super::menu::DismissMenu, _, cx| {
                 model.dismiss_overlay(cx);
@@ -135,18 +133,19 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
                 }
             }),
         )
-        .child(popover::header(theme, m).child(tr!("Include providers")));
+        .child(Popover::new(style).header().child(tr!("Include providers")));
     for (index, provider) in supported_providers().into_iter().enumerate() {
         menu = menu.child(provider_row(index, provider, model, cx));
     }
-    menu.child(popover::divider(theme, m))
+    menu.child(Popover::new(style).divider())
         .child(
-            popover::row(theme, m, "session-unsupported", true, false)
+            Popover::new(style)
+                .row("session-unsupported", true, false)
                 .role(Role::MenuItem)
                 .accessibility_id("session-unsupported")
-                .aria_label(tr!("Unavailable providers"))
-                .aria_expanded(model.agent_sessions.show_unsupported)
-                .text_color(theme.fg_muted)
+                .label(tr!("Unavailable providers"))
+                .expanded(model.agent_sessions.show_unsupported)
+                .text_paint(Paint::FgMuted)
                 .child(IconGlyph::new(
                     if model.agent_sessions.show_unsupported {
                         Icon::ChevronDown
@@ -165,30 +164,34 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
         .when(model.agent_sessions.show_unsupported, |menu| {
             menu.child(unsupported(model))
         })
-        .child(
-            popover::footer(theme, m)
-                .child(
-                    text_button(
-                        style,
-                        "session-select-none",
-                        muxy_ui::controls::Button::secondary(&tr!("Clear"))
-                            .enabled(!model.appearance.agent_sessions_providers.is_empty()),
-                        cx.listener(|model, _, _, cx| model.set_session_providers(Vec::new(), cx)),
-                    )
-                    .debug_selector(|| "session-select-none".into()),
-                )
-                .child(
-                    text_button(
-                        style,
-                        "session-select-all",
-                        muxy_ui::controls::Button::secondary(&tr!("Select all"))
-                            .enabled(!all_selected(model)),
-                        cx.listener(|model, _, _, cx| model.all_session_providers(cx)),
-                    )
-                    .debug_selector(|| "session-select-all".into()),
-                ),
-        )
+        .child(provider_actions(model, cx))
         .into_any_element()
+}
+
+fn provider_actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let style = &model.style();
+    Popover::new(style)
+        .footer()
+        .child(
+            muxy_ui::controls::Button::new(
+                style,
+                "settings-button-session-select-none",
+                &tr!("Clear"),
+            )
+            .enabled(!model.appearance.agent_sessions_providers.is_empty())
+            .on_activate(cx.listener(|model, _, _, cx| model.set_session_providers(Vec::new(), cx)))
+            .test_selector(|| "session-select-none".into()),
+        )
+        .child(
+            muxy_ui::controls::Button::new(
+                style,
+                "settings-button-session-select-all",
+                &tr!("Select all"),
+            )
+            .enabled(!all_selected(model))
+            .on_activate(cx.listener(|model, _, _, cx| model.all_session_providers(cx)))
+            .test_selector(|| "session-select-all".into()),
+        )
 }
 
 fn provider_row(
@@ -196,7 +199,7 @@ fn provider_row(
     provider: AgentProvider,
     model: &AppModel,
     cx: &mut Context<AppModel>,
-) -> gpui::Stateful<Div> {
+) -> Stack<Identified> {
     let m = model.metrics;
     let theme = &model.theme;
     let selected = model
@@ -207,65 +210,71 @@ fn provider_row(
         .iter()
         .position(|candidate| *candidate == provider)
         .map_or(0, |index| model.agent_sessions.list.counts[index]);
-    popover::row(
-        theme,
-        m,
-        ("session-provider", index),
-        true,
-        model.agent_sessions.highlighted_provider == index,
-    )
-    .role(Role::MenuItemCheckBox)
-    .accessibility_id(format!("session-provider-{index}"))
-    .aria_label(provider.name())
-    .aria_toggled(if selected {
-        Toggled::True
-    } else {
-        Toggled::False
-    })
-    .aria_description(count.to_string())
-    .debug_selector(move || format!("session-provider-{index}"))
-    .child(div().flex_none().w(m.icon_sm()).when(selected, |slot| {
-        slot.child(IconGlyph::new(Icon::Check, m.icon_sm(), theme.accent))
-    }))
-    .child(provider_icon(provider, m.icon_sm(), model))
-    .child(div().flex_1().child(provider.name()))
-    .child(
-        div()
-            .text_size(m.font_footnote())
-            .text_color(theme.fg_dim)
-            .child(count.to_string()),
-    )
-    .on_click(cx.listener(move |model, _, _, cx| model.toggle_session_provider(provider, cx)))
+    Popover::new(&model.style())
+        .row(
+            ("session-provider", index),
+            true,
+            model.agent_sessions.highlighted_provider == index,
+        )
+        .role(Role::MenuItemCheckBox)
+        .accessibility_id(format!("session-provider-{index}"))
+        .label(provider.name())
+        .toggled(if selected {
+            Toggled::True
+        } else {
+            Toggled::False
+        })
+        .description(count.to_string())
+        .test_selector(move || format!("session-provider-{index}"))
+        .child(
+            Stack::block(&model.style())
+                .fixed()
+                .width(m.icon_sm())
+                .when(selected, |slot| {
+                    slot.child(IconGlyph::new(Icon::Check, m.icon_sm(), theme.accent))
+                }),
+        )
+        .child(provider_icon(provider, m.icon_sm(), model))
+        .child(
+            Stack::block(&model.style())
+                .flexible()
+                .child(provider.name()),
+        )
+        .child(
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgDim)
+                .child(count.to_string()),
+        )
+        .on_click(cx.listener(move |model, _, _, cx| model.toggle_session_provider(provider, cx)))
 }
 
-fn unsupported(model: &AppModel) -> Div {
+fn unsupported(model: &AppModel) -> Stack {
     let m = model.metrics;
-    let theme = &model.theme;
-    div().children(
+    Stack::block(&model.style()).children(
         PROVIDERS
             .into_iter()
             .enumerate()
             .filter(|(_, provider)| !supported(*provider))
             .map(|(index, provider)| {
-                popover::row(
-                    theme,
-                    m,
-                    ("unsupported-session-provider", index),
-                    false,
-                    false,
-                )
-                .role(Role::MenuItem)
-                .aria_label(provider.name())
-                .aria_description(tr!("Not supported"))
-                .aria_disabled(true)
-                .child(div().flex_none().w(m.icon_sm()))
-                .child(provider_icon(provider, m.icon_sm(), model))
-                .child(div().flex_1().child(provider.name()))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Not supported")),
-                )
+                Popover::new(&model.style())
+                    .row(("unsupported-session-provider", index), false, false)
+                    .role(Role::MenuItem)
+                    .label(provider.name())
+                    .description(tr!("Not supported"))
+                    .disabled(true)
+                    .child(Stack::block(&model.style()).fixed().width(m.icon_sm()))
+                    .child(provider_icon(provider, m.icon_sm(), model))
+                    .child(
+                        Stack::block(&model.style())
+                            .flexible()
+                            .child(provider.name()),
+                    )
+                    .child(
+                        Stack::block(&model.style())
+                            .text_style(TextStyle::FOOTNOTE)
+                            .child(tr!("Not supported")),
+                    )
             }),
     )
 }

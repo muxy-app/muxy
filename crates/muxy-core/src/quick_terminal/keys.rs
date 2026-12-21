@@ -180,13 +180,6 @@ impl KeyCombo {
         Some(parts.join("-"))
     }
 
-    pub fn conflicts_with(&self, other: &Self) -> bool {
-        self.canonicalized()
-            .keystroke()
-            .zip(other.canonicalized().keystroke())
-            .is_some_and(|(left, right)| left == right)
-    }
-
     pub fn display(&self) -> String {
         if !self.is_assigned() {
             return "Unassigned".to_owned();
@@ -225,15 +218,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn imported_command_modifiers_match_native_conflicts_without_rewriting_flags() {
+    fn imported_command_modifiers_use_platform_bindings_without_rewriting_flags() {
         let native = KeyCombo::new("return", CONTROL | OPTION | SHIFT);
         for flags in [COMMAND | OPTION | SHIFT, COMMAND | CONTROL | OPTION | SHIFT] {
             let imported = KeyCombo::new("return", flags);
             if cfg!(target_os = "macos") {
-                assert!(!imported.conflicts_with(&native));
                 assert_eq!(imported.effective_modifiers(), flags);
             } else {
-                assert!(imported.conflicts_with(&native));
                 assert_eq!(imported.keystroke(), native.keystroke());
                 assert_eq!(imported.display(), native.display());
                 assert_eq!(imported.effective_modifiers(), native.modifiers);

@@ -57,7 +57,7 @@ fn files_client() -> (muxy_client::Client, Arc<AtomicUsize>) {
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
     cx: &mut TestAppContext,
 ) {

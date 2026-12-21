@@ -1,4 +1,5 @@
 pub mod accessibility;
+pub mod activity;
 #[cfg(target_os = "macos")]
 pub mod app_icon;
 #[cfg(target_os = "macos")]
@@ -8,21 +9,28 @@ pub mod assets;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod bitmap;
+pub mod color;
 pub mod command_palette;
 pub mod components;
 pub mod controls;
 #[cfg(target_os = "linux")]
-use muxy_desktop_core::dbus;
+mod dbus;
 #[cfg_attr(not(target_os = "macos"), path = "dialog/portable.rs")]
 pub mod dialog;
 #[path = "dialog/types.rs"]
 mod dialog_types;
 pub mod drag;
+mod drawing;
+pub use drawing::{DrawingContext, Gradient, Segment, Shadow};
+mod element;
 pub mod field;
 pub mod floating;
 pub mod font;
 pub mod form;
+#[cfg(target_os = "linux")]
+mod hex;
 pub mod icon;
+pub mod identity;
 #[cfg(target_os = "macos")]
 pub mod keyboard;
 pub mod l10n;
@@ -36,13 +44,25 @@ pub mod navigation;
 pub mod panel;
 pub mod picker;
 pub mod popover;
+mod profile;
+pub use profile::{RenderPhase, profile};
+mod region;
+pub mod runtime;
 pub mod screen;
 pub mod scrollbar;
 pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+mod split;
+pub use split::{SplitAxis, SplitPane};
+mod stack;
+mod style;
+mod sync;
 pub mod task;
+pub mod terminal;
+#[cfg(feature = "test-support")]
+pub mod testing;
 pub mod text_input;
 pub mod theme;
 pub mod toast;
@@ -52,9 +72,11 @@ pub mod vibrancy;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod window_drag;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod worker;
 
 #[allow(unsafe_code)]
-pub mod quick_terminal;
+pub mod drop_down_panel;
 
 #[cfg(windows)]
 #[allow(unsafe_code, reason = "Writing the app's per-user registry keys")]
@@ -78,11 +100,61 @@ pub mod webview;
 )]
 pub mod browser;
 
-#[cfg(test)]
-fn bind_test_keys(cx: &mut gpui::App) {
-    let mut registry = shortcuts::Registry::new(&muxy_core::shortcuts::Defaults, cx);
-    text_input::register_shortcuts(&mut registry);
-    picker::register_shortcuts(&mut registry);
-    let bindings = registry.into_bindings();
-    cx.bind_keys(bindings);
+pub use element::empty;
+pub use identity::AppIdentity;
+pub use muxy_ui_macros::Action;
+#[cfg(feature = "test-support")]
+pub use muxy_ui_macros::test;
+pub use region::{KeystrokeRecorder, ListOffset, VirtualListState};
+pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
+pub use stack::{
+    Align, Anchor, AnchorPosition, Anchored, Bitmap, CachedRegion, ClickInfo, Corner, Direction,
+    Drawing, EdgeEvent, Grid, Identified, Image, ImageFit, Justify, Layer, LiveRegion, Measure,
+    PanState, Plain, PressInfo, Responsive, Scroll, ScrollAxis, ScrollInfo, ScrollState,
+    SidebarEdge, Spacer, Span, Stack, StackState, StateStyle, TabPlacement, Text, VirtualList,
+};
+pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
+pub use theme::Elevation;
+
+#[macro_export]
+macro_rules! actions {
+    ($namespace:path, [$( $(#[$attr:meta])* $name:ident ),* $(,)?]) => {
+        $crate::actions!([$( #[action(namespace = $namespace)] $(#[$attr])* $name ),*]);
+    };
+    ([$( $(#[$attr:meta])* $name:ident ),* $(,)?]) => {
+        $(
+            #[derive(
+                ::std::clone::Clone,
+                ::std::cmp::PartialEq,
+                ::std::default::Default,
+                ::std::fmt::Debug,
+                ::muxy_ui::Action,
+            )]
+            $(#[$attr])*
+            pub struct $name;
+        )*
+    };
 }
+
+pub type Support<E = String> = Result<(), ServiceError<E>>;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ServiceError<E = String> {
+    Unsupported,
+    Unavailable(E),
+}
+
+impl<E> From<E> for ServiceError<E> {
+    fn from(error: E) -> Self {
+        Self::Unavailable(error)
+    }
+}
+
+impl From<&str> for ServiceError {
+    fn from(error: &str) -> Self {
+        Self::Unavailable(error.to_owned())
+    }
+}
+
+#[cfg(test)]
+extern crate self as muxy_ui;

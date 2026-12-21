@@ -1,10 +1,10 @@
-use gpui::{AppContext, Context, Entity, Subscription, Window};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::TerminalEdit;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Subscription, Window};
 
 use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::settings::extensions::ExtensionsView;
 use crate::views::settings::tab::SettingsTab;
 use crate::views::settings::{SettingsView, Snapshot, prompt_setting};
@@ -153,7 +153,7 @@ pub(super) struct TerminalPreview {
 pub(super) struct TerminalBackground {
     pub(super) available: bool,
     #[cfg(all(target_os = "macos", not(test)))]
-    native: Option<muxy_ui::vibrancy::TerminalVibrancy>,
+    native: Option<muxy_ui::vibrancy::WindowVibrancy>,
 }
 
 impl AppModel {
@@ -1117,12 +1117,12 @@ impl AppModel {
         let offset = self.sidebar_width();
         let width = (f32::from(window.viewport_size().width) - offset).max(0.0);
         let background = self.palette.background;
-        let background = gpui::rgb(background).into();
+        let background = muxy_ui::color::rgb(background);
         if let Some(effect) = &mut self.terminal_background.native {
             effect.update(offset, width, background);
         } else {
             self.terminal_background.native =
-                muxy_ui::vibrancy::TerminalVibrancy::new(window, offset, width, background);
+                muxy_ui::vibrancy::WindowVibrancy::new(window, offset, width, background);
         }
         self.set_terminal_vibrancy_available(self.terminal_background.native.is_some(), cx);
     }
@@ -1150,7 +1150,7 @@ impl AppModel {
 
     pub(crate) fn confirm_terminal_reset(
         &mut self,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
         if self.quitting != Quitting::Idle {
@@ -1223,7 +1223,7 @@ impl AppModel {
                     pane.terminal.font_size = zoom;
                 }
                 if palette_changed && !quick {
-                    pane.palette = self.palette;
+                    pane.set_palette(&self.palette);
                 }
                 cx.notify();
             });
@@ -1435,7 +1435,7 @@ impl AppModel {
         &mut self,
         server: ServerId,
         restart: bool,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
         if !self.control_enabled(server) {

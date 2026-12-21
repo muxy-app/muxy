@@ -1,5 +1,6 @@
 use super::worktrees::pruning_fixture;
 use super::*;
+use muxy_ui::runtime;
 
 fn three_projects() -> (AppState, [ProjectId; 3], TabId) {
     let mut state = state_with_project();
@@ -19,11 +20,11 @@ fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut Vis
     launch(boot, cx)
 }
 
-fn row(cx: &mut VisualTestContext, selector: String) -> Option<gpui::Bounds<gpui::Pixels>> {
+fn row(cx: &mut VisualTestContext, selector: String) -> Option<runtime::Bounds<runtime::Pixels>> {
     cx.debug_bounds(selector.leak())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn collapsed_project_tiles_fill_their_squares(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, cx);
@@ -52,7 +53,7 @@ fn collapsed_project_tiles_fill_their_squares(cx: &mut TestAppContext) {
     assert_eq!(tile.size, size(metrics.icon_xxl(), metrics.icon_xxl()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_and_worktree_rows_share_one_height(cx: &mut TestAppContext) {
     let (state, root, [worktree, ..], _directory) = pruning_fixture();
     let (view, cx) = open(state, cx);
@@ -76,7 +77,7 @@ fn project_and_worktree_rows_share_one_height(cx: &mut TestAppContext) {
     assert_eq!(worktree.size.height, row_height);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContext) {
     let (state, _, _) = three_projects();
     let (view, cx) = open(state, cx);
@@ -91,7 +92,7 @@ fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContex
     assert!(cx.debug_bounds("agents-panel-toggle").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_footer_filter_switches_workspace_on_a_single_server(cx: &mut TestAppContext) {
     let (mut state, [member, ..], _) = three_projects();
     let work = state.create_workspace("Work").expect("workspace");
@@ -124,7 +125,7 @@ fn the_footer_filter_switches_workspace_on_a_single_server(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
     let (state, [with_tab, ..], _) = three_projects();
     let (view, cx) = open(state, cx);
@@ -155,4 +156,23 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
                 .any(|project| project.id == with_tab),
         );
     });
+}
+
+#[muxy_ui::test]
+fn shell_drag_fresh_press_elsewhere_disarms_a_stale_sidebar_resize(cx: &mut TestAppContext) {
+    use runtime::{MouseButton, point};
+    let (view, cx) = open(state_with_project(), cx);
+    let width = view.read_with(cx, |model, _| px(model.sidebar_width()));
+    let grip = point(width - px(1.), px(80.));
+    cx.simulate_mouse_down(grip, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |model, _| model.sidebar_resize.is_some()));
+    let elsewhere = point(width + px(100.), grip.y);
+    cx.simulate_mouse_down(elsewhere, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |model, _| model.sidebar_resize.is_none()));
+    cx.simulate_mouse_move(elsewhere, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(elsewhere, MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        view.read_with(cx, |model, _| px(model.sidebar_width())),
+        width
+    );
 }

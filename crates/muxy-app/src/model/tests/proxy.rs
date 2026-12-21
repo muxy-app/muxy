@@ -58,7 +58,7 @@ fn new_terminals(
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -115,7 +115,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -142,7 +142,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -163,7 +163,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -190,7 +190,7 @@ fn the_proxy_is_saved_privately_and_removed(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -238,7 +238,7 @@ fn new_terminal(
         .expect("creation request")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     cx: &mut TestAppContext,
 ) {
@@ -279,7 +279,7 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");

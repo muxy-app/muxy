@@ -1,13 +1,13 @@
-use gpui::Context;
 use muxy_app_core::settings::KeyChord;
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::tabs::OpenTerminal;
 use super::{AppModel, ProjectStatus, Quitting};
+use crate::l10n::tr;
 use crate::views::command_palette::Handler;
 
-#[derive(Clone, PartialEq, gpui::Action)]
+#[derive(Clone, PartialEq, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct RunCustomCommand {
     pub id: String,

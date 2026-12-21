@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Entity, Task, WeakEntity, Window};
 use muxy_app_core::PaneId;
 use muxy_app_core::browser::automation::{
     self, Args, DEFAULT_NAVIGATION_WAIT, DEFAULT_WAIT, MAX_WAIT, POLL_INTERVAL, flag,
@@ -9,6 +8,7 @@ use muxy_app_core::browser::automation::{
 use muxy_app_core::browser::{is_blank, resolve_target, url_host};
 use muxy_desktop_core::javascript::is_async_function_body;
 use muxy_ui::browser::polybrowser::{Cookie, Timestamp};
+use muxy_ui::runtime::{Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 
 use super::OpenBrowser;

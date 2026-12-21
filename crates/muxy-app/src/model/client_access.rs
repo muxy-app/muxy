@@ -1,15 +1,15 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use gpui::{AnyWindowHandle, ClipboardItem, Context, Task};
 use muxy_app_core::ServerId;
 use muxy_protocol::{
     DeviceId, ListenerStatus, PairingOffer, RemoteAccessSettings, RemoteAccessState,
 };
+use muxy_ui::runtime::{AnyWindowHandle, ClipboardItem, Context, Task};
 use muxy_ui::task::after;
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::clients::Pairing;
 
 #[derive(Default)]

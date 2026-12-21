@@ -1,17 +1,15 @@
-use gpui::{
-    AnyElement, App, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Render, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, div,
-};
-use muxy_ui::task::then;
-
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::command_palette::{CommandPalette, CommandPaletteEvent};
-use muxy_ui::l10n::translate;
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow};
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, MouseButton, Render,
+    SharedString, Subscription, WeakEntity, Window,
+};
+use muxy_ui::task::then;
+use muxy_ui::{Length, Stack};
 
 use super::{PickerRequest, SettingsEvent, SettingsView, pickers};
+use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
 use crate::views::{
@@ -680,34 +678,39 @@ impl SettingsTab {
 
     fn overlay(&self, cx: &mut Context<Self>) -> AnyElement {
         let Some(overlay) = &self.overlay else {
-            return div().into_any_element();
+            return muxy_ui::empty();
         };
         let picker = match overlay {
             SettingsOverlay::Themes { picker, .. } => picker.clone().into_any_element(),
             SettingsOverlay::Fonts { picker, .. } => picker.clone().into_any_element(),
             SettingsOverlay::FieldPicker { picker, .. } => picker.clone().into_any_element(),
         };
-        let picker = pickers::dropdown(picker, overlay.source().clone(), cx);
-        Self::actions(cx)
+        let picker = pickers::dropdown(
+            &self.view.read(cx).style(),
+            picker,
+            overlay.source().clone(),
+            cx,
+        );
+        self.actions(cx)
             .id("settings-tab-picker")
             .absolute()
-            .top_0()
-            .left_0()
-            .size_full()
+            .top(Length::ZERO)
+            .left(Length::ZERO)
+            .fill()
             .child(
-                div()
+                Stack::block(&self.view.read(cx).style())
                     .id("settings-picker-backdrop")
                     .absolute()
-                    .top_0()
-                    .left_0()
-                    .size_full()
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .top(Length::ZERO)
+                    .left(Length::ZERO)
+                    .fill()
+                    .occlude(true)
+                    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(cx.listener(|root, _, window, cx| {
                         root.dismiss_overlay(window, cx);
                         cx.stop_propagation();
                     }))
-                    .on_mouse_down(
+                    .on_press(
                         MouseButton::Right,
                         cx.listener(|root, _, window, cx| {
                             root.dismiss_overlay(window, cx);
@@ -719,9 +722,9 @@ impl SettingsTab {
             .into_any_element()
     }
 
-    fn actions(cx: &Context<Self>) -> gpui::Div {
-        div()
-            .key_context("SettingsTab")
+    fn actions(&self, cx: &Context<Self>) -> Stack {
+        Stack::block(&self.view.read(cx).style())
+            .key_context(crate::shortcuts::SETTINGS_TAB)
             .on_action(cx.listener(|root, _: &super::CloseSettings, _, cx| root.close(cx)))
             .on_action(
                 cx.listener(|root, _: &workspace::OpenSettings, window, cx| root.focus(window, cx)),
@@ -737,11 +740,11 @@ impl SettingsTab {
 
 impl Render for SettingsTab {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        Self::actions(cx)
+        self.actions(cx)
             .id("settings-tab")
             .relative()
-            .size_full()
-            .overflow_hidden()
+            .fill()
+            .clip(true)
             .child(self.view.clone())
     }
 }

@@ -1,6 +1,6 @@
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clear_frame_invalidates_frozen_history_selection_and_pending_pages(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     pane.update(cx, |pane, cx| {

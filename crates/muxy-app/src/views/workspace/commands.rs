@@ -1,12 +1,12 @@
+use muxy_ui::Stack;
 use std::rc::Rc;
 
-use gpui::{Action, App, Context, Div, InteractiveElement, MenuItem, SharedString, Window, div};
 use muxy_app_core::settings::TerminalAction;
 use muxy_app_core::{Direction, TabCloseScope, TabSide};
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::{ALL, ShortcutId};
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::l10n::tr_key;
+use muxy_ui::runtime::{Action, App, Context, MenuItem, SharedString, Window};
 
 use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
@@ -31,6 +31,7 @@ use super::{
     ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
     ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
+use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
 use crate::views::command_palette::{Handler, chord_label};
@@ -82,20 +83,12 @@ struct CommandDef {
     visible: Option<fn(&AppModel) -> bool>,
     terminal: Option<fn() -> TerminalAction>,
     palette: Palette,
-    bind: fn(&mut muxy_ui::shortcuts::Registry<'_>, ShortcutId),
     boxed: fn() -> Box<dyn Action>,
     run: Option<Run>,
-    listen: fn(Div, Run, &mut Context<AppModel>) -> Div,
+    listen: fn(Stack, Run, &mut Context<AppModel>) -> Stack,
 }
 
-fn bind<A: Action + Clone + Default>(
-    registry: &mut muxy_ui::shortcuts::Registry<'_>,
-    id: ShortcutId,
-) {
-    registry.register(id, &A::default());
-}
-
-fn listen<A: Action>(div: Div, run: Run, cx: &mut Context<AppModel>) -> Div {
+fn listen<A: Action>(div: Stack, run: Run, cx: &mut Context<AppModel>) -> Stack {
     div.on_action(cx.listener(move |model, _: &A, window, cx| run(model, window, cx)))
 }
 
@@ -103,10 +96,7 @@ fn boxed<A: Action + Default>() -> Box<dyn Action> {
     Box::new(A::default())
 }
 
-const fn unbound<A: Action + Clone + Default>(
-    palette_id: &'static str,
-    label: Label,
-) -> CommandDef {
+const fn unbound<A: Action + Default>(palette_id: &'static str, label: Label) -> CommandDef {
     CommandDef {
         shortcut: None,
         palette_id,
@@ -117,20 +107,19 @@ const fn unbound<A: Action + Clone + Default>(
         visible: None,
         terminal: None,
         palette: Palette::Listed,
-        bind: bind::<A>,
         boxed: boxed::<A>,
         run: None,
         listen: listen::<A>,
     }
 }
 
-const fn row<A: Action + Clone + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
+const fn row<A: Action + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
     let mut row = unbound::<A>(ALL[shortcut as usize].id, label);
     row.shortcut = Some(shortcut);
     row
 }
 
-const fn shortcut_only<A: Action + Clone + Default>(shortcut: ShortcutId) -> CommandDef {
+const fn shortcut_only<A: Action + Default>(shortcut: ShortcutId) -> CommandDef {
     row::<A>(shortcut, Label::None).hidden()
 }
 
@@ -177,7 +166,7 @@ impl CommandDef {
 
     fn title(&self) -> SharedString {
         match self.label {
-            Label::Key(key) => muxy_ui::l10n::translate(key),
+            Label::Key(key) => translate(key),
             Label::WithAppName(key) => {
                 muxy_core::l10n::format(key, &[muxy_core::l10n::Arg::from(crate::app_name())])
                     .into()
@@ -1041,8 +1030,8 @@ static COMMANDS: &[CommandDef] = &[
     .run(|model, _, cx| model.open_active_page_externally(cx)),
 ];
 
-pub(super) fn action_handlers(cx: &mut Context<AppModel>) -> Div {
-    let mut div = div();
+pub(super) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>) -> Stack {
+    let mut div = Stack::new(style);
     for row in COMMANDS {
         if let Some(run) = row.run {
             div = (row.listen)(div, run, cx);
@@ -1055,10 +1044,10 @@ fn with_id(id: ShortcutId) -> Option<&'static CommandDef> {
     COMMANDS.iter().find(|row| row.shortcut == Some(id))
 }
 
-pub(super) fn bind_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(super) fn bind_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     for row in COMMANDS {
         if let Some(id) = row.shortcut {
-            (row.bind)(registry, id);
+            registry.register(id, (row.boxed)().as_ref());
         }
     }
 }

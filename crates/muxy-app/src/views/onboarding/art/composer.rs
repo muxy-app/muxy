@@ -1,9 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, ParentElement, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{FluentBuilder, FontWeight};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
+};
 
 use super::kit::{
     CYAN, Frame, INDIGO, RAISED, TEXT, VIOLET, app_window, card, cursor, dim, line, mono, muted,
@@ -11,6 +12,7 @@ use super::kit::{
 };
 use super::shortcuts::{Beat, keys};
 use super::timeline::{cycle, ease_in_out, progress, rise, typed};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 5.4;
 
@@ -48,14 +50,14 @@ const BEATS: [Beat; 2] = [
     },
 ];
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let opened = rise(local, OPEN_AT, 0.35);
     let sent = ease_in_out(progress(local, SEND_AT + 0.15, 0.3));
     let shown = opened * (1.0 - sent);
     let keys_y = WINDOW_Y + WINDOW_HEIGHT + 16.0;
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(
             app_window(frame, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -74,42 +76,46 @@ pub(super) fn scene(frame: &Frame) -> Div {
         .child(keys(frame, &BEATS[1], tr!("Send it"), local, keys_y))
 }
 
-fn tab_bar(frame: &Frame) -> Div {
+fn tab_bar(frame: &Frame) -> Stack {
     place(frame, 46.0, 0.0, WINDOW_WIDTH - 46.0, BAR)
-        .flex()
-        .items_center()
-        .gap(frame.px(4.0))
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .gap(Space::S2)
         .child(
-            h_flex()
-                .h(frame.px(18.0))
-                .px(frame.px(8.0))
-                .rounded(frame.px(5.0))
-                .bg(tint(0xff_ff_ff, 0.08))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .height(Length::scaled(18.0))
+                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .radius(Radius::scaled(5.0))
+                .background(tint(0xff_ff_ff, 0.08))
                 .child(text(frame, 9.5, tint(TEXT, 0.92), "web-app")),
         )
 }
 
-fn pane(frame: &Frame, x: f32, program: &'static str, local: f32) -> Div {
+fn pane(frame: &Frame, x: f32, program: &'static str, local: f32) -> Stack {
     let arrived = progress(local, SEND_AT + 0.35, 0.2);
     let ending = 1.0 - progress(local, PERIOD - 0.6, 0.45);
     place(frame, x, BAR, WINDOW_WIDTH / 2.0, WINDOW_HEIGHT - BAR)
-        .overflow_hidden()
-        .border_t_1()
-        .when(x > 0.0, Styled::border_l_1)
-        .border_color(line())
-        .p(frame.px(10.0))
-        .flex()
-        .flex_col()
-        .gap(frame.px(4.0))
+        .clip(true)
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .when(x > 0.0, |item| {
+            item.border_width(Sides::LEFT, BorderWidth::Hairline)
+        })
+        .border_paint(line())
+        .padding(Space::S5)
+        .flex_layout(Direction::Column)
+        .gap(Space::S2)
         .child(
-            h_flex()
-                .gap(frame.px(5.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::scaled(5.0))
                 .child(mono(frame, 9.5, tint(CYAN, 0.92), "❯"))
                 .child(mono(frame, 9.5, tint(TEXT, 0.9), program)),
         )
         .child(
-            v_flex()
-                .gap(frame.px(4.0))
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .gap(Space::S2)
                 .opacity(arrived * ending)
                 .child(mono(frame, 9.5, tint(TEXT, 0.9), LINE_ONE))
                 .child(mono(
@@ -130,38 +136,40 @@ fn pane(frame: &Frame, x: f32, program: &'static str, local: f32) -> Div {
         )
 }
 
-fn composer(frame: &Frame, shown: f32, local: f32) -> Div {
+fn composer(frame: &Frame, shown: f32, local: f32) -> Stack {
     let y = WINDOW_HEIGHT - 14.0 - COMPOSER_HEIGHT + (1.0 - shown) * 24.0;
     let first = typed(LINE_ONE, local, TYPE_AT, TYPING_RATE);
     let second = typed(LINE_TWO, local, SECOND_LINE_AT, TYPING_RATE);
     let writing = local < ATTACH_AT;
     card(frame, COMPOSER_X, y, COMPOSER_WIDTH, COMPOSER_HEIGHT)
-        .bg(solid(RAISED))
+        .background(solid(RAISED))
         .opacity(shown)
-        .overflow_hidden()
-        .flex()
-        .flex_col()
+        .clip(true)
+        .flex_layout(Direction::Column)
         .child(
-            h_flex()
-                .flex_none()
-                .h(frame.px(30.0))
-                .px(frame.px(12.0))
-                .border_b_1()
-                .border_color(line())
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .fixed()
+                .height(Length::scaled(30.0))
+                .padding_on(Sides::HORIZONTAL, Space::S6)
+                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                .border_paint(line())
                 .child(
                     text(frame, 10.5, tint(TEXT, 0.95), tr!("Composer"))
-                        .font_weight(FontWeight::SEMIBOLD),
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
                 ),
         )
         .child(
-            v_flex()
-                .flex_1()
-                .gap(frame.px(5.0))
-                .p(frame.px(12.0))
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .flexible()
+                .gap(Space::scaled(5.0))
+                .padding(Space::S6)
                 .child(mono(frame, 10.5, tint(TEXT, 0.94), first.to_owned()))
                 .child(
-                    h_flex()
-                        .gap(frame.px(3.0))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .gap(Space::scaled(3.0))
                         .child(mono(frame, 10.5, tint(TEXT, 0.94), second.to_owned()))
                         .when(writing && local >= TYPE_AT, |row| {
                             row.child(cursor(frame, 10.5, muted()))
@@ -172,37 +180,41 @@ fn composer(frame: &Frame, shown: f32, local: f32) -> Div {
         .child(footer(frame, local))
 }
 
-fn attachment(frame: &Frame, local: f32) -> Div {
+fn attachment(frame: &Frame, local: f32) -> Stack {
     let attached = rise(local, ATTACH_AT, 0.25);
-    h_flex()
-        .flex_none()
-        .gap(frame.px(5.0))
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::scaled(5.0))
         .opacity(attached)
         .child(IconGlyph::new(Icon::File, frame.px(11.0), solid(VIOLET)))
         .child(mono(frame, 10.0, tint(VIOLET, 0.95), "[Image 1]"))
 }
 
-fn footer(frame: &Frame, local: f32) -> Div {
+fn footer(frame: &Frame, local: f32) -> Stack {
     let all_splits = local >= ALL_SPLITS_AT;
-    h_flex()
-        .flex_none()
-        .justify_between()
-        .h(frame.px(36.0))
-        .px(frame.px(12.0))
-        .border_t_1()
-        .border_color(line())
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .fixed()
+        .justify(Justify::SpaceBetween)
+        .height(Length::scaled(36.0))
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(line())
         .child(
-            h_flex()
-                .gap(frame.px(6.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::S3)
                 .child(
-                    h_flex()
-                        .flex_none()
-                        .justify_center()
-                        .size(frame.px(13.0))
-                        .rounded(frame.px(3.0))
-                        .border_1()
-                        .border_color(if all_splits { solid(INDIGO) } else { dim() })
-                        .when(all_splits, |tick| tick.bg(solid(INDIGO)))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .fixed()
+                        .justify(Justify::Center)
+                        .size(Length::scaled(13.0))
+                        .radius(Radius::scaled(3.0))
+                        .border_width(Sides::ALL, BorderWidth::Hairline)
+                        .border_paint(if all_splits { solid(INDIGO) } else { dim() })
+                        .when(all_splits, |tick| tick.background(solid(INDIGO)))
                         .when(all_splits, |tick| {
                             tick.child(IconGlyph::new(
                                 Icon::Check,
@@ -223,11 +235,12 @@ fn footer(frame: &Frame, local: f32) -> Div {
                 )),
         )
         .child(
-            h_flex()
-                .h(frame.px(22.0))
-                .px(frame.px(12.0))
-                .rounded(frame.px(5.0))
-                .bg(solid(INDIGO))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .height(Length::scaled(22.0))
+                .padding_on(Sides::HORIZONTAL, Space::S6)
+                .radius(Radius::scaled(5.0))
+                .background(solid(INDIGO))
                 .child(text(frame, 10.0, solid(0xff_ff_ff), tr!("Send"))),
         )
 }

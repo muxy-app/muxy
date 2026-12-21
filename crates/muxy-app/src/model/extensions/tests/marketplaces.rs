@@ -1,8 +1,8 @@
 use std::path::Path;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_app_core::extensions::Marketplace;
+use muxy_ui::runtime::{Entity, TestAppContext, VisualTestContext};
 
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::AppModel;
@@ -34,7 +34,7 @@ fn attempt(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_is_never_installed_over_one_from_another_marketplace(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = launch(boot, cx);

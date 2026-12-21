@@ -1,15 +1,14 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::ServerEntry;
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
-use muxy_ui::l10n::tr_key;
+use muxy_ui::runtime::{self, AnyWindowHandle, Context};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
+use crate::l10n::{tr, tr_key};
 
 #[derive(Clone, Debug)]
 pub(crate) struct RemoteServer {
@@ -658,7 +657,7 @@ impl AppModel {
 
     pub(crate) fn copy_update_command(&mut self, cx: &mut Context<Self>) {
         if let Some(version) = released_version() {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(manual_update_command(
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(manual_update_command(
                 version,
             )));
             self.show_notice(tr!("Copied the update command").to_string(), cx);

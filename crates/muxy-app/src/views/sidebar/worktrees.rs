@@ -1,17 +1,19 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, px,
-};
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
-use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Context, FluentBuilder, FontWeight, IntoElement, MouseButton,
+    Role, SharedString,
+};
 use muxy_ui::{
-    accessibility::OnPress,
-    components::{IconButton, IconGlyph},
+    Align, Cursor, Direction, Justify, Length, Paint, PressInfo, Radius, Sides, Space, Stack,
+    TextStyle,
+};
+use muxy_ui::{
+    components::IconGlyph,
+    controls::{Glyph, IconButton},
     icon::Icon,
-    tr,
 };
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 impl AppModel {
@@ -108,32 +110,32 @@ pub(super) fn disclosure(
 ) -> AnyElement {
     let id = project.id;
     let expanded = model.expanded_worktrees.contains(&id);
-    let theme = &model.theme;
-    div()
-        .debug_selector(move || format!("project-worktrees-toggle-{id}"))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    Stack::block(&model.style())
+        .test_selector(move || format!("project-worktrees-toggle-{id}"))
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
-            IconButton::new(
+            IconButton::glyph(
+                &model.style(),
                 SharedString::from(format!("project-worktrees-toggle-{id}")),
                 if expanded {
                     tr!("Collapse Worktrees")
                 } else {
                     tr!("Expand Worktrees")
                 },
-                if expanded {
-                    Icon::ChevronDown
-                } else {
-                    Icon::ChevronRight
-                },
-                model.metrics.icon_xs(),
-                model.metrics.control_small(),
-                theme.fg_muted,
-                theme.fg,
+                Glyph::new(
+                    if expanded {
+                        Icon::ChevronDown
+                    } else {
+                        Icon::ChevronRight
+                    },
+                    Length::ICON_XS,
+                ),
+                Length::CONTROL_SMALL,
+                None,
             )
             .accessibility_id(format!("project-worktrees-toggle-{}", project.name))
             .expanded(expanded)
-            .tooltip(theme)
-            .on_click(cx.listener(move |model, _, _, cx| {
+            .on_accessible_click(cx.listener(move |model, _, _, cx| {
                 cx.stop_propagation();
                 model.toggle_worktree_list(id, cx);
             })),
@@ -148,16 +150,19 @@ pub(super) fn group(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let mut group = v_flex().child(super::project_row(project, index, shortcut, model, cx));
+    let mut group = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .child(super::project_row(project, index, shortcut, model, cx));
     if model.appearance.sidebar_expanded
         && model.expanded_worktrees.contains(&project.id)
         && model.has_worktrees(project)
         && project.status() == ProjectStatus::Available
     {
-        let mut worktrees = v_flex()
-            .gap(model.metrics.scaled(1.0))
-            .pt(model.metrics.spacing1())
-            .pb(model.metrics.spacing2())
+        let mut worktrees = Stack::new(&model.style())
+            .direction(Direction::Column)
+            .gap(Space::scaled(1.0))
+            .padding_on(Sides::TOP, Space::S1)
+            .padding_on(Sides::BOTTOM, Space::S2)
             .child(row(project, true, model, cx));
         for child in model.worktree_children(project.id) {
             worktrees = worktrees.child(row(child, false, model, cx));
@@ -182,58 +187,60 @@ fn row(
 ) -> AnyElement {
     let id = project.id;
     let m = model.metrics;
-    let theme = &model.theme;
+
     let active = model.state.current_project_id() == Some(id);
     let missing = project.status() == ProjectStatus::Missing;
     let unavailable = missing || model.worktree_removing(id);
     let activity = super::super::tab_activity::worktree_status(id, model);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(format!("worktree-{id}")))
         .role(Role::TreeItem)
         .accessibility_id(format!("worktree-row-{}", project.name))
-        .aria_label(project.name.clone())
-        .aria_selected(active)
-        .aria_level(2)
-        .aria_disabled(unavailable)
+        .label(project.name.clone())
+        .selected(active)
+        .level(2)
+        .disabled(unavailable)
         .when_some(
             worktree_description(primary, missing, activity),
-            StatefulInteractiveElement::aria_description,
+            Stack::description,
         )
-        .debug_selector(move || format!("worktree-{id}"))
+        .test_selector(move || format!("worktree-{id}"))
         .relative()
         .when(!unavailable, |row| {
             row.child(crate::views::move_drag::zone(
+                &model.style(),
                 &model.move_drag.zones,
                 crate::views::move_drag::Owner::Sidebar,
                 crate::views::move_drag::ZoneKind::Project(id),
             ))
         })
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::row_height(model))
-        .rounded(m.radius_md())
-        .text_size(m.font_body())
-        .text_color(theme.fg)
-        .when(active, |row| row.bg(theme.hover))
+        .gap(Space::S3)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .height(super::row_height(model))
+        .radius(Radius::MD)
+        .text_style(TextStyle::BODY)
+        .text_paint(Paint::Fg)
+        .when(active, |row| row.background(Paint::Hover))
         .when(unavailable, |row| row.opacity(0.5))
-        .hover(|style| style.bg(theme.hover))
+        .hover(|style| style.background(Paint::Hover))
         .when(!unavailable, |row| {
-            row.cursor_pointer()
+            row.cursor(Cursor::PointingHand)
                 .on_click(cx.listener(move |model, _, window, cx| {
                     model.select_project(id, cx);
                     model.focus_active(window, cx);
                 }))
-                .on_a11y_action(
+                .on_accessible_action(
                     AccessibleAction::Click,
-                    super::client_press(cx, move |model, window, cx| {
+                    muxy_ui::accessibility::press(cx, move |model, window, cx| {
                         model.select_project(id, cx);
                         model.focus_active(window, cx);
                     }),
                 )
         })
-        .on_mouse_down(
+        .on_press(
             MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 if let Some(project) = model.state.project(id) {
                     model.open_menu(
                         super::super::project_menu::worktree_items(project, primary),
@@ -244,26 +251,27 @@ fn row(
                 }
             }),
         )
-        .child(super::client_button(
-            format!("worktree-actions-{}", project.name),
+        .child(muxy_ui::accessibility::action(
+            &model.style(),
+            SharedString::from(format!("worktree-actions-{}", project.name)),
             tr!("Actions for %@", &project.name),
-            cx,
-            move |model, position, window, cx| {
+            cx.listener(move |model, position, window, cx| {
                 if let Some(project) = model.state.project(id) {
                     model.open_menu(
                         super::super::project_menu::worktree_items(project, primary),
-                        position,
+                        *position,
                         window,
                         cx,
                     );
                 }
-            },
+            }),
         ))
         .child(
-            h_flex()
-                .flex_none()
-                .w(super::tile_size(model))
-                .justify_center()
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .width(super::tile_size(model))
+                .justify(Justify::Center)
                 .child(super::super::tab_activity::status_glyph(
                     format!("worktree-activity-{id}"),
                     activity,
@@ -272,21 +280,26 @@ fn row(
                 )),
         )
         .child(
-            h_flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .gap(m.spacing2())
-                .child(div().min_w(px(0.0)).truncate().child(project.name.clone()))
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .flexible()
+                .min_width(Length::ZERO)
+                .gap(Space::S2)
+                .child(
+                    Stack::block(&model.style())
+                        .min_width(Length::ZERO)
+                        .truncate()
+                        .child(project.name.clone()),
+                )
                 .when(primary, |label| {
                     label.child(
-                        div()
-                            .flex_none()
-                            .px(m.spacing2())
-                            .py(m.scaled(1.0))
-                            .rounded_full()
-                            .bg(theme.surface)
-                            .text_size(m.font_micro())
-                            .font_weight(FontWeight::BOLD)
+                        Stack::block(&model.style())
+                            .fixed()
+                            .padding_on(Sides::HORIZONTAL, Space::S2)
+                            .padding_on(Sides::VERTICAL, Space::scaled(1.0))
+                            .radius(Radius::FULL)
+                            .background(Paint::Surface)
+                            .text_style(TextStyle::MICRO.weight(FontWeight::BOLD))
                             .child(tr!("PRIMARY")),
                     )
                 }),
@@ -311,28 +324,30 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
     let key = format!("worktree-creating-{parent}-{index}");
     let selector = key.clone();
     let creating = super::super::tab_activity::Status::Busy(super::super::tab_activity::CREATING);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(key.clone()))
         .role(Role::TreeItem)
         .accessibility_id(format!("worktree-creating-{name}"))
-        .aria_label(name.to_owned())
-        .aria_level(2)
-        .aria_disabled(true)
+        .label(name.to_owned())
+        .level(2)
+        .disabled(true)
         .when_some(
             super::super::tab_activity::activity_description(creating),
-            StatefulInteractiveElement::aria_description,
+            Stack::description,
         )
-        .debug_selector(move || selector.clone())
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::row_height(model))
-        .text_size(m.font_body())
-        .text_color(model.theme.fg_muted)
+        .test_selector(move || selector.clone())
+        .gap(Space::S3)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .height(super::row_height(model))
+        .text_style(TextStyle::BODY)
+        .text_paint(Paint::FgMuted)
         .child(
-            h_flex()
-                .flex_none()
-                .w(super::tile_size(model))
-                .justify_center()
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .width(super::tile_size(model))
+                .justify(Justify::Center)
                 .child(super::super::tab_activity::status_glyph(
                     key,
                     creating,
@@ -341,9 +356,9 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
                 )),
         )
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
                 .truncate()
                 .child(name.to_owned()),
         )
@@ -359,31 +374,32 @@ pub(crate) fn new_worktree(
     let theme = &model.theme;
     let group = SharedString::from(format!("new-worktree-{id}"));
     let name = model.state.project(id).map_or("", |project| &project.name);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(format!("new-worktree-{id}")))
         .role(Role::Button)
         .accessibility_id(format!("new-worktree-{name}"))
-        .aria_label(tr!("New Worktree"))
-        .debug_selector(move || format!("new-worktree-{id}"))
+        .label(tr!("New Worktree"))
+        .test_selector(move || format!("new-worktree-{id}"))
         .group(group.clone())
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::row_height(model))
-        .rounded(m.radius_md())
-        .text_size(m.font_footnote())
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.fg)
-        .hover(|style| style.text_color(theme.accent))
-        .cursor_pointer()
-        .on_press(cx.listener(move |model, _, window, cx| {
+        .gap(Space::S3)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .height(super::row_height(model))
+        .radius(Radius::MD)
+        .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
+        .text_paint(Paint::Fg)
+        .hover(|style| style.text_paint(Paint::Accent))
+        .cursor(Cursor::PointingHand)
+        .on_accessible_click(cx.listener(move |model, _, window, cx| {
             model.open_git_form(id, true, cx);
             model.focus_git_form(window, cx);
         }))
         .child(
-            h_flex()
-                .w(super::tile_size(model))
-                .flex_none()
-                .justify_center()
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .width(super::tile_size(model))
+                .fixed()
+                .justify(Justify::Center)
                 .child(
                     IconGlyph::new(Icon::Plus, m.font_caption(), theme.fg)
                         .hover_in_group(group, theme.accent),

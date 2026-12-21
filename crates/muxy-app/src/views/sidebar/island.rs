@@ -1,10 +1,6 @@
-use gpui::{
-    AnyElement, Context, DispatchPhase, InteractiveElement, IntoElement, MouseDownEvent,
-    MouseExitEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Styled, Window, canvas,
-    div, px,
-};
-use muxy_ui::components::v_flex;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, Pixels, Window, px};
 use muxy_ui::webview::Cover;
+use muxy_ui::{BorderWidth, Direction, EdgeEvent, Length, Measure, Paint, Radius, Sides, Stack};
 
 use crate::model::AppModel;
 
@@ -29,26 +25,27 @@ pub(crate) fn layer(
     };
     let width = px(model.sidebar_natural_width());
     Some(
-        div()
+        Stack::block(&model.style())
             .absolute()
-            .left_0()
-            .right_0()
+            .left(Length::ZERO)
+            .right(Length::ZERO)
             .top(top)
             .bottom(bottom)
-            .child(edge(model, cx))
-            .child(reach(model, margin + width + margin))
+            .child(edge(model, margin + width + margin, cx))
             .children(card(model, margin, width, window))
             .into_any_element(),
     )
 }
 
-fn edge(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    let bounds = model.sidebar_peek.edge.clone();
+fn edge(model: &AppModel, reach: Pixels, cx: &Context<AppModel>) -> AnyElement {
+    let owner = cx.weak_entity();
     let occlusions = model.webviews.occlusions.clone();
-    let weak = cx.weak_entity();
-    canvas(
-        move |mut area, _, _| {
-            bounds.set(Some(area));
+    Measure::sidebar_edge(
+        &model.style(),
+        &model.sidebar_peek.edge,
+        Length::px(EDGE),
+        reach,
+        move |mut area| {
             area.size.width = area.size.width.min(px(NATIVE_EDGE));
             occlusions.borrow_mut().push((
                 None,
@@ -59,64 +56,14 @@ fn edge(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                 },
             ));
         },
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    model.track_sidebar_peek(
-                        Some(event.position),
-                        event.pressed_button.is_some(),
-                        cx,
-                    );
-                });
-            });
-            let pressing = weak.clone();
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = pressing.update(cx, |model, cx| {
-                    model.press_outside_sidebar_peek(event.position, cx);
-                });
-            });
-            let releasing = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = releasing.update(cx, |model, cx| {
-                    model.track_sidebar_peek(Some(event.position), false, cx);
-                });
-            });
-            let leaving = weak.clone();
-            window.on_mouse_event(move |_: &MouseExitEvent, phase, _, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = leaving.update(cx, AppModel::sidebar_pointer_left);
+        move |event, cx| {
+            let _ = owner.update(cx, |model, cx| match event {
+                EdgeEvent::PressOutside => model.press_outside_sidebar_peek(cx),
+                _ => model.track_sidebar_peek(cx),
             });
         },
     )
-    .absolute()
-    .left_0()
-    .top_0()
-    .bottom_0()
-    .w(px(EDGE))
     .into_any_element()
-}
-
-fn reach(model: &AppModel, width: Pixels) -> AnyElement {
-    let bounds = model.sidebar_peek.reach.clone();
-    canvas(move |area, _, _| bounds.set(Some(area)), |_, (), _, _| ())
-        .absolute()
-        .left_0()
-        .top_0()
-        .bottom_0()
-        .w(width)
-        .into_any_element()
 }
 
 fn card(model: &AppModel, margin: Pixels, width: Pixels, window: &Window) -> Option<AnyElement> {
@@ -137,43 +84,37 @@ fn card(model: &AppModel, margin: Pixels, width: Pixels, window: &Window) -> Opt
         .sidebar
         .as_ref()
         .map(|sidebar| sidebar.surface.view.entity_id());
-    let surface = v_flex()
-        .size_full()
-        .overflow_hidden()
-        .rounded(radius)
-        .border_1()
-        .border_color(theme.border)
-        .bg(theme.raised())
-        .shadow(shadows.clone())
+    let surface = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .fill()
+        .clip(true)
+        .radius(Radius::px(f32::from(radius)))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .background(Paint::Raised)
+        .shadow(muxy_ui::Elevation::Modal)
         .child(model.cached_sidebar());
     Some(
-        div()
+        Stack::block(&model.style())
             .id("sidebar-island")
-            .debug_selector(|| "sidebar-island".into())
-            .occlude()
+            .test_selector(|| "sidebar-island".into())
+            .occlude(true)
             .absolute()
             .top(margin)
             .bottom(margin)
             .left(margin - travel * (1.0 - progress))
-            .w(width)
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        occlusions.borrow_mut().push((
-                            owner,
-                            Cover {
-                                bounds,
-                                radius,
-                                shadows,
-                                pointer_only: false,
-                            },
-                        ));
+            .width(width)
+            .child(Measure::new(&model.style(), move |bounds| {
+                occlusions.borrow_mut().push((
+                    owner,
+                    Cover {
+                        bounds,
+                        radius,
+                        shadows,
+                        pointer_only: false,
                     },
-                    |_, (), _, _| (),
-                )
-                .absolute()
-                .inset_0(),
-            )
+                ));
+            }))
             .child(surface)
             .into_any_element(),
     )

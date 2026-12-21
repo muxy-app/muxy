@@ -1,18 +1,16 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AppContext, Context, IntoElement, ParentElement, Styled, div};
 use muxy_app_core::extensions::{Extension, SettingKind};
 use muxy_desktop_core::extensions::logs::log_file;
-use muxy_ui::components::{h_flex, v_flex};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{AppContext, Context, FluentBuilder, IntoElement};
 use muxy_ui::task::then;
 use muxy_ui::{
-    controls, form,
-    l10n::tr_key,
+    Align, Direction, FontFamily, Paint, Space, Stack, TextStyle, controls,
     text_input::{InputEvent, InputStyle, TextInput},
-    tr,
 };
 use serde_json::{Map, Value};
 
 use super::ExtensionsView;
+use crate::l10n::{tr, tr_key};
 
 fn number(text: &str) -> Option<Value> {
     let text = text.trim();
@@ -102,11 +100,11 @@ impl ExtensionsView {
         extension: &Extension,
         stored: &Map<String, Value>,
         cx: &Context<Self>,
-    ) -> Option<gpui::Div> {
+    ) -> Option<Stack> {
         if extension.manifest.settings.is_empty() {
             return None;
         }
-        let mut rows = v_flex();
+        let mut rows = Stack::new(&self.style()).direction(Direction::Column);
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
             let control = if setting.kind == SettingKind::Bool {
@@ -116,26 +114,25 @@ impl ExtensionsView {
                     .as_bool()
                     .unwrap_or(false);
                 let (owner, key) = (extension.name.clone(), setting.key.clone());
-                controls::toggle(
-                    self.style(),
-                    &id,
+                controls::Switch::new(
+                    &self.style(),
+                    format!("settings-toggle-{id}"),
                     &setting.title,
                     on,
-                    cx.listener(move |view, _, _, cx| {
-                        view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
-                    }),
                 )
+                .on_activate(cx.listener(move |view, _, _, cx| {
+                    view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
+                }))
                 .into_any_element()
             } else if let Some(input) = self
                 .setting_inputs
                 .get(&(extension.name.clone(), setting.key.clone()))
             {
-                controls::text_field(self.style(), &id, input, Some(controls::CONTROL_WIDTH))
+                controls::text_field(&self.style(), &id, input, Some(controls::CONTROL_WIDTH))
             } else {
                 continue;
             };
-            rows = rows.child(form::row(
-                self.style(),
+            rows = rows.child(Form::new(&self.style()).row(
                 &setting.title,
                 setting.description.as_deref(),
                 control,
@@ -151,7 +148,7 @@ impl ExtensionsView {
         lines: &[String],
         background: Option<bool>,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let file = log_file(&extension.directory);
         let shown = file.clone();
         self.section_with_actions(
@@ -162,12 +159,14 @@ impl ExtensionsView {
                 move |view, _, cx| view.reveal(shown.clone(), cx),
                 cx,
             ),
-            v_flex()
-                .gap(self.metrics.spacing4())
+            Stack::new(&self.style())
+                .direction(Direction::Column)
+                .gap(Space::S4)
                 .when_some(background, |logs, running| {
                     logs.child(
-                        h_flex()
-                            .gap(self.metrics.spacing4())
+                        Stack::new(&self.style())
+                            .align(Align::Center)
+                            .gap(Space::S4)
                             .child(tr!("Background script"))
                             .child(self.badge(
                                 if running {
@@ -180,15 +179,19 @@ impl ExtensionsView {
                     )
                 })
                 .child(
-                    v_flex()
-                        .font_family(".SystemUIFontMonospaced")
-                        .text_size(self.metrics.font_footnote())
-                        .text_color(self.theme.fg_muted)
-                        .children(
-                            lines
-                                .iter()
-                                .map(|line| div().child(line.clone()).into_any_element()),
+                    Stack::new(&self.style())
+                        .direction(Direction::Column)
+                        .text_style(
+                            TextStyle::default()
+                                .family(FontFamily::Named(".SystemUIFontMonospaced")),
                         )
+                        .text_style(TextStyle::FOOTNOTE)
+                        .text_paint(Paint::FgMuted)
+                        .children(lines.iter().map(|line| {
+                            Stack::block(&self.style())
+                                .child(line.clone())
+                                .into_any_element()
+                        }))
                         .when(lines.is_empty(), |logs| {
                             logs.child(tr!(
                                 "No output yet. Logs are also written to %@.",

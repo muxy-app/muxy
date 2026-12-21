@@ -12,9 +12,9 @@ mod probe {
         AppContext, AsyncApp, Context, InteractiveElement, IntoElement, Menu, MenuItem, OsAction,
         Render, Window, WindowOptions, div, point, px, size,
     };
-    use muxy_core::shortcuts::{Defaults, ShortcutId};
+    use muxy_ui::shortcuts::{self, Binding};
+    use muxy_ui::text_input;
     use muxy_ui::webview::{Event, NativeWebview, assets::Source};
-    use muxy_ui::{shortcuts::Registry, text_input};
     use objc2::MainThreadMarker;
     use objc2::rc::Retained;
     use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -57,7 +57,7 @@ mod probe {
             );
             unsafe {
                 let mut class =
-                    ClassBuilder::new(c"MuxyKeyboardProbeApp", app_class).expect("app class");
+                    ClassBuilder::new(c"MuxyUIKeyboardProbeApp", app_class).expect("app class");
                 class.add_method(
                     objc2::sel!(keyWindow),
                     key_window as extern "C-unwind" fn(_, _) -> _,
@@ -70,7 +70,7 @@ mod probe {
                     Retained::as_ptr(&app).cast_mut().cast(),
                     class.register(),
                 );
-                let mut class = ClassBuilder::new(c"MuxyKeyboardProbeWindow", window_class)
+                let mut class = ClassBuilder::new(c"MuxyUIKeyboardProbeWindow", window_class)
                     .expect("window class");
                 class.add_method(
                     objc2::sel!(isKeyWindow),
@@ -333,11 +333,11 @@ mod probe {
         assert_eq!(
             evaluate(page, "probeText()", cx).await,
             "alpha\nbravo\ncharlie",
-            "a page Muxy doesn't show focused doesn't get keys"
+            "a page the host doesn't show focused doesn't get keys"
         );
         assert!(
             first_responder_is(&window.window, parent),
-            "keys go on to Muxy"
+            "keys go on to the host"
         );
 
         let frame = page.convertRect_toView(page.bounds(), None);
@@ -355,7 +355,7 @@ mod probe {
         assert_eq!(
             evaluate(page, "probeText()", cx).await.matches('x').count(),
             1,
-            "a click into the page gives it the keyboard before Muxy hears of it"
+            "a click into the page gives it the keyboard before the host hears of it"
         );
 
         native.set_focused(true);
@@ -363,7 +363,7 @@ mod probe {
         native.set_visible(false);
         assert!(
             first_responder_is(&window.window, parent),
-            "hiding the focused page gives the keyboard to Muxy"
+            "hiding the focused page gives the keyboard to the host"
         );
         native.set_visible(true);
     }
@@ -494,7 +494,7 @@ mod probe {
             .await;
         assert!(
             keys.borrow().is_empty(),
-            "a key the page leaves alone must not reach Muxy's focus"
+            "a key the page leaves alone must not reach the host's focus"
         );
     }
 
@@ -564,14 +564,12 @@ mod probe {
     }
 
     fn install_edit_menu_and_shortcuts(cx: &mut gpui::App) {
-        let mut registry = Registry::new(&Defaults, cx);
-        registry.register(ShortcutId::Copy, &text_input::Copy);
-        registry.register(ShortcutId::Paste, &text_input::Paste);
-        registry.register(ShortcutId::Find, &Find);
-        registry.register(ShortcutId::FindNext, &FindNext);
-        registry.register(ShortcutId::FindPrevious, &FindPrevious);
-        text_input::register_shortcuts(&mut registry);
-        cx.bind_keys(registry.into_bindings());
+        let find = [
+            Binding::new("cmd-f", &Find, None),
+            Binding::new("cmd-g", &FindNext, None),
+            Binding::new("cmd-shift-g", &FindPrevious, None),
+        ];
+        shortcuts::register(shortcuts::defaults().chain(find), cx);
         cx.on_action(|_: &Find, _| {});
         cx.on_action(|_: &FindNext, _| {});
         cx.on_action(|_: &FindPrevious, _| {});

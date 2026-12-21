@@ -3,14 +3,13 @@ use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::terminal_lists::{self, BINDING_ACTION};
 use super::{Category, PickerKind, SettingsEvent, SettingsView, catalog};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
 use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::controls;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
+use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Length, Paint, Radius, Sides, Space, Stack, TextStyle, controls,
+};
 
 const PERCENT_RANGE: (f32, f32) = (-50.0, 200.0);
 const PIXEL_RANGE: (f32, f32) = (-5.0, 20.0);
@@ -61,18 +60,18 @@ pub(super) fn color_text(color: TerminalColor) -> String {
 }
 
 fn swatch(pane: &SettingsView, color: Option<TerminalColor>) -> AnyElement {
-    div()
-        .size(pane.layout_metrics.scaled(16.0))
-        .flex_none()
-        .rounded(pane.layout_metrics.scaled(3.0))
-        .border_1()
-        .border_color(pane.theme.border)
+    Stack::block(&pane.layout_style())
+        .size(Length::scaled(16.0))
+        .fixed()
+        .radius(Radius::scaled(3.0))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
         .when_some(
             color.and_then(|color| match color {
                 TerminalColor::Rgb(rgb) => Some(rgb),
                 _ => None,
             }),
-            |swatch, rgb| swatch.bg(gpui::rgb(rgb)),
+            |swatch, rgb| swatch.background(muxy_ui::color::rgb(rgb)),
         )
         .into_any_element()
 }
@@ -86,18 +85,14 @@ pub(super) fn change_button(
     change: Change,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    controls::button(
-        pane.style(),
-        id,
-        controls::Button::secondary(label)
-            .named(name)
-            .enabled(enabled),
-        cx.listener(move |pane, _, _, cx| {
+    controls::Button::new(&pane.style(), format!("settings-button-{id}"), label)
+        .named(name)
+        .enabled(enabled)
+        .on_activate(cx.listener(move |pane, _, _, cx| {
             pane.recording = None;
             cx.emit(SettingsEvent::Change(change.clone()));
-        }),
-    )
-    .into_any_element()
+        }))
+        .into_any_element()
 }
 
 pub(super) fn color_control(
@@ -107,8 +102,9 @@ pub(super) fn color_control(
     color: Option<TerminalColor>,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    h_flex()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .gap(Space::S4)
         .child(swatch(pane, color))
         .child(pane.field(id))
         .child(change_button(
@@ -125,21 +121,22 @@ pub(super) fn color_control(
 
 pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>) -> AnyElement {
     let palette = &pane.snapshot.terminal.options.palette;
-    v_flex()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(pane.layout_metrics.spacing4())
+            Stack::new(&pane.layout_style())
+                .wrap(true)
+                .gap(Space::S4)
                 .children(PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
-                    h_flex()
-                        .gap(pane.layout_metrics.spacing2())
+                    Stack::new(&pane.layout_style())
+                        .align(Align::Center)
+                        .gap(Space::S2)
                         .child(
-                            div()
-                                .w(pane.layout_metrics.scaled(18.0))
-                                .text_size(pane.layout_metrics.font_body())
-                                .text_color(pane.theme.fg_muted)
+                            Stack::block(&pane.layout_style())
+                                .width(Length::scaled(18.0))
+                                .text_style(TextStyle::BODY)
+                                .text_paint(Paint::FgMuted)
                                 .child(index.to_string()),
                         )
                         .child(swatch(
@@ -147,7 +144,7 @@ pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>
                             palette.get(&index).copied().map(TerminalColor::Rgb),
                         ))
                         .child(controls::text_field(
-                            pane.style(),
+                            &pane.style(),
                             id,
                             &pane.fields[id],
                             Some(84.0),
@@ -175,9 +172,10 @@ pub(super) fn style_font(
         _ => font.bold_italic.first(),
     };
     let default = tr!("Default");
-    h_flex()
-        .flex_wrap()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S4)
         .child(pane.picker(
             PickerKind::Font(slot),
             label,
@@ -248,9 +246,10 @@ pub(super) fn adjustment_slider(
     } else {
         PIXEL_RANGE
     };
-    h_flex()
-        .flex_wrap()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S4)
         .child(pane.slider(
             Slider::new(id, range, 1.0, suffix, Commit::Terminal),
             label,
@@ -283,12 +282,18 @@ pub(super) fn padding(
             ("padding-bottom", tr!("Bottom"), options.padding_y[1]),
         ]
     };
-    v_flex()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .children(items.into_iter().map(|(id, label, value)| {
-            h_flex()
-                .gap(pane.layout_metrics.spacing4())
-                .child(div().w(pane.layout_metrics.scaled(60.0)).child(label))
+            Stack::new(&pane.layout_style())
+                .align(Align::Center)
+                .gap(Space::S4)
+                .child(
+                    Stack::block(&pane.layout_style())
+                        .width(Length::scaled(60.0))
+                        .child(label),
+                )
                 .child(pane.slider(
                     Slider::new(id, (0.0, 64.0), 1.0, "", Commit::Terminal),
                     &super::control_name(id),
@@ -305,17 +310,23 @@ pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) 
         note.split_once(": ")
             .map_or(note.as_str(), |(_, text)| text)
     });
-    let notes = v_flex()
-        .w_full()
-        .min_w(px(0.0))
-        .gap(pane.layout_metrics.spacing4())
-        .children(messages.map(|text| div().min_w(px(0.0)).child(text.to_owned())))
+    let notes = Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .width(Length::FULL)
+        .min_width(Length::ZERO)
+        .gap(Space::S4)
+        .children(messages.map(|text| {
+            Stack::block(&pane.layout_style())
+                .min_width(Length::ZERO)
+                .child(text.to_owned())
+        }))
         .into_any_element();
-    v_flex()
-        .w_full()
-        .gap(pane.layout_metrics.spacing4())
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .width(Length::FULL)
+        .gap(Space::S4)
         .child(notes)
-        .child(div().flex().child(change_button(
+        .child(Stack::new(&pane.layout_style()).child(change_button(
             pane,
             "dismiss-import-notes",
             &tr!("Dismiss"),
@@ -330,21 +341,21 @@ pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) 
 pub(super) fn reset(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let terminal = &pane.snapshot.terminal;
     let id = "terminal-reset";
-    controls::button(
-        pane.style(),
-        id,
-        controls::Button::secondary(&tr!("Reset"))
-            .named(&super::control_name(id))
-            .enabled(
-                *terminal != TerminalSettings::default()
-                    || pane.snapshot.settings.panes != PaneSettings::default(),
-            ),
-        cx.listener(|pane, _, _, cx| {
-            pane.recording = None;
-            cx.emit(SettingsEvent::ResetTerminal);
-        }),
+    controls::Button::new(
+        &pane.style(),
+        format!("settings-button-{id}"),
+        &tr!("Reset"),
     )
-    .debug_selector(|| "settings-button-terminal-reset".into())
+    .named(&super::control_name(id))
+    .enabled(
+        *terminal != TerminalSettings::default()
+            || pane.snapshot.settings.panes != PaneSettings::default(),
+    )
+    .on_activate(cx.listener(|pane, _, _, cx| {
+        pane.recording = None;
+        cx.emit(SettingsEvent::ResetTerminal);
+    }))
+    .test_selector(|| "settings-button-terminal-reset".into())
     .into_any_element()
 }
 

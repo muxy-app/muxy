@@ -30,10 +30,10 @@ pub(crate) use pairing::PairingForm;
 mod pane_runtime;
 pub(crate) mod preferences;
 pub(crate) mod project_apps;
-mod project_icons;
+pub(crate) mod project_icons;
 pub(crate) mod project_layouts;
 pub(crate) mod proxy;
-mod quick_terminal;
+pub(crate) mod quick_terminal;
 mod reconnect;
 pub(crate) mod remote_files;
 mod remote_servers;
@@ -65,7 +65,6 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Task, Window};
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
@@ -74,16 +73,19 @@ use muxy_app_core::{
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FocusHandle, Subscription, Task, Window,
+};
 use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
+use crate::l10n::tr;
 use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
 use crate::views::terminal::colors::Palette;
 use crate::views::terminal::pane::{PaneEvent, PaneState, Screen, TerminalPane};
 use close_check::CloseCheck;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 pub(crate) struct PaneView {
     pub(crate) view: Entity<TerminalPane>,
@@ -91,21 +93,7 @@ pub(crate) struct PaneView {
 }
 
 impl PaneView {
-    pub(crate) fn element(&self) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        gpui::AnyView::from(self.view.clone())
-            .cached(
-                gpui::div()
-                    .size_full()
-                    .min_w(gpui::px(0.0))
-                    .min_h(gpui::px(0.0))
-                    .style()
-                    .clone(),
-            )
-            .into_any_element()
-    }
-
-    pub(crate) fn focus(&self, window: &mut Window, cx: &mut gpui::App) {
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut runtime::App) {
         self.view.read(cx).focus.clone().focus(window, cx);
     }
 }
@@ -157,7 +145,7 @@ pub(crate) struct AppModel {
     pub(crate) project_apps: project_apps::ProjectApps,
     pub(crate) existing_sessions: crate::views::session_picker::ExistingSessions,
     pub(crate) quick: quick_terminal::QuickTerminalRuntime,
-    pub(crate) window: gpui::AnyWindowHandle,
+    pub(crate) window: runtime::AnyWindowHandle,
     pub(crate) state: AppState,
     pub(crate) grids: HashMap<PaneId, PaneView>,
     pub(crate) error: Option<String>,
@@ -192,11 +180,11 @@ pub(crate) struct AppModel {
     pane_runtime: HashMap<PaneId, pane_runtime::PaneRuntime>,
     terminal_preview: Option<preferences::TerminalPreview>,
     terminal_background: preferences::TerminalBackground,
-    pub(crate) theme: Theme,
+    pub(crate) theme: Rc<Theme>,
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
     #[cfg(target_os = "macos")]
-    traffic_lights: Option<gpui::Point<gpui::Pixels>>,
+    traffic_lights: Option<runtime::Point<runtime::Pixels>>,
     pub(crate) palette: Palette,
     pub(crate) dark: bool,
     pub(crate) overlay: Option<Overlay>,
@@ -206,7 +194,7 @@ pub(crate) struct AppModel {
     pub(crate) sidebar_resize: Option<crate::views::sidebar::SidebarResize>,
     pub(crate) sidebar_peek: sidebar_peek::SidebarPeek,
     #[cfg(not(target_os = "macos"))]
-    pub(crate) sidebar_available_width: gpui::Pixels,
+    pub(crate) sidebar_available_width: runtime::Pixels,
     pub(crate) agent_sessions: agent_sessions::AgentSessions,
     pub(crate) agents_panel: agents_panel::AgentsPanel,
     pub(crate) tab_drag: crate::views::tab_strip::TabDragState,
@@ -232,14 +220,14 @@ pub(crate) struct AppModel {
     dismissed_banners: [Option<String>; 2],
     pub(crate) problem_toast: Option<banners::Toast>,
     pub(crate) notice_toast: Option<banners::Toast>,
-    toast_covers: banners::Covers,
+    pub(crate) toast_covers: banners::Covers,
     problem_task: Option<Task<()>>,
     notice_task: Option<Task<()>>,
     language_task: Option<Task<()>>,
     path: PathBuf,
     terminal_areas: HashMap<Option<muxy_app_core::TabWindowId>, Size>,
     deferred_save: Option<Task<()>>,
-    webview_shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
+    webview_shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     pub(crate) spinners: crate::views::tab_activity::Spinners,
     pending: HashMap<PaneId, ServerId>,
     detached_pending: HashSet<PaneId>,
@@ -269,14 +257,15 @@ impl AppModel {
         self.grids.get(id)
     }
 
-    pub(crate) fn dialog_parent(&self, window: gpui::AnyWindowHandle) -> muxy_ui::dialog::Parent {
-        muxy_ui::dialog::Parent::new(
-            window,
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-        )
+    pub(crate) fn style(&self) -> muxy_ui::Style {
+        muxy_ui::Style::new(self.theme.clone(), self.metrics)
+    }
+
+    pub(crate) fn dialog_parent(
+        &self,
+        window: runtime::AnyWindowHandle,
+    ) -> muxy_ui::dialog::Parent {
+        muxy_ui::dialog::Parent::new(window, self.style())
     }
 
     pub(crate) fn refresh_theme(&mut self, cx: &mut Context<Self>) {
@@ -299,7 +288,7 @@ impl AppModel {
                 continue;
             }
             pane.view.update(cx, |pane, cx| {
-                pane.palette = self.palette;
+                pane.set_palette(&self.palette);
                 pane.update_find_appearance(&self.theme, self.metrics, cx);
                 pane.update_insert_path_appearance(&self.theme, self.metrics, cx);
                 cx.notify();
@@ -620,7 +609,7 @@ impl AppModel {
             if self.window_active {
                 window.modifiers()
             } else {
-                gpui::Modifiers::default()
+                runtime::Modifiers::default()
             },
             cx,
         );
@@ -638,6 +627,7 @@ impl AppModel {
         } else {
             self.cancel_titlebar_drag(cx);
             self.finish_sidebar_resize(cx);
+            self.finish_split_resize(self.window.window_id(), cx);
         }
         if let Some(pane) = self.active_pane().and_then(|id| self.terminal(&id)) {
             pane.view.update(cx, |pane, cx| {
@@ -674,6 +664,7 @@ impl AppModel {
             #[cfg(not(test))]
             crate::ai::terminate_all();
             model.menu_bar.remove();
+            model.split_resize.end();
             model.save(cx);
             model.flush_composer(cx)
         });
@@ -726,11 +717,11 @@ impl AppModel {
         #[cfg(not(test))]
         capabilities.set(
             muxy_core::capability::Feature::QuickTerminal,
-            muxy_ui::quick_terminal::platform::capability(window),
+            capabilities::from_ui(muxy_ui::drop_down_panel::platform::capability(window)),
         );
         capabilities.set(
             muxy_core::capability::Feature::Notifications,
-            notifications.capability(),
+            capabilities::from_ui(notifications.capability()),
         );
         let mut model = Self {
             extensions: extensions::Runtime::new(
@@ -817,7 +808,7 @@ impl AppModel {
             sidebar_resize: None,
             sidebar_peek: sidebar_peek::SidebarPeek::default(),
             #[cfg(not(target_os = "macos"))]
-            sidebar_available_width: gpui::px(f32::MAX),
+            sidebar_available_width: runtime::px(f32::MAX),
             agent_sessions: agent_sessions::AgentSessions::new(cx),
             agents_panel: agents_panel::AgentsPanel::new(cx),
             tab_drag: crate::views::tab_strip::TabDragState::default(),
@@ -972,7 +963,7 @@ impl AppModel {
             .collect()
     }
 
-    fn inherited_directory(&self, source: PaneId, cx: &gpui::App) -> Option<PathBuf> {
+    fn inherited_directory(&self, source: PaneId, cx: &runtime::App) -> Option<PathBuf> {
         if self.settings.panes.new_pane_directory
             != muxy_app_core::settings::NewPaneDirectory::Current
         {
@@ -982,7 +973,11 @@ impl AppModel {
             .and_then(|pane| pane.view.read(cx).directory())
     }
 
-    pub(crate) fn new_tab_directory(&self, project: ProjectId, cx: &gpui::App) -> Option<PathBuf> {
+    pub(crate) fn new_tab_directory(
+        &self,
+        project: ProjectId,
+        cx: &runtime::App,
+    ) -> Option<PathBuf> {
         let source = self.active_pane()?;
         if self.state.pane_project(source)?.id != project {
             return None;
@@ -2321,7 +2316,7 @@ impl AppModel {
             .flatten()
             .map_or(self.palette, |(_, palette)| palette);
         let view = cx.new(|cx| {
-            let mut pane = TerminalPane::new(palette, terminal, cx);
+            let mut pane = TerminalPane::with_style(palette, terminal, self.style(), cx);
             pane.native_vibrancy =
                 self.terminal_background.available && !self.is_quick_terminal(id);
             pane.configured_font_size = self.terminal.font_size;
@@ -2439,7 +2434,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn status(&self, cx: &gpui::App) -> PaneState {
+    pub(crate) fn status(&self, cx: &runtime::App) -> PaneState {
         match self.connection(self.status_server()) {
             ConnectionState::Connecting => PaneState::Connecting,
             ConnectionState::Disconnected => PaneState::Disconnected,
@@ -3486,7 +3481,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<(PaneId, Entity<TerminalPane>)> {
         self.grids
             .iter()
@@ -3497,7 +3492,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<Entity<TerminalPane>> {
         self.grids
             .values()
@@ -3677,7 +3672,7 @@ pub(crate) mod tests {
     use std::io;
     use std::time::Duration;
 
-    use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
+    use muxy_ui::runtime::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
     pub(crate) use support::*;
@@ -3776,7 +3771,7 @@ pub(crate) mod tests {
         })
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn exit_before_first_attachment_closes_and_persists_the_tab(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);
@@ -3841,7 +3836,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn disconnected_close_removes_the_tab_and_retries_cleanup_after_reload(
         cx: &mut TestAppContext,
     ) {
@@ -3917,7 +3912,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn connected_close_removes_tab_immediately_and_survives_a_lost_reply(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -3995,7 +3990,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn dismissed_cleanup_failure_stays_dismissed_across_retries_and_clears_on_success(
         cx: &mut TestAppContext,
     ) {
@@ -4043,7 +4038,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnecting_lets_a_pending_cleanup_failure_be_reported_again(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4091,7 +4086,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_status_changes_preserve_the_final_rows_in_the_viewport(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -4163,7 +4158,7 @@ pub(crate) mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn metadata_titles_and_close_confirmation_follow_the_attached_process(cx: &mut TestAppContext) {
         let close = muxy_core::shortcuts::ShortcutId::ClosePane
             .definition()
@@ -4264,7 +4259,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn closing_before_reattachment_checks_metadata_after_switch_and_reconnect(
         cx: &mut TestAppContext,
     ) {
@@ -4352,7 +4347,7 @@ pub(crate) mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_renews_dead_tabs_in_their_folder_and_rejects_stale_connections(
         cx: &mut TestAppContext,
     ) {
@@ -4443,7 +4438,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn a_server_stop_keeps_panes_until_they_start_again_and_an_exit_still_closes(
         cx: &mut TestAppContext,
     ) {
@@ -4546,7 +4541,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn an_unreadable_end_reason_renews_and_a_missing_folder_falls_back_once(
         cx: &mut TestAppContext,
     ) {
@@ -4619,7 +4614,7 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir(folder);
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_closes_only_the_pane_with_invalid_session_membership(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4663,7 +4658,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_exit_closes_duplicate_and_hidden_panes_preserving_live_splits(
         cx: &mut TestAppContext,
     ) {
@@ -4741,7 +4736,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn ended_sessions_close_their_panes_and_keep_their_saved_output(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         let home = project_id(&state);
@@ -4807,7 +4802,7 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnect_surviving_session_and_failed_end_all_preserve_tabs(cx: &mut TestAppContext) {
         let mut state = state_with_project();
         state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -4890,7 +4885,7 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn close_during_creation_removes_tab_before_discard_acknowledgement(cx: &mut TestAppContext) {
         let (boot, requests) = stub_boot(state_with_project());
         let (view, cx) = launch(boot, cx);

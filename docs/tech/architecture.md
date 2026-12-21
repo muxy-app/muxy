@@ -45,7 +45,7 @@ flowchart TB
     APP --> DESKTOP["muxy-desktop-core"]
     APP --> APPCORE["muxy-app-core"]
     APP --> CLIENT["muxy-client"]
-    UI --> DESKTOP
+    UI --> MACROS["muxy-ui-macros"]
     DESKTOP --> APPCORE
     DESKTOP --> CLIENT
     CLI["muxy-cli"] --> APPCORE
@@ -60,8 +60,9 @@ flowchart TB
 
 | Crate | Role |
 | --- | --- |
-| `muxy-app` | The desktop app. |
-| `muxy-ui` | Reusable GPUI components and native web views. No app state. |
+| `muxy-app` | Desktop app state, actions and screens built with `muxy-ui`. |
+| `muxy-ui` | The desktop runtime, reusable GPUI components, terminal grid and native web views. |
+| `muxy-ui-macros` | Generates action registration and UI test code against `muxy_ui::runtime`. |
 | `muxy-desktop-core` | Desktop work without GPUI: startup, updates, extensions, backups, opening files, and network requests. |
 | `muxy-app-core` | The app model without UI, shared by desktop and terminal UI: layouts, workspaces, settings, extensions. |
 | `muxy-cli` | The `muxy` command: CLI and terminal UI. |
@@ -71,6 +72,36 @@ flowchart TB
 | `muxy-server` | The server: projects, sessions, history, Git, files, and mobile access. |
 | `muxy-terminal` | Wraps the Ghostty terminal and the PTY. |
 | `muxy-core` | Shared basics, such as folders, locks, the shortcut catalog, and the app language. |
+
+The desktop app reaches GPUI through `muxy-ui` on every platform, including
+in tests. It declares actions with `muxy_ui::actions!` or
+`#[derive(muxy_ui::Action)]`. The `test-support` feature provides
+`#[muxy_ui::test]` and the test contexts. The architecture tests reject
+direct dependencies on any GPUI package in `muxy-app`.
+
+### Updating GPUI
+
+`muxy-ui-macros` keeps a local copy of GPUI's action and test generators.
+They emit paths through `::muxy_ui::runtime`, including `private::rand` for
+seeded tests. The proc-macro crate uses only `proc-macro2`, `quote` and `syn`.
+
+When updating GPUI, set `old` and `new` to the revisions from `Cargo.lock`
+before and after the update. The first comparison starts at `15d66f33`.
+From the Muxy root, point `gpui` at a checkout of `muxy-app/gpui`.
+
+```sh
+git -C "$gpui" diff "$old" "$new" -- crates/gpui_macros/src crates/gpui/src/action.rs
+for file in derive_action.rs register_action.rs test.rs
+do
+    git -C "$gpui" show "${new}:crates/gpui_macros/src/$file" |
+        diff -u - "crates/muxy-ui-macros/src/$file"
+done
+```
+
+Port relevant changes to the matching files in `crates/muxy-ui-macros/src`
+and compare `actions!` with `crates/muxy-ui/src/lib.rs`. Check the hidden
+exports in `crates/muxy-ui/src/runtime.rs`, then run the macro tests and
+the app's shortcut and UI tests.
 
 ## Typing a key
 

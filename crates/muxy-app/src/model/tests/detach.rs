@@ -21,7 +21,7 @@ fn non_destructive(work: &Work) -> bool {
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn late_attachment_replies_after_detach_never_discard_the_existing_session(
     cx: &mut TestAppContext,
 ) {

@@ -34,18 +34,11 @@ impl Icon {
     }
 
     pub fn from_symbol(symbol: &str) -> Option<Self> {
-        Self::named(symbol).or_else(|| sf::orbit(symbol))
+        Self::named(symbol).or_else(|| Self::from_sf_symbol(symbol))
     }
 
-    pub fn from_project(icon: &str) -> Option<Self> {
-        match muxy_core::project_icon::orbit_name(icon) {
-            Some(name) => Self::named(&name),
-            None => icon.strip_prefix("sf:").and_then(sf::orbit),
-        }
-    }
-
-    pub fn project_value(self) -> String {
-        muxy_core::project_icon::orbit(self.name())
+    pub fn from_sf_symbol(symbol: &str) -> Option<Self> {
+        sf::orbit(symbol)
     }
 }
 
@@ -66,7 +59,7 @@ fn rank(entry: &Orbit, query: &str) -> Option<u8> {
         Some(1)
     } else if entry.name.contains(query)
         || entry.title.to_lowercase().contains(query)
-        || muxy_core::l10n::translate(entry.title)
+        || crate::l10n::translate(entry.title)
             .to_lowercase()
             .contains(query)
     {

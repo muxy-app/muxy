@@ -1,24 +1,23 @@
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, px,
-};
 use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
-use muxy_ui::components::{IconButton, h_flex};
+use muxy_ui::controls::{Glyph, IconButton};
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window, px,
+};
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
-use muxy_ui::text_input::{InputEvent, InputStyle, SEARCH_CONTEXT, TextInput};
+use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
+use muxy_ui::{Align, BorderWidth, Cursor, Sides, Space, Stack, Style, TextStyle};
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
+use crate::l10n::{tr, tr_key};
 use crate::views::workspace::{FindNext, FindPrevious};
 
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
@@ -153,40 +152,45 @@ impl Results {
             return Vec::new();
         };
         let start = self.matches.partition_point(|found| found.row > row);
+        if self.matches.get(start).is_none_or(|found| found.row != row) {
+            return Vec::new();
+        }
         let cells = super::selection::cells(grid.content_row(index).unwrap_or_default());
+        let query = self.ignore_case.then(|| {
+            self.query
+                .chars()
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        });
+        let mut text = String::new();
         self.matches[start..]
             .iter()
             .take_while(|found| found.row == row)
             .enumerate()
-            .filter(|(_, found)| self.matches_text(&cells, **found))
+            .filter(|(_, found)| {
+                let first = cells.partition_point(|(columns, _)| columns.end <= found.start);
+                let parts = cells[first..]
+                    .iter()
+                    .take_while(|(columns, _)| columns.start < found.end)
+                    .map(|(_, text)| *text);
+                text.clear();
+                if let Some(query) = &query {
+                    text.extend(parts.flat_map(str::chars).flat_map(char::to_lowercase));
+                    text.contains(query)
+                } else {
+                    text.extend(parts);
+                    text.contains(&self.query)
+                }
+            })
             .map(|(offset, found)| (*found, self.current == Some(start + offset)))
             .collect()
-    }
-
-    fn matches_text(&self, cells: &[(std::ops::Range<u16>, &str)], found: SearchMatch) -> bool {
-        let start = cells.partition_point(|(columns, _)| columns.end <= found.start);
-        let text: String = cells[start..]
-            .iter()
-            .take_while(|(columns, _)| columns.start < found.end)
-            .map(|(_, text)| *text)
-            .collect();
-        if self.ignore_case {
-            let fold = |text: &str| {
-                text.chars()
-                    .flat_map(char::to_lowercase)
-                    .collect::<String>()
-            };
-            fold(&text).contains(&fold(&self.query))
-        } else {
-            text.contains(&self.query)
-        }
     }
 }
 
 pub(crate) struct Find {
     pub(crate) input: Entity<TextInput>,
     pub(crate) results: Results,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     reveal_first: bool,
     _subscription: Subscription,
@@ -195,7 +199,7 @@ pub(crate) struct Find {
 impl TerminalPane {
     pub(crate) fn open_find(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -214,7 +218,7 @@ impl TerminalPane {
             TextInput::new(InputStyle::compact(theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Find in terminal…"))
                 .with_accessible_label(tr_key!("Find in terminal…"))
-                .with_key_context(SEARCH_CONTEXT)
+                .with_key_context(crate::shortcuts::TERMINAL_SEARCH_INPUT)
         });
         let subscription =
             cx.subscribe_in(
@@ -238,7 +242,7 @@ impl TerminalPane {
                 ignore_case: true,
                 ..Results::default()
             },
-            theme: theme.clone(),
+            theme: Rc::clone(theme),
             metrics,
             reveal_first: false,
             _subscription: subscription,
@@ -255,12 +259,12 @@ impl TerminalPane {
 
     pub(crate) fn update_find_appearance(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
         if let Some(find) = &mut self.find {
-            find.theme = theme.clone();
+            find.theme = Rc::clone(theme);
             find.metrics = metrics;
             find.input.update(cx, |input, cx| {
                 input.set_style(InputStyle::compact(theme, &metrics), cx);
@@ -315,9 +319,13 @@ impl TerminalPane {
         if let Some(find) = &mut self.find {
             find.reveal_first = true;
         }
-        let height = usize::from(self.viewport().map_or(24, |size| size.rows));
-        if let Some(request) = self.scroll.refresh(height) {
-            self.request_history(request, cx);
+        if self.scroll.view.is_some() {
+            let height = usize::from(self.viewport().map_or(24, |size| size.rows));
+            let request = self.scroll.refresh(height);
+            self.validate_selection();
+            if let Some(request) = request {
+                self.request_history(request, cx);
+            }
         }
         self.find_refresh = None;
         if let Some(request) = self.find.as_mut().and_then(|find| find.results.restart()) {
@@ -401,81 +409,92 @@ impl TerminalPane {
         if let Some(find) = &mut self.find {
             find.results.loading_history = !loaded;
         }
+        self.validate_selection();
         self.scroll.revision = self.scroll.revision.wrapping_add(1);
     }
 }
 
-pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option<gpui::AnyElement> {
+pub(crate) fn bar(
+    pane: &TerminalPane,
+    cx: &mut Context<TerminalPane>,
+) -> Option<runtime::AnyElement> {
     let find = pane.find.as_ref()?;
     let theme = &find.theme;
     let metrics = find.metrics;
-    let button = |id: &'static str, icon, tooltip: gpui::SharedString| {
-        IconButton::new(
+    let style = &Style::new(theme.clone(), metrics);
+    let button = |id: &'static str, icon, tooltip: runtime::SharedString, shortcut| {
+        IconButton::glyph(
+            style,
             id,
             tooltip,
-            icon,
-            metrics.icon_sm(),
+            Glyph::new(icon, metrics.icon_sm()).colors(theme.fg_muted, theme.fg),
             metrics.control_medium(),
-            theme.fg_muted,
-            theme.fg,
+            shortcut,
         )
-        .tooltip(theme)
     };
     Some(
-        h_flex()
+        Stack::new(style)
+            .align(Align::Center)
             .id("terminal-find")
-            .role(gpui::Role::Group)
+            .role(runtime::Role::Group)
             .accessibility_id("terminal-find")
-            .aria_label(tr!("Find in Terminal"))
-            .debug_selector(|| "terminal-find".into())
-            .flex_none()
-            .gap(metrics.spacing2())
-            .p(metrics.spacing2())
-            .bg(theme.surface)
-            .border_b_1()
-            .border_color(theme.border)
-            .map(|mut bar| {
-                for button in gpui::MouseButton::all() {
-                    bar = bar
-                        .on_mouse_down(button, |_, _, cx| cx.stop_propagation())
-                        .on_mouse_up(button, |_, _, cx| cx.stop_propagation());
-                }
-                bar
-            })
+            .label(tr!("Find in Terminal"))
+            .test_selector(|| "terminal-find".into())
+            .fixed()
+            .gap(Space::S2)
+            .padding(Space::S2)
+            .background(theme.surface)
+            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+            .border_paint(theme.border)
+            .stop_mouse_buttons()
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .px(metrics.spacing2())
+                Stack::block(style)
+                    .flexible()
+                    .min_width(px(0.0))
+                    .padding_on(Sides::HORIZONTAL, Space::S2)
                     .child(find.input.clone()),
             )
             .child(
-                div()
-                    .max_w(metrics.scaled(140.0))
+                Stack::block(style)
+                    .max_width(metrics.scaled(140.0))
                     .truncate()
-                    .text_size(metrics.font_caption())
-                    .text_color(theme.fg_muted)
+                    .text_style(TextStyle::CAPTION)
+                    .text_paint(theme.fg_muted)
                     .child(muxy_ui::accessibility::label(
                         "find-counter",
                         find.results.counter(),
                     )),
             )
             .child(
-                button("find-previous", Icon::ChevronUp, tr!("Previous match"))
-                    .shortcut(key_for(&FindPrevious, cx))
-                    .on_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
+                button(
+                    "find-previous",
+                    Icon::ChevronUp,
+                    tr!("Previous match"),
+                    key_for(&FindPrevious, cx),
+                )
+                .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
             )
             .child(
-                button("find-next", Icon::ChevronDown, tr!("Next match"))
-                    .shortcut(key_for(&FindNext, cx))
-                    .on_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
+                button(
+                    "find-next",
+                    Icon::ChevronDown,
+                    tr!("Next match"),
+                    key_for(&FindNext, cx),
+                )
+                .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
             )
             .child(ignore_case_switch(find, cx))
             .child(
-                button("find-close", Icon::X, tr!("Close search"))
-                    .shortcut(key_for(&super::pane::CloseFind, cx))
-                    .on_click(cx.listener(|pane, _, window, cx| pane.close_find(window, cx))),
+                button(
+                    "find-close",
+                    Icon::X,
+                    tr!("Close search"),
+                    key_for(&super::pane::CloseFind, cx),
+                )
+                .on_accessible_click(
+                    cx.listener(|pane, _, window, cx| pane.close_find(window, cx)),
+                ),
             )
             .into_any_element(),
     )
@@ -483,22 +502,22 @@ pub(crate) fn bar(pane: &TerminalPane, cx: &mut Context<TerminalPane>) -> Option
 
 fn ignore_case_switch(find: &Find, cx: &mut Context<TerminalPane>) -> impl IntoElement {
     let theme = &find.theme;
-    let metrics = find.metrics;
-    div()
+    let style = &Style::new(theme.clone(), find.metrics);
+    Stack::block(style)
         .id("find-ignore-case")
-        .role(gpui::Role::Switch)
+        .role(runtime::Role::Switch)
         .accessibility_id("find-ignore-case")
-        .aria_label(tr!("Ignore Case"))
-        .aria_toggled(if find.results.ignore_case {
-            gpui::Toggled::True
+        .label(tr!("Ignore Case"))
+        .toggled(if find.results.ignore_case {
+            runtime::Toggled::True
         } else {
-            gpui::Toggled::False
+            runtime::Toggled::False
         })
-        .debug_selector(|| "find-ignore-case".into())
-        .cursor_pointer()
-        .px(metrics.spacing2())
-        .text_size(metrics.font_body())
-        .text_color(if find.results.ignore_case {
+        .test_selector(|| "find-ignore-case".into())
+        .cursor(Cursor::PointingHand)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .text_style(TextStyle::BODY)
+        .text_paint(if find.results.ignore_case {
             theme.accent
         } else {
             theme.fg_muted

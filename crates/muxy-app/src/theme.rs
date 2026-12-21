@@ -1,11 +1,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
+use std::rc::Rc;
 
-use gpui::{Window, WindowAppearance};
+use muxy_app_core::settings::Appearance;
+use muxy_ui::assets::theme_name;
+use muxy_ui::runtime::{Window, WindowAppearance};
 use muxy_ui::theme::{ColorScheme, Theme};
-use muxy_ui::tr;
 
+use crate::assets;
+use crate::l10n::tr;
 use crate::views::terminal::colors::Palette;
 
 #[derive(Clone, Debug)]
@@ -22,10 +26,14 @@ pub(crate) struct Catalog {
 
 impl Catalog {
     pub(crate) fn load(directory: &Path) -> Self {
-        let mut entries: BTreeMap<_, _> = muxy_ui::assets::Assets::themes()
-            .map(|(name, source)| (name.to_owned(), ColorScheme::parse(source)))
-            .collect();
         let mut errors = Vec::new();
+        let mut entries: BTreeMap<_, _> = match assets::themes() {
+            Ok(themes) => themes.iter().cloned().collect(),
+            Err(error) => {
+                errors.push(error.to_string());
+                BTreeMap::new()
+            }
+        };
         if let Err(error) = fs::create_dir_all(directory)
             .and_then(|()| Self::read_directory(directory, &mut entries, &mut errors))
         {
@@ -42,9 +50,9 @@ impl Catalog {
             .into_iter()
             .map(|(name, scheme)| Entry { name, scheme })
             .collect();
-        entries.sort_by_key(|entry| {
+        entries.sort_by_cached_key(|entry| {
             (
-                !matches!(entry.name.as_str(), "Muxy" | "Muxy Light"),
+                !assets::is_app_theme(&entry.name),
                 entry.name.to_lowercase(),
                 entry.name.clone(),
             )
@@ -91,8 +99,8 @@ impl Catalog {
     }
 
     fn selected(&self, name: &str, dark: bool) -> Option<&Entry> {
-        let fallback = if dark { "Muxy" } else { "Muxy Light" };
-        self.find(name).or_else(|| self.find(fallback))
+        self.find(name)
+            .or_else(|| self.find(Appearance::default().theme(dark)))
     }
 
     fn find(&self, name: &str) -> Option<&Entry> {
@@ -106,12 +114,12 @@ impl Catalog {
             .map_or_else(String::new, |entry| entry.name.clone())
     }
 
-    pub(crate) fn resolve(&self, name: &str, dark: bool) -> (Theme, Palette) {
+    pub(crate) fn resolve(&self, name: &str, dark: bool) -> (Rc<Theme>, Palette) {
         let scheme = self
             .selected(name, dark)
             .map_or_else(ColorScheme::default, |entry| entry.scheme.clone());
         (
-            Theme::from_scheme(&scheme),
+            Rc::new(Theme::from_scheme(&scheme)),
             Palette::from_scheme(&scheme, dark),
         )
     }
@@ -123,11 +131,12 @@ pub(crate) fn keep_retired<'a>(
     directory: &Path,
     selected: impl IntoIterator<Item = &'a str>,
 ) -> std::io::Result<()> {
+    let themes = assets::themes()?;
     let mut retired: Option<serde_json::Map<String, serde_json::Value>> = None;
     for name in selected {
         let name = theme_name(name.trim());
         if name.is_empty()
-            || muxy_ui::assets::Assets::themes().any(|(bundled, _)| bundled == name)
+            || themes.iter().any(|(bundled, _)| bundled == name)
             || has_own(directory, name)?
         {
             continue;
@@ -173,12 +182,6 @@ fn has_own(directory: &Path, name: &str) -> std::io::Result<bool> {
     }
 }
 
-fn theme_name(file: &str) -> &str {
-    file.strip_suffix(".conf")
-        .or_else(|| file.strip_suffix(".theme"))
-        .unwrap_or(file)
-}
-
 pub(crate) fn is_dark(window: &Window) -> bool {
     matches!(
         window.appearance(),
@@ -191,6 +194,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_custom_file_can_override_an_app_theme_used_as_a_fallback() -> std::io::Result<()> {
+        let directory = tempfile::tempdir()?;
+        let appearance = Appearance::default();
+        let bundled = Catalog::load(directory.path());
+        for dark in [true, false] {
+            let name = appearance.theme(dark);
+            assert!(assets::is_app_theme(name));
+            assert_eq!(bundled.active_name("missing", dark), name);
+
+            let source = "background = #000000\nforeground = #ffffff\n";
+            fs::write(directory.path().join(format!("{name}.theme")), source)?;
+            let custom = Catalog::load(directory.path());
+            assert_eq!(custom.entries.len(), bundled.entries.len());
+            assert_eq!(
+                custom.resolve("missing", dark).1,
+                Palette::from_scheme(&ColorScheme::parse(source), dark)
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_selected_retired_theme_is_kept_as_a_custom_theme() -> std::io::Result<()> {
         let directory = tempfile::tempdir()?;
         let themes = directory.path().join("themes");
@@ -200,7 +225,7 @@ mod tests {
             .get("Dracula+")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| std::io::Error::other("Dracula+ is not retired"))?;
-        assert!(muxy_ui::assets::Assets::themes().all(|(name, _)| name != "Dracula+"));
+        assert!(assets::themes()?.iter().all(|(name, _)| name != "Dracula+"));
 
         keep_retired(&themes, ["Dracula+", "Dracula", "", "Not A Theme"])?;
 
@@ -220,18 +245,17 @@ mod tests {
     }
 
     #[test]
-    fn every_bundled_theme_meets_the_contrast_standard() {
-        use crate::views::terminal::contrast::{contrast, is_dark};
+    fn every_bundled_theme_meets_the_contrast_standard() -> std::io::Result<()> {
+        use muxy_ui::terminal::contrast::{contrast, is_dark};
         let mut failures = Vec::new();
-        for (name, source) in muxy_ui::assets::Assets::themes() {
-            let scheme = ColorScheme::parse(source);
+        for (name, scheme) in assets::themes()? {
             let background = scheme.background.map(|color| u32::from(color) >> 8);
             let Some(background) = background else {
                 failures.push(format!("{name}: no background"));
                 continue;
             };
             let dark = is_dark(background);
-            let palette = Palette::from_scheme(&scheme, dark);
+            let palette = Palette::from_scheme(scheme, dark);
             let accent = if dark { 4.5 } else { 3.0 };
             let checks = [(palette.foreground, 7.0, 16), (palette.indexed(8), 3.0, 8)]
                 .into_iter()
@@ -248,6 +272,7 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
     }
 
     #[test]

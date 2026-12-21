@@ -1,9 +1,9 @@
 use super::*;
 use crate::model::tests::{launch, stub_boot};
-use gpui::TestAppContext;
 use muxy_app_core::AppState;
+use muxy_ui::runtime::TestAppContext;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);

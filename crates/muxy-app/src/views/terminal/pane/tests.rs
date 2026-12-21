@@ -10,8 +10,8 @@ mod session_size;
 mod settle;
 
 use super::*;
-use gpui::{AppContext, Entity, TestAppContext, point, size};
 use muxy_protocol::{Cursor, Modes, Row, Run, Style};
+use muxy_ui::runtime::{self, AppContext, Entity, TestAppContext, point, size};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -133,7 +133,7 @@ fn history_request(event: &PaneEvent) -> Option<HistoryRequest> {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let pane = live_pane(cx);
@@ -165,12 +165,12 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
         cx.update(|window, cx| {
             pane.update(cx, |pane, _| pane.terminal.macos_option_as_alt = setting);
             window.dispatch_keystroke(
-                gpui::Keystroke {
+                runtime::Keystroke {
                     key: "b".into(),
                     key_char: Some("∫".into()),
-                    modifiers: gpui::Modifiers {
+                    modifiers: runtime::Modifiers {
                         alt: true,
-                        ..gpui::Modifiers::default()
+                        ..runtime::Modifiers::default()
                     },
                 },
                 cx,
@@ -181,9 +181,9 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
     }
     input.borrow_mut().clear();
     for (chord, text) in [("e", "e"), ("alt-b", "∫")] {
-        let mut keystroke = gpui::Keystroke::parse_with_os(chord, crate::OS).unwrap();
+        let mut keystroke = runtime::Keystroke::parse_with_os(chord, crate::OS).unwrap();
         keystroke.key_char = Some(text.into());
-        cx.simulate_event(gpui::KeyDownEvent {
+        cx.simulate_event(runtime::KeyDownEvent {
             prefer_character_input: false,
             keystroke,
             is_held: true,
@@ -205,7 +205,7 @@ fn keyboard_dispatch_respects_option_settings_and_text_input(cx: &mut TestAppCon
     assert!(input.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let mut pane = live_pane(cx);
@@ -214,15 +214,15 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
         pane
     });
     cx.update(|_, cx| {
-        cx.bind_keys([gpui::KeyBinding::new(
+        cx.bind_keys([runtime::KeyBinding::new(
             "cmd-v",
             muxy_ui::text_input::Paste,
-            Some("TerminalPane"),
+            Some(crate::shortcuts::TERMINAL_PANE),
         )]);
     });
     let input = record(&pane, cx, input_bytes);
-    let image = gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
-        gpui::ImageFormat::Png,
+    let image = runtime::ClipboardItem::new_image(&runtime::Image::from_bytes(
+        runtime::ImageFormat::Png,
         vec![1, 2, 3],
     ));
     cx.update(|_, cx| cx.write_to_clipboard(image.clone()));
@@ -238,7 +238,7 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
     assert_eq!(input.borrow().concat(), b"\x16");
     input.borrow_mut().clear();
     cx.update(|_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("one\ntwo".into()));
+        cx.write_to_clipboard(runtime::ClipboardItem::new_string("one\ntwo".into()));
     });
     cx.simulate_keystrokes("cmd-v ctrl-v");
     assert_eq!(input.borrow().concat(), b"\x1b[200~one\rtwo\x1b[201~\x16");
@@ -257,13 +257,13 @@ fn clipboard_images_reach_tuis_without_changing_the_clipboard(cx: &mut TestAppCo
     assert!(input.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
     cx: &mut TestAppContext,
 ) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("baseline".into()));
+        cx.write_to_clipboard(runtime::ClipboardItem::new_string("baseline".into()));
         pane.update(cx, |pane, cx| {
             pane.copy_on_select = false;
             pane.metadata(MetadataEvent::ClipboardWrite("first".into()), cx);
@@ -296,9 +296,9 @@ fn live_clipboard_metadata_writes_bounded_text_independent_of_copy_on_select(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composition_preedit_stays_local_and_commit_sends_utf8_once(cx: &mut TestAppContext) {
-    use gpui::EntityInputHandler;
+    use muxy_ui::terminal::TerminalInput as _;
     let (pane, cx) = cx.add_window_view(|window, cx| {
         let pane = live_pane(cx);
         pane.focus.focus(window, cx);
@@ -332,9 +332,9 @@ fn composition_preedit_stays_local_and_commit_sends_utf8_once(cx: &mut TestAppCo
                 .unwrap();
             assert_eq!(bounds.origin, point(px(60.0), px(40.0)));
             pane.terminal_key_down(
-                &gpui::KeyDownEvent {
+                &runtime::KeyDownEvent {
                     prefer_character_input: false,
-                    keystroke: gpui::Keystroke::parse("enter").unwrap(),
+                    keystroke: runtime::Keystroke::parse("enter").unwrap(),
                     is_held: false,
                 },
                 window,
@@ -391,8 +391,9 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     grid.history_total = grid.history.len() as u64;
     pane.grid = Some(Screen::Detached(grid));
     pane.state = PaneState::Live;
+    let theme = muxy_ui::theme::Theme::from_scheme(&muxy_ui::theme::ColorScheme::default());
     pane.open_find(
-        &muxy_ui::theme::Theme::from_scheme(&muxy_ui::theme::ColorScheme::default()),
+        &Rc::new(theme),
         muxy_ui::theme::Metrics::new(1.0),
         window,
         cx,
@@ -400,7 +401,7 @@ fn searchable_pane(window: &mut Window, cx: &mut Context<TerminalPane>) -> Termi
     pane
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let requests = record(&pane, cx, history_request);
@@ -434,7 +435,7 @@ fn same_count_history_metadata_refreshes_cached_rows_without_a_frame(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(searchable_pane);
     cx.run_until_parked();
@@ -496,7 +497,7 @@ fn search_accepts_delayed_replies_during_continuous_frames(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, |event| match event {
@@ -511,38 +512,38 @@ fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut Te
             prepare_mouse(pane);
             pane.input_modes.mouse_tracking = true;
             pane.mouse_move(
-                &gpui::MouseMoveEvent {
+                &runtime::MouseMoveEvent {
                     position: point(px(250.0), px(5.0)),
-                    ..gpui::MouseMoveEvent::default()
+                    ..runtime::MouseMoveEvent::default()
                 },
                 cx,
             );
             for button in MouseButton::all() {
                 pane.mouse_down(
-                    &gpui::MouseDownEvent {
+                    &runtime::MouseDownEvent {
                         button,
                         position: point(px(13.0), px(25.0)),
-                        ..gpui::MouseDownEvent::default()
+                        ..runtime::MouseDownEvent::default()
                     },
                     window,
                     cx,
                 );
-                let motion = gpui::MouseMoveEvent {
+                let motion = runtime::MouseMoveEvent {
                     position: point(px(45.0), px(25.0)),
                     pressed_button: Some(button),
-                    ..gpui::MouseMoveEvent::default()
+                    ..runtime::MouseMoveEvent::default()
                 };
                 pane.mouse_move(&motion, cx);
                 pane.mouse_move(&motion, cx);
                 pane.mouse_up(
-                    &gpui::MouseUpEvent {
+                    &runtime::MouseUpEvent {
                         button,
                         position: point(px(500.0), px(500.0)),
-                        modifiers: gpui::Modifiers {
+                        modifiers: runtime::Modifiers {
                             shift: true,
-                            ..gpui::Modifiers::default()
+                            ..runtime::Modifiers::default()
                         },
-                        ..gpui::MouseUpEvent::default()
+                        ..runtime::MouseUpEvent::default()
                     },
                     window,
                     cx,
@@ -579,7 +580,7 @@ fn reporting_tracks_buttons_clamps_positions_and_deduplicates_motion(cx: &mut Te
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, mouse_event);
@@ -597,9 +598,9 @@ fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestApp
             pane.input_modes.mouse_pixels = true;
             let move_to = |pane: &mut TerminalPane, x: f32, cx: &mut Context<TerminalPane>| {
                 pane.mouse_move(
-                    &gpui::MouseMoveEvent {
+                    &runtime::MouseMoveEvent {
                         position: point(px(x), px(25.0)),
-                        ..gpui::MouseMoveEvent::default()
+                        ..runtime::MouseMoveEvent::default()
                     },
                     cx,
                 );
@@ -608,10 +609,10 @@ fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestApp
             move_to(pane, 14.6, cx);
             move_to(pane, 14.6, cx);
             pane.mouse_down(
-                &gpui::MouseDownEvent {
+                &runtime::MouseDownEvent {
                     button: MouseButton::Left,
                     position: point(px(500.0), px(500.0)),
-                    ..gpui::MouseDownEvent::default()
+                    ..runtime::MouseDownEvent::default()
                 },
                 window,
                 cx,
@@ -637,7 +638,7 @@ fn pixel_reporting_sends_device_pixels_and_motion_within_a_cell(cx: &mut TestApp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     let reported = record(&pane, cx, mouse_event);
@@ -646,30 +647,30 @@ fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppC
             prepare_mouse(pane);
             pane.input_modes.mouse_tracking = true;
             pane.mouse_down(
-                &gpui::MouseDownEvent {
+                &runtime::MouseDownEvent {
                     position: point(px(0.0), px(5.0)),
                     click_count: 1,
-                    modifiers: gpui::Modifiers {
+                    modifiers: runtime::Modifiers {
                         shift: true,
-                        ..gpui::Modifiers::default()
+                        ..runtime::Modifiers::default()
                     },
-                    ..gpui::MouseDownEvent::default()
+                    ..runtime::MouseDownEvent::default()
                 },
                 window,
                 cx,
             );
             pane.mouse_move(
-                &gpui::MouseMoveEvent {
+                &runtime::MouseMoveEvent {
                     position: point(px(50.0), px(5.0)),
                     pressed_button: Some(MouseButton::Left),
-                    ..gpui::MouseMoveEvent::default()
+                    ..runtime::MouseMoveEvent::default()
                 },
                 cx,
             );
             pane.mouse_up(
-                &gpui::MouseUpEvent {
+                &runtime::MouseUpEvent {
                     position: point(px(50.0), px(5.0)),
-                    ..gpui::MouseUpEvent::default()
+                    ..runtime::MouseUpEvent::default()
                 },
                 window,
                 cx,
@@ -686,15 +687,15 @@ fn shift_selection_stays_local_until_release_and_can_be_copied(cx: &mut TestAppC
     assert!(reported.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let reported = record(&pane, cx, mouse_event);
     pane.update(cx, |pane, cx| {
-        let mut wheel = gpui::ScrollEvent {
+        let mut wheel = runtime::ScrollEvent {
             position: point(px(15.0), px(5.0)),
-            delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-            ..gpui::ScrollEvent::default()
+            delta: runtime::ScrollDelta::Lines(point(0.0, 1.0)),
+            ..runtime::ScrollEvent::default()
         };
         pane.mouse_wheel(&wheel, cx);
         assert!(pane.scroll.view.is_some());
@@ -710,15 +711,15 @@ fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut Tes
         ] {
             pane.metadata(MetadataEvent::InputModes(modes), cx);
             pane.scroll_to_bottom(cx);
-            wheel.delta = gpui::ScrollDelta::Pixels(point(px(0.0), px(8.0)));
+            wheel.delta = runtime::ScrollDelta::Pixels(point(px(0.0), px(8.0)));
             for _ in 0..3 {
                 pane.mouse_wheel(&wheel, cx);
             }
             assert!(pane.scroll.view.is_none());
-            wheel.delta = gpui::ScrollDelta::Lines(point(0.0, -2.0));
+            wheel.delta = runtime::ScrollDelta::Lines(point(0.0, -2.0));
             pane.mouse_wheel(&wheel, cx);
             wheel.modifiers.shift = true;
-            wheel.delta = gpui::ScrollDelta::Lines(point(0.0, 1.0));
+            wheel.delta = runtime::ScrollDelta::Lines(point(0.0, 1.0));
             pane.mouse_wheel(&wheel, cx);
             assert!(pane.scroll.view.is_some());
             wheel.modifiers.shift = false;
@@ -746,7 +747,7 @@ fn wheel_routes_by_modes_preserves_fractions_and_shift_uses_history(cx: &mut Tes
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     cx: &mut TestAppContext,
 ) {
@@ -763,20 +764,20 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
         });
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
-            let swipe = |dx: f32, dy: f32, phase| gpui::ScrollEvent {
+            let swipe = |dx: f32, dy: f32, phase| runtime::ScrollEvent {
                 position: point(px(15.0), px(5.0)),
-                delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
+                delta: runtime::ScrollDelta::Pixels(point(px(dx), px(dy))),
                 touch_phase: phase,
-                ..gpui::ScrollEvent::default()
+                ..runtime::ScrollEvent::default()
             };
-            pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+            pane.mouse_wheel(&swipe(0.0, 0.0, runtime::TouchPhase::Started), cx);
             for _ in 0..12 {
-                pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+                pane.mouse_wheel(&swipe(-12.0, 0.0, runtime::TouchPhase::Moved), cx);
             }
             results.push(pane.scroll.view.is_some());
-            pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+            pane.mouse_wheel(&swipe(0.0, 0.0, runtime::TouchPhase::Started), cx);
             for _ in 0..12 {
-                pane.mouse_wheel(&swipe(0.0, 30.0, gpui::TouchPhase::Moved), cx);
+                pane.mouse_wheel(&swipe(0.0, 30.0, runtime::TouchPhase::Moved), cx);
             }
             results.push(pane.scroll.view.is_some());
         });
@@ -786,7 +787,7 @@ fn horizontal_swipe_navigates_only_when_enabled_and_leaves_vertical_scrolling(
     assert_eq!(results, [false, true, false, true]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_scrolls(
     cx: &mut TestAppContext,
 ) {
@@ -802,23 +803,23 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
         pane.update(cx, |pane, _| prepare_mouse(pane));
         (pane, switched)
     };
-    let swipe = |dx: f32, dy: f32, phase| gpui::ScrollEvent {
+    let swipe = |dx: f32, dy: f32, phase| runtime::ScrollEvent {
         position: point(px(15.0), px(5.0)),
-        delta: gpui::ScrollDelta::Pixels(point(px(dx), px(dy))),
+        delta: runtime::ScrollDelta::Pixels(point(px(dx), px(dy))),
         touch_phase: phase,
-        ..gpui::ScrollEvent::default()
+        ..runtime::ScrollEvent::default()
     };
     let (first, first_switches) = new_pane(cx);
     let (second, second_switches) = new_pane(cx);
     first.update(cx, |pane, cx| {
-        pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+        pane.mouse_wheel(&swipe(0.0, 0.0, runtime::TouchPhase::Started), cx);
         for _ in 0..12 {
-            pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+            pane.mouse_wheel(&swipe(-12.0, 0.0, runtime::TouchPhase::Moved), cx);
         }
     });
     second.update(cx, |pane, cx| {
         for _ in 0..30 {
-            pane.mouse_wheel(&swipe(-12.0, 0.0, gpui::TouchPhase::Moved), cx);
+            pane.mouse_wheel(&swipe(-12.0, 0.0, runtime::TouchPhase::Moved), cx);
         }
     });
     assert_eq!(
@@ -830,9 +831,9 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
     );
 
     second.update(cx, |pane, cx| {
-        pane.mouse_wheel(&swipe(0.0, 0.0, gpui::TouchPhase::Started), cx);
+        pane.mouse_wheel(&swipe(0.0, 0.0, runtime::TouchPhase::Started), cx);
         for _ in 0..30 {
-            pane.mouse_wheel(&swipe(10.0, 8.0, gpui::TouchPhase::Moved), cx);
+            pane.mouse_wheel(&swipe(10.0, 8.0, runtime::TouchPhase::Moved), cx);
         }
         assert!(pane.scroll.view.is_some());
     });
@@ -845,15 +846,15 @@ fn swipe_momentum_in_the_next_pane_does_not_navigate_again_and_diagonal_still_sc
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &mut TestAppContext) {
     let pane = cx.new(|cx| scrollback_pane(8, cx));
     pane.update(cx, |pane, cx| {
         pane.terminal.options.scroll_discrete = 4.0;
-        let mut wheel = gpui::ScrollEvent {
+        let mut wheel = runtime::ScrollEvent {
             position: point(px(15.0), px(5.0)),
-            delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-            ..gpui::ScrollEvent::default()
+            delta: runtime::ScrollDelta::Lines(point(0.0, 1.0)),
+            ..runtime::ScrollEvent::default()
         };
         let revision = pane.scroll.revision;
         pane.mouse_wheel(&wheel, cx);
@@ -871,7 +872,7 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &m
             pane.mouse_wheel(&wheel, cx);
             assert_eq!(pane.scroll.offset.to_bits(), 8.0_f64.to_bits());
         }
-        wheel.delta = gpui::ScrollDelta::Lines(point(0.0, -1.0));
+        wheel.delta = runtime::ScrollDelta::Lines(point(0.0, -1.0));
         pane.mouse_wheel(&wheel, cx);
         assert_eq!(pane.scroll.offset.to_bits(), 4.0_f64.to_bits());
         for _ in 0..2 {
@@ -885,7 +886,7 @@ fn scaled_wheel_scrolling_stops_at_history_edges_and_moves_the_scroll_bar(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
     cx: &mut TestAppContext,
 ) {
@@ -934,7 +935,7 @@ fn attaching_again_keeps_a_scrolled_view_unless_the_terminal_moved_under_it(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_input(
     cx: &mut TestAppContext,
 ) {
@@ -966,13 +967,13 @@ fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_inp
                 };
                 pane.focus_changed(true, cx);
                 pane.focus_changed(false, cx);
-                pane.mouse_down(&gpui::MouseDownEvent::default(), window, cx);
-                pane.mouse_move(&gpui::MouseMoveEvent::default(), cx);
-                pane.mouse_up(&gpui::MouseUpEvent::default(), window, cx);
+                pane.mouse_down(&runtime::MouseDownEvent::default(), window, cx);
+                pane.mouse_move(&runtime::MouseMoveEvent::default(), cx);
+                pane.mouse_up(&runtime::MouseUpEvent::default(), window, cx);
                 pane.mouse_wheel(
-                    &gpui::ScrollEvent {
-                        delta: gpui::ScrollDelta::Lines(point(0.0, 1.0)),
-                        ..gpui::ScrollEvent::default()
+                    &runtime::ScrollEvent {
+                        delta: runtime::ScrollDelta::Lines(point(0.0, 1.0)),
+                        ..runtime::ScrollEvent::default()
                     },
                     cx,
                 );
@@ -984,7 +985,7 @@ fn focus_reports_require_the_mode_and_non_live_panes_drop_all_terminal_mouse_inp
     assert_eq!(&*input.borrow(), &[b"\x1b[I".to_vec(), b"\x1b[O".to_vec()]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
@@ -993,7 +994,7 @@ fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestApp
             let mut terminal =
                 muxy_terminal::Terminal::new(pane.viewport.unwrap(), 0).expect("terminal");
             pane.mouse_down(
-                &gpui::MouseDownEvent {
+                &runtime::MouseDownEvent {
                     position: point(px(0.0), px(5.0)),
                     click_count: 1,
                     ..Default::default()
@@ -1002,7 +1003,7 @@ fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestApp
                 cx,
             );
             pane.mouse_move(
-                &gpui::MouseMoveEvent {
+                &runtime::MouseMoveEvent {
                     position: point(px(50.0), px(5.0)),
                     pressed_button: Some(MouseButton::Left),
                     ..Default::default()
@@ -1042,7 +1043,7 @@ fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestApp
                 if index == 0 {
                     assert!(pane.selecting.is_some(), "redraw keeps the drag active");
                     pane.mouse_up(
-                        &gpui::MouseUpEvent {
+                        &runtime::MouseUpEvent {
                             position: point(px(50.0), px(5.0)),
                             ..Default::default()
                         },
@@ -1059,7 +1060,7 @@ fn composer_redraws_preserve_mouse_drag_and_completed_selection(cx: &mut TestApp
         });
     });
 }
-#[gpui::test]
+#[muxy_ui::test]
 fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_about_links(
     cx: &mut TestAppContext,
 ) {
@@ -1086,10 +1087,10 @@ fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_abo
             project_directory: "/home/dev".into(),
         });
         pane.drop_paths(&["/tmp/shot.png".into()], cx);
-        let image = gpui::Image::from_bytes(gpui::ImageFormat::Png, b"\x89PNG".to_vec());
-        cx.write_to_clipboard(gpui::ClipboardItem::new_image(&image));
+        let image = runtime::Image::from_bytes(runtime::ImageFormat::Png, b"\x89PNG".to_vec());
+        cx.write_to_clipboard(runtime::ClipboardItem::new_image(&image));
         pane.paste_clipboard(cx);
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string("text".into()));
+        cx.write_to_clipboard(runtime::ClipboardItem::new_string("text".into()));
         pane.paste_clipboard(cx);
         pane.hover_link(point(px(10.0), px(5.0)), true, cx);
         assert!(pane.link_hover.target.is_none(), "its server answers later");
@@ -1131,7 +1132,7 @@ fn another_computers_terminal_gets_files_and_images_sent_and_asks_its_server_abo
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
     cx: &mut TestAppContext,
 ) {
@@ -1164,11 +1165,11 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
                     pane.link_hover = super::super::links::Hover::default();
                     pane.input_modes.mouse_tracking = reporting;
                     pane.mouse_down(
-                        &gpui::MouseDownEvent {
+                        &runtime::MouseDownEvent {
                             position: point(px(10.0), px(5.0)),
                             click_count: 2,
-                            modifiers: gpui::Modifiers::secondary_key(cx),
-                            ..gpui::MouseDownEvent::default()
+                            modifiers: runtime::Modifiers::secondary_key(cx),
+                            ..runtime::MouseDownEvent::default()
                         },
                         window,
                         cx,
@@ -1178,10 +1179,10 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
                     assert_eq!(pane.selection.is_some(), !link && !reporting);
                     assert_eq!(!pane.held_buttons.is_empty(), !link && reporting);
                     pane.mouse_up(
-                        &gpui::MouseUpEvent {
+                        &runtime::MouseUpEvent {
                             position: point(px(10.0), px(5.0)),
-                            modifiers: gpui::Modifiers::secondary_key(cx),
-                            ..gpui::MouseUpEvent::default()
+                            modifiers: runtime::Modifiers::secondary_key(cx),
+                            ..runtime::MouseUpEvent::default()
                         },
                         window,
                         cx,
@@ -1196,4 +1197,163 @@ fn command_click_on_rejected_candidates_preserves_selection_and_mouse_reporting(
         vec![muxy_app_core::opener::Target::Url("https://example.com/".into()); 2],
         "only the valid link opens, with or without mouse reporting"
     );
+}
+
+#[cfg(target_os = "macos")]
+impl TerminalPane {
+    pub(crate) fn check_picture(&self) {
+        assert!(self.renderer.has_frame(9, 2));
+        assert_eq!(
+            self.displayed_grid()
+                .expect("grid")
+                .graphics
+                .placements
+                .len(),
+            1
+        );
+    }
+
+    pub(crate) fn check_thumb(&self, cx: &runtime::App) {
+        assert!(
+            self.scrollbar_thumb(cx.background_executor().now())
+                .is_some()
+        );
+    }
+}
+
+#[test]
+fn refreshing_find_discards_a_history_selection_before_the_page_arrives() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    let requests = record(&pane, cx, history_request);
+    pane.update(cx, |pane, cx| {
+        attach_screen(pane, ServerId::local());
+        pane.terminal.options.scroll_on_output = false;
+        pane.scroll_to(2.0, cx);
+        pane.select(
+            Selection {
+                anchor: Point { row: -1, column: 0 },
+                head: Point { row: 0, column: 2 },
+            },
+            cx,
+        );
+        assert!(pane.selection.is_some());
+        cx.write_to_clipboard(runtime::ClipboardItem::new_string("keep".into()));
+    });
+    cx.simulate_input("alpha");
+    cx.run_until_parked();
+    let request = *requests.borrow().last().expect("replacement page");
+    pane.update(cx, |pane, cx| {
+        assert!(pane.scroll.expects(request));
+        assert!(pane.displayed_grid().unwrap().history.is_empty());
+        assert!(pane.selection.is_none());
+        let grid = pane.grid.as_ref().unwrap();
+        pane.apply(
+            &ScreenFrame {
+                size: grid.size,
+                cursor: grid.cursor,
+                seq: 1,
+                reset: false,
+                graphics: None,
+                rows: vec![row(0, "new output")],
+                modes: Modes::default(),
+            },
+            cx,
+        );
+        assert!(pane.scroll.expects(request));
+        pane.copy_selection(cx);
+        assert_eq!(
+            cx.read_from_clipboard().unwrap().text().as_deref(),
+            Some("keep")
+        );
+        assert!(pane.selection.is_none());
+    });
+}
+
+#[test]
+fn the_motion_that_ends_a_shift_selection_is_not_reported() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(|_, cx| live_pane(cx));
+    cx.run_until_parked();
+    let reported = record(&pane, cx, mouse_event);
+    let (bounds, cell) = pane.update(cx, |pane, _| {
+        pane.input_modes.mouse_tracking = true;
+        pane.geometry.unwrap()
+    });
+    let at = |x| bounds.origin + point(cell.width * x, cell.height * 0.5);
+    cx.simulate_mouse_down(
+        at(1.),
+        MouseButton::Left,
+        runtime::Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    assert!(pane.read_with(cx, |pane, _| pane.selecting.is_some()));
+    cx.simulate_mouse_move(at(3.), None, runtime::Modifiers::default());
+    assert!(pane.read_with(cx, |pane, _| pane.selecting.is_none()));
+    assert_eq!(*reported.borrow(), []);
+    cx.simulate_mouse_move(at(4.), None, runtime::Modifiers::default());
+    assert_eq!(reported.borrow().len(), 1);
+    assert_eq!(reported.borrow()[0].action, MouseAction::Motion);
+}
+
+#[test]
+fn jumping_to_a_match_drops_selection_if_the_frozen_view_omits_stale_history() {
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    pane.update(cx, |pane, cx| {
+        pane.select(
+            Selection {
+                anchor: Point { row: -1, column: 0 },
+                head: Point { row: 0, column: 2 },
+            },
+            cx,
+        );
+        assert!(pane.selection.is_some());
+        let grid = pane.grid.as_mut().unwrap();
+        grid.history_fresh = false;
+        let results = &mut pane.find.as_mut().unwrap().results;
+        results.total_rows = grid.history_total;
+        results.matches = vec![muxy_protocol::SearchMatch {
+            row: 0,
+            start: 0,
+            end: 1,
+        }];
+        results.current = Some(0);
+        pane.reveal_match(cx);
+        assert!(pane.scroll.view.as_ref().unwrap().history.is_empty());
+        assert!(pane.selection.is_none());
+    });
+}
+
+#[test]
+fn editing_find_does_not_rescan_a_live_selection() {
+    use crate::views::terminal::selection::ROW_SCANS;
+
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    pane.update(cx, |pane, cx| {
+        assert!(pane.scroll.view.is_none());
+        pane.select(
+            Selection {
+                anchor: Point { row: 0, column: 0 },
+                head: Point { row: 2, column: 4 },
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let scans = ROW_SCANS.get();
+    assert!(scans > 0);
+    cx.simulate_input("alpha");
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.find.as_ref().unwrap().results.query, "alpha");
+        assert!(pane.selection.is_some());
+        assert_eq!(ROW_SCANS.get(), scans);
+    });
 }

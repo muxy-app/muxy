@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use gpui::Context;
 use muxy_app_core::localization;
+use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::AppModel;
+use crate::l10n::tr;
 
 impl AppModel {
     pub(crate) fn app_languages(&self) -> Vec<(String, String)> {

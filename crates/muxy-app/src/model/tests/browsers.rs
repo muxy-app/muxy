@@ -25,7 +25,7 @@ fn call(
     result.borrow_mut().take().expect("reply")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_disabled_browser_opens_nothing_and_lists_nothing(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);

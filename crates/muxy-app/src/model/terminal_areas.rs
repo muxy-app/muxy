@@ -1,6 +1,6 @@
-use gpui::App;
 use muxy_app_core::{PaneId, TabWindowId, WindowBounds};
 use muxy_protocol::{MAX_COLS, MAX_ROWS, Size};
+use muxy_ui::runtime::App;
 
 use super::AppModel;
 

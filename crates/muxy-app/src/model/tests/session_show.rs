@@ -31,7 +31,7 @@ fn tab_count(model: &AppModel, project: ProjectId) -> usize {
         .map_or(0, |candidate| candidate.tabs.len())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext) {
     let state = state_with_project();
     let project = project_id(&state);
@@ -57,7 +57,7 @@ fn showing_a_terminal_opens_one_tab_and_then_selects_it(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_a_terminal_reveals_its_project_workspace(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = state
@@ -92,7 +92,7 @@ fn showing_a_terminal_reveals_its_project_workspace(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) {
     let state = state_with_project();
     let project = project_id(&state);
@@ -125,7 +125,7 @@ fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_waits_for_the_server_and_rejects_bad_ids(cx: &mut TestAppContext) {
     let state = state_with_project();
     let project = project_id(&state);
@@ -154,7 +154,7 @@ fn showing_waits_for_the_server_and_rejects_bad_ids(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_a_terminal_leaves_the_app_in_the_background(cx: &mut TestAppContext) {
     let state = state_with_project();
     let project = project_id(&state);
@@ -175,7 +175,7 @@ fn showing_a_terminal_leaves_the_app_in_the_background(cx: &mut TestAppContext) 
     assert!(!in_front(cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn showing_in_the_background_keeps_the_window_where_it_is(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = state

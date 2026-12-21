@@ -1,5 +1,5 @@
-use gpui::{Context, Window};
 use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::runtime::{self, Context, Window};
 use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ pub(crate) struct Popover {
 }
 
 impl AppModel {
-    fn popover_event(&self, name: &str, owner: &str, id: &str, cx: &gpui::App) {
+    fn popover_event(&self, name: &str, owner: &str, id: &str, cx: &runtime::App) {
         self.emit_extension_event(
             None,
             name,

@@ -252,7 +252,7 @@ impl<A: Clone + 'static> Focusable for CommandPalette<A> {
 impl<A: Clone + 'static> CommandPalette<A> {
     pub fn new(
         commands: Registry<A>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -267,7 +267,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
 
     pub fn dropdown(
         commands: Registry<A>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -283,7 +283,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
     fn with_config(
         commands: Registry<A>,
         config: PickerConfig,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -318,7 +318,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
         palette
     }
 
-    pub fn set_appearance(&self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub fn set_appearance(&self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
         self.picker
             .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
     }

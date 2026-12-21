@@ -11,6 +11,7 @@ members = [
     "crates/muxy-desktop-core",
     "crates/muxy-app",
     "crates/muxy-ui",
+    "crates/muxy-ui-macros",
     "crates/muxy-mobile",
 ]
 
@@ -24,7 +25,8 @@ muxy-client = ["muxy-core", "muxy-protocol"]
 muxy-cli = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
 muxy-desktop-core = ["muxy-core", "muxy-protocol", "muxy-client", "muxy-app-core"]
 muxy-app = ["muxy-core", "muxy-app-core", "muxy-client", "muxy-protocol", "muxy-desktop-core", "muxy-ui"]
-muxy-ui = ["muxy-core", "muxy-desktop-core"]
+muxy-ui = ["muxy-ui-macros"]
+muxy-ui-macros = []
 muxy-mobile = ["muxy-client", "muxy-protocol"]
 
 [workspace.metadata.architecture.allowed-dev-dependencies]
@@ -41,7 +43,7 @@ publish = false
 
 [workspace.dependencies]
 gpui = { version = "=0.3.0", default-features = false }
-gpui_platform = { version = "=0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
+gpui_platform = { version = "=0.3.0", default-features = false }
 serde_json = "1.0"
 
 [workspace.lints.rust]

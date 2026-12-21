@@ -1,9 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
-use gpui::{Context, Task, Window};
 use muxy_app_core::{PaneContent, PaneId, Project, ProjectId, Tab, TabId};
 use muxy_protocol::{AgentProvider, AgentState};
+use muxy_ui::runtime::{self, Context, Task, Window};
 use muxy_ui::task::{after, then};
 use serde_json::{Map, Value, json};
 
@@ -120,7 +120,7 @@ fn agent_rank(state: AgentState) -> (u8, &'static str) {
 }
 
 impl AppModel {
-    fn tab_context(&self, project: &Project, tab: &Tab, cx: &gpui::App) -> Value {
+    fn tab_context(&self, project: &Project, tab: &Tab, cx: &runtime::App) -> Value {
         let pane = tab
             .displayed_pane(self.state.shown_pane(tab))
             .or_else(|| tab.panes.first());
@@ -173,7 +173,7 @@ impl AppModel {
         Value::Object(payload)
     }
 
-    fn event_title(&self, tab: &Tab, cx: &gpui::App) -> String {
+    fn event_title(&self, tab: &Tab, cx: &runtime::App) -> String {
         tab.displayed_pane(self.state.shown_pane(tab))
             .filter(|pane| {
                 tab.custom_title.is_none() && matches!(pane.content, PaneContent::Terminal { .. })
@@ -230,7 +230,7 @@ impl AppModel {
         owner: Option<&str>,
         event: &str,
         payload: &Value,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         let permitted = |name: &str| {
             owner.is_none_or(|owner| name == owner)
@@ -267,7 +267,7 @@ impl AppModel {
         from_background: bool,
         event: &str,
         payload: &Value,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Result<(), String> {
         if !muxy_app_core::extensions::local_event(event) {
             return Err("extension events must start with extension.".into());
@@ -657,7 +657,7 @@ impl AppModel {
         .detach();
     }
 
-    fn file_changed(&self, project: &Project, relative: &str, cx: &gpui::App) {
+    fn file_changed(&self, project: &Project, relative: &str, cx: &runtime::App) {
         let root = project.directory.display().to_string();
         let path = if relative.is_empty() {
             root.clone()
@@ -676,7 +676,7 @@ impl AppModel {
         &self,
         project: ProjectId,
         changes: muxy_protocol::FileChanges,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         let Some(project) = self.state.project(project) else {
             return;
@@ -702,7 +702,7 @@ impl AppModel {
         &self,
         server: muxy_app_core::ServerId,
         ids: &[u64],
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         for event in self
             .activity(server)
@@ -730,7 +730,7 @@ impl AppModel {
         }
     }
 
-    pub(in crate::model) fn extension_git_changed(&self, project: ProjectId, cx: &gpui::App) {
+    pub(in crate::model) fn extension_git_changed(&self, project: ProjectId, cx: &runtime::App) {
         if let Some(project) = self
             .state
             .project(project)

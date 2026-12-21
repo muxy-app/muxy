@@ -1,4 +1,4 @@
-use gpui::{App, Context, Window};
+use muxy_ui::runtime::{App, Context, Window};
 
 use super::AppModel;
 

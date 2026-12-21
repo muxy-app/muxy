@@ -45,7 +45,7 @@ fn load(model: &mut AppModel, project: ProjectId, summary: GitSummary, cx: &mut 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn confirming_a_stale_branch_does_not_start_work(cx: &mut TestAppContext) {
     let (state, project) = registered_current_project();
     let (boot, requests) = stub_boot(state);

@@ -1,6 +1,7 @@
 use super::*;
-use gpui::EntityInputHandler;
 use muxy_protocol::{KeyAction, TerminalInput};
+use muxy_ui::runtime::{self, ClipboardItem, Image};
+use muxy_ui::terminal::TerminalInput as _;
 
 #[derive(Clone, Debug, PartialEq)]
 enum Sent {
@@ -23,7 +24,7 @@ fn record(pane: &Entity<TerminalPane>, cx: &mut TestAppContext) -> Rc<RefCell<Ve
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     pane.update(cx, |pane, _| {
@@ -53,17 +54,17 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     });
     let sent = record(&pane, cx);
     cx.simulate_keystrokes("a");
-    cx.simulate_event(gpui::KeyDownEvent {
+    cx.simulate_event(runtime::KeyDownEvent {
         prefer_character_input: false,
-        keystroke: gpui::Keystroke {
+        keystroke: runtime::Keystroke {
             key: "a".into(),
             key_char: Some("a".into()),
-            modifiers: gpui::Modifiers::default(),
+            modifiers: runtime::Modifiers::default(),
         },
         is_held: true,
     });
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("a").unwrap(),
+    cx.simulate_event(runtime::KeyUpEvent {
+        keystroke: runtime::Keystroke::parse("a").unwrap(),
     });
     cx.run_until_parked();
     let events = sent.borrow().clone();
@@ -87,8 +88,8 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     sent.borrow_mut().clear();
     cx.simulate_keystrokes("cmd-backspace cmd-left cmd-right cmd-k");
     for key in ["cmd-backspace", "cmd-left", "cmd-right", "cmd-k"] {
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse_with_os(key, crate::OS).unwrap(),
+        cx.simulate_event(runtime::KeyUpEvent {
+            keystroke: runtime::Keystroke::parse_with_os(key, crate::OS).unwrap(),
         });
     }
     cx.run_until_parked();
@@ -114,7 +115,7 @@ fn server_keys_join_text_input_and_report_repeat_and_paired_release(cx: &mut Tes
     assert_eq!(events[2], Sent::Terminal(TerminalInput::Focus(false)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -125,14 +126,14 @@ fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestApp
         ("backspace", ["\x1b[127u", "\x1b[127;1:2u", "\x1b[127;1:3u"]),
     ] {
         for _ in 0..2 {
-            cx.simulate_event(gpui::KeyDownEvent {
+            cx.simulate_event(runtime::KeyDownEvent {
                 prefer_character_input: false,
-                keystroke: gpui::Keystroke::parse(name).unwrap(),
+                keystroke: runtime::Keystroke::parse(name).unwrap(),
                 is_held: false,
             });
         }
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse(name).unwrap(),
+        cx.simulate_event(runtime::KeyUpEvent {
+            keystroke: runtime::Keystroke::parse(name).unwrap(),
         });
         cx.run_until_parked();
         let events = sent.borrow().clone();
@@ -163,16 +164,16 @@ fn nonprinting_keys_infer_repeat_when_cocoa_loses_the_held_flag(cx: &mut TestApp
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
-    cx.simulate_event(gpui::KeyDownEvent {
+    cx.simulate_event(runtime::KeyDownEvent {
         prefer_character_input: false,
-        keystroke: gpui::Keystroke {
+        keystroke: runtime::Keystroke {
             key: "n".into(),
             key_char: Some("n".into()),
-            modifiers: gpui::Modifiers::default(),
+            modifiers: runtime::Modifiers::default(),
         },
         is_held: false,
     });
@@ -183,8 +184,8 @@ fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppCo
             pane.unmark_text(window, cx);
         });
     });
-    cx.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("n").unwrap(),
+    cx.simulate_event(runtime::KeyUpEvent {
+        keystroke: runtime::Keystroke::parse("n").unwrap(),
     });
     cx.run_until_parked();
     assert_eq!(
@@ -197,7 +198,7 @@ fn composition_commits_once_without_a_fictitious_key_or_paste(cx: &mut TestAppCo
     assert!(sent.borrow().is_empty());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAppContext) {
     use muxy_app_core::settings::TerminalAction;
     let (pane, cx) = cx.add_window_view(pane);
@@ -213,10 +214,10 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     assert!(sent.borrow().is_empty());
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| pane.focus.focus(window, cx));
-        cx.bind_keys([gpui::KeyBinding::new(
+        cx.bind_keys([runtime::KeyBinding::new(
             "cmd-k",
             muxy_ui::text_input::Copy,
-            Some("TerminalPane"),
+            Some(crate::shortcuts::TERMINAL_PANE),
         )]);
     });
     cx.simulate_keystrokes("cmd-k");
@@ -233,8 +234,8 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     });
     cx.simulate_keystrokes("cmd-k shift-enter");
     for key in ["cmd-k", "shift-enter"] {
-        cx.simulate_event(gpui::KeyUpEvent {
-            keystroke: gpui::Keystroke::parse_with_os(key, crate::OS).unwrap(),
+        cx.simulate_event(runtime::KeyUpEvent {
+            keystroke: runtime::Keystroke::parse_with_os(key, crate::OS).unwrap(),
         });
     }
     cx.run_until_parked();
@@ -266,7 +267,7 @@ fn server_input_respects_overrides_app_actions_ime_and_unbinding(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn large_server_pastes_are_bounded_complete_and_preserve_text(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -296,11 +297,11 @@ const DROPPED: &str = if cfg!(windows) {
     "/tmp/a b"
 };
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dropped_paths_are_quoted_for_the_shell_in_the_foreground(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
-    let drop_into = |name: &str, cx: &mut gpui::VisualTestContext| {
+    let drop_into = |name: &str, cx: &mut runtime::VisualTestContext| {
         pane.update(cx, |pane, cx| {
             pane.process = Some(ForegroundProcess {
                 name: name.to_owned(),
@@ -320,7 +321,7 @@ fn dropped_paths_are_quoted_for_the_shell_in_the_foreground(cx: &mut TestAppCont
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clipboard_paths_and_focus_do_not_use_stale_client_modes(cx: &mut TestAppContext) {
     let (pane, cx) = cx.add_window_view(pane);
     let sent = record(&pane, cx);
@@ -329,9 +330,7 @@ fn clipboard_paths_and_focus_do_not_use_stale_client_modes(cx: &mut TestAppConte
             pane.grid.as_mut().unwrap().modes.bracketed_paste = bracketed_paste;
         });
         cx.update(|_, cx| {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
-                "one\r\ntwo\x1b[201~".into(),
-            ));
+            cx.write_to_clipboard(ClipboardItem::new_string("one\r\ntwo\x1b[201~".into()));
         });
         pane.update(cx, TerminalPane::paste_clipboard);
         pane.update(cx, |pane, cx| {
@@ -348,7 +347,7 @@ fn clipboard_paths_and_focus_do_not_use_stale_client_modes(cx: &mut TestAppConte
         );
         sent.borrow_mut().clear();
     }
-    cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_image(&gpui::Image::empty())));
+    cx.update(|_, cx| cx.write_to_clipboard(ClipboardItem::new_image(&Image::empty())));
     pane.update(cx, TerminalPane::paste_clipboard);
     assert_eq!(sent.borrow().as_slice(), [Sent::Raw(vec![0x16])]);
 }

@@ -1,12 +1,12 @@
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::{PairedServer, PairingTokens, ServerEntry};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
+use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
+use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct Pairing {

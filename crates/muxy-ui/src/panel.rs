@@ -1,5 +1,5 @@
 use crate::components::{IconGlyph, h_flex, v_flex};
-use crate::drag::{Pointer, track_drag};
+use crate::drag::{Pointer, capture_drag};
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use crate::tr;
@@ -7,7 +7,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, InteractiveElement,
     IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, canvas, div, px,
+    StatefulInteractiveElement, Styled, Window, div, px,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -281,17 +281,7 @@ impl PanelSizing {
     }
 }
 
-#[derive(Debug, Clone)]
-pub struct PanelStyle {
-    pub theme: Theme,
-    pub metrics: Metrics,
-}
-
-impl PanelStyle {
-    pub fn new(theme: Theme, metrics: Metrics) -> Self {
-        Self { theme, metrics }
-    }
-}
+pub use crate::Style as PanelStyle;
 
 type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -403,7 +393,7 @@ pub struct PanelChrome {
     close_action: Option<PanelAction>,
     trailing_actions: Vec<PanelAction>,
     tooltip_cover: Option<crate::components::TooltipCover>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
@@ -581,7 +571,7 @@ fn panel_action(
             cx.stop_propagation();
         })
         .on_click(move |_, window, cx| click_handler(window, cx))
-        .key_context("Button")
+        .key_context(crate::components::BUTTON_CONTEXT)
         .on_action(move |_: &crate::components::ActivateButton, window, cx| {
             key_handler(window, cx);
             cx.stop_propagation();
@@ -608,7 +598,7 @@ pub struct PanelFrame {
     content: AnyElement,
     grip: Option<AnyElement>,
     on_resize: PanelResizeHandler,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
@@ -640,41 +630,35 @@ impl PanelFrame {
     }
 }
 
-fn panel_resize_listener(
+fn track_resize(
+    window: &mut Window,
     position: PanelPosition,
     resize_state: PanelResizeState,
     handler: PanelResizeHandler,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            if resize_state.is_active() {
-                window.set_window_cursor_style(position.resize_cursor());
+) {
+    if resize_state.is_active() {
+        window.set_window_cursor_style(position.resize_cursor());
+    }
+    capture_drag(window, move |pointer, window, cx| {
+        let (Pointer::Moved(at) | Pointer::Released(at)) = pointer else {
+            if resize_state.end() {
+                window.refresh();
             }
-            track_drag(window, move |pointer, window, cx| {
-                let (Pointer::Moved(at) | Pointer::Released(at)) = pointer else {
-                    if resize_state.end() {
-                        window.refresh();
-                    }
-                    return false;
-                };
-                let Some(dimension) = resize_state.dimension_at(at.map(f32::from)) else {
-                    return false;
-                };
-                let released = matches!(pointer, Pointer::Released(_));
-                if released {
-                    resize_state.end();
-                }
-                handler(dimension, window, cx);
-                if released {
-                    window.refresh();
-                }
-                true
-            });
-        },
-    )
-    .absolute()
-    .size_full()
+            return false;
+        };
+        let Some(dimension) = resize_state.dimension_at(at.map(f32::from)) else {
+            return false;
+        };
+        let released = matches!(pointer, Pointer::Released(_));
+        if released {
+            resize_state.end();
+        }
+        handler(dimension, window, cx);
+        if released {
+            window.refresh();
+        }
+        true
+    });
 }
 
 impl RenderOnce for PanelFrame {
@@ -727,7 +711,11 @@ impl RenderOnce for PanelFrame {
         let resize_handle = resize_handle
             .cursor(position.resize_cursor())
             .children(self.grip);
-        let resize_listener = panel_resize_listener(position, resize_state, self.on_resize);
+        let style = PanelStyle::new(self.theme.clone(), self.metrics);
+        let resize_handle = crate::Stack::<crate::Identified>::from_element(&style, resize_handle)
+            .gesture(move |_, _, window| {
+                track_resize(window, position, resize_state, self.on_resize);
+            });
 
         let frame = v_flex()
             .id(SharedString::from(format!(
@@ -752,8 +740,7 @@ impl RenderOnce for PanelFrame {
                     .min_h(px(0.0))
                     .child(self.content),
             )
-            .child(resize_handle)
-            .child(resize_listener);
+            .child(resize_handle);
 
         match (self.placement.position, self.placement.mode) {
             (PanelPosition::Right, PanelMode::Pinned) => {

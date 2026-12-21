@@ -33,7 +33,7 @@ fn credential(model: &AppModel, server: ServerId) -> Option<DeviceCredential> {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
@@ -129,7 +129,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
@@ -161,7 +161,7 @@ fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut TestAppContext) {
     let invite = invite(1);
     let paired = paired(3);
@@ -235,7 +235,7 @@ fn link(fingerprint: u8) -> PairingForm {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
     cx: &mut TestAppContext,
 ) {
@@ -259,7 +259,7 @@ fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
@@ -305,7 +305,7 @@ fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppContext) {
     let studio = ServerEntry::paired(
         "Studio".into(),
@@ -329,7 +329,7 @@ fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_accepted_pairing_that_could_not_be_saved_is_saved_again_without_the_link(
     cx: &mut TestAppContext,
 ) {
@@ -360,7 +360,7 @@ fn an_accepted_pairing_that_could_not_be_saved_is_saved_again_without_the_link(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn forgetting_keeps_a_server_and_its_token_together(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
@@ -391,7 +391,7 @@ fn forgetting_keeps_a_server_and_its_token_together(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_the_form_leaves_pairing_running_to_the_end(cx: &mut TestAppContext) {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())

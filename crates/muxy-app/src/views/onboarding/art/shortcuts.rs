@@ -1,8 +1,6 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, ParentElement, SharedString, Styled, div};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::h_flex;
-use muxy_ui::tr;
+use muxy_ui::runtime::{FluentBuilder, FontWeight, SharedString};
+use muxy_ui::{Align, BorderWidth, Direction, Length, Radius, Sides, Space, Stack, TextStyle};
 
 use super::key_caps;
 use super::kit::{
@@ -10,6 +8,7 @@ use super::kit::{
     mono, muted, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, lerp, progress, span};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 6.4;
 
@@ -55,7 +54,7 @@ const BEATS: [Beat; 4] = [
     },
 ];
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let done = 1.0 - progress(local, PERIOD - 0.7, 0.6);
     let arrive = |at: f32| ease_in_out(progress(local, at + 0.08, 0.32));
@@ -69,8 +68,8 @@ pub(super) fn scene(frame: &Frame) -> Div {
         tr!("Command palette"),
         tr!("Show or hide the sidebar"),
     ];
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(
             app_window(frame, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -85,37 +84,37 @@ pub(super) fn scene(frame: &Frame) -> Div {
         )
 }
 
-fn sidebar(frame: &Frame, hidden: f32, done: f32) -> Div {
+fn sidebar(frame: &Frame, hidden: f32, done: f32) -> Stack {
     let width = SIDEBAR * (1.0 - hidden * done);
     let names: [SharedString; 4] = [tr!("Home"), "web-app".into(), "api".into(), "docs".into()];
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .top_0()
-        .left_0()
-        .bottom_0()
-        .w(frame.px(width))
-        .overflow_hidden()
-        .bg(tint(RAISED, 0.7))
-        .border_r_1()
-        .border_color(line())
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .bottom(Length::ZERO)
+        .width(Length::scaled(width))
+        .clip(true)
+        .background(tint(RAISED, 0.7))
+        .border_width(Sides::RIGHT, BorderWidth::Hairline)
+        .border_paint(line())
         .child(
             place(frame, 0.0, 30.0, SIDEBAR, 120.0)
-                .flex()
-                .flex_col()
-                .gap(frame.px(3.0))
-                .px(frame.px(6.0))
+                .flex_layout(Direction::Column)
+                .gap(Space::scaled(3.0))
+                .padding_on(Sides::HORIZONTAL, Space::S3)
                 .children(names.iter().enumerate().map(|(index, name)| {
-                    h_flex()
-                        .h(frame.px(20.0))
-                        .px(frame.px(6.0))
-                        .rounded(frame.px(4.0))
-                        .when(index == 1, |row| row.bg(tint(0xff_ff_ff, 0.08)))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .height(Length::scaled(20.0))
+                        .padding_on(Sides::HORIZONTAL, Space::S3)
+                        .radius(Radius::SM)
+                        .when(index == 1, |row| row.background(tint(0xff_ff_ff, 0.08)))
                         .child(text(frame, 9.5, tint(TEXT, 0.82), name.clone()))
                 })),
         )
 }
 
-fn panes(frame: &Frame, right: f32, down: f32, hidden: f32, done: f32) -> Div {
+fn panes(frame: &Frame, right: f32, down: f32, hidden: f32, done: f32) -> Stack {
     let left = SIDEBAR * (1.0 - hidden * done);
     let area = WINDOW_WIDTH - left;
     let height = WINDOW_HEIGHT - BAR;
@@ -123,14 +122,14 @@ fn panes(frame: &Frame, right: f32, down: f32, hidden: f32, done: f32) -> Div {
     let main_width = area - right_width;
     let lower_height = height * 0.5 * down * done;
     let upper_height = height - lower_height;
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .top(frame.px(BAR))
-        .left(frame.px(left))
-        .w(frame.px(area))
-        .h(frame.px(height))
-        .border_t_1()
-        .border_color(line())
+        .top(Length::scaled(BAR))
+        .left(Length::scaled(left))
+        .width(Length::scaled(area))
+        .height(Length::scaled(height))
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(line())
         .child(pane(frame, 0.0, 0.0, main_width, height, "❯ nvim", true))
         .when(right_width > 1.0, |panes| {
             panes.child(pane(
@@ -164,22 +163,23 @@ fn pane(
     height: f32,
     command: &'static str,
     focused: bool,
-) -> Div {
+) -> Stack {
     place(frame, x, y, width, height)
-        .overflow_hidden()
-        .border_l_1()
-        .border_t_1()
-        .border_color(line())
-        .p(frame.px(9.0))
+        .clip(true)
+        .border_width(Sides::LEFT, BorderWidth::Hairline)
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(line())
+        .padding(Space::scaled(9.0))
         .child(
-            h_flex()
-                .gap(frame.px(4.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::S2)
                 .child(mono(frame, 9.5, tint(CYAN, 0.92), command))
                 .when(focused, |row| row.child(cursor(frame, 9.5, muted()))),
         )
 }
 
-fn palette_card(frame: &Frame, shown: f32) -> Div {
+fn palette_card(frame: &Frame, shown: f32) -> Stack {
     let rows = [
         tr!("New Tab"),
         tr!("Split Right"),
@@ -193,56 +193,69 @@ fn palette_card(frame: &Frame, shown: f32) -> Div {
         248.0,
         150.0,
     )
-    .bg(solid(RAISED))
+    .background(solid(RAISED))
     .opacity(shown)
-    .overflow_hidden()
-    .flex()
-    .flex_col()
+    .clip(true)
+    .flex_layout(Direction::Column)
     .child(
-        h_flex()
-            .flex_none()
-            .h(frame.px(32.0))
-            .px(frame.px(10.0))
-            .border_b_1()
-            .border_color(line())
+        Stack::new(frame.style)
+            .align(Align::Center)
+            .fixed()
+            .height(Length::scaled(32.0))
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+            .border_paint(line())
             .child(text(frame, 10.0, dim(), tr!("Search commands…"))),
     )
     .children(rows.into_iter().enumerate().map(|(index, row)| {
-        h_flex()
-            .flex_none()
-            .h(frame.px(28.0))
-            .px(frame.px(10.0))
-            .when(index == 0, |line| line.bg(tint(VIOLET, 0.18)))
+        Stack::new(frame.style)
+            .align(Align::Center)
+            .fixed()
+            .height(Length::scaled(28.0))
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .when(index == 0, |line| line.background(tint(VIOLET, 0.18)))
             .child(text(frame, 10.0, tint(TEXT, 0.92), row))
     }))
 }
 
-pub(super) fn keys(frame: &Frame, beat: &Beat, label: SharedString, local: f32, top: f32) -> Div {
+pub(super) fn keys(frame: &Frame, beat: &Beat, label: SharedString, local: f32, top: f32) -> Stack {
     let shown = span(local, beat.start, beat.end, 0.25);
     let pressed = span(local, beat.press - 0.02, beat.press + 0.46, 0.08);
     let caps = key_caps(beat.shortcut, frame.model);
     if caps.is_empty() {
-        return div();
+        return Stack::block(frame.style);
     }
     let result = progress(local, beat.press + 0.1, 0.25);
     let y = top + lerp(10.0, 0.0, shown);
     place(frame, 0.0, y, W, H - y)
         .opacity(shown)
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(frame.px(14.0))
+        .flex_layout(Direction::Column)
+        .align(Align::Center)
+        .gap(Space::scaled(14.0))
         .child(
-            h_flex().h(frame.px(58.0)).gap(frame.px(8.0)).children(
-                caps.into_iter()
-                    .map(|cap| keycap(frame, 52.0, pressed, cap)),
-            ),
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .height(Length::scaled(58.0))
+                .gap(Space::S4)
+                .children(
+                    caps.into_iter()
+                        .map(|cap| keycap(frame, 52.0, pressed, cap)),
+                ),
         )
         .child(
-            h_flex()
+            Stack::new(frame.style)
+                .align(Align::Center)
                 .opacity(result)
-                .gap(frame.px(6.0))
-                .child(div().size(frame.px(6.0)).rounded_full().bg(solid(GREEN)))
-                .child(text(frame, 12.0, tint(TEXT, 0.92), label).font_weight(FontWeight::MEDIUM)),
+                .gap(Space::S3)
+                .child(
+                    Stack::block(frame.style)
+                        .size(Length::scaled(6.0))
+                        .radius(Radius::FULL)
+                        .background(solid(GREEN)),
+                )
+                .child(
+                    text(frame, 12.0, tint(TEXT, 0.92), label)
+                        .text_style(TextStyle::default().weight(FontWeight::MEDIUM)),
+                ),
         )
 }

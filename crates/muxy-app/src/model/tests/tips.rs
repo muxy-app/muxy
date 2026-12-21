@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use gpui::{TestAppContext, VisualTestContext, px};
 use muxy_app_core::settings::SidebarCollapsedStyle;
+use muxy_ui::runtime::{self, TestAppContext, VisualTestContext, px};
 
 use super::*;
 use crate::model::banners::TOAST_TRANSITION;
@@ -26,7 +26,7 @@ fn tip_on_screen(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     view.read_with(cx, |model, _| model.tips.toast.is_some())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tip_appears_in_the_bottom_right_corner_after_a_while(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     assert!(!tip_on_screen(&view, cx));
@@ -40,7 +40,7 @@ fn a_tip_appears_in_the_bottom_right_corner_after_a_while(cx: &mut TestAppContex
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
@@ -54,7 +54,7 @@ fn got_it_hides_the_tip_and_another_comes_later(cx: &mut TestAppContext) {
     assert_ne!(view.read_with(cx, |model, _| model.tips.current()), first);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dont_show_tips_stops_them_and_says_where_to_turn_them_back_on(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
@@ -69,7 +69,7 @@ fn dont_show_tips_stops_them_and_says_where_to_turn_them_back_on(cx: &mut TestAp
     assert!(!tip_on_screen(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_ignored_tip_leaves_on_its_own_unless_the_pointer_is_on_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
@@ -84,7 +84,7 @@ fn an_ignored_tip_leaves_on_its_own_unless_the_pointer_is_on_it(cx: &mut TestApp
     assert!(!tip_on_screen(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
     for button in ["tip-got-it", "tip-turn-off"] {
         let (view, cx) = open(cx);
@@ -98,7 +98,7 @@ fn the_tip_buttons_leave_the_keyboard_where_it_was(cx: &mut TestAppContext) {
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_tip_waits_for_an_open_menu_to_close(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update_in(cx, AppModel::toggle_remote_popover);
@@ -110,7 +110,7 @@ fn a_tip_waits_for_an_open_menu_to_close(cx: &mut TestAppContext) {
     assert!(tip_on_screen(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn turning_tips_off_in_settings_hides_the_one_on_screen(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     advance(cx, FIRST_TIP_DELAY);
@@ -122,7 +122,7 @@ fn turning_tips_off_in_settings_hides_the_one_on_screen(cx: &mut TestAppContext)
     assert!(!tip_on_screen(&view, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     for (expanded, style, footer) in [
@@ -144,7 +144,7 @@ fn settings_moves_to_the_top_bar_only_while_the_footer_is_away(cx: &mut TestAppC
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &mut TestAppContext) {
     for footer in [true, false] {
         let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -161,7 +161,7 @@ fn a_hidden_sidebar_footer_takes_its_buttons_away_without_moving_settings(cx: &m
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
     cx: &mut TestAppContext,
 ) {
@@ -187,7 +187,7 @@ fn hidden_top_bar_buttons_leave_the_sidebar_toggle_and_a_narrower_title_bar(
     assert!(widths[1] < widths[0]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn toggling_the_top_bar_buttons_saves_the_choice(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     for shown in [false, true] {
@@ -203,7 +203,7 @@ fn toggling_the_top_bar_buttons_saves_the_choice(cx: &mut TestAppContext) {
     }
 }
 
-fn navigation_width(cx: &mut VisualTestContext) -> gpui::Pixels {
+fn navigation_width(cx: &mut VisualTestContext) -> runtime::Pixels {
     cx.debug_bounds("titlebar-navigation")
         .expect("titlebar navigation")
         .size
@@ -218,7 +218,7 @@ fn assert_settings_button(cx: &mut VisualTestContext, in_footer: bool, case: imp
     assert_eq!(actions.contains(&button.center()), !in_footer, "{case:?}");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_a_notice_keeps_a_newer_one_that_has_not_been_drawn(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| model.show_notice("Copied".into(), cx));

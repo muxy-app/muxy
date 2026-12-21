@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::Context;
 use muxy_app_core::{ProjectId, TabId};
+use muxy_ui::runtime::Context;
 
 use super::AppModel;
 

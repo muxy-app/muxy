@@ -3,11 +3,7 @@ use std::ops::Range;
 use muxy_client::RunGrid;
 use muxy_protocol::Run;
 
-#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
-pub(crate) struct Point {
-    pub(crate) row: isize,
-    pub(crate) column: u16,
-}
+pub(crate) use muxy_ui::terminal::TextPoint as Point;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) struct Selection {
@@ -19,6 +15,11 @@ pub(crate) struct Selection {
 pub(crate) struct SelectedRow {
     columns: Range<u16>,
     text: String,
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(super) static ROW_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl Selection {
@@ -42,7 +43,7 @@ impl Selection {
             grid.size.cols
         };
         let mut columns = start..end;
-        for (cell, _) in cells(row_runs(grid, row).unwrap_or_default()) {
+        for (cell, _) in iter_cells(row_runs(grid, row).unwrap_or_default()) {
             if cell.start < end && cell.end > start {
                 columns.start = columns.start.min(cell.start);
                 columns.end = columns.end.max(cell.end);
@@ -61,7 +62,7 @@ impl Selection {
             .map(|row| {
                 let columns = self.columns(row, grid);
                 let mut text = String::new();
-                for (cell, value) in cells(row_runs(grid, row).unwrap_or_default()) {
+                for (cell, value) in iter_cells(row_runs(grid, row).unwrap_or_default()) {
                     if cell.start < columns.end && cell.end > columns.start {
                         text.push_str(value);
                     }
@@ -73,6 +74,8 @@ impl Selection {
     }
 
     pub(crate) fn rows(self, grid: &RunGrid) -> Vec<Option<SelectedRow>> {
+        #[cfg(test)]
+        ROW_SCANS.set(ROW_SCANS.get() + 1);
         let range = self.normalized();
         (range.start.row..=range.end.row)
             .map(|row| (row, self.columns(row, grid)))
@@ -81,7 +84,7 @@ impl Selection {
                 let runs = row_runs(grid, row)?;
                 let mut text = String::new();
                 let mut end = columns.start;
-                for (cell, value) in cells(runs) {
+                for (cell, value) in iter_cells(runs) {
                     if cell.start < columns.end && cell.end > columns.start {
                         text.push_str(value);
                         end = cell.end;
@@ -149,21 +152,28 @@ fn row_runs(grid: &RunGrid, row: isize) -> Option<&[Run]> {
 }
 
 pub(super) fn cells(runs: &[Run]) -> Vec<(Range<u16>, &str)> {
-    let mut result = Vec::new();
-    let mut column = 0_u16;
-    for run in runs {
-        if run.text.is_ascii() && run.text.len() == usize::from(run.width) {
-            for index in 0..run.text.len() {
-                result.push((column..column.saturating_add(1), &run.text[index..=index]));
-                column = column.saturating_add(1);
+    iter_cells(runs).collect()
+}
+
+fn iter_cells(runs: &[Run]) -> impl Iterator<Item = (Range<u16>, &str)> {
+    let mut column = 0u16;
+    runs.iter().flat_map(move |run| {
+        let first = column;
+        column = column.saturating_add(run.width);
+        let end = column;
+        let ascii = run.text.is_ascii() && run.text.len() == usize::from(run.width);
+        (0..if ascii { run.width } else { 1 }).map(move |i| {
+            if ascii {
+                let col = first.saturating_add(i);
+                (
+                    col..col.saturating_add(1),
+                    &run.text[usize::from(i)..=usize::from(i)],
+                )
+            } else {
+                (first..end, run.text.as_str())
             }
-        } else {
-            let end = column.saturating_add(run.width);
-            result.push((column..end, run.text.as_str()));
-            column = end;
-        }
-    }
-    result
+        })
+    })
 }
 
 fn word_class(text: &str, word_chars: &str) -> u8 {

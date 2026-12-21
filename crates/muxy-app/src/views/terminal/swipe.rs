@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use gpui::TouchPhase;
+use muxy_ui::runtime::{self, TouchPhase};
 
 const DISTANCE: f32 = 90.0;
 const DOMINANCE: f32 = 2.0;
@@ -20,7 +20,7 @@ pub(crate) struct SwipeTracker {
     last: Option<Instant>,
 }
 
-impl gpui::Global for SwipeTracker {}
+impl runtime::Global for SwipeTracker {}
 
 impl SwipeTracker {
     pub(crate) fn fired(&self) -> bool {

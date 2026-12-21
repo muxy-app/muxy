@@ -1,13 +1,16 @@
-use gpui::{Div, FontWeight, ParentElement, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, FontWeight};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
+};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, RAISED, TEXT, VIOLET, card, cursor, dim, mono,
     muted, packet, paint_marks, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, progress, rise, span, typed};
+use crate::l10n::tr;
 use crate::views::clients;
 
 pub(super) const STILL: f32 = 2.4;
@@ -21,7 +24,7 @@ const SLOT_X: f32 = 252.0;
 const SLOT_Y: f32 = 182.0;
 const SLOT: f32 = 204.0;
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let access = frame.model.client_access();
     let pairing = access.pairing.as_ref();
     let paired = frame
@@ -63,15 +66,15 @@ pub(super) fn scene(frame: &Frame) -> Div {
     } else {
         waiting_card(frame)
     };
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(paint_marks(frame, marks))
         .child(phone(frame))
         .child(slot)
 }
 
-fn phone(frame: &Frame) -> Div {
+fn phone(frame: &Frame) -> Stack {
     let inset = 7.0;
     let rise_in = rise(frame.t, 0.1, 0.7);
     place(
@@ -82,10 +85,10 @@ fn phone(frame: &Frame) -> Div {
         PHONE_HEIGHT,
     )
     .opacity(rise_in)
-    .rounded(frame.px(30.0))
-    .bg(solid(0x05_05_08))
-    .border_2()
-    .border_color(tint(0xff_ff_ff, 0.2))
+    .radius(Radius::scaled(30.0))
+    .background(solid(0x05_05_08))
+    .border_width(Sides::ALL, BorderWidth::Thick)
+    .border_paint(tint(0xff_ff_ff, 0.2))
     .child(
         place(
             frame,
@@ -94,51 +97,67 @@ fn phone(frame: &Frame) -> Div {
             PHONE_WIDTH - inset * 2.0 - 4.0,
             PHONE_HEIGHT - inset * 2.0 - 4.0,
         )
-        .rounded(frame.px(24.0))
-        .bg(solid(INK))
-        .overflow_hidden()
+        .radius(Radius::scaled(24.0))
+        .background(solid(INK))
+        .clip(true)
         .child(screen(frame)),
     )
     .child(
         place(frame, PHONE_WIDTH / 2.0 - 26.0, 11.0, 48.0, 13.0)
-            .rounded_full()
-            .bg(solid(0x05_05_08)),
+            .radius(Radius::FULL)
+            .background(solid(0x05_05_08)),
     )
 }
 
-fn screen(frame: &Frame) -> Div {
+fn screen(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let tapped = rise(local, 3.2, 0.2);
     let answered = local >= 3.4;
-    v_flex()
-        .size_full()
-        .gap(frame.px(9.0))
-        .pt(frame.px(30.0))
-        .px(frame.px(10.0))
+    Stack::new(frame.style)
+        .direction(Direction::Column)
+        .fill()
+        .gap(Space::scaled(9.0))
+        .padding_on(Sides::TOP, Space::scaled(30.0))
+        .padding_on(Sides::HORIZONTAL, Space::S5)
         .child(
-            h_flex()
-                .justify_between()
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .justify(Justify::SpaceBetween)
                 .child(
-                    text(frame, 11.5, tint(TEXT, 0.97), "muxy").font_weight(FontWeight::SEMIBOLD),
+                    text(frame, 11.5, tint(TEXT, 0.97), "muxy")
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
                 )
-                .child(div().size(frame.px(6.0)).rounded_full().bg(solid(GREEN))),
+                .child(
+                    Stack::block(frame.style)
+                        .size(Length::scaled(6.0))
+                        .radius(Radius::FULL)
+                        .background(solid(GREEN)),
+                ),
         )
         .child(
-            v_flex()
-                .gap(frame.px(7.0))
-                .p(frame.px(9.0))
-                .rounded(frame.px(10.0))
-                .bg(solid(RAISED))
-                .border_1()
-                .border_color(if answered {
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .gap(Space::scaled(7.0))
+                .padding(Space::scaled(9.0))
+                .radius(Radius::XL)
+                .background(solid(RAISED))
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(if answered {
                     tint(CYAN, 0.35)
                 } else {
                     tint(AMBER, 0.45)
                 })
                 .child(
-                    h_flex()
-                        .gap(frame.px(5.0))
-                        .child(gpui::img("icons/provider-claude.svg").size(frame.px(11.0)))
+                    Stack::new(frame.style)
+                        .align(Align::Center)
+                        .gap(Space::scaled(5.0))
+                        .child(
+                            muxy_ui::Image::asset(
+                                frame.style,
+                                crate::assets::provider_icon_path("claude"),
+                            )
+                            .size(Length::scaled(11.0)),
+                        )
                         .child(text(
                             frame,
                             9.5,
@@ -151,10 +170,10 @@ fn screen(frame: &Frame) -> Div {
                         )),
                 )
                 .child(
-                    div()
-                        .text_size(frame.px(10.0))
-                        .line_height(frame.px(14.0))
-                        .text_color(tint(TEXT, 0.9))
+                    Stack::block(frame.style)
+                        .text_style(TextStyle::default().size(Length::scaled(10.0)))
+                        .text_style(TextStyle::default().line_height(Length::scaled(14.0)))
+                        .text_paint(tint(TEXT, 0.9))
                         .child(tr!("Run the test suite?")),
                 )
                 .child(answer_button(frame, tapped, answered)),
@@ -162,13 +181,14 @@ fn screen(frame: &Frame) -> Div {
         .child(output(frame, local))
 }
 
-fn answer_button(frame: &Frame, tapped: f32, answered: bool) -> Div {
+fn answer_button(frame: &Frame, tapped: f32, answered: bool) -> Stack {
     let flash = span(tapped, 0.0, 1.0, 0.5);
-    h_flex()
-        .justify_center()
-        .h(frame.px(24.0))
-        .rounded(frame.px(6.0))
-        .bg(if answered {
+    Stack::new(frame.style)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .height(Length::scaled(24.0))
+        .radius(Radius::MD)
+        .background(if answered {
             tint(CYAN, 0.16)
         } else {
             tint(VIOLET, 0.75 + flash * 0.25)
@@ -185,12 +205,13 @@ fn answer_button(frame: &Frame, tapped: f32, answered: bool) -> Div {
         ))
 }
 
-fn output(frame: &Frame, local: f32) -> Div {
+fn output(frame: &Frame, local: f32) -> Stack {
     let run = "❯ npm test";
     let finished = local > 6.6;
-    v_flex()
-        .gap(frame.px(4.0))
-        .pt(frame.px(4.0))
+    Stack::new(frame.style)
+        .direction(Direction::Column)
+        .gap(Space::S2)
+        .padding_on(Sides::TOP, Space::S2)
         .opacity(progress(local, 3.6, 0.3) * (1.0 - progress(local, PERIOD - 0.5, 0.4)))
         .child(mono(
             frame,
@@ -204,7 +225,7 @@ fn output(frame: &Frame, local: f32) -> Div {
         .children(finished.then(|| cursor(frame, 9.0, muted())))
 }
 
-fn slot_label(frame: &Frame, content: gpui::SharedString) -> Div {
+fn slot_label(frame: &Frame, content: runtime::SharedString) -> Stack {
     place(
         frame,
         SLOT_X - 20.0,
@@ -212,12 +233,12 @@ fn slot_label(frame: &Frame, content: gpui::SharedString) -> Div {
         SLOT + 40.0,
         18.0,
     )
-    .flex()
-    .justify_center()
+    .flex_layout(Direction::Row)
+    .justify(Justify::Center)
     .child(text(frame, 10.5, muted(), content))
 }
 
-fn waiting_card(frame: &Frame) -> Div {
+fn waiting_card(frame: &Frame) -> Stack {
     let sweep = ease_in_out(cycle(frame.t, 2.8) / 2.8);
     let corners = |x: f32, y: f32| {
         let arm = 22.0;
@@ -230,9 +251,9 @@ fn waiting_card(frame: &Frame) -> Div {
             dash: None,
         }
     };
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .size_full()
+        .fill()
         .child(paint_marks(
             frame,
             vec![
@@ -250,23 +271,21 @@ fn waiting_card(frame: &Frame) -> Div {
                 SLOT - 20.0,
                 2.0,
             )
-            .rounded_full()
-            .bg(tint(CYAN, 0.8))
-            .shadow(vec![gpui::BoxShadow {
-                inset: false,
+            .radius(Radius::FULL)
+            .background(tint(CYAN, 0.8))
+            .shadows(vec![muxy_ui::Shadow {
                 color: tint(CYAN, 0.55),
-                offset: gpui::point(gpui::px(0.0), gpui::px(0.0)),
-                blur_radius: frame.px(14.0),
-                spread_radius: gpui::px(0.0),
+                offset: runtime::point(runtime::px(0.0), runtime::px(0.0)),
+                blur: frame.px(14.0),
+                spread: runtime::px(0.0),
             }]),
         )
         .child(
             place(frame, SLOT_X, SLOT_Y, SLOT, SLOT)
-                .flex()
-                .flex_col()
-                .items_center()
-                .justify_center()
-                .gap(frame.px(8.0))
+                .flex_layout(Direction::Column)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .gap(Space::S4)
                 .child(IconGlyph::new(
                     Icon::Grid,
                     frame.px(30.0),
@@ -277,41 +296,43 @@ fn waiting_card(frame: &Frame) -> Div {
         .child(slot_label(frame, tr!("No cloud, no account")))
 }
 
-fn code_card(frame: &Frame, code: std::sync::Arc<muxy_app_core::qr::QrCode>) -> Div {
+fn code_card(frame: &Frame, code: std::sync::Arc<muxy_app_core::qr::QrCode>) -> Stack {
     let side = clients::CODE_SIZE;
     let inset = (SLOT - side) / 2.0;
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .size_full()
+        .fill()
         .child(
             place(frame, SLOT_X + inset, SLOT_Y + inset, side, side)
-                .rounded(frame.px(8.0))
-                .overflow_hidden()
-                .child(clients::qr(code).size_full()),
+                .radius(Radius::LG)
+                .clip(true)
+                .child(clients::qr(frame.style, code).fill()),
         )
         .child(slot_label(frame, tr!("Scan with the Muxy app")))
 }
 
-fn paired_card(frame: &Frame, name: &str) -> Div {
+fn paired_card(frame: &Frame, name: &str) -> Stack {
     card(frame, SLOT_X, SLOT_Y, SLOT, SLOT)
-        .border_color(tint(GREEN, 0.5))
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(frame.px(10.0))
+        .border_paint(tint(GREEN, 0.5))
+        .flex_layout(Direction::Column)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S5)
         .child(IconGlyph::new(
             Icon::CheckCircle,
             frame.px(44.0),
             solid(GREEN),
         ))
-        .child(text(frame, 13.0, tint(TEXT, 0.97), tr!("Paired")).font_weight(FontWeight::SEMIBOLD))
         .child(
-            div()
-                .max_w(frame.px(SLOT - 24.0))
+            text(frame, 13.0, tint(TEXT, 0.97), tr!("Paired"))
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+        )
+        .child(
+            Stack::block(frame.style)
+                .max_width(frame.px(SLOT - 24.0))
                 .truncate()
-                .text_size(frame.px(11.0))
-                .text_color(muted())
+                .text_style(TextStyle::default().size(Length::scaled(11.0)))
+                .text_paint(muted())
                 .child(name.to_owned()),
         )
 }

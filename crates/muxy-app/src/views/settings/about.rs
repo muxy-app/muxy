@@ -1,10 +1,11 @@
-use gpui::{AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, div};
 use muxy_core::capability::Feature;
 use muxy_core::release::Channel;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::{accessibility, controls, form, tr};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement};
+use muxy_ui::{BorderWidth, Paint, Sides, Space, Stack, accessibility, controls};
 
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key, translate};
 
 impl SettingsView {
     pub(crate) fn show_about(&mut self, cx: &mut Context<Self>) {
@@ -43,33 +44,33 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
             continue;
         }
         rows.push(
-            form::row(
-                view.layout_style(),
-                &translate(label),
-                None,
-                accessibility::label(id, value),
-                view.compact,
-            )
-            .border_b_1()
-            .border_color(view.theme.border)
-            .debug_selector(move || format!("settings-{id}"))
-            .into_any_element(),
+            Form::new(&view.layout_style())
+                .row(
+                    &translate(label),
+                    None,
+                    accessibility::label(id, value),
+                    view.compact,
+                )
+                .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+                .test_selector(move || format!("settings-{id}"))
+                .into_any_element(),
         );
     }
     if view.snapshot.capabilities.has_backend(Feature::Updates)
         && view.matches(Category::About, tr_key!("Check for Updates…"))
     {
         rows.push(
-            div()
-                .py(view.layout_metrics.spacing7())
+            Stack::block(&view.layout_style())
+                .padding_on(Sides::VERTICAL, Space::S7)
                 .child(
-                    controls::button(
-                        view.style(),
-                        "about-check-for-updates",
-                        controls::Button::secondary(&tr!("Check for Updates…")),
-                        cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CheckForUpdates)),
+                    controls::Button::new(
+                        &view.style(),
+                        "settings-button-about-check-for-updates",
+                        &tr!("Check for Updates…"),
                     )
-                    .debug_selector(|| "settings-about-check-for-updates".into()),
+                    .on_activate(cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::CheckForUpdates)))
+                    .test_selector(|| "settings-about-check-for-updates".into()),
                 )
                 .into_any_element(),
         );
@@ -81,10 +82,10 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
 mod tests {
     use super::Category;
     use crate::model::tests::{launch, stub_boot};
-    use gpui::TestAppContext;
     use muxy_app_core::AppState;
+    use muxy_ui::runtime::TestAppContext;
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn about_search_only_offers_configuration_for_preference_results(cx: &mut TestAppContext) {
         for (category, query, editable) in [
             (Category::About, "", false),
@@ -127,7 +128,7 @@ mod tests {
     }
 
     #[cfg(not(windows))]
-    #[gpui::test]
+    #[muxy_ui::test]
     fn about_cancels_shortcut_recording(cx: &mut TestAppContext) {
         let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
         let (model, cx) = launch(boot, cx);
@@ -140,7 +141,7 @@ mod tests {
                 .view
                 .update(cx, |view, cx| {
                     let (recorder, _receiver) =
-                        muxy_ui::quick_terminal::start_shortcut_recording().expect("recorder");
+                        muxy_ui::drop_down_panel::start_shortcut_recording().expect("recorder");
                     let task = cx.spawn(async |_, _| std::future::pending::<()>().await);
                     view.quick_recording = Some((recorder, task));
                     view.recording = Some("open_settings".into());

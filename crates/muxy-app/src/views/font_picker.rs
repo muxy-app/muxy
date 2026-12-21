@@ -1,10 +1,11 @@
-use gpui::{
-    App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription,
-};
+use crate::l10n::tr;
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerStatus};
+use muxy_ui::runtime::{
+    self, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
+    Render, Subscription,
+};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
+use std::rc::Rc;
 
 pub(crate) enum FontEvent {
     Selected(String),
@@ -29,14 +30,11 @@ impl Focusable for FontPicker {
 impl FontPicker {
     pub(crate) fn new(
         active: String,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut names = cx.text_system().all_font_names();
-        names.retain(|name| !name.starts_with('.'));
-        names.sort_unstable_by_key(|name| name.to_lowercase());
-        names.dedup();
+        let names = muxy_ui::font::visible_families(cx);
         let picker = cx.new(|cx| {
             Picker::new(
                 PickerConfig::dropdown("font-browser", tr!("Search fonts…")),
@@ -70,7 +68,12 @@ impl FontPicker {
         browser
     }
 
-    pub(crate) fn set_appearance(&self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub(crate) fn set_appearance(
+        &self,
+        theme: Rc<Theme>,
+        metrics: Metrics,
+        cx: &mut Context<Self>,
+    ) {
         self.picker
             .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
     }
@@ -101,7 +104,7 @@ impl FontPicker {
 }
 
 impl Render for FontPicker {
-    fn render(&mut self, _: &mut gpui::Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut runtime::Window, _: &mut Context<Self>) -> impl IntoElement {
         self.picker.clone()
     }
 }

@@ -1,7 +1,7 @@
-use gpui::{AnyWindowHandle, Context};
 use muxy_app_core::ServerId;
 use muxy_client::ClientError;
 use muxy_core::release;
+use muxy_ui::runtime::{AnyWindowHandle, Context};
 use muxy_ui::task::then;
 
 use super::remote_servers::{Install, released_version};

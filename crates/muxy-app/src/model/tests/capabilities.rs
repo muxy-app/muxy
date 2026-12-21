@@ -16,7 +16,35 @@ fn reason(feature: Feature) -> String {
     feature.unsupported_reason().into_owned()
 }
 
-#[gpui::test]
+#[test]
+fn a_cached_webkit_failure_is_translated_when_the_app_receives_it() {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use crate::model::capabilities::{from_ui, service_error};
+    use muxy_core::l10n::{Language, PluralCategory, set_language};
+    use muxy_ui::ServiceError;
+    use muxy_ui::webview::Failure;
+
+    let detail = "libwebkit2gtk-4.1.so: missing symbol";
+    let failure = ServiceError::Unavailable(Failure::MissingWebKit(detail.into()));
+    let english = service_error(Feature::BrowserPanes, failure.clone());
+    let key = english.replace(detail, "%@");
+    set_language(Some(Arc::new(Language::new(
+        HashMap::from([(key, "WebKit indisponible (%@)".into())]),
+        HashMap::new(),
+        |_| PluralCategory::Other,
+    ))));
+    let probe = from_ui(Err(failure.clone()));
+    let browser = service_error(Feature::BrowserPanes, failure);
+    set_language(None);
+
+    assert_ne!(browser, english);
+    assert!(browser.contains(detail));
+    assert_eq!(probe, Capability::Unavailable(browser));
+}
+
+#[muxy_ui::test]
 fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut TestAppContext) {
     use crate::views::settings::Category;
 
@@ -49,7 +77,7 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_version_is_searchable(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (_model, cx) = preferences::settings_tab(boot, cx);
@@ -64,7 +92,7 @@ fn about_version_is_searchable(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (model, cx) = preferences::settings_tab(boot, cx);
@@ -88,7 +116,7 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppContext) {
     let (mut boot, requests) = stub_boot(state_with_project());
     boot.settings.quick_terminal.enabled = true;
@@ -134,7 +162,7 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -181,7 +209,7 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
     assert!(backends.has_backend(Feature::Notifications));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -201,7 +229,7 @@ fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) 
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(state_with_project());
     let path = boot.state_path.with_file_name("settings.toml");

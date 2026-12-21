@@ -1,6 +1,7 @@
 use super::*;
 use crate::views::project_picker::Purpose;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime;
 use std::sync::{Arc, Mutex};
 
 fn open_add_project(cx: &mut VisualTestContext) {
@@ -44,7 +45,7 @@ fn replace_query(cx: &mut VisualTestContext, query: &str) {
     cx.simulate_input(query);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn saved_projects_open_tabs_and_win_over_folders_and_pending_searches(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     std::fs::create_dir(root.path().join("Needle saved")).expect("saved folder");
@@ -98,7 +99,7 @@ fn saved_projects_open_tabs_and_win_over_folders_and_pending_searches(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folder_search_runs_below_saved_project_matches_and_without_them(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let saved = root.path().join("Saved");
@@ -174,7 +175,7 @@ fn folder_search_runs_below_saved_project_matches_and_without_them(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let folder = root.path().join("Saved ");
@@ -203,7 +204,7 @@ fn saved_local_paths_with_trailing_spaces_open_tabs_in_their_project(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirmation(
     cx: &mut TestAppContext,
 ) {
@@ -270,7 +271,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
     )));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typed_paths_add_a_project_with_a_terminal_and_open_another_when_reopened(
     cx: &mut TestAppContext,
 ) {
@@ -317,7 +318,7 @@ fn typed_paths_add_a_project_with_a_terminal_and_open_another_when_reopened(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
     cx: &mut TestAppContext,
 ) {
@@ -413,7 +414,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
     }
 }
 
-fn compact_footer_bounds(cx: &mut VisualTestContext) -> [gpui::Bounds<gpui::Pixels>; 2] {
+fn compact_footer_bounds(cx: &mut VisualTestContext) -> [runtime::Bounds<runtime::Pixels>; 2] {
     assert!(cx.debug_bounds("picker-footer-finder").is_none());
     assert!(cx.debug_bounds("picker-footer-location").is_none());
     let actions = ["picker-footer-confirm", "picker-footer-secondary-confirm"]
@@ -436,7 +437,7 @@ fn compact_footer_bounds(cx: &mut VisualTestContext) -> [gpui::Bounds<gpui::Pixe
     actions
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folder_clicks_still_browse_and_footer_actions_choose_home_or_project(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let folder = root.path().join("Alpha Folder");
@@ -496,7 +497,7 @@ fn folder_clicks_still_browse_and_footer_actions_choose_home_or_project(cx: &mut
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let folder = root.path().join("Target");
@@ -538,7 +539,7 @@ fn project_and_home_terminals_are_rolled_back_when_they_cannot_be_saved(cx: &mut
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     std::fs::write(root.path().join("notes.txt"), "notes").expect("file");
@@ -565,7 +566,7 @@ fn invalid_terminal_paths_never_create_folders_projects_or_tabs(cx: &mut TestApp
     assert!(view.read_with(cx, |model, _| model.overlay.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tab_in_project_offers_every_project_while_the_current_server_is_disconnected(
     cx: &mut TestAppContext,
 ) {
@@ -592,7 +593,7 @@ fn new_tab_in_project_offers_every_project_while_the_current_server_is_disconnec
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tab_in_project_browses_the_current_projects_server(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let server = ServerId::new();
@@ -631,7 +632,7 @@ fn new_tab_in_project_browses_the_current_projects_server(cx: &mut TestAppContex
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppContext) {
     use muxy_app_core::settings::SidebarCollapsedStyle;
 
@@ -723,7 +724,7 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &mut TestAppContext) {
     for expanded in [true, false] {
         let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -741,7 +742,7 @@ fn the_add_project_row_follows_the_project_list_and_opens_the_source_menu(cx: &m
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
     let keys = if cfg!(target_os = "macos") {
         "cmd-n"
@@ -761,7 +762,7 @@ fn new_home_tab_adds_tabs_to_the_home_project(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     cx: &mut TestAppContext,
 ) {
@@ -776,7 +777,7 @@ fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_focused_collapsed_sidebar_keeps_its_add_project_row(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.appearance.sidebar_expanded = false;
@@ -786,7 +787,7 @@ fn a_focused_collapsed_sidebar_keeps_its_add_project_row(cx: &mut TestAppContext
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let chosen = root.path().join("Chosen");
@@ -825,7 +826,7 @@ fn the_finder_action_adds_the_chosen_folder_and_cancelling_adds_nothing(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_palette_and_shortcuts_open_and_switch_each_picker(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -897,7 +898,7 @@ fn show_remote_folder_picker(
     load_folders(cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let (boot, local_requests, remotes) = remote_boot(
@@ -994,7 +995,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
     assert_eq!(*created.lock().expect("created paths"), ["/srv/Missing"]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -1015,7 +1016,7 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("root");
     let saved = root.path().join("Needle Saved");
@@ -1084,7 +1085,7 @@ fn add_project_offers_saved_projects_and_opens_a_tab_in_them(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_home_tab_recreates_deleted_home_and_reuses_existing_home(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -1111,7 +1112,7 @@ fn new_home_tab_recreates_deleted_home_and_reuses_existing_home(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.fresh = true;
@@ -1165,7 +1166,7 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_tab_starts_its_shell_before_its_first_layout(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");

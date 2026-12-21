@@ -1,5 +1,3 @@
-use muxy_core::shortcuts::ShortcutId;
-
 use crate::scrollbar::{MINIMUM_THUMB_LENGTH, TRACK_INSET, ThumbGeometry, WIDTH};
 use crate::theme::{Metrics, Theme};
 use gpui::accesskit::ActionData;
@@ -64,56 +62,9 @@ actions!(
 pub const DEFAULT_CONTEXT: &str = "TextInput";
 pub const BARE_CONTEXT: &str = "BareInput";
 pub const MULTILINE_CONTEXT: &str = "MultilineInput";
-pub const SEARCH_CONTEXT: &str = "TerminalSearchInput";
 
 pub fn growing_input(input: &Entity<TextInput>) -> impl IntoElement {
     div().flex_grow(1.).min_w(px(0.0)).child(input.clone())
-}
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::TextInputBackspace, &Backspace);
-    registry.register(ShortcutId::TextInputDelete, &Delete);
-    registry.register(ShortcutId::TextInputLeft, &Left);
-    registry.register(ShortcutId::TextInputRight, &Right);
-    registry.register(ShortcutId::TextInputWordLeft, &WordLeft);
-    registry.register(ShortcutId::TextInputWordRight, &WordRight);
-    registry.register(ShortcutId::TextInputHome, &Home);
-    registry.register(ShortcutId::TextInputEnd, &End);
-    registry.register(ShortcutId::TextInputSelectLeft, &SelectLeft);
-    registry.register(ShortcutId::TextInputSelectRight, &SelectRight);
-    registry.register(ShortcutId::TextInputSelectWordLeft, &SelectWordLeft);
-    registry.register(ShortcutId::TextInputSelectWordRight, &SelectWordRight);
-    registry.register(ShortcutId::TextInputSelectHome, &SelectHome);
-    registry.register(ShortcutId::TextInputSelectEnd, &SelectEnd);
-    registry.register(ShortcutId::TextInputSelectAll, &SelectAll);
-    registry.register(ShortcutId::TextInputCopy, &Copy);
-    registry.register(ShortcutId::TextInputCut, &Cut);
-    registry.register(ShortcutId::TextInputPaste, &Paste);
-    registry.register(ShortcutId::TextInputUndo, &Undo);
-    registry.register(ShortcutId::TextInputRedo, &Redo);
-    registry.register(ShortcutId::TextInputDocumentStart, &DocumentStart);
-    registry.register(ShortcutId::TextInputDocumentEnd, &DocumentEnd);
-    registry.register(
-        ShortcutId::TextInputShowCharacterPalette,
-        &ShowCharacterPalette,
-    );
-    registry.register(ShortcutId::TextInputInsertNewline, &InsertNewline);
-    registry.register(ShortcutId::TextInputUp, &Up);
-    registry.register(ShortcutId::TextInputDown, &Down);
-    registry.register(ShortcutId::TextInputSelectUp, &SelectUp);
-    registry.register(ShortcutId::TextInputSelectDown, &SelectDown);
-    registry.register(ShortcutId::TextInputDeleteWord, &DeleteWord);
-    registry.register(ShortcutId::TextInputPageUp, &PageUp);
-    registry.register(ShortcutId::TextInputPageDown, &PageDown);
-    registry.register(ShortcutId::TextInputSelectPageUp, &SelectPageUp);
-    registry.register(ShortcutId::TextInputSelectPageDown, &SelectPageDown);
-    registry.register(
-        ShortcutId::TextInputSelectDocumentStart,
-        &SelectDocumentStart,
-    );
-    registry.register(ShortcutId::TextInputSelectDocumentEnd, &SelectDocumentEnd);
-    registry.register(ShortcutId::TextInputSubmit, &Submit);
-    registry.register(ShortcutId::TextInputCancel, &Cancel);
 }
 
 pub fn line_ranges(text: &str) -> Vec<Range<usize>> {
@@ -635,6 +586,14 @@ impl TextInput {
         self.accessible_name = Some(name.into());
     }
 
+    fn placeholder(&self) -> SharedString {
+        if self.placeholder_key {
+            crate::l10n::translate(&self.placeholder)
+        } else {
+            self.placeholder.clone()
+        }
+    }
+
     fn accessible_name(&self) -> Option<SharedString> {
         if self.accessible_name.is_some() {
             return self.accessible_name.clone();
@@ -642,12 +601,7 @@ impl TextInput {
         match self.accessible_label {
             Some(key) => Some(crate::l10n::translate(key)),
             None if self.placeholder.is_empty() => None,
-            None if self.placeholder_key => Some(
-                muxy_core::l10n::translate(&self.placeholder)
-                    .into_owned()
-                    .into(),
-            ),
-            None => Some(self.placeholder.clone()),
+            None => Some(self.placeholder()),
         }
     }
 
@@ -1819,13 +1773,7 @@ impl Element for TextElement {
 
         let shows_placeholder = input.content.is_empty();
         let display_text: SharedString = if shows_placeholder {
-            if input.placeholder_key {
-                muxy_core::l10n::translate(&input.placeholder)
-                    .into_owned()
-                    .into()
-            } else {
-                input.placeholder.clone()
-            }
+            input.placeholder()
         } else if input.secure {
             "*".repeat(input.content.len()).into()
         } else {
@@ -2232,7 +2180,7 @@ mod gpui_regression_tests {
         cx: &'a mut TestAppContext,
         text: &str,
     ) -> (Entity<TextInput>, &'a mut VisualTestContext) {
-        cx.update(crate::bind_test_keys);
+        cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let text = text.to_owned();
         cx.add_window_view(|window, cx| {
             let input = TextInput::new(

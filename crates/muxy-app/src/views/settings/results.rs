@@ -1,14 +1,12 @@
 use super::{Category, SettingsView, fields, keyboard, server};
-use gpui::{
-    AnyElement, Context, FocusHandle, InteractiveElement, IntoElement, ListAlignment, ListState,
-    ParentElement, Pixels, Styled, Window, div, px,
-};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use crate::l10n::{tr, tr_key, translate};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{self, AnyElement, Context, FocusHandle, IntoElement, Pixels, Window, px};
+use muxy_ui::{Length, LiveRegion, Sides, Space, Stack, TextStyle};
 use std::{cell::Cell, collections::HashMap, rc::Rc};
 
 pub(super) struct Results {
-    pub(super) state: ListState,
+    pub(super) state: muxy_ui::VirtualListState,
     items: Vec<Item>,
     focus: HashMap<Category, FocusHandle>,
     pub(super) row_focus: HashMap<String, FocusHandle>,
@@ -57,7 +55,7 @@ enum Item {
 impl Results {
     pub(super) fn new(cx: &mut Context<SettingsView>) -> Self {
         Self {
-            state: ListState::new(0, ListAlignment::Top, px(0.0)),
+            state: muxy_ui::VirtualListState::new(0, px(0.0)),
             items: Vec::new(),
             focus: Category::ALL
                 .into_iter()
@@ -224,7 +222,7 @@ impl SettingsView {
         if self.results.overdraw == overdraw {
             self.results.state.reset(items.len());
         } else {
-            self.results.state = ListState::new(items.len(), ListAlignment::Top, overdraw);
+            self.results.state = muxy_ui::VirtualListState::new(items.len(), overdraw);
             self.results.overdraw = overdraw;
         }
         self.results.state.splice_focusable(
@@ -335,17 +333,14 @@ impl SettingsView {
             Category::About => super::about::rows(self, cx),
             Category::Keyboard | Category::Commands => Vec::new(),
             Category::Extensions => {
-                if self.matches(
-                    Category::Extensions,
-                    tr_key!("Manage extensions marketplace installed unpacked"),
-                ) {
+                if self.matches(Category::Extensions, tr_key!("Manage extensions marketplace installed unpacked")) {
                     vec![
-                        muxy_ui::controls::button(
-                            self.style(),
-                            "manage-extensions",
-                            muxy_ui::controls::Button::secondary(&tr!("Manage Extensions")),
-                            cx.listener(|view, _, _, cx| view.show_extensions(cx)),
+                        muxy_ui::controls::Button::new(
+                            &self.style(),
+                            "settings-button-manage-extensions",
+                            &tr!("Manage Extensions"),
                         )
+                        .on_activate(cx.listener(|view, _, _, cx| view.show_extensions(cx)))
                         .into_any_element(),
                     ]
                 } else {
@@ -374,7 +369,7 @@ impl SettingsView {
     fn page_rows(
         &self,
         category: Category,
-        page: Option<&gpui::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
+        page: Option<&runtime::Entity<super::super::cached::CachedView<crate::model::AppModel>>>,
         keywords: &'static str,
         (id, label): (&'static str, &'static str),
         cx: &mut Context<Self>,
@@ -393,29 +388,24 @@ impl SettingsView {
             return Vec::new();
         }
         vec![
-            muxy_ui::controls::button(
-                self.style(),
-                id,
-                muxy_ui::controls::Button::secondary(&muxy_ui::l10n::translate(label)),
-                cx.listener(move |view, _, _, cx| view.show_page(category, cx)),
+            muxy_ui::controls::Button::new(
+                &self.style(),
+                format!("settings-button-{id}"),
+                &translate(label),
             )
-            .debug_selector(move || format!("settings-{id}"))
+            .on_activate(cx.listener(move |view, _, _, cx| view.show_page(category, cx)))
+            .test_selector(move || format!("settings-{id}"))
             .into_any_element(),
         ]
     }
 
     fn section_heading(&self, category: Category, first: bool) -> AnyElement {
-        let metrics = self.layout_style().metrics;
-        div()
-            .pt(if first {
-                metrics.spacing2()
-            } else {
-                metrics.spacing9()
-            })
-            .text_size(metrics.font_display())
+        Stack::block(&self.layout_style())
+            .padding_on(Sides::TOP, if first { Space::S2 } else { Space::S9 })
+            .text_style(TextStyle::DISPLAY)
             .child(muxy_ui::accessibility::label(
-                gpui::SharedString::from(format!("settings-heading-{}", category.label())),
-                muxy_ui::l10n::translate(category.label()),
+                runtime::SharedString::from(format!("settings-heading-{}", category.label())),
+                translate(category.label()),
             ))
             .into_any_element()
     }
@@ -425,68 +415,77 @@ impl SettingsView {
         category: Category,
         section: &'static str,
     ) -> AnyElement {
-        muxy_ui::form::section_heading(
-            self.layout_style(),
-            gpui::SharedString::from(format!("settings-heading-{}-{section}", category.label())),
-            &muxy_ui::l10n::translate(section),
-        )
-        .debug_selector(move || format!("settings-heading-{section}"))
-        .into_any_element()
+        Form::new(&self.layout_style())
+            .section_heading(
+                runtime::SharedString::from(format!(
+                    "settings-heading-{}-{section}",
+                    category.label()
+                )),
+                &translate(section),
+            )
+            .test_selector(move || format!("settings-heading-{section}"))
+            .into_any_element()
     }
 
     pub(super) fn result(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         match self.results.items[index] {
-            Item::Section(category) => div()
-                .w_full()
-                .min_w(px(0.0))
+            Item::Section(category) => Stack::block(&self.layout_style())
+                .width(Length::FULL)
+                .min_width(Length::ZERO)
                 .track_focus(&self.results.focus[&category])
-                .debug_selector(move || format!("settings-section-{}", category.label()))
+                .test_selector(move || format!("settings-section-{}", category.label()))
                 .child(self.section_heading(category, index == 0))
                 .children(self.section_rows(category, cx))
                 .into_any_element(),
-            Item::CommandsHeading => div()
-                .w_full()
+            Item::CommandsHeading => Stack::block(&self.layout_style())
+                .width(Length::FULL)
                 .track_focus(&self.results.focus[&Category::Commands])
                 .child(self.section_heading(Category::Commands, index == 0))
                 .child(super::commands::heading(self, cx))
                 .into_any_element(),
             Item::CustomCommand(index) => super::commands::row(self, index, cx),
-            Item::KeyboardHeading => div()
-                .w_full()
-                .debug_selector(|| "settings-section-Keyboard".into())
+            Item::KeyboardHeading => Stack::block(&self.layout_style())
+                .width(Length::FULL)
+                .test_selector(|| "settings-section-Keyboard".into())
                 .child(self.section_heading(Category::Keyboard, index == 0))
                 .child(self.subsection_heading(Category::Keyboard, tr_key!("Shortcuts")))
-                .child(self.note(&tr!("Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first."), false))
+                .child(self.note(&tr!(
+                    "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first."
+                ), false))
                 .into_any_element(),
             Item::Shortcut(index) => {
                 #[cfg(test)]
-                { self.shortcut_row_count += 1; }
+                {
+                    self.shortcut_row_count += 1;
+                }
                 keyboard::row(self, index, cx)
-            },
+            }
             Item::ExtensionHeading(index) => {
                 let extension = self.snapshot.extension_shortcuts[index].extension.clone();
-                muxy_ui::form::section_heading(
-                    self.layout_style(),
-                    gpui::SharedString::from(format!("settings-heading-extension-{extension}")),
-                    &extension,
-                )
-                    .debug_selector(move || format!("settings-heading-extension-{extension}"))
+                Form::new(&self.layout_style())
+                    .section_heading(
+                        runtime::SharedString::from(format!(
+                            "settings-heading-extension-{extension}"
+                        )),
+                        &extension,
+                    )
+                    .test_selector(move || format!("settings-heading-extension-{extension}"))
                     .into_any_element()
             }
             Item::ExtensionShortcut(index) => keyboard::extension_row(self, index, cx),
-            Item::Empty => div()
-                .w_full()
-                .debug_selector(|| "settings-empty".into())
+            Item::Empty => Stack::block(&self.layout_style())
+                .width(Length::FULL)
+                .test_selector(|| "settings-empty".into())
                 .child({
                     let empty = tr!("No settings found. Try another search.");
-                    muxy_ui::accessibility::announced(
-                        self.note(&empty, false).id("settings-empty"),
-                        empty,
-                        false,
-                    )
+                    self.note(&empty, false)
+                        .id("settings-empty")
+                        .label(empty)
+                        .live_region(LiveRegion::Polite)
                 })
                 .into_any_element(),
-            Item::Footer => self.note(
+            Item::Footer => self
+                .note(
                     &if self.category == Category::Commands {
                         tr!("Use Save to keep command edits. Shortcut changes apply immediately.")
                     } else {

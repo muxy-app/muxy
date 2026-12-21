@@ -1,9 +1,9 @@
 use super::*;
 use crate::model::agent_sessions::Entry;
-use gpui::ListOffset;
 use muxy_app_core::agent_sessions::Catalog;
+use muxy_ui::ListOffset;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn refresh_keeps_selection_and_scroll_while_changed_files_wait_for_a_batch(
     cx: &mut TestAppContext,
 ) {
@@ -64,4 +64,57 @@ fn refresh_keeps_selection_and_scroll_while_changed_files_wait_for_a_batch(
             assert_eq!(offset.offset_in_item, px(7.0));
         }
     });
+}
+
+#[test]
+fn shrinking_and_restoring_session_rows_preserves_the_scroll_offset() {
+    use muxy_app_core::settings::InterfaceSize;
+
+    let mut app = TestAppContext::single();
+    let directory = tempfile::tempdir().expect("directory");
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, &mut app);
+    let list = view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        let fixture = session(model, directory.path());
+        model.agent_sessions.listing.sessions = (0..80)
+            .map(|index| Session {
+                id: format!("session-{index}"),
+                ..fixture.clone()
+            })
+            .collect();
+        model.filter_agent_sessions(cx);
+        model.agent_sessions.list.state.clone()
+    });
+    let resize = |size, cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            model.appearance.interface_size = size;
+            model.refresh_theme(cx);
+        });
+        redraw(cx);
+    };
+    let row = 2;
+    let height = || {
+        list.bounds_for_item(row)
+            .expect("measured session")
+            .size
+            .height
+    };
+    resize(InterfaceSize::Regular, cx);
+    let regular = height();
+    resize(InterfaceSize::Huge, cx);
+    let huge = height();
+    assert!(huge > regular);
+    let offset = ListOffset {
+        item_ix: row,
+        offset_in_item: (huge + regular) / 2.0,
+    };
+    list.scroll_to(offset);
+    redraw(cx);
+    assert_eq!(list.logical_scroll_top(), offset);
+    resize(InterfaceSize::Regular, cx);
+    assert!(height() < offset.offset_in_item);
+    resize(InterfaceSize::Huge, cx);
+    assert_eq!(list.logical_scroll_top(), offset);
+    app.quit();
 }

@@ -4,7 +4,6 @@ use crate::model::agents_panel::{
     AgentStatus, Entry, EntryKey, Placement, RunningAgent, starts_project_group,
 };
 use crate::model::webviews::panel_sessions::SavedPanel;
-use gpui::Modifiers;
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelDock, AgentsPanelGrouping, AgentsPanelIcon,
 };
@@ -12,6 +11,7 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{
     ActivityEvent, ActivityKind, ActivitySnapshot, AgentActivity, AgentProvider, AgentState,
 };
+use muxy_ui::runtime::{self, Modifiers};
 
 struct Fixture {
     root: ProjectId,
@@ -103,7 +103,7 @@ fn agents(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext,
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, home_pane] = fixture.panes;
@@ -201,7 +201,7 @@ fn the_panel_lists_each_shown_session_once_grouped_by_project(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
     cx: &mut TestAppContext,
 ) {
@@ -266,7 +266,7 @@ fn a_collapsed_project_folds_its_agents_into_one_heading_with_their_counts(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update_in(cx, |model, window, cx| {
@@ -292,7 +292,7 @@ fn a_heading_that_could_not_be_saved_unfolded_stays_selected(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -328,7 +328,7 @@ fn clicking_a_heading_folds_it_and_returns_focus_to_the_pane(cx: &mut TestAppCon
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, worktree_pane, home_pane] = fixture.panes;
@@ -411,7 +411,7 @@ fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_active_card_prefers_the_focused_session_in_a_split_tab(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -440,7 +440,7 @@ fn the_active_card_prefers_the_focused_session_in_a_split_tab(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_active_card_follows_a_mirrored_session_from_another_tab(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -473,7 +473,7 @@ fn the_active_card_follows_a_mirrored_session_from_another_tab(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
     cx: &mut TestAppContext,
 ) {
@@ -538,7 +538,7 @@ fn the_shortcut_shows_and_focuses_then_hides_and_keys_open_only_live_panes(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -568,7 +568,7 @@ fn an_auto_hiding_sidebar_docks_the_panel_and_the_shortcut_reveals_it(cx: &mut T
     }));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -640,7 +640,7 @@ fn a_collapsed_sidebar_opens_the_panel_as_a_popup_that_escape_closes(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut TestAppContext) {
     use muxy_app_core::settings::ComposerPresentation;
     use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition};
@@ -710,7 +710,7 @@ fn right_agents_share_the_panel_host_without_losing_the_composer_draft(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn appearance_merges_keep_the_panel_host_in_sync_with_another_windows_dock_choice(
     cx: &mut TestAppContext,
 ) {
@@ -736,7 +736,7 @@ fn appearance_merges_keep_the_panel_host_in_sync_with_another_windows_dock_choic
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     cx.simulate_resize(size(px(500.0), px(400.0)));
@@ -757,9 +757,9 @@ fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext)
         );
         model.appearance.agents_panel_frame = Some([2000.0, -50.0, 5000.0, 10.0]);
 
-        let origin = gpui::point(px(100.0), px(100.0));
+        let origin = runtime::point(px(100.0), px(100.0));
         model.begin_agents_panel_drag(None, origin, window, cx);
-        model.move_agents_panel_drag(gpui::point(px(-900.0), px(900.0)), window, cx);
+        model.move_agents_panel_drag(runtime::point(px(-900.0), px(900.0)), window, cx);
         model.finish_agents_panel_drag(cx);
         let [x, y, _, height] = model.agents_panel_frame(window.viewport_size());
         assert!(x.abs() < 0.01, "dragged past the left edge, it stops there");
@@ -777,28 +777,37 @@ fn a_saved_floating_frame_stays_inside_a_smaller_window(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update_in(cx, |model, window, cx| {
         model.set_agents_panel_detached(true, window, cx);
         model.appearance.agents_panel_frame = Some([100.0, 100.0, 300.0, 300.0]);
     });
-    let drag =
-        |selector: &'static str, by: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext| {
-            redraw(cx);
-            let bounds = cx.debug_bounds(selector).expect(selector);
-            let start = bounds.center();
-            cx.simulate_mouse_down(start, gpui::MouseButton::Left, Modifiers::none());
-            cx.simulate_mouse_move(start + by, Some(gpui::MouseButton::Left), Modifiers::none());
-            cx.simulate_mouse_up(start + by, gpui::MouseButton::Left, Modifiers::none());
-            cx.run_until_parked();
-        };
+    let drag = |selector: &'static str,
+                by: runtime::Point<runtime::Pixels>,
+                cx: &mut VisualTestContext| {
+        redraw(cx);
+        let bounds = cx.debug_bounds(selector).expect(selector);
+        let start = bounds.center();
+        cx.simulate_mouse_down(start, runtime::MouseButton::Left, Modifiers::none());
+        cx.simulate_mouse_move(
+            start + by,
+            Some(runtime::MouseButton::Left),
+            Modifiers::none(),
+        );
+        cx.simulate_mouse_up(start + by, runtime::MouseButton::Left, Modifiers::none());
+        cx.run_until_parked();
+    };
     let frame = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| model.settings.appearance.agents_panel_frame)
             .expect("saved frame")
     };
-    drag("agents-panel-resize", gpui::point(px(80.0), px(40.0)), cx);
+    drag(
+        "agents-panel-resize",
+        runtime::point(px(80.0), px(40.0)),
+        cx,
+    );
     let [x, y, width, height] = frame(&view, cx);
     assert!(
         (x - 100.0).abs() < 0.5 && (y - 100.0).abs() < 0.5,
@@ -808,7 +817,11 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
         (width - 380.0).abs() < 0.5 && (height - 340.0).abs() < 0.5,
         "the corner resizes: {width}x{height}"
     );
-    drag("agents-panel-header", gpui::point(px(50.0), px(20.0)), cx);
+    drag(
+        "agents-panel-header",
+        runtime::point(px(50.0), px(20.0)),
+        cx,
+    );
     let [x, y, width, _] = frame(&view, cx);
     assert!(
         (x - 150.0).abs() < 0.5 && (y - 120.0).abs() < 0.5,
@@ -817,7 +830,7 @@ fn the_floating_panel_moves_by_its_header_and_resizes_by_its_corner(cx: &mut Tes
     assert!((width - 380.0).abs() < 0.5, "moving keeps the size");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -863,7 +876,7 @@ fn normal_rows_add_a_details_line_and_compact_rows_fit_on_one(cx: &mut TestAppCo
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext) {
     let (view, cx, _fixture) = agents(cx);
     let local = ServerId::local();
@@ -948,7 +961,7 @@ fn every_row_option_lays_out_the_same_at_either_density(cx: &mut TestAppContext)
     assert_eq!(glyphs[0], glyphs[1], "status glyphs keep one size");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -974,7 +987,7 @@ fn a_compact_row_shows_only_its_icon(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [_, _, _, home_pane] = fixture.panes;
@@ -1010,7 +1023,7 @@ fn an_idle_agents_time_sits_as_far_right_as_a_glyph(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -1045,7 +1058,7 @@ fn rows_sit_under_their_project_heading_with_status_on_the_right(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, _, _, home_pane] = fixture.panes;
@@ -1061,7 +1074,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
         .debug_bounds(format!("agents-panel-row-{home}").leak())
         .expect("row")
         .center();
-    cx.simulate_mouse_down(row, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_down(row, runtime::MouseButton::Left, Modifiers::none());
     view.read_with(cx, |model, _| {
         let entries = model.agents_panel_entries();
         assert_eq!(
@@ -1070,7 +1083,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
             "the pressed row lights up, not the active agent"
         );
     });
-    cx.simulate_mouse_up(row, gpui::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(row, runtime::MouseButton::Left, Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(model.active_pane(), Some(home_pane));
@@ -1081,7 +1094,7 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let local = ServerId::local();
@@ -1152,7 +1165,7 @@ fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
     assert_eq!(order(&view, cx), before, "reading the finish moves nothing");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn worktree_rows_expose_their_own_agent_counts(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {
@@ -1259,7 +1272,7 @@ fn show_tab(view: &Entity<AppModel>, cx: &mut VisualTestContext, shown: &str) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn background_tabs_join_their_host_in_tab_bar_order(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let [root_pane, ..] = fixture.panes;
@@ -1308,7 +1321,7 @@ fn background_tabs_join_their_host_in_tab_bar_order(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn background_tabs_open_with_the_input_or_command_their_server_gives(cx: &mut TestAppContext) {
     use crate::boot::Work;
     use crate::model::agents_panel::hidden_key;
@@ -1405,7 +1418,7 @@ fn background_tabs_open_with_the_input_or_command_their_server_gives(cx: &mut Te
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_switch_from_another_project_waits_for_the_host_and_is_rechecked(cx: &mut TestAppContext) {
     use crate::boot::Work;
     use crate::model::agents_panel::hidden_key;
@@ -1488,4 +1501,42 @@ fn background_tab_keys_are_scoped_to_their_agent_and_project() {
         key(AgentProvider::OpenCode, one),
         key(AgentProvider::OpenCode, one)
     );
+}
+
+#[test]
+fn releasing_the_scrollbar_preserves_a_same_frame_keyboard_selection() {
+    let mut app = TestAppContext::single();
+    let (view, cx, _fixture) = agents(&mut app);
+    view.update_in(cx, |model, window, cx| {
+        model.appearance.sidebar_expanded = true;
+        model.appearance.agents_panel_docked_height = Some(140.0);
+        model.appearance.agents_panel_grouped = true;
+        model.appearance.agents_panel_grouping = AgentsPanelGrouping::Agents;
+        model.appearance.agents_panel_visible = true;
+        model.focus_agents_panel(window, cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let target = view.update_in(cx, |model, window, cx| {
+        let entries = model.agents_panel_entries();
+        let last = entries.len() - 1;
+        model.agents_panel.selected = Some(entries[last - 1].key());
+        let target = last
+            + (0..=last)
+                .filter(|index| starts_project_group(&entries, *index))
+                .count();
+        assert!(model.agents_panel.scroll.bottom_item() < target);
+        let pointer = model.agents_panel.scroll.bounds().origin;
+        model.begin_agents_panel_scroll_drag(pointer.y, 1.0, cx);
+        model.move_agents_selection(1, cx);
+        assert_eq!(model.agents_panel.selected, Some(entries[last].key()));
+        model.move_agents_panel_drag(pointer, window, cx);
+        model.finish_agents_panel_drag(cx);
+        target
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agents_panel.scroll.bottom_item(), target);
+    });
+    app.quit();
 }

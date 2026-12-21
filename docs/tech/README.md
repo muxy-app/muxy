@@ -5,7 +5,7 @@ How the [product](../product/README.md) is built.
 ```mermaid
 flowchart LR
     subgraph APPS["Apps · one shared client library"]
-        DESKTOP["muxy-app<br/>desktop · Rust + GPUI"]
+        DESKTOP["muxy-app<br/>desktop · muxy-ui on GPUI"]
         TUI["muxy<br/>CLI and terminal UI · Ratatui"]
         PHONE["Phone apps<br/>muxy-mobile SDK"]
     end

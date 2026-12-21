@@ -1,12 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
-};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::{Length, Sides, Stack};
 
 use std::collections::HashMap;
 
 use muxy_app_core::TabWindowId;
-use muxy_ui::drag::{Pointer, drag_tracker};
+use muxy_ui::drag::Pointer;
 
 use crate::model::AppModel;
 
@@ -24,14 +22,14 @@ pub(crate) fn layer(
         );
     let cursor = model.floating.drag.as_ref().map(|(_, drag)| {
         if drag.is_resize() {
-            gpui::CursorStyle::Arrow
+            runtime::CursorStyle::Arrow
         } else {
-            gpui::CursorStyle::ClosedHand
+            runtime::CursorStyle::ClosedHand
         }
     });
-    div()
+    Stack::block(&model.style())
         .absolute()
-        .inset_0()
+        .inset(Sides::ALL, Length::ZERO)
         .children(members.iter().filter_map(|id| {
             if id.as_str() == crate::model::agents_panel::PANEL {
                 super::agents_panel::floating(model, window, cx)
@@ -46,15 +44,26 @@ pub(crate) fn layer(
         .children(super::floating_tab::minimized(model, window, cx))
         .when(dragging, |layer| {
             layer.child(
-                div()
+                Stack::block(&model.style())
                     .id("floating-drag-cover")
                     .absolute()
-                    .inset_0()
-                    .occlude()
-                    .when_some(cursor, Styled::cursor),
+                    .inset(Sides::ALL, Length::ZERO)
+                    .occlude(true)
+                    .when_some(cursor, Stack::cursor),
             )
         })
-        .child(drag_tracker(cx.processor(AppModel::floating_pointer)))
+        .move_drag(
+            {
+                let owner = cx.weak_entity();
+                move |window, cx| {
+                    owner.upgrade().is_some_and(|entity| {
+                        let model = entity.read(cx);
+                        model.window.window_id() == window && model.floating.drag.is_some()
+                    })
+                }
+            },
+            cx.processor(AppModel::floating_pointer),
+        )
         .into_any_element()
 }
 

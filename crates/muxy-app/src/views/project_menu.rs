@@ -1,11 +1,10 @@
-use gpui::{AsyncApp, Context};
 use muxy_app_core::{AppState, Project, ProjectId, ProjectStatus, WorkspaceId};
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use muxy_ui::runtime::{AsyncApp, Context};
 
 use super::menu::{Command, Item, color_items};
 use super::project_editor::Field;
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, git::Repository};
 
 pub(crate) fn items(
@@ -286,9 +285,9 @@ async fn prompt(
     cx: &mut AsyncApp,
 ) -> Result<ConfirmationResponse, String> {
     let question = Question::Confirm {
-        title: &muxy_ui::l10n::translate(title),
+        title: &translate(title),
         message: &message,
-        confirm: &muxy_ui::l10n::translate(action),
+        confirm: &translate(action),
         checkbox: None,
     };
     let answer = ask(parent, question, cx)

@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_core::capability::{Capability, Feature};
+use muxy_ui::runtime::{Entity, TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 
 use crate::model::AppModel;
@@ -58,7 +58,7 @@ fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<Stri
     model.read_with(cx, |model, _| model.extensions.events.sent.take())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, cx) = launch(boot, cx);

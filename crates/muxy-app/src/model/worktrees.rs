@@ -1,7 +1,6 @@
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 
-use gpui::Context;
 use muxy_app_core::settings::WorktreeLocation;
 use muxy_app_core::{Project, ProjectStatus, ServerId};
 use muxy_client::{Client, ClientError};
@@ -9,10 +8,11 @@ use muxy_protocol::{
     GitAction, GitRequest, GitWorktree, OperationId, ProjectId, ServerPath, WorktreeAction,
     WorktreeIntent,
 };
+use muxy_ui::runtime::Context;
 use muxy_ui::task::then;
-use muxy_ui::tr;
 
 use super::{AppModel, Work, git::Repository};
+use crate::l10n::tr;
 
 pub(crate) struct Creation {
     pub(crate) parent: ProjectId,

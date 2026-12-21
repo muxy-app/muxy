@@ -8,7 +8,7 @@ fn custom(command: &str) -> ServerFields {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn custom_probes_and_installation_use_the_same_target_without_app_credentials(
     cx: &mut TestAppContext,
 ) {
@@ -106,7 +106,7 @@ fn global_proxy() -> muxy_app_core::settings::ProxySettings {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppContext) {
     let mut entry = ServerEntry::new("devbox".into(), String::new());
     entry.ssh_command = Some("ssh dev@box".into());
@@ -152,7 +152,7 @@ fn a_saved_plain_ssh_command_connects_without_opening_a_tab(cx: &mut TestAppCont
     assert!(batch_connection(&direct) > generation);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn changing_the_proxy_does_not_interrupt_a_remote_stop(cx: &mut TestAppContext) {
     let mut entry = ServerEntry::new("devbox".into(), String::new());
     entry.ssh_command = Some("ssh dev@box".into());
@@ -190,7 +190,7 @@ fn changing_the_proxy_does_not_interrupt_a_remote_stop(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_version_probe_reuses_the_ssh_target_that_reached_the_server(cx: &mut TestAppContext) {
     let saved = "ssh dev@box";
     let mut entry = ServerEntry::new("devbox".into(), String::new());
@@ -233,7 +233,7 @@ fn a_version_probe_reuses_the_ssh_target_that_reached_the_server(cx: &mut TestAp
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     cx: &mut TestAppContext,
 ) {
@@ -289,7 +289,7 @@ fn editing_a_custom_command_restarts_only_its_worker_and_keeps_its_projects(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut TestAppContext) {
     let (boot, _, _) = boot_with(vec![]);
     let path = boot.state_path.with_file_name("settings.toml");
@@ -316,7 +316,7 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     assert_eq!(edited.ssh, "");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn palette_matches_server_menu_and_connect_preserves_a_retry(cx: &mut TestAppContext) {
     use crate::views::menu::Command;
     use crate::views::remote_servers::server_commands;

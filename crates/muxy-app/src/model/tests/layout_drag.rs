@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{Bounds, MouseButton, Point, point};
 use muxy_app_core::Direction;
+use muxy_ui::runtime::{self, Bounds, MouseButton, Point, point};
 
 mod docking;
 mod feedback;
@@ -22,8 +22,8 @@ fn state() -> (AppState, [TabId; 2], [PaneId; 4]) {
     (state, [a, b], [first, second, third, fourth])
 }
 
-fn press(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, command: bool) {
-    cx.simulate_event(gpui::MouseDownEvent {
+fn press(cx: &mut VisualTestContext, position: Point<runtime::Pixels>, command: bool) {
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
         button: MouseButton::Left,
         click_count: 1,
@@ -36,8 +36,8 @@ fn press(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, command: boo
     cx.run_until_parked();
 }
 
-fn pointer(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, pressed: bool) {
-    cx.simulate_event(gpui::MouseMoveEvent {
+fn pointer(cx: &mut VisualTestContext, position: Point<runtime::Pixels>, pressed: bool) {
+    cx.simulate_event(runtime::MouseMoveEvent {
         position,
         pressed_button: pressed.then_some(MouseButton::Left),
         ..Default::default()
@@ -45,8 +45,8 @@ fn pointer(cx: &mut VisualTestContext, position: Point<gpui::Pixels>, pressed: b
     cx.run_until_parked();
 }
 
-fn release(cx: &mut VisualTestContext, position: Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseUpEvent {
+fn release(cx: &mut VisualTestContext, position: Point<runtime::Pixels>) {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
         button: MouseButton::Left,
         click_count: 1,
@@ -59,13 +59,13 @@ fn pane_bounds(
     view: &Entity<AppModel>,
     pane: PaneId,
     cx: &mut VisualTestContext,
-) -> Bounds<gpui::Pixels> {
+) -> Bounds<runtime::Pixels> {
     view.read_with(cx, |model, _| assert!(model.grids.contains_key(&pane)));
     cx.debug_bounds(format!("pane-{pane}").leak())
         .expect("pane bounds")
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut TestAppContext) {
     let (mut state, _, [_, b, _, _]) = state();
     state
@@ -90,7 +90,7 @@ fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_pressing_a_toast_over_a_pane_does_not_start_a_pane_drag(cx: &mut TestAppContext) {
     let (state, _, [_, b, _, _]) = state();
     let (boot, _requests) = stub_boot(state);

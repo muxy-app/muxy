@@ -1,16 +1,15 @@
 use std::time::{Duration, SystemTime};
 
-use gpui::{Context, SharedString, Window};
 use muxy_app_core::extensions::{
     AuditEntry, Choice, Consent, Gate, Request, Rule, TRUSTED, timestamp,
 };
 use muxy_ui::dialog::ConsentResponse;
-use muxy_ui::l10n::{tr_key, translate};
+use muxy_ui::runtime::{self, Context, SharedString, Window};
 use muxy_ui::task::after;
-use muxy_ui::tr;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};
+use crate::l10n::{tr, tr_key, translate};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(60);
 const PROMPTS_PER_EXTENSION: usize = 5;
@@ -38,7 +37,7 @@ impl Waiting {
         &self.call().owner
     }
 
-    pub(super) fn fail(self, error: &str, cx: &mut gpui::App) {
+    pub(super) fn fail(self, error: &str, cx: &mut runtime::App) {
         match self {
             Self::Consent { call, .. } | Self::Dialog(call) => {
                 call.reply.send(Err(error.into()), cx);
@@ -224,7 +223,7 @@ impl AppModel {
         self.extensions.logs.audit(&self.extensions.audit, entry);
     }
 
-    pub(super) fn fail_waiting(&self, waiting: Waiting, error: &str, cx: &mut gpui::App) {
+    pub(super) fn fail_waiting(&self, waiting: Waiting, error: &str, cx: &mut runtime::App) {
         if let Waiting::Consent { call, request, .. } = &waiting {
             self.audit(call, request, "deny", None, Some("cancelled"));
         }
@@ -374,10 +373,7 @@ impl AppModel {
             &tr!("Allow %@?", &call.owner),
             &message,
             &block_label(request.gate),
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &self.style(),
             move |response| {
                 let _ = sender.try_send(response);
             },
@@ -414,22 +410,13 @@ impl AppModel {
             style: "critical".into(),
             ..muxy_ui::dialog::DialogOptions::default()
         };
-        let sheet = muxy_ui::dialog::present(
-            window,
-            cx,
-            options,
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-            move |label| {
-                let _ = sender.try_send(if label.as_deref() == Some(allow.as_ref()) {
-                    ConsentResponse::Trust
-                } else {
-                    ConsentResponse::Cancel
-                });
-            },
-        );
+        let sheet = muxy_ui::dialog::present(window, cx, options, &self.style(), move |label| {
+            let _ = sender.try_send(if label.as_deref() == Some(allow.as_ref()) {
+                ConsentResponse::Trust
+            } else {
+                ConsentResponse::Cancel
+            });
+        });
         match sheet {
             Ok(sheet) => {
                 self.extensions.sheet = Some(Sheet::new(id, &call.owner, false, Box::new(sheet)));
@@ -609,10 +596,7 @@ impl AppModel {
             dialog_options(&call.verb, &call.args).map_or_else(
                 |error| Err(std::io::Error::other(error)),
                 |options| {
-                    let style = muxy_ui::controls::Style {
-                        theme: &self.theme,
-                        metrics: &self.metrics,
-                    };
+                    let style = &self.style();
                     muxy_ui::dialog::present(window, cx, options, style, move |value| {
                         let _ = sender.try_send(Ok(value));
                     })
@@ -761,11 +745,11 @@ fn reported(label: String) -> String {
         .map_or(label, str::to_owned)
 }
 
-fn dialog_result(verb: &str, args: &Value, value: Option<String>, cx: &mut gpui::App) -> Value {
+fn dialog_result(verb: &str, args: &Value, value: Option<String>, cx: &mut runtime::App) -> Value {
     match verb {
         "dialog.alert" => {
             if value.as_deref() == Some(tr!("Copy").as_ref()) {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                     args["message"].as_str().unwrap_or("").to_owned(),
                 ));
             }

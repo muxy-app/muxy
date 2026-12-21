@@ -1,4 +1,4 @@
-use gpui::Context;
+use muxy_ui::runtime::{self, Context};
 use muxy_ui::task::every;
 
 use super::AppModel;
@@ -16,7 +16,7 @@ impl AppModel {
         .detach();
     }
 
-    fn trace_state(&self, cx: &gpui::App) {
+    fn trace_state(&self, cx: &runtime::App) {
         event(
             "model.state",
             format_args!(

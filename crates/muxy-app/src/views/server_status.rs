@@ -1,15 +1,15 @@
-use gpui::{
-    AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, canvas, div, px,
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    AnyElement, Color, Context, FontWeight, IntoElement, MouseButton, Role, SharedString, Window,
+    px,
 };
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, h_flex};
-use muxy_ui::controls::{self, Style};
-use muxy_ui::l10n::translate;
-use muxy_ui::popover;
-use muxy_ui::tr;
+use muxy_ui::{
+    Align, BorderWidth, Cursor, Justify, Length, Measure, Paint, Sides, Space, Stack, TextStyle,
+    accessibility, controls,
+};
 
 use super::overlays::{Mark, OverlayView, Placement};
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ServerStatus};
 
 pub(crate) struct ServerPopover;
@@ -34,7 +34,7 @@ impl OverlayView for ServerPopover {
     }
 }
 
-fn status_color(status: ServerStatus, model: &AppModel) -> Hsla {
+fn status_color(status: ServerStatus, model: &AppModel) -> Color {
     super::remote_servers::status_tone(
         status,
         model.server_error(model.status_server()).is_some(),
@@ -52,56 +52,51 @@ fn control_text(remote: Option<&str>, status: ServerStatus) -> SharedString {
 }
 
 pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let m = model.metrics;
-    let theme = &model.theme;
     let status = model.server_status();
     let anchor = model.server_anchor();
     let server = model.status_server();
     let remote = (!server.is_local()).then(|| model.server_label(server));
     let text = control_text(remote.as_deref(), status);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id("project-server-status")
         .role(Role::Button)
         .accessibility_id("project-connection-status")
-        .aria_label(text.clone())
-        .debug_selector(|| "project-connection-status".into())
+        .label(text.clone())
+        .test_selector(|| "project-connection-status".into())
         .relative()
-        .flex_none()
-        .h_full()
-        .gap(m.spacing3())
-        .pl(m.spacing4())
-        .border_l_1()
-        .border_color(theme.border)
-        .text_color(theme.fg_muted)
-        .cursor_pointer()
-        .hover(|style| style.text_color(theme.fg))
-        .focus(|style| style.bg(theme.hover))
-        .button_interaction(
-            cx.listener(|model, _, window, cx| model.toggle_server_popover(window, cx)),
-        )
+        .fixed()
+        .height(Length::FULL)
+        .gap(Space::S3)
+        .padding_on(Sides::LEFT, Space::S4)
+        .border_width(Sides::LEFT, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .text_paint(Paint::FgMuted)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.text_paint(Paint::Fg))
+        .focused(|style| style.background(Paint::Hover))
+        .on_activate(cx.listener(|model, _, window, cx| model.toggle_server_popover(window, cx)))
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| {
+                anchor.set(Some(bounds));
+            })
+            .into_element()
+            .inset(Sides::ALL, Length::auto())
+            .fill(),
         )
         .child(super::remote_servers::dot(
             status_color(status, model),
             model,
         ))
         .child(
-            div()
-                .text_size(m.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
+            Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                 .child(text),
         )
 }
 
 fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
-    let theme = &model.theme;
     let status = model.server_status();
     let server = model.status_server();
     let label = model.server_label(server);
@@ -120,20 +115,19 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-    let content = popover::body(m)
+    let content = Popover::new(&model.style()).body()
         .child(
-            div()
-                .flex()
-                .justify_between()
-                .gap(m.spacing6())
+            Stack::new(&model.style())
+                .justify(Justify::SpaceBetween)
+                .gap(Space::S6)
                 .child(
-                    div()
-                        .debug_selector(|| "server-popover-name".into())
+                    Stack::block(&model.style())
+                        .test_selector(|| "server-popover-name".into())
                         .child(accessibility::label("server-popover-name", label.clone())),
                 )
                 .child(
-                    div()
-                        .text_color(status_color(status, model))
+                    Stack::block(&model.style())
+                        .text_paint(status_color(status, model))
                         .child(accessibility::label(
                             "server-popover-status",
                             translate(status.label()),
@@ -141,86 +135,83 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 ),
         )
         .children(version.map(|version| {
-            div()
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label(
                     "server-popover-version",
                     tr!("Muxy %@", version),
                 ))
         }))
         .children(error.map(|error| {
-            div()
-                .debug_selector(|| "server-popover-error".into())
-                .text_color(theme.danger)
+            Stack::block(&model.style())
+                .test_selector(|| "server-popover-error".into())
+                .text_paint(Paint::Danger)
                 .child(accessibility::label("server-popover-error", error))
         }))
         .children(note.map(|(note, color)| {
-            div()
-                .text_color(color)
+            Stack::block(&model.style())
+                .text_paint(color)
                 .child(accessibility::label("server-popover-update", note))
         }))
         .child(
-            div()
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label("server-popover-warning", if server.is_local() {
                     tr!("Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients.")
                 } else {
                     tr!("Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.", &label)
                 })),
         );
-    let panel = popover::surface(theme, m)
-        .id("server-popover")
+    let panel = Popover::new(&model.style())
+        .scroll("server-popover")
         .role(Role::Dialog)
         .accessibility_id("server-popover")
-        .aria_label(tr!("Server"))
-        .debug_selector(|| "server-popover".into())
-        .key_context("Menu")
+        .label(tr!("Server"))
+        .test_selector(|| "server-popover".into())
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .w(width)
-        .max_h((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
-        .overflow_y_scroll()
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .width(width)
+        .max_height((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
         .child(
-            popover::header(theme, m)
-                .justify_between()
+            Popover::new(&model.style())
+                .header()
+                .justify(Justify::SpaceBetween)
                 .child(tr!("Server"))
-                .child(controls::button(
-                    Style { theme, metrics: &m },
-                    "close-server-status",
-                    controls::Button::secondary(&tr!("Close")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                )),
+                .child(
+                    controls::Button::new(
+                        &model.style(),
+                        "settings-button-close-server-status",
+                        &tr!("Close"),
+                    )
+                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+                ),
         )
         .child(content);
     panel.child(actions(model, cx)).into_any_element()
 }
 
 fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let status = model.server_status();
-    let mut actions = popover::footer(theme, m);
+    let mut actions = Popover::new(style).footer();
     if matches!(
         status,
         ServerStatus::Disconnected | ServerStatus::Connecting
     ) {
         actions = actions.child(
-            controls::button(
-                Style { theme, metrics: &m },
-                "connect-server",
-                controls::Button::secondary(&tr!("Connect"))
-                    .enabled(model.server_connect_enabled()),
-                cx.listener(|model, _, _, cx| {
+            controls::Button::new(style, "settings-button-connect-server", &tr!("Connect"))
+                .enabled(model.server_connect_enabled())
+                .on_activate(cx.listener(|model, _, _, cx| {
                     if model.server_connect_enabled() {
                         model.connect_server(model.status_server(), cx);
                         cx.notify();
                     }
-                }),
-            )
-            .debug_selector(|| "connect-server".into()),
+                }))
+                .test_selector(|| "connect-server".into()),
         );
     } else {
         let updatable = model
@@ -230,19 +221,15 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
             .is_some_and(super::remote_servers::can_update);
         if updatable {
             actions = actions.child(
-                controls::button(
-                    Style { theme, metrics: &m },
-                    "update-project-server",
-                    controls::Button::secondary(&tr!("Update Muxy…")),
-                    cx.listener(|model, _, window, cx| {
-                        model.confirm_update_server(
-                            model.status_server(),
-                            window.window_handle(),
-                            cx,
-                        );
-                    }),
+                controls::Button::new(
+                    style,
+                    "settings-button-update-project-server",
+                    &tr!("Update Muxy…"),
                 )
-                .debug_selector(|| "update-project-server".into()),
+                .on_activate(cx.listener(|model, _, window, cx| {
+                    model.confirm_update_server(model.status_server(), window.window_handle(), cx);
+                }))
+                .test_selector(|| "update-project-server".into()),
             );
         }
         let restartable = model.restartable(model.status_server());
@@ -254,20 +241,17 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
         .filter(|(restart, ..)| restartable || !restart)
         {
             actions = actions.child(
-                controls::button(
-                    Style { theme, metrics: &m },
-                    id,
-                    controls::Button::secondary(&label).enabled(model.server_control_enabled()),
-                    cx.listener(move |model, _, window, cx| {
+                controls::Button::new(style, format!("settings-button-{id}"), &label)
+                    .enabled(model.server_control_enabled())
+                    .on_activate(cx.listener(move |model, _, window, cx| {
                         model.confirm_server_control(
                             model.status_server(),
                             restart,
                             window.window_handle(),
                             cx,
                         );
-                    }),
-                )
-                .debug_selector(move || id.into()),
+                    }))
+                    .test_selector(move || id.into()),
             );
         }
     }

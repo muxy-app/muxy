@@ -3,6 +3,7 @@
 use super::*;
 use crate::model::banners::BannerKind;
 use crate::model::preferences::Change;
+use muxy_ui::runtime;
 
 fn settings_view(model: &AppModel) -> Entity<crate::views::settings::SettingsView> {
     model
@@ -48,7 +49,7 @@ fn select_terminal(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state
@@ -115,7 +116,7 @@ fn settings_reuses_its_tab_without_opening_windows_or_stealing_focus(cx: &mut Te
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state
@@ -167,7 +168,7 @@ fn quick_terminal_settings_and_pickers_use_the_workspace_tab(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn restored_settings_tab_renders_and_accepts_shortcuts(cx: &mut TestAppContext) {
     let (_, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
@@ -201,7 +202,7 @@ fn settings_holds_focus(model: &Entity<AppModel>, cx: &mut VisualTestContext) ->
     cx.update(|window, cx| view.read(cx).focus.contains_focused(window, cx))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     assert!(cx.debug_bounds("settings-view").is_some());
@@ -223,7 +224,7 @@ fn tab_stays_inside_settings_in_both_directions(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_takes_the_keyboard_back_when_the_focused_control_goes_away(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-field-width");
@@ -240,20 +241,20 @@ fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
         cx.on_action(move |_: &crate::views::titlebar::BeginWindowMove, _| flag.set(true));
     });
     let strip = cx.debug_bounds("tab-strip").expect("tab strip");
-    let position = gpui::point(
+    let position = runtime::point(
         strip.origin.x + strip.size.width - px(700.0),
         strip.origin.y + px(16.0),
     );
-    cx.simulate_event(gpui::MouseDownEvent {
+    cx.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
     cx.run_until_parked();
-    cx.simulate_event(gpui::MouseUpEvent {
+    cx.simulate_event(runtime::MouseUpEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -261,7 +262,7 @@ fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
     !unhandled.get()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_top_bar_moves_the_window_while_settings_is_selected(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     assert!(press_top_bar_reaches_window_move(cx));
@@ -272,7 +273,7 @@ fn the_top_bar_moves_the_window_while_settings_is_selected(cx: &mut TestAppConte
     assert!(settings_holds_focus(&model, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (_, cx) = restored_settings_tab(cx);
     click(cx, "settings-field-width");
@@ -282,7 +283,7 @@ fn clicking_from_one_settings_field_to_another_keeps_the_keyboard(cx: &mut TestA
     assert_ne!(width, height);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, settings) = settings_tab(boot, cx);
@@ -328,7 +329,7 @@ fn settings_fields_save_on_blur_tab_close_and_quit(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copy_on_select_from_search_overrides_the_inherited_value_and_saves(cx: &mut TestAppContext) {
     let (mut boot, _requests) = stub_boot(state_with_project());
     boot.settings.clipboard.copy_on_select = true;
@@ -350,7 +351,7 @@ fn copy_on_select_from_search_overrides_the_inherited_value_and_saves(cx: &mut T
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_preferences_apply_to_live_panes_preserve_zoom_and_reject_invalid_edits(
     cx: &mut TestAppContext,
 ) {
@@ -406,7 +407,7 @@ fn terminal_preferences_apply_to_live_panes_preserve_zoom_and_reject_invalid_edi
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn invalid_queued_server_fields_do_not_stall_later_changes_or_allow_early_connect(
     cx: &mut TestAppContext,
 ) {
@@ -433,7 +434,7 @@ fn invalid_queued_server_fields_do_not_stall_later_changes_or_allow_early_connec
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_slider_previews_without_writing_and_saves_when_settings_close(cx: &mut TestAppContext) {
     use muxy_app_core::settings::TerminalSettings;
     let (boot, _) = stub_boot(AppState::bootstrap().expect("state"));
@@ -445,9 +446,9 @@ fn terminal_slider_previews_without_writing_and_saves_when_settings_close(cx: &m
         .debug_bounds("terminal-slider-font-size")
         .expect("font slider")
         .center();
-    settings.simulate_event(gpui::MouseDownEvent {
+    settings.simulate_event(runtime::MouseDownEvent {
         position,
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -469,7 +470,7 @@ fn terminal_slider_previews_without_writing_and_saves_when_settings_close(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_preview_preserves_concurrent_edits_and_rolls_back_failed_saves(
     cx: &mut TestAppContext,
 ) {
@@ -522,7 +523,7 @@ fn terminal_preview_preserves_concurrent_edits_and_rolls_back_failed_saves(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{NewPaneDirectory, TerminalSettings};
     let mut state = state_with_project();
@@ -584,7 +585,7 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
     cx: &mut TestAppContext,
 ) {
@@ -660,7 +661,7 @@ fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hand_edits_to_terminal_settings_load_when_settings_regains_focus(cx: &mut TestAppContext) {
     use muxy_app_core::settings::TerminalSettings;
     let mut state = state_with_project();
@@ -707,7 +708,7 @@ fn hand_edits_to_terminal_settings_load_when_settings_regains_focus(cx: &mut Tes
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn application_errors_leave_settings_when_dismissed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, settings) = settings_tab(boot, cx);
@@ -749,7 +750,7 @@ fn application_errors_leave_settings_when_dismissed(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn configuration_errors_in_settings_can_be_dismissed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (model, settings) = settings_tab(boot, cx);
@@ -763,7 +764,7 @@ fn configuration_errors_in_settings_can_be_dismissed(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);
@@ -791,7 +792,7 @@ fn a_zoomed_pane_stays_zoomed_through_hiding_and_a_settings_reload(cx: &mut Test
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAppContext) {
     let (model, cx) = restored_settings_tab(cx);
     click(cx, "settings-search");
@@ -833,7 +834,7 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
     let row = cx
         .debug_bounds("picker-row-block_hollow")
         .expect("outline cursor");
-    let point = gpui::point(row.right() - px(8.0), row.center().y);
+    let point = runtime::point(row.right() - px(8.0), row.center().y);
     assert!(!pane.contains(&point), "picker extends beyond its split");
     cx.simulate_click(point, Modifiers::default());
     cx.run_until_parked();
@@ -856,17 +857,17 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_picker_is_clickable_outside_a_narrow_split(cx: &mut TestAppContext) {
     settings_picker_outside_split(Direction::Right, cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_picker_is_clickable_outside_a_short_split(cx: &mut TestAppContext) {
     settings_picker_outside_split(Direction::Down, cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_interface_size_resizes_the_app_live_and_is_saved(cx: &mut TestAppContext) {
     use muxy_app_core::settings::InterfaceSize;
     let mut state = state_with_project();
@@ -912,7 +913,7 @@ fn the_interface_size_resizes_the_app_live_and_is_saved(cx: &mut TestAppContext)
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_interface_size_applies_at_launch(cx: &mut TestAppContext) {
     use muxy_app_core::settings::InterfaceSize;
     let state = AppState::bootstrap().expect("state");
@@ -925,7 +926,7 @@ fn the_interface_size_applies_at_launch(cx: &mut TestAppContext) {
     cx.update(|window, _| assert_eq!(window.rem_size(), px(16.0 * 1.12)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext) {
     let state = AppState::bootstrap().expect("state");
     let (boot, _) = stub_boot(state);
@@ -948,9 +949,9 @@ fn the_size_row_stays_on_screen_when_the_interface_grows(cx: &mut TestAppContext
         row.bottom(),
     );
 
-    cx.simulate_event(gpui::ScrollEvent {
+    cx.simulate_event(runtime::ScrollEvent {
         position: row.center(),
-        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(200.0))),
+        delta: runtime::ScrollDelta::Pixels(runtime::point(px(0.0), px(200.0))),
         ..Default::default()
     });
     cx.run_until_parked();
@@ -985,7 +986,7 @@ fn sidebar_extension_boot() -> (tempfile::TempDir, Boot) {
     (root, boot)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_active_sidebar_row_shows_before_any_extension_provides_one(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("directory");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -999,7 +1000,7 @@ fn the_active_sidebar_row_shows_before_any_extension_provides_one(cx: &mut TestA
     assert!(cx.debug_bounds("settings-dropdown").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn agents_panel_options_show_only_where_they_apply(cx: &mut TestAppContext) {
     use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelGrouping};
     let root = tempfile::tempdir().expect("directory");
@@ -1025,7 +1026,7 @@ fn agents_panel_options_show_only_where_they_apply(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("directory");
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -1044,7 +1045,7 @@ fn project_colors_are_offered_only_beside_agent_icons(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut TestAppContext) {
     let (_root, boot) = sidebar_extension_boot();
     let (model, cx) = settings_tab(boot, cx);
@@ -1073,7 +1074,7 @@ fn an_extension_sidebar_is_listed_chosen_and_falls_back_when_disabled(cx: &mut T
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reloading_applies_settings_changed_on_disk_and_keeps_them_when_invalid(cx: &mut TestAppContext) {
     use muxy_app_core::settings::keys::Profile;
     use muxy_app_core::settings::{NewPaneDirectory, Settings};
@@ -1107,7 +1108,7 @@ fn reloading_applies_settings_changed_on_disk_and_keeps_them_when_invalid(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut TestAppContext) {
     let (boot, _) = stub_boot(AppState::bootstrap().expect("state"));
     let path = boot.state_path.with_file_name("settings.toml");
@@ -1117,18 +1118,18 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
     let row = settings.debug_bounds(selector).expect("line height slider");
     let saved = || std::fs::read_to_string(&path).unwrap_or_default();
     let before = saved();
-    let at = |x: f32| gpui::point(row.origin.x + px(x), row.center().y);
-    settings.simulate_event(gpui::MouseDownEvent {
+    let at = |x: f32| runtime::point(row.origin.x + px(x), row.center().y);
+    settings.simulate_event(runtime::MouseDownEvent {
         position: at(2.0),
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
     settings.run_until_parked();
     for x in [60.0, 120.0, 180.0] {
-        settings.simulate_event(gpui::MouseMoveEvent {
+        settings.simulate_event(runtime::MouseMoveEvent {
             position: at(x),
-            pressed_button: Some(gpui::MouseButton::Left),
+            pressed_button: Some(runtime::MouseButton::Left),
             ..Default::default()
         });
         settings.run_until_parked();
@@ -1139,9 +1140,9 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
         );
         assert_eq!(saved(), before, "saved while dragging");
     }
-    settings.simulate_event(gpui::MouseUpEvent {
+    settings.simulate_event(runtime::MouseUpEvent {
         position: at(180.0),
-        button: gpui::MouseButton::Left,
+        button: runtime::MouseButton::Left,
         click_count: 1,
         ..Default::default()
     });
@@ -1152,7 +1153,7 @@ fn sliders_keep_their_place_while_dragging_and_save_once_on_release(cx: &mut Tes
     assert_eq!(reloaded.composer.line_height, height);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reloading_keeps_a_cli_change_and_an_unsaved_field_of_the_same_section(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, settings) = settings_tab(boot, cx);
@@ -1180,7 +1181,7 @@ fn reloading_keeps_a_cli_change_and_an_unsaved_field_of_the_same_section(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn prompt_settings_persist_and_clear_in_settings_toml(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let path = boot.state_path.with_file_name("settings.toml");
@@ -1275,7 +1276,7 @@ fn prompt_settings_persist_and_clear_in_settings_toml(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let path = boot.state_path.with_file_name("settings.toml");
@@ -1348,7 +1349,7 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_settings_creates_home_when_no_local_projects_exist_and_reuses_existing_local_project(
     cx: &mut TestAppContext,
 ) {

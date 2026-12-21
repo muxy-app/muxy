@@ -1,13 +1,16 @@
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::overlays::{Mark, Overlay, OverlayView};
-use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Point, RenderImage, Styled, Window, canvas, div, img, point, px,
-};
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_desktop_core::logo::load;
-use muxy_ui::components::h_flex;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Color, Context, Entity, FontWeight, IntoElement, Point,
+    RenderImage, Window, point, px,
+};
+use muxy_ui::{
+    Align, BorderWidth, Justify, Length, LiveRegion, Paint, Radius, ScrollInfo, Sides, Space,
+    Stack, TextStyle,
+};
 use std::{
     collections::HashMap,
     io::Cursor,
@@ -15,14 +18,14 @@ use std::{
     sync::Arc,
 };
 
-pub(crate) type Cache = HashMap<ProjectId, (Arc<[u8]>, Arc<gpui::Image>)>;
+pub(crate) type Cache = HashMap<ProjectId, (Arc<[u8]>, Arc<runtime::Image>)>;
 
 pub(crate) struct Cropper {
     project: ProjectId,
     source: image::RgbaImage,
     preview: Entity<PreviewImage>,
     crop: Crop,
-    drag: Option<(Point<gpui::Pixels>, Point<f32>)>,
+    drag: muxy_ui::PanState,
     error: Option<String>,
 }
 
@@ -79,7 +82,7 @@ impl Crop {
     reason = "Source dimensions are bounded to 1024 pixels"
 )]
 impl Cropper {
-    pub(crate) fn new(project: ProjectId, source: image::RgbaImage, cx: &mut gpui::App) -> Self {
+    pub(crate) fn new(project: ProjectId, source: image::RgbaImage, cx: &mut runtime::App) -> Self {
         let crop = Crop {
             width: source.width() as f32,
             height: source.height() as f32,
@@ -101,7 +104,7 @@ impl Cropper {
                 }
             }),
             crop,
-            drag: None,
+            drag: muxy_ui::PanState::default(),
             error: None,
         }
     }
@@ -146,8 +149,8 @@ impl AppModel {
                 project.id,
                 (
                     logo.clone(),
-                    Arc::new(gpui::Image::from_bytes(
-                        gpui::ImageFormat::Png,
+                    Arc::new(runtime::Image::from_bytes(
+                        runtime::ImageFormat::Png,
                         logo.to_vec(),
                     )),
                 ),
@@ -274,7 +277,7 @@ impl AppModel {
 fn prompt(
     directory: Option<&Path>,
     cx: &mut Context<AppModel>,
-) -> gpui::Task<Result<Option<PathBuf>, String>> {
+) -> runtime::Task<Result<Option<PathBuf>, String>> {
     if let Some(directory) = directory {
         let (sender, receiver) = async_channel::bounded(1);
         let dialog =
@@ -290,7 +293,7 @@ fn prompt(
                 .map_err(|error| error.to_string())
         });
     }
-    let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+    let result = cx.prompt_for_paths(runtime::PathPromptOptions {
         files: true,
         directories: false,
         multiple: false,
@@ -306,55 +309,59 @@ fn prompt(
 }
 
 fn preview(
+    style: &muxy_ui::Style,
     cropper: &Cropper,
-    side: gpui::Pixels,
-    radius: gpui::Pixels,
-    background: gpui::Hsla,
-    cx: &gpui::App,
-) -> gpui::Div {
+    side: runtime::Pixels,
+    radius: runtime::Pixels,
+    background: Color,
+    cx: &runtime::App,
+) -> Stack {
     let scale = f32::from(side) * cropper.crop.scale();
     let width = px(cropper.crop.width * scale);
     let height = px(cropper.crop.height * scale);
-    div()
+    Stack::block(style)
         .relative()
-        .flex_none()
+        .fixed()
         .size(side)
-        .overflow_hidden()
+        .clip(true)
         .child(
-            img(cropper.preview.read(cx).image.clone())
+            muxy_ui::Image::bitmap(style, cropper.preview.read(cx).image.clone())
+                .into_element()
                 .absolute()
-                .w(width)
-                .h(height)
+                .width(width)
+                .height(height)
                 .left((side - width) / 2.0 + side * cropper.crop.offset.x)
                 .top((side - height) / 2.0 + side * cropper.crop.offset.y),
         )
-        .child(corner_mask(radius, background))
+        .child(corner_mask(style, radius, background))
 }
 
-fn corner_mask(radius: gpui::Pixels, color: gpui::Hsla) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, (), window, _| {
-            for (origin, sx, sy) in [
-                (bounds.origin, 1.0, 1.0),
-                (point(bounds.right(), bounds.top()), -1.0, 1.0),
-                (point(bounds.right(), bounds.bottom()), -1.0, -1.0),
-                (point(bounds.left(), bounds.bottom()), 1.0, -1.0),
-            ] {
-                let p = |x: f32, y: f32| origin + point(radius * x * sx, radius * y * sy);
-                let mut path = gpui::PathBuilder::fill();
-                path.move_to(p(0.0, 0.0));
-                path.line_to(p(1.0, 0.0));
-                path.cubic_bezier_to(p(0.0, 1.0), p(0.447_715_25, 0.0), p(0.0, 0.447_715_25));
-                path.close();
-                if let Ok(path) = path.build() {
-                    window.paint_path(path, color);
-                }
-            }
-        },
-    )
+fn corner_mask(style: &muxy_ui::Style, radius: runtime::Pixels, color: Color) -> impl IntoElement {
+    use muxy_ui::Segment;
+    muxy_ui::Drawing::new(style, move |bounds, drawing| {
+        for (origin, sx, sy) in [
+            (bounds.origin, 1.0, 1.0),
+            (point(bounds.right(), bounds.top()), -1.0, 1.0),
+            (point(bounds.right(), bounds.bottom()), -1.0, -1.0),
+            (point(bounds.left(), bounds.bottom()), 1.0, -1.0),
+        ] {
+            let p = |x: f32, y: f32| origin + point(radius * x * sx, radius * y * sy);
+            drawing.fill(
+                p(0.0, 0.0),
+                [
+                    Segment::Line(p(1.0, 0.0)),
+                    Segment::Cubic {
+                        end: p(0.0, 1.0),
+                        first: p(0.447_715_25, 0.0),
+                        second: p(0.0, 0.447_715_25),
+                    },
+                ],
+                color,
+            );
+        }
+    })
     .absolute()
-    .inset_0()
+    .inset(Sides::ALL, Length::ZERO)
 }
 
 impl OverlayView for Cropper {
@@ -384,144 +391,139 @@ fn render(
         .scaled(240.0)
         .min((width - m.spacing8() * 2.0).max(px(1.0)))
         .min((window.viewport_size().height - m.scaled(180.0)).max(px(1.0)));
-    let style = muxy_ui::controls::Style { theme, metrics: &m };
-    muxy_ui::popover::modal(
-        theme,
-        m,
-        muxy_ui::popover::modal_card(
-            theme,
-            m,
-            window.viewport_size(),
-            "project-logo-dialog",
-            tr!("Project Logo"),
-            width,
-        )
-        .debug_selector(|| "project-logo-cropper".into())
-        .gap(m.spacing6())
-        .track_focus(&model.overlay_focus)
-        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
-            match event.keystroke.key.as_str() {
-                "escape" => model.dismiss_overlay(cx),
-                "enter" => model.apply_project_logo(cx),
-                _ => {}
-            }
-        }))
-        .child(
-            div()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(tr!("Crop Logo")),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .justify_center()
-                .child(crop_surface(cropper, side, model, cx)),
-        )
-        .child(
-            h_flex()
-                .gap(m.spacing4())
-                .child(preview(
-                    cropper,
-                    m.icon_xxl(),
-                    m.radius_md(),
-                    theme.raised(),
-                    cx,
-                ))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .text_size(m.font_caption())
-                        .text_color(theme.fg_muted)
-                        .child(tr!("Drag to reposition, scroll to zoom")),
+    let style = &model.style();
+    let popover = muxy_ui::popover::Popover::new(style);
+    popover
+        .backdrop(
+            popover
+                .modal(
+                    window.viewport_size(),
+                    "project-logo-dialog",
+                    tr!("Project Logo"),
+                    width,
                 )
-                .child(muxy_ui::controls::button(
-                    style,
-                    "logo-zoom-out",
-                    muxy_ui::controls::Button::secondary("−")
-                        .named(&tr!("Zoom Out"))
-                        .enabled(cropper.crop.zoom > 1.0),
-                    cx.listener(|model, _, _, cx| model.zoom_project_logo(1.0 / 1.2, cx)),
-                ))
-                .child(muxy_ui::controls::button(
-                    style,
-                    "logo-zoom-in",
-                    muxy_ui::controls::Button::secondary("+")
-                        .named(&tr!("Zoom In"))
-                        .enabled(cropper.crop.zoom < 5.0),
-                    cx.listener(|model, _, _, cx| model.zoom_project_logo(1.2, cx)),
-                )),
+                .test_selector(|| "project-logo-cropper".into())
+                .gap(Space::S6)
+                .track_focus(&model.overlay_focus)
+                .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
+                    match event.keystroke.key.as_str() {
+                        "escape" => model.dismiss_overlay(cx),
+                        "enter" => model.apply_project_logo(cx),
+                        _ => {}
+                    }
+                }))
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                        .child(tr!("Crop Logo")),
+                )
+                .child(
+                    Stack::new(style)
+                        .fixed()
+                        .justify(Justify::Center)
+                        .child(crop_surface(cropper, side, model, cx)),
+                )
+                .child(
+                    Stack::new(style)
+                        .align(Align::Center)
+                        .gap(Space::S4)
+                        .child(preview(
+                            style,
+                            cropper,
+                            m.icon_xxl(),
+                            m.radius_md(),
+                            theme.raised(),
+                            cx,
+                        ))
+                        .child(
+                            Stack::block(style)
+                                .flexible()
+                                .min_width(Length::ZERO)
+                                .text_style(TextStyle::CAPTION)
+                                .text_paint(Paint::FgMuted)
+                                .child(tr!("Drag to reposition, scroll to zoom")),
+                        )
+                        .child(
+                            muxy_ui::controls::Button::new(
+                                style,
+                                "settings-button-logo-zoom-out",
+                                "−",
+                            )
+                            .named(&tr!("Zoom Out"))
+                            .enabled(cropper.crop.zoom > 1.0)
+                            .on_activate(cx.listener(
+                                |model, _, _, cx| {
+                                    model.zoom_project_logo(1.0 / 1.2, cx);
+                                },
+                            )),
+                        )
+                        .child(
+                            muxy_ui::controls::Button::new(
+                                style,
+                                "settings-button-logo-zoom-in",
+                                "+",
+                            )
+                            .named(&tr!("Zoom In"))
+                            .enabled(cropper.crop.zoom < 5.0)
+                            .on_activate(
+                                cx.listener(|model, _, _, cx| model.zoom_project_logo(1.2, cx)),
+                            ),
+                        ),
+                )
+                .children(cropper.error.as_ref().map(|error| {
+                    Stack::block(style)
+                        .id("project-logo-error")
+                        .text_paint(Paint::Danger)
+                        .label(error.clone())
+                        .live_region(LiveRegion::Assertive)
+                        .child(error.clone())
+                }))
+                .child(footer(model, cx)),
         )
-        .children(cropper.error.as_ref().map(|error| {
-            muxy_ui::accessibility::announced(
-                div().id("project-logo-error").text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error.clone())
-        }))
-        .child(footer(model, cx)),
-    )
+        .into_any_element()
 }
 
 fn crop_surface(
     cropper: &Cropper,
-    side: gpui::Pixels,
+    side: runtime::Pixels,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> impl IntoElement {
     let m = model.metrics;
     let theme = &model.theme;
     let radius = side * (f32::from(m.radius_md()) / f32::from(m.icon_xxl()));
-    preview(cropper, side, radius, theme.raised(), cx)
+    let owner = cx.weak_entity();
+    preview(&model.style(), cropper, side, radius, theme.raised(), cx)
         .child(
-            div()
+            Stack::block(&model.style())
                 .absolute()
-                .inset_0()
-                .rounded(radius)
-                .border_1()
-                .border_color(theme.border),
+                .inset(Sides::ALL, Length::ZERO)
+                .radius(Radius::px(f32::from(radius)))
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border),
         )
         .id("project-logo-crop")
-        .bg(theme.bg)
-        .cursor_pointer()
-        .on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|model, event: &gpui::MouseDownEvent, _, cx| {
+        .background(Paint::Bg)
+        .cursor(muxy_ui::Cursor::PointingHand)
+        .pan(
+            &cropper.drag,
+            move |cx| {
+                let owner = owner.upgrade()?;
+                let Some(Overlay::ProjectLogo(cropper)) = &owner.read(cx).overlay else {
+                    return None;
+                };
+                Some(cropper.crop.offset)
+            },
+            side,
+            cx.listener(|model, offset: &Point<f32>, _, cx| {
                 if let Some(Overlay::ProjectLogo(cropper)) = &mut model.overlay {
-                    cropper.drag = Some((event.position, cropper.crop.offset));
-                }
-                cx.stop_propagation();
-            }),
-        )
-        .on_mouse_move(
-            cx.listener(move |model, event: &gpui::MouseMoveEvent, _, cx| {
-                if let Some(Overlay::ProjectLogo(cropper)) = &mut model.overlay
-                    && let Some((start, offset)) = cropper.drag
-                {
-                    if event.pressed_button != Some(MouseButton::Left) {
-                        cropper.drag = None;
-                        return;
-                    }
-                    cropper.crop.offset = point(
-                        offset.x + f32::from(event.position.x - start.x) / f32::from(side),
-                        offset.y + f32::from(event.position.y - start.y) / f32::from(side),
-                    );
+                    cropper.crop.offset = *offset;
                     cropper.crop.clamp();
                     cx.notify();
                 }
             }),
         )
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(|model, _, _, _| {
-                if let Some(Overlay::ProjectLogo(cropper)) = &mut model.overlay {
-                    cropper.drag = None;
-                }
-            }),
-        )
-        .on_scroll(cx.listener(|model, event: &gpui::ScrollEvent, _, cx| {
+        .on_scroll(cx.listener(|model, event: &ScrollInfo, _, cx| {
             let delta = f32::from(event.delta.pixel_delta(px(20.0)).y);
             model.zoom_project_logo((1.0 + delta * 0.01).clamp(0.5, 2.0), cx);
             cx.stop_propagation();
@@ -529,34 +531,20 @@ fn crop_surface(
 }
 
 fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let style = muxy_ui::controls::Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
-    div()
-        .flex()
-        .justify_between()
+    let style = &model.style();
+    Stack::new(style)
+        .justify(Justify::SpaceBetween)
         .child(
-            muxy_ui::controls::button(
-                style,
-                "logo-cancel",
-                muxy_ui::controls::Button::secondary(&tr!("Cancel")),
-                cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-            )
-            .debug_selector(|| "logo-cancel".into()),
+            muxy_ui::controls::Button::new(style, "settings-button-logo-cancel", &tr!("Cancel"))
+                .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
+                .test_selector(|| "logo-cancel".into()),
         )
         .child(apply_button(model, cx))
 }
 
 fn apply_button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    muxy_ui::controls::button(
-        muxy_ui::controls::Style {
-            theme: &model.theme,
-            metrics: &model.metrics,
-        },
-        "logo-apply",
-        muxy_ui::controls::Button::primary(&tr!("Apply")),
-        cx.listener(|model, _, _, cx| model.apply_project_logo(cx)),
-    )
-    .debug_selector(|| "logo-apply".into())
+    muxy_ui::controls::Button::new(&model.style(), "settings-button-logo-apply", &tr!("Apply"))
+        .kind(muxy_ui::controls::ButtonKind::Primary)
+        .on_activate(cx.listener(|model, _, _, cx| model.apply_project_logo(cx)))
+        .test_selector(|| "logo-apply".into())
 }

@@ -1,14 +1,16 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{Div, FontWeight, Hsla, ParentElement, SharedString, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{Color, FluentBuilder, FontWeight, SharedString};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
+};
 
 use super::kit::{
     AMBER, CYAN, Frame, GREEN, INDIGO, PINK, RAISED, TEXT, VIOLET, app_window, card, cursor, dim,
     line, mono, muted, place, solid, text, tint,
 };
 use super::timeline::{cycle, ease_in_out, lerp, progress, rise};
+use crate::l10n::tr;
 use crate::model::onboarding::OfferState;
 
 pub(super) const STILL: f32 = 3.2;
@@ -21,12 +23,12 @@ const WINDOW_HEIGHT: f32 = 354.0;
 const PANEL: f32 = 184.0;
 const BAR: f32 = 28.0;
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let slid = rise(local, 0.7, 0.55) * (1.0 - ease_in_out(progress(local, PERIOD - 0.8, 0.55)));
     let on_git = ease_in_out(progress(local, 5.2, 0.45));
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .child(
             app_window(frame, WINDOW_X, WINDOW_Y, WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -50,23 +52,23 @@ pub(super) fn scene(frame: &Frame) -> Div {
         ))
 }
 
-fn toolbar(frame: &Frame, slid: f32, on_git: f32) -> Div {
+fn toolbar(frame: &Frame, slid: f32, on_git: f32) -> Stack {
     let lit = |on: bool| if on && slid > 0.5 { solid(CYAN) } else { dim() };
-    let highlight = |on: bool, glyph: Div| {
+    let highlight = |on: bool, glyph: Stack| {
         glyph
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(frame.px(20.0))
-            .rounded(frame.px(5.0))
-            .when(on && slid > 0.5, |glyph| glyph.bg(tint(CYAN, 0.14)))
+            .flex_layout(Direction::Row)
+            .align(Align::Center)
+            .justify(Justify::Center)
+            .size(Length::scaled(20.0))
+            .radius(Radius::scaled(5.0))
+            .when(on && slid > 0.5, |glyph| glyph.background(tint(CYAN, 0.14)))
     };
     place(frame, WINDOW_WIDTH - 60.0, 4.0, 52.0, 20.0)
-        .flex()
-        .gap(frame.px(4.0))
+        .flex_layout(Direction::Row)
+        .gap(Space::S2)
         .child(highlight(
             on_git < 0.5,
-            div().child(IconGlyph::new(
+            Stack::block(frame.style).child(IconGlyph::new(
                 Icon::Folder,
                 frame.px(12.0),
                 lit(on_git < 0.5),
@@ -74,7 +76,7 @@ fn toolbar(frame: &Frame, slid: f32, on_git: f32) -> Div {
         ))
         .child(highlight(
             on_git >= 0.5,
-            div().child(IconGlyph::new(
+            Stack::block(frame.style).child(IconGlyph::new(
                 Icon::Branch,
                 frame.px(12.0),
                 lit(on_git >= 0.5),
@@ -82,7 +84,7 @@ fn toolbar(frame: &Frame, slid: f32, on_git: f32) -> Div {
         ))
 }
 
-fn terminal(frame: &Frame, local: f32) -> Div {
+fn terminal(frame: &Frame, local: f32) -> Stack {
     let lines = [
         ("❯ git status", TEXT, 0.2),
         ("modified: checkout.ts", AMBER, 0.7),
@@ -91,19 +93,18 @@ fn terminal(frame: &Frame, local: f32) -> Div {
         ("✓ 128 tests passed", GREEN, 2.3),
     ];
     place(frame, 0.0, BAR, WINDOW_WIDTH, WINDOW_HEIGHT - BAR)
-        .border_t_1()
-        .border_color(line())
-        .p(frame.px(12.0))
-        .flex()
-        .flex_col()
-        .gap(frame.px(5.0))
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(line())
+        .padding(Space::S6)
+        .flex_layout(Direction::Column)
+        .gap(Space::scaled(5.0))
         .children(lines.map(|(content, hex, at)| {
             mono(frame, 10.0, tint(hex, 0.9), content).opacity(progress(local, at, 0.2))
         }))
         .child(cursor(frame, 10.0, muted()))
 }
 
-fn panel(frame: &Frame, slid: f32, on_git: f32) -> Div {
+fn panel(frame: &Frame, slid: f32, on_git: f32) -> Stack {
     let height = WINDOW_HEIGHT - BAR;
     place(
         frame,
@@ -112,11 +113,11 @@ fn panel(frame: &Frame, slid: f32, on_git: f32) -> Div {
         PANEL,
         height,
     )
-    .bg(solid(RAISED))
-    .border_l_1()
-    .border_t_1()
-    .border_color(line())
-    .overflow_hidden()
+    .background(solid(RAISED))
+    .border_width(Sides::LEFT, BorderWidth::Hairline)
+    .border_width(Sides::TOP, BorderWidth::Hairline)
+    .border_paint(line())
+    .clip(true)
     .child(
         place(frame, -PANEL * on_git, 0.0, PANEL, height)
             .opacity(1.0 - on_git)
@@ -129,7 +130,7 @@ fn panel(frame: &Frame, slid: f32, on_git: f32) -> Div {
     )
 }
 
-fn files(frame: &Frame) -> Div {
+fn files(frame: &Frame) -> Stack {
     let rows = [
         (0.0, Icon::FolderOpen, "src", false),
         (1.0, Icon::FolderOpen, "checkout", false),
@@ -141,78 +142,89 @@ fn files(frame: &Frame) -> Div {
         (0.0, Icon::File, "package.json", false),
         (0.0, Icon::File, "README.md", false),
     ];
-    v_flex()
-        .size_full()
-        .p(frame.px(10.0))
-        .gap(frame.px(4.0))
-        .child(div().pb(frame.px(5.0)).child(
-            text(frame, 10.5, tint(TEXT, 0.95), tr!("Files")).font_weight(FontWeight::SEMIBOLD),
-        ))
+    Stack::new(frame.style)
+        .direction(Direction::Column)
+        .fill()
+        .padding(Space::S5)
+        .gap(Space::S2)
+        .child(
+            Stack::block(frame.style)
+                .padding_on(Sides::BOTTOM, Space::scaled(5.0))
+                .child(
+                    text(frame, 10.5, tint(TEXT, 0.95), tr!("Files"))
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+                ),
+        )
         .children(rows.map(|(depth, icon, name, selected)| {
-            h_flex()
-                .gap(frame.px(6.0))
-                .h(frame.px(20.0))
-                .pl(frame.px(6.0 + depth * 11.0))
-                .rounded(frame.px(4.0))
-                .when(selected, |row| row.bg(tint(0xff_ff_ff, 0.08)))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::S3)
+                .height(Length::scaled(20.0))
+                .padding_on(Sides::LEFT, Space::scaled(6.0 + depth * 11.0))
+                .radius(Radius::SM)
+                .when(selected, |row| row.background(tint(0xff_ff_ff, 0.08)))
                 .child(IconGlyph::new(icon, frame.px(11.0), solid(VIOLET)))
                 .child(text(frame, 10.0, tint(TEXT, 0.88), name))
         }))
 }
 
-fn source_control(frame: &Frame) -> Div {
+fn source_control(frame: &Frame) -> Stack {
     let changes = [
         ("checkout.ts", "+24", "−8"),
         ("checkout.test.ts", "+61", "−2"),
         ("cart.ts", "+3", "−1"),
     ];
-    v_flex()
-        .size_full()
-        .p(frame.px(10.0))
-        .gap(frame.px(7.0))
+    Stack::new(frame.style)
+        .direction(Direction::Column)
+        .fill()
+        .padding(Space::S5)
+        .gap(Space::scaled(7.0))
         .child(
             text(frame, 10.5, tint(TEXT, 0.95), tr!("Source Control"))
-                .font_weight(FontWeight::SEMIBOLD),
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
         )
         .child(
-            h_flex()
-                .gap(frame.px(5.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::scaled(5.0))
                 .child(IconGlyph::new(Icon::Branch, frame.px(10.0), solid(PINK)))
                 .child(mono(frame, 9.5, muted(), "feature/login")),
         )
         .child(
-            div()
-                .h(frame.px(40.0))
-                .p(frame.px(7.0))
-                .rounded(frame.px(5.0))
-                .border_1()
-                .border_color(line())
+            Stack::block(frame.style)
+                .height(Length::scaled(40.0))
+                .padding(Space::scaled(7.0))
+                .radius(Radius::scaled(5.0))
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(line())
                 .child(text(frame, 9.5, dim(), tr!("Commit message"))),
         )
         .child(
-            h_flex()
-                .justify_center()
-                .h(frame.px(22.0))
-                .rounded(frame.px(5.0))
-                .bg(solid(INDIGO))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .height(Length::scaled(22.0))
+                .radius(Radius::scaled(5.0))
+                .background(solid(INDIGO))
                 .child(text(frame, 10.0, solid(0xff_ff_ff), tr!("Commit"))),
         )
         .child(
-            div()
-                .pt(frame.px(3.0))
+            Stack::block(frame.style)
+                .padding_on(Sides::TOP, Space::scaled(3.0))
                 .child(text(frame, 9.5, dim(), tr!("Changes"))),
         )
         .children(changes.map(|(name, added, removed)| {
-            h_flex()
-                .gap(frame.px(5.0))
-                .h(frame.px(19.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::scaled(5.0))
+                .height(Length::scaled(19.0))
                 .child(mono(frame, 9.5, solid(AMBER), "M"))
-                .child(div().flex_1().min_w(gpui::px(0.0)).child(text(
-                    frame,
-                    9.5,
-                    tint(TEXT, 0.88),
-                    name,
-                )))
+                .child(
+                    Stack::block(frame.style)
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .child(text(frame, 9.5, tint(TEXT, 0.88), name)),
+                )
                 .child(mono(frame, 9.0, solid(GREEN), added))
                 .child(mono(frame, 9.0, solid(PINK), removed))
         }))
@@ -220,13 +232,13 @@ fn source_control(frame: &Frame) -> Div {
 
 struct Status {
     label: SharedString,
-    color: Hsla,
+    color: Color,
     busy: bool,
     done: bool,
 }
 
 fn status(frame: &Frame, name: &str) -> Status {
-    let plain = |label: SharedString, color: Hsla, busy: bool, done: bool| Status {
+    let plain = |label: SharedString, color: Color, busy: bool, done: bool| Status {
         label,
         color,
         busy,
@@ -260,30 +272,35 @@ fn status(frame: &Frame, name: &str) -> Status {
     }
 }
 
-fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedString) -> Div {
+fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedString) -> Stack {
     let width = WINDOW_WIDTH / 2.0 - 6.0;
     let status = status(frame, name);
     card(frame, x, WINDOW_Y + WINDOW_HEIGHT + 16.0, width, 64.0)
-        .when(status.done, |card| card.border_color(tint(GREEN, 0.45)))
-        .overflow_hidden()
-        .flex()
-        .items_center()
-        .gap(frame.px(10.0))
-        .px(frame.px(12.0))
+        .when(status.done, |card| card.border_paint(tint(GREEN, 0.45)))
+        .clip(true)
+        .flex_layout(Direction::Row)
+        .align(Align::Center)
+        .gap(Space::S5)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
-                .size(frame.px(32.0))
-                .rounded(frame.px(8.0))
-                .bg(tint(VIOLET, 0.16))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::Center)
+                .size(Length::scaled(32.0))
+                .radius(Radius::LG)
+                .background(tint(VIOLET, 0.16))
                 .child(IconGlyph::new(icon, frame.px(16.0), solid(VIOLET))),
         )
         .child(
-            v_flex()
-                .flex_1()
-                .gap(frame.px(1.0))
-                .child(text(frame, 11.5, tint(TEXT, 0.96), title).font_weight(FontWeight::SEMIBOLD))
+            Stack::new(frame.style)
+                .direction(Direction::Column)
+                .flexible()
+                .gap(Space::scaled(1.0))
+                .child(
+                    text(frame, 11.5, tint(TEXT, 0.96), title)
+                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+                )
                 .child(text(frame, 10.0, status.color, status.label)),
         )
         .when(status.done, |card| {
@@ -296,23 +313,23 @@ fn status_card(frame: &Frame, x: f32, name: &str, icon: Icon, title: SharedStrin
         .when(status.busy, |card| card.child(shimmer(frame, width)))
 }
 
-fn shimmer(frame: &Frame, width: f32) -> Div {
+fn shimmer(frame: &Frame, width: f32) -> Stack {
     let sliver = 70.0;
     let x = lerp(-sliver, width, cycle(frame.t, 1.3) / 1.3);
-    div()
+    Stack::block(frame.style)
         .absolute()
-        .left_0()
-        .right_0()
-        .bottom_0()
-        .h(frame.px(2.0))
-        .overflow_hidden()
+        .left(Length::ZERO)
+        .right(Length::ZERO)
+        .bottom(Length::ZERO)
+        .height(Length::scaled(2.0))
+        .clip(true)
         .child(
-            div()
+            Stack::block(frame.style)
                 .absolute()
-                .left(frame.px(x))
-                .top_0()
-                .h_full()
-                .w(frame.px(sliver))
-                .bg(solid(CYAN)),
+                .left(Length::scaled(x))
+                .top(Length::ZERO)
+                .height(Length::FULL)
+                .width(Length::scaled(sliver))
+                .background(solid(CYAN)),
         )
 }

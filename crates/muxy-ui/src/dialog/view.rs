@@ -27,7 +27,10 @@ pub(super) struct Dialog {
 impl Dialog {
     #[cfg(test)]
     pub(super) fn look(&self) -> (gpui::Hsla, gpui::Pixels) {
-        (self.request.theme.bg, self.request.metrics.scaled(1.0))
+        (
+            self.request.style.theme.bg,
+            self.request.style.metrics.scaled(1.0),
+        )
     }
 
     #[cfg(test)]
@@ -59,8 +62,10 @@ impl Dialog {
             .or_else(|| (!buttons.is_empty()).then_some(0));
         let input = request.input.as_ref().map(|(value, placeholder)| {
             cx.new(|cx| {
-                let mut field =
-                    TextInput::new(InputStyle::field(&request.theme, &request.metrics), cx);
+                let mut field = TextInput::new(
+                    InputStyle::field(&request.style.theme, &request.style.metrics),
+                    cx,
+                );
                 field.set_text(value.clone(), cx);
                 field.set_accessible_name(title.to_owned());
                 field.set_placeholder(placeholder.clone());
@@ -156,10 +161,9 @@ impl Render for Dialog {
             let focus = self.focus_handle(cx);
             window.defer(cx, move |window, cx| window.focus(&focus, cx));
         }
-        let theme = &self.request.theme;
-        let metrics = &self.request.metrics;
+        let style = &self.request.style;
+        let Style { theme, metrics } = style;
         let window_metrics = Metrics::of_window(window);
-        let style = Style { theme, metrics };
         let mut body = v_flex()
             .id("dialog-body")
             .gap(metrics.spacing5())
@@ -222,25 +226,27 @@ impl Render for Dialog {
                     .gap(metrics.spacing4())
                     .when(!enabled, |row| row.opacity(0.5))
                     .child(
-                        controls::toggle(
+                        controls::Switch::new(
                             style,
-                            &format!("dialog-checkbox-{index}"),
+                            gpui::SharedString::from(format!(
+                                "settings-toggle-dialog-checkbox-{index}"
+                            )),
                             &checkbox.label,
                             checked,
-                            move |_, _, cx| {
-                                if enabled {
-                                    let _ = weak.update(cx, |view, cx| {
-                                        if let Some(checkbox) =
-                                            view.request.choices.checkboxes.get_mut(index)
-                                        {
-                                            checkbox.checked = !checkbox.checked;
-                                        }
-                                        cx.notify();
-                                    });
-                                }
-                            },
                         )
-                        .aria_disabled(!enabled),
+                        .on_activate(move |_, _, cx| {
+                            if enabled {
+                                let _ = weak.update(cx, |view, cx| {
+                                    if let Some(checkbox) =
+                                        view.request.choices.checkboxes.get_mut(index)
+                                    {
+                                        checkbox.checked = !checkbox.checked;
+                                    }
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .disabled(!enabled),
                     )
                     .child(checkbox.label.clone()),
             );

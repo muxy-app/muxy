@@ -1,14 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Focusable, InteractiveElement, IntoElement, ParentElement, Styled, Window,
-    div,
-};
 use muxy_app_core::opener::FileRule;
-use muxy_ui::components::v_flex;
-use muxy_ui::l10n::translate;
-use muxy_ui::{controls, form, tr};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
+use muxy_ui::{Direction, Space, Stack, controls};
 
 use super::{PickerKind, SettingsEvent, SettingsView, Snapshot};
+use crate::l10n::{tr, translate};
 use crate::model::preferences::Change;
 
 pub(super) struct RuleEditor {
@@ -37,31 +33,42 @@ pub(super) fn body(
     description: Option<&str>,
     rules: bool,
     cx: &mut Context<SettingsView>,
-) -> gpui::Div {
+) -> Stack {
     let action = if rules {
-        controls::button(
-            pane.style(),
-            "add-file-rule",
-            controls::Button::secondary(&tr!("Add Rule")).enabled(pane.file_rule_editor.is_none()),
-            cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)),
+        controls::Button::new(
+            &pane.style(),
+            "settings-button-add-file-rule",
+            &tr!("Add Rule"),
         )
-        .debug_selector(|| "settings-add-file-rule".into())
+        .enabled(pane.file_rule_editor.is_none())
+        .on_activate(cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)))
+        .test_selector(|| "settings-add-file-rule".into())
         .into_any_element()
     } else {
-        div().into_any_element()
+        muxy_ui::empty()
     };
-    let body = v_flex().child(form::row(
-        pane.layout_style(),
-        label,
-        description,
-        action,
-        pane.compact,
-    ));
+    let body = Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(Form::new(&pane.layout_style()).row(label, description, action, pane.compact));
     if rules {
-        body
-                .when(pane.file_rule_editor.is_some(), |body| body.child(editor(pane, cx)))
-                .children(pane.snapshot.settings.openers.file_rules.iter().enumerate().map(|(index, rule)| rule_row(pane, index, rule, cx)))
-                .when(pane.snapshot.settings.openers.file_rules.is_empty(), |body| body.child(pane.note(&tr!("No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."), false)))
+        body.when(pane.file_rule_editor.is_some(), |body| {
+            body.child(editor(pane, cx))
+        })
+        .children(
+            pane.snapshot
+                .settings
+                .openers
+                .file_rules
+                .iter()
+                .enumerate()
+                .map(|(index, rule)| rule_row(pane, index, rule, cx)),
+        )
+        .when(
+            pane.snapshot.settings.openers.file_rules.is_empty(),
+            |body| body.child(pane.note(&tr!(
+                "No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."
+            ), false)),
+        )
     } else {
         body.children(pane.snapshot.file_openers.iter().map(|handler| {
             let patterns = if handler.patterns.is_empty() {
@@ -69,11 +76,10 @@ pub(super) fn body(
             } else {
                 handler.patterns.join(", ")
             };
-            form::row(
-                pane.layout_style(),
+            Form::new(&pane.layout_style()).row(
                 &handler.title,
                 Some(&patterns),
-                div().into_any_element(),
+                muxy_ui::empty(),
                 pane.compact,
             )
         }))
@@ -85,19 +91,18 @@ pub(super) fn body(
 
 fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let Some(editor) = &pane.file_rule_editor else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let label = tr!("Open with");
-    v_flex()
-        .child(form::row(
-            pane.layout_style(),
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(Form::new(&pane.layout_style()).row(
             &tr!("File pattern"),
             Some(&tr!("Examples: *.md, *.tar.gz, Dockerfile, or docs/*.txt.")),
             pane.field("file-pattern"),
             pane.compact,
         ))
-        .child(form::row(
-            pane.layout_style(),
+        .child(Form::new(&pane.layout_style()).row(
             &label,
             None,
             pane.picker(
@@ -109,24 +114,25 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
             pane.compact,
         ))
         .child(
-            div()
-                .flex()
-                .gap(pane.layout_metrics.scaled(6.0))
+            Stack::new(&pane.layout_style())
+                .gap(Space::S3)
                 .child(
-                    controls::button(
-                        pane.style(),
-                        "save-file-rule",
-                        controls::Button::secondary(&tr!("Save")),
-                        cx.listener(|pane, _, _, cx| pane.save_file_rule(cx)),
+                    controls::Button::new(
+                        &pane.style(),
+                        "settings-button-save-file-rule",
+                        &tr!("Save"),
                     )
-                    .debug_selector(|| "settings-save-file-rule".into()),
+                    .on_activate(cx.listener(|pane, _, _, cx| pane.save_file_rule(cx)))
+                    .test_selector(|| "settings-save-file-rule".into()),
                 )
-                .child(controls::button(
-                    pane.style(),
-                    "cancel-file-rule",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|pane, _, _, cx| pane.cancel_file_rule(cx)),
-                )),
+                .child(
+                    controls::Button::new(
+                        &pane.style(),
+                        "settings-button-cancel-file-rule",
+                        &tr!("Cancel"),
+                    )
+                    .on_activate(cx.listener(|pane, _, _, cx| pane.cancel_file_rule(cx))),
+                ),
         )
         .into_any_element()
 }
@@ -137,10 +143,7 @@ fn rule_row(
     rule: &FileRule,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let mut buttons = div()
-        .flex()
-        .flex_wrap()
-        .gap(pane.layout_metrics.scaled(6.0));
+    let mut buttons = Stack::new(&pane.layout_style()).wrap(true).gap(Space::S3);
     let enabled = pane.file_rule_editor.is_none();
     for (action, label, allowed, change) in [
         (
@@ -162,32 +165,40 @@ fn rule_row(
             Change::RemoveFileRule(rule.pattern.clone()),
         ),
     ] {
-        buttons = buttons.child(controls::button(
-            pane.style(),
-            &format!("file-rule-{action}-{index}"),
-            controls::Button::secondary(&label)
-                .named(&tr!("%@: %@", &rule.pattern, &label))
-                .enabled(enabled && allowed),
-            cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Change(change.clone()))),
-        ));
+        buttons = buttons.child(
+            controls::Button::new(
+                &pane.style(),
+                format!("settings-button-file-rule-{action}-{index}"),
+                &label,
+            )
+            .named(&tr!("%@: %@", &rule.pattern, &label))
+            .enabled(enabled && allowed)
+            .on_activate(
+                cx.listener(move |_, _, _, cx| cx.emit(SettingsEvent::Change(change.clone()))),
+            ),
+        );
     }
     let edit = rule.clone();
-    buttons = buttons.child(controls::button(
-        pane.style(),
-        &format!("edit-file-rule-{index}"),
-        controls::Button::secondary(&tr!("Edit"))
-            .named(&tr!("Edit %@", &rule.pattern))
-            .enabled(enabled),
-        cx.listener(move |pane, _, window, cx| pane.edit_file_rule(Some(edit.clone()), window, cx)),
-    ));
-    form::row(
-        pane.layout_style(),
-        &rule.pattern,
-        Some(&opener_label(&pane.snapshot, &rule.opener)),
-        buttons.into_any_element(),
-        pane.compact,
-    )
-    .into_any_element()
+    buttons = buttons.child(
+        controls::Button::new(
+            &pane.style(),
+            format!("settings-button-edit-file-rule-{index}"),
+            &tr!("Edit"),
+        )
+        .named(&tr!("Edit %@", &rule.pattern))
+        .enabled(enabled)
+        .on_activate(cx.listener(move |pane, _, window, cx| {
+            pane.edit_file_rule(Some(edit.clone()), window, cx);
+        })),
+    );
+    Form::new(&pane.layout_style())
+        .row(
+            &rule.pattern,
+            Some(&opener_label(&pane.snapshot, &rule.opener)),
+            buttons.into_any_element(),
+            pane.compact,
+        )
+        .into_any_element()
 }
 
 impl SettingsView {

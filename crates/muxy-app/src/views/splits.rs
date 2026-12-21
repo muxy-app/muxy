@@ -1,22 +1,23 @@
+use muxy_ui::{CachedRegion, Drawing, Measure, SplitAxis, SplitPane};
 pub(crate) mod drag;
 mod header;
 
-use muxy_ui::components::v_flex;
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
+};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    canvas, div, point, px, relative,
-};
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
-use muxy_ui::drag::{Pointer, drag_tracker, track_drag};
-use muxy_ui::tr;
+use muxy_ui::drag::Pointer;
+use muxy_ui::runtime::{
+    AnyElement, Bounds, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Pixels,
+    Point, Role, SharedString, Window, WindowId, px,
+};
 
 use super::terminal::pane::PaneEvent;
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 #[derive(Clone, Default)]
@@ -29,6 +30,7 @@ enum SplitOwner {
 }
 
 struct SplitResize {
+    window: WindowId,
     owner: SplitOwner,
     path: Vec<Branch>,
     axis: Axis,
@@ -70,10 +72,15 @@ impl SplitResizeState {
     pub(crate) fn end(&self) -> bool {
         self.0.borrow_mut().take().is_some()
     }
-    fn cursor(&self) -> Option<CursorStyle> {
+    fn source(&self) -> Option<WindowId> {
+        self.0.borrow().as_ref().map(|resize| resize.window)
+    }
+
+    pub(super) fn cursor(&self, window: &Window) -> Option<CursorStyle> {
         self.0
             .borrow()
             .as_ref()
+            .filter(|resize| resize.window == window.window_handle().window_id())
             .map(|resize| resize_cursor(resize.axis))
     }
 }
@@ -107,13 +114,19 @@ pub(crate) fn render(
         }
         None => tab_content(tab, model, cx),
     };
+    let owner = cx.weak_entity();
     Some(
-        div()
-            .relative()
-            .size_full()
+        split_container(model, cx)
             .child(content)
-            .child(resize_tracker(model, cx))
-            .child(drag_tracker(cx.processor(AppModel::tab_pointer)))
+            .move_drag(
+                move |source, cx| {
+                    owner.upgrade().is_some_and(|entity| {
+                        let model = entity.read(cx);
+                        model.tab_drag.pending() && source == model.window.window_id()
+                    })
+                },
+                cx.processor(AppModel::tab_pointer),
+            )
             .into_any_element(),
     )
 }
@@ -123,38 +136,24 @@ pub(crate) fn tab_window_body(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    div()
-        .relative()
-        .size_full()
+    split_container(model, cx)
         .child(tab_content(tab, model, cx))
-        .child(resize_tracker(model, cx))
         .into_any_element()
 }
 
-fn resize_tracker(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    let state = model.split_resize.clone();
-    let on_pointer = cx.processor(AppModel::split_resize_pointer);
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            if let Some(cursor) = state.cursor() {
-                window.set_window_cursor_style(cursor);
-            }
-            track_drag(window, move |pointer, window, cx| {
-                state.active() && on_pointer(pointer, window, cx)
-            });
-        },
+fn split_container(model: &AppModel, cx: &Context<AppModel>) -> Stack {
+    let resize = model.split_resize.clone();
+    Stack::block(&model.style()).relative().fill().move_drag(
+        move |source, _| resize.source() == Some(source),
+        cx.processor(AppModel::split_resize_pointer),
     )
-    .absolute()
-    .inset_0()
-    .into_any_element()
 }
 
 impl AppModel {
     fn split_resize_pointer(
         &mut self,
         pointer: Pointer,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
         if let Pointer::Moved(at) = pointer {
@@ -168,11 +167,16 @@ impl AppModel {
                 return true;
             }
         }
-        if self.split_resize.end() {
-            self.save_split_resize(cx);
-            return true;
+        self.finish_split_resize(window.window_handle().window_id(), cx)
+    }
+
+    pub(crate) fn finish_split_resize(&mut self, window: WindowId, cx: &mut Context<Self>) -> bool {
+        if self.split_resize.source() != Some(window) {
+            return false;
         }
-        false
+        self.split_resize.end();
+        self.save_split_resize(cx);
+        true
     }
 }
 
@@ -183,25 +187,13 @@ fn tab_content(tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyEl
         None => node(&tab.layout, tab, Vec::new(), model, cx),
     };
     let geometry = model.layout_drag.geometry.clone();
-    div()
+    Stack::block(&model.style())
         .relative()
-        .size_full()
+        .fill()
         .child(content)
-        .child(
-            canvas(
-                move |bounds, window, _| {
-                    geometry.set(
-                        window.window_handle().window_id(),
-                        id,
-                        bounds,
-                        window.scale_factor(),
-                    );
-                },
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .inset_0(),
-        )
+        .child(Measure::tab(&model.style(), id, move |placement| {
+            geometry.set(placement);
+        }))
         .into_any_element()
 }
 
@@ -223,7 +215,7 @@ fn group_node(
                 let width = widths.get(id).copied().unwrap_or_default();
                 group_element(group, width, model, cx)
             })
-            .unwrap_or_else(|| div().size_full().into_any_element()),
+            .unwrap_or_else(|| Stack::block(&model.style()).fill().into_any_element()),
         Layout::Split {
             axis,
             ratio,
@@ -256,19 +248,25 @@ fn group_element(
 ) -> Option<AnyElement> {
     let tab = model.tab(group.selected())?;
     Some(
-        v_flex()
-            .debug_selector(move || format!("tab-group-{}", group.id()))
-            .size_full()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
+        Stack::new(&model.style())
+            .direction(Direction::Column)
+            .test_selector(move || format!("tab-group-{}", group.id()))
+            .fill()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
             .child(super::tab_strip::group_strip(group, width, model, cx))
-            .child(div().h(px(1.0)).flex_none().bg(model.theme.border))
             .child(
-                div()
+                Stack::block(&model.style())
+                    .height(Length::px(1.0))
+                    .fixed()
+                    .background(Paint::Border),
+            )
+            .child(
+                Stack::block(&model.style())
                     .relative()
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
+                    .flexible()
+                    .min_height(Length::ZERO)
+                    .clip(true)
                     .child(tab_content(tab, model, cx)),
             )
             .into_any_element(),
@@ -283,40 +281,41 @@ fn zoomed_frame(
 ) -> AnyElement {
     let radius = model.metrics.radius_lg();
     let background = model.theme.bg;
-    div()
-        .debug_selector(|| "zoomed-pane-frame".into())
+    Stack::new(&model.style())
+        .test_selector(|| "zoomed-pane-frame".into())
         .relative()
-        .flex()
-        .size_full()
-        .min_w(px(0.0))
-        .min_h(px(0.0))
-        .border(model.metrics.spacing7())
-        .border_color(background)
+        .fill()
+        .min_width(Length::ZERO)
+        .min_height(Length::ZERO)
+        .border_width(
+            Sides::ALL,
+            BorderWidth::px(f32::from(model.metrics.spacing7())),
+        )
+        .border_paint(background)
         .child(
-            canvas(
-                |_, _, _| (),
-                move |bounds, (), window, _| {
-                    window.paint_quad(
-                        gpui::outline(bounds.dilate(radius), background, gpui::BorderStyle::Solid)
-                            .corner_radii(radius * 2.0)
-                            .border_widths(radius + px(1.0)),
-                    );
-                },
-            )
-            .absolute()
-            .size_full(),
+            Drawing::new(&model.style(), move |bounds, drawing| {
+                drawing.outline(
+                    bounds.dilate(radius),
+                    radius * 2.0,
+                    BorderWidth::px(f32::from(radius + px(1.0))),
+                    false,
+                    background,
+                );
+            })
+            .fill()
+            .into_element()
+            .absolute(),
         )
         .child(
-            div()
-                .flex()
-                .size_full()
-                .min_w(px(0.0))
-                .min_h(px(0.0))
-                .rounded(radius)
-                .border(px(1.0))
-                .border_color(model.theme.border_solid())
-                .shadow(muxy_ui::theme::Elevation::Elevated.shadow(model.theme.bg))
-                .overflow_hidden()
+            Stack::new(&model.style())
+                .fill()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
+                .radius(Radius::px(f32::from(radius)))
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::BorderSolid)
+                .shadow(muxy_ui::Elevation::Elevated)
+                .clip(true)
                 .child(pane_element(pane, tab, model, cx)),
         )
         .into_any_element()
@@ -361,7 +360,7 @@ fn split(
     path: Vec<Branch>,
     axis: Axis,
     ratio: f32,
-    [mut first, mut second]: [AnyElement; 2],
+    children: [AnyElement; 2],
     model: &AppModel,
 ) -> AnyElement {
     let bounds = Rc::new(Cell::new(Bounds::default()));
@@ -378,17 +377,18 @@ fn split(
         ),
     };
     let grip = model.metrics.resize_handle_hit_area();
-    let hit = div()
+    let hit = Stack::block(&model.style())
         .id(SharedString::from(id))
-        .debug_selector(move || selector.clone())
+        .test_selector(move || selector.clone())
         .absolute()
         .block_mouse_except_scroll()
         .cursor(resize_cursor(axis))
         .when(!model.webviews.panes.is_empty(), |hit| {
             hit.child(model.webview_grip(None, resize_cursor(axis)))
         })
-        .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+        .on_press(MouseButton::Left, move |event, window, cx| {
             *state.0.borrow_mut() = Some(SplitResize {
+                window: window.window_handle().window_id(),
                 owner,
                 path: path.clone(),
                 axis,
@@ -402,46 +402,36 @@ fn split(
     let offset = px(-ratio) - (grip - px(1.0)) * 0.5;
     let hit = match axis {
         Axis::Horizontal => hit
-            .left(relative(ratio))
-            .ml(offset)
-            .top_0()
-            .w(grip)
-            .h_full(),
+            .left(Length::relative(ratio))
+            .margin(Sides::LEFT, offset)
+            .top(Length::ZERO)
+            .width(grip)
+            .height(Length::FULL),
         Axis::Vertical => hit
-            .top(relative(ratio))
-            .mt(offset)
-            .left_0()
-            .h(grip)
-            .w_full(),
+            .top(Length::relative(ratio))
+            .margin(Sides::TOP, offset)
+            .left(Length::ZERO)
+            .height(grip)
+            .width(Length::FULL),
     };
-    let border = model.theme.border_solid();
-    div()
-        .relative()
-        .size_full()
-        .min_w(px(0.0))
-        .min_h(px(0.0))
-        .child(
-            canvas(
-                move |bounds, window, cx| {
-                    measured.set(bounds);
-                    let [first_bounds, divider, second_bounds] =
-                        split_bounds(bounds, axis, ratio, window.scale_factor());
-                    first.layout_as_root(first_bounds.size.into(), window, cx);
-                    first.prepaint_at(first_bounds.origin, window, cx);
-                    second.layout_as_root(second_bounds.size.into(), window, cx);
-                    second.prepaint_at(second_bounds.origin, window, cx);
-                    (first, divider, second)
-                },
-                move |_, (mut first, divider, mut second), window, cx| {
-                    first.paint(window, cx);
-                    window.paint_quad(gpui::fill(divider, border));
-                    second.paint(window, cx);
-                },
-            )
-            .size_full(),
-        )
-        .child(hit)
-        .into_any_element()
+    SplitPane::new(
+        &model.style(),
+        split_axis(axis),
+        ratio,
+        Paint::BorderSolid,
+        children,
+        move |bounds| measured.set(bounds),
+    )
+    .into_element()
+    .child(hit)
+    .into_any_element()
+}
+
+fn split_axis(axis: Axis) -> SplitAxis {
+    match axis {
+        Axis::Horizontal => SplitAxis::Horizontal,
+        Axis::Vertical => SplitAxis::Vertical,
+    }
 }
 
 fn split_bounds(
@@ -450,33 +440,7 @@ fn split_bounds(
     ratio: f32,
     scale_factor: f32,
 ) -> [Bounds<Pixels>; 3] {
-    let extent = match axis {
-        Axis::Horizontal => bounds.size.width,
-        Axis::Vertical => bounds.size.height,
-    };
-    let available = (extent - px(1.0)).max(px(0.0));
-    let first =
-        ((available * ratio * scale_factor).round() / scale_factor).clamp(px(0.0), available);
-    let second = first + extent.min(px(1.0));
-    let (first_end, divider_start, divider_end, second_start) = match axis {
-        Axis::Horizontal => (
-            point(bounds.left() + first, bounds.bottom()),
-            point(bounds.left() + first, bounds.top()),
-            point(bounds.left() + second, bounds.bottom()),
-            point(bounds.left() + second, bounds.top()),
-        ),
-        Axis::Vertical => (
-            point(bounds.right(), bounds.top() + first),
-            point(bounds.left(), bounds.top() + first),
-            point(bounds.right(), bounds.top() + second),
-            point(bounds.left(), bounds.top() + second),
-        ),
-    };
-    [
-        Bounds::from_corners(bounds.origin, first_end),
-        Bounds::from_corners(divider_start, divider_end),
-        Bounds::from_corners(second_start, bounds.bottom_right()),
-    ]
+    SplitPane::bounds(bounds, split_axis(axis), ratio, scale_factor)
 }
 
 fn pane_name(content: &PaneContent, title: &str) -> SharedString {
@@ -524,32 +488,33 @@ fn pane_element(
     let dimmed =
         model.active_pane().is_some_and(|active| active != id) && model.visible_panes().len() > 1;
     let actions = model.grids.contains_key(&id).then(|| {
-        super::sidebar::client_button(
-            format!("pane-actions-{id}"),
+        muxy_ui::accessibility::action(
+            &model.style(),
+            SharedString::from(format!("pane-actions-{id}")),
             tr!("Actions for %@", name.as_ref()),
-            cx,
-            move |model, position, _, cx| {
+            cx.listener(move |model, position, _, cx| {
                 if let Some(pane) = model.terminal(&id) {
                     pane.view
-                        .update(cx, |_, cx| cx.emit(PaneEvent::ContextMenu(position)));
+                        .update(cx, |_, cx| cx.emit(PaneEvent::ContextMenu(*position)));
                 }
-            },
+            }),
         )
     });
-    v_flex()
+    Stack::new(&model.style())
+        .direction(Direction::Column)
         .id(group.clone())
-        .debug_selector(move || format!("pane-{id}"))
+        .test_selector(move || format!("pane-{id}"))
         .group(group.clone())
         .role(Role::Group)
-        .aria_label(name)
+        .label(name)
         .when_some(
             pane_state(model.active_pane() == Some(id), tab.zoomed == Some(id)),
-            StatefulInteractiveElement::aria_description,
+            Stack::description,
         )
         .relative()
-        .size_full()
-        .min_w(px(0.0))
-        .min_h(px(0.0))
+        .fill()
+        .min_width(Length::ZERO)
+        .min_height(Length::ZERO)
         .children(actions)
         .when_some(
             pane.filter(|pane| {
@@ -559,20 +524,19 @@ fn pane_element(
             |element, pane| element.child(header::header(pane, tab, group, model, cx)),
         )
         .child(
-            div()
-                .flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .min_h(px(0.0))
+            Stack::new(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
                 .child(pane_content(id, model, cx)),
         )
         .when(dimmed, |element| {
             element.child(
-                div()
-                    .debug_selector(move || format!("pane-dim-{id}"))
+                Stack::block(&model.style())
+                    .test_selector(move || format!("pane-dim-{id}"))
                     .absolute()
-                    .inset_0()
-                    .bg(header::colors(id, model, cx).0.opacity(UNFOCUSED_DIM)),
+                    .inset(Sides::ALL, Length::ZERO)
+                    .background(header::colors(id, model, cx).0.opacity(UNFOCUSED_DIM)),
             )
         })
         .into_any_element()
@@ -582,9 +546,9 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
     if model.state.is_settings_pane(id)
         && let Some(settings) = &model.settings_tab
     {
-        return div()
-            .size_full()
-            .capture_any_mouse_down(cx.listener(move |model, _, _, cx| model.focus_pane(id, cx)))
+        return Stack::block(&model.style())
+            .fill()
+            .on_press_capture(cx.listener(move |model, _, _, cx| model.focus_pane(id, cx)))
             .child(settings.root.clone())
             .into_any_element();
     }
@@ -596,11 +560,11 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
     }
     if model.state.browser(id).is_some() {
         let reason = model.browser_unavailable(id).unwrap_or_default();
-        return div()
-            .size_full()
+        return Stack::block(&model.style())
+            .fill()
             .id(SharedString::from(format!("browser-placeholder-{id}")))
-            .debug_selector(|| "browser-placeholder".into())
-            .on_mouse_down(
+            .test_selector(|| "browser-placeholder".into())
+            .on_press(
                 MouseButton::Left,
                 cx.listener(move |model, _, window, cx| {
                     model.focus_pane(id, cx);
@@ -610,8 +574,7 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
             .child(super::browser::placeholder(
                 &reason,
                 !model.browser_enabled(),
-                &model.theme,
-                model.metrics,
+                &model.style(),
             ))
             .into_any_element();
     }
@@ -626,12 +589,12 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
             _ => None,
         })
     {
-        return div()
-            .size_full()
-            .bg(model.theme.bg)
+        return Stack::block(&model.style())
+            .fill()
+            .background(Paint::Bg)
             .id(SharedString::from(format!("webview-placeholder-{id}")))
-            .debug_selector(|| "webview-placeholder".into())
-            .on_mouse_down(
+            .test_selector(|| "webview-placeholder".into())
+            .on_press(
                 MouseButton::Left,
                 cx.listener(move |model, _, window, cx| {
                     model.focus_pane(id, cx);
@@ -641,26 +604,26 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
             .child(super::webview::placeholder(
                 &descriptor.owner,
                 &descriptor.kind,
-                &model.theme,
-                model.metrics,
+                &model.style(),
             ))
             .into_any_element();
     }
     let Some(pane) = model.grids.get(&id) else {
-        return div().size_full().into_any_element();
+        return Stack::block(&model.style()).fill().into_any_element();
     };
     let offline = model.state.pane_server(id).filter(|server| {
         !server.is_local()
             && model.status_of(*server) != crate::model::ServerStatus::Connected
             && pane.view.read(cx).displayed_grid().is_none()
     });
+    let terminal = CachedRegion::full_size(pane.view.clone());
     let Some(server) = offline else {
-        return pane.element();
+        return terminal;
     };
-    div()
+    Stack::block(&model.style())
         .relative()
-        .size_full()
-        .child(pane.element())
+        .fill()
+        .child(terminal)
         .child(offline_notice(id, server, model, cx))
         .into_any_element()
 }
@@ -671,8 +634,6 @@ fn offline_notice(
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
     let name = model.server_label(server);
     let connecting = model.status_of(server) != crate::model::ServerStatus::Disconnected;
     let text = if connecting {
@@ -680,32 +641,37 @@ fn offline_notice(
     } else {
         tr!("%@ is disconnected", &name)
     };
-    v_flex()
-        .debug_selector(move || format!("pane-offline-{id}"))
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .test_selector(move || format!("pane-offline-{id}"))
         .absolute()
-        .inset_0()
-        .items_center()
-        .justify_center()
-        .gap(m.spacing4())
-        .text_size(m.font_body())
-        .text_color(theme.fg_muted)
+        .inset(Sides::ALL, Length::ZERO)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S4)
+        .text_style(TextStyle::BODY)
+        .text_paint(Paint::FgMuted)
         .child(muxy_ui::accessibility::label(
             SharedString::from(format!("pane-offline-text-{id}")),
             text,
         ))
         .when(!connecting, |notice| {
             notice.child(
-                div()
-                    .debug_selector(move || format!("pane-connect-{id}"))
-                    .child(muxy_ui::controls::button(
-                        muxy_ui::controls::Style { theme, metrics: &m },
-                        &format!("pane-connect-{id}"),
-                        muxy_ui::controls::Button::secondary(&tr!("Connect")),
-                        cx.listener(move |model, _, _, cx| {
-                            model.connect_server(server, cx);
-                            cx.notify();
-                        }),
-                    )),
+                Stack::block(&model.style())
+                    .test_selector(move || format!("pane-connect-{id}"))
+                    .child(
+                        muxy_ui::controls::Button::new(
+                            &model.style(),
+                            format!("settings-button-pane-connect-{id}"),
+                            &tr!("Connect"),
+                        )
+                        .on_activate(cx.listener(
+                            move |model, _, _, cx| {
+                                model.connect_server(server, cx);
+                                cx.notify();
+                            },
+                        )),
+                    ),
             )
         })
         .into_any_element()

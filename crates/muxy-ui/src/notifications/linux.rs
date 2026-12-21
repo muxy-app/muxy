@@ -3,15 +3,12 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use async_channel::{Receiver, Sender};
-use muxy_core::capability::Capability;
-use muxy_core::sync::lock;
 use zbus::blocking::{Connection, Proxy, proxy::SignalIterator};
 use zbus::zvariant::Value;
 
-use super::Event;
+use super::{Availability, Event, Failure};
+use crate::sync::lock;
 use crate::tr;
-
-pub const CAPABILITY: Capability = Capability::Supported;
 
 const SERVICE: &str = "org.freedesktop.Notifications";
 const PATH: &str = "/org/freedesktop/Notifications";
@@ -58,38 +55,29 @@ enum Command {
 #[derive(Debug)]
 pub(super) struct Service {
     commands: mpsc::Sender<Command>,
-    availability: Arc<Mutex<Capability>>,
+    availability: Arc<Mutex<Availability>>,
 }
 
 struct Worker {
+    display_name: String,
     connection: Connection,
     proxy: Proxy<'static>,
     shown: Arc<Mutex<Shown>>,
-    availability: Arc<Mutex<Capability>>,
+    availability: Arc<Mutex<Availability>>,
     events: Sender<Event>,
 }
 
-fn availability(connection: &Connection) -> Capability {
+fn availability(connection: &Connection) -> Availability {
     if crate::dbus::offers(connection, SERVICE) {
-        Capability::Supported
+        Ok(())
     } else {
-        Capability::Unavailable(
-            tr!("No notification service is running on this desktop.").to_string(),
-        )
+        Err(Failure::NoService.into())
     }
 }
 
 impl Service {
-    pub(super) fn start() -> Result<(Self, Receiver<Event>), Capability> {
-        let unreachable = |error: &dyn std::fmt::Display| {
-            Capability::Unavailable(
-                tr!(
-                    "Desktop notifications need the session's D-Bus: %@",
-                    error.to_string()
-                )
-                .to_string(),
-            )
-        };
+    pub(super) fn start() -> Result<(Self, Receiver<Event>), Failure> {
+        let unreachable = |error: &dyn std::fmt::Display| Failure::SessionBus(error.to_string());
         let connection = crate::dbus::session().map_err(|error| unreachable(&error))?;
         let proxy =
             Proxy::new(&connection, SERVICE, PATH, SERVICE).map_err(|error| unreachable(&error))?;
@@ -99,6 +87,7 @@ impl Service {
         let (events, reported) = async_channel::bounded(32);
         let (commands, queue) = mpsc::channel();
         let worker = Worker {
+            display_name: crate::identity::current().display_name.clone(),
             availability: Arc::new(Mutex::new(availability(&connection))),
             connection,
             proxy,
@@ -124,7 +113,7 @@ impl Service {
         }
     }
 
-    pub(super) fn capability(&self) -> Capability {
+    pub(super) fn capability(&self) -> Availability {
         lock(&self.availability).clone()
     }
 
@@ -182,7 +171,6 @@ impl Worker {
     }
 
     fn deliver(&self, id: String, title: &str, body: &str, opens: bool) {
-        let name = muxy_core::release::Channel::current().app_name();
         let open = tr!("Show");
         let body = if self.reads_markup() {
             escaped(body)
@@ -198,7 +186,7 @@ impl Worker {
         let sent = self.proxy.call::<_, _, u32>(
             "Notify",
             &(
-                name,
+                self.display_name.as_str(),
                 shown.replaces(&id),
                 "",
                 title,
@@ -212,14 +200,12 @@ impl Worker {
             Ok(number) => shown.record(id, number),
             Err(error) => {
                 drop(shown);
-                self.report(Capability::Unavailable(
-                    tr!("The desktop refused a notification: %@", error.to_string()).to_string(),
-                ));
+                self.report(Err(Failure::DesktopRefused(error.to_string()).into()));
             }
         }
     }
 
-    fn report(&self, capability: Capability) {
+    fn report(&self, capability: Availability) {
         let mut current = lock(&self.availability);
         if *current != capability {
             current.clone_from(&capability);

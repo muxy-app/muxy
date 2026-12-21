@@ -84,7 +84,7 @@ fn project_with_terminal(state: &mut AppState, id: u64) -> (ProjectId, PaneId) {
     (project, pane)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_jumps_to_the_tab_that_shows_its_terminal(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let (project, pane) = project_with_terminal(&mut state, 7);
@@ -100,7 +100,7 @@ fn a_link_jumps_to_the_tab_that_shows_its_terminal(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_to_a_terminal_no_tab_shows_opens_it_in_its_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let (project, _) = project_with_terminal(&mut state, 7);
@@ -128,7 +128,7 @@ fn a_link_to_a_terminal_no_tab_shows_opens_it_in_its_project(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_split_link_opens_beside_the_selected_pane_of_the_terminals_project(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let (project, source) = project_with_terminal(&mut state, 7);
@@ -178,7 +178,7 @@ fn a_split_link_opens_beside_the_selected_pane_of_the_terminals_project(cx: &mut
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let quick = state.ensure_quick_terminal();
@@ -202,7 +202,7 @@ fn a_link_to_the_quick_terminal_shows_it_instead_of_opening_a_tab(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -219,7 +219,7 @@ fn a_link_that_starts_the_app_waits_for_the_server_and_restored_tabs(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn links_to_unknown_servers_or_ended_terminals_change_nothing(cx: &mut TestAppContext) {
     let state = state_with_project();
     let home = project_id(&state);
@@ -258,7 +258,7 @@ fn links_to_unknown_servers_or_ended_terminals_change_nothing(cx: &mut TestAppCo
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_with_a_server_opens_that_servers_terminal(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
     let (boot, requests, remotes) =

@@ -1,13 +1,15 @@
-use gpui::Context;
+use std::sync::LazyLock;
+
 use muxy_app_core::extensions::Action;
 use muxy_app_core::settings::KeyChord;
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
+use muxy_ui::shortcuts::{self, Binding};
 
 use super::AppModel;
+use crate::l10n::{tr, tr_key};
 use crate::views::command_palette::Handler;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -19,7 +21,7 @@ pub(crate) struct ExtensionShortcut {
 }
 
 #[doc = " Runs an extension command, or fires `command.<id>` for a runtime shortcut."]
-#[derive(Clone, PartialEq, gpui::Action)]
+#[derive(Clone, PartialEq, muxy_ui::Action)]
 #[action(namespace = muxy, no_json)]
 pub(crate) struct RunCommand {
     pub owner: String,
@@ -27,8 +29,12 @@ pub(crate) struct RunCommand {
 }
 
 impl RunCommand {
-    pub(crate) fn key(owner: &str, command: &str, cx: &gpui::App) -> Option<gpui::SharedString> {
-        muxy_ui::shortcuts::key_for(
+    pub(crate) fn key(
+        owner: &str,
+        command: &str,
+        cx: &runtime::App,
+    ) -> Option<runtime::SharedString> {
+        shortcuts::key_for(
             &Self {
                 owner: owner.into(),
                 command: command.into(),
@@ -167,27 +173,35 @@ impl AppModel {
     }
 
     pub(in crate::model) fn bind_extension_keys(&self, cx: &mut Context<Self>) {
+        static CUSTOM_COMMAND_CONTEXT: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "{} && !{} && !{} && !{} && !CommandPalette",
+                crate::shortcuts::WORKSPACE,
+                muxy_ui::text_input::DEFAULT_CONTEXT,
+                muxy_ui::menu::KEY_CONTEXT,
+                muxy_ui::picker::KEY_CONTEXT,
+            )
+        });
+
         cx.clear_key_bindings();
         crate::views::workspace::bind_keys(&self.settings.keymap, cx);
-        let mut registry = muxy_ui::shortcuts::Registry::new(&self.settings.keymap, cx);
-        for (command, key) in self.extension_bindings() {
-            registry.register_dynamic(key.as_str(), command, Some("WorkspaceTabs"));
-        }
-        for (command, key) in self.custom_bindings() {
-            registry.register_dynamic(
+        let extensions = self.extension_bindings().into_iter().map(|(command, key)| {
+            Binding::new(key.as_str(), &command, Some(crate::shortcuts::WORKSPACE))
+        });
+        let custom = self.custom_bindings().map(|(command, key)| {
+            Binding::new(
                 key.as_str(),
-                command,
-                Some("WorkspaceTabs && !TextInput && !Menu && !Picker && !CommandPalette"),
-            );
-        }
-        let bindings = registry.into_bindings();
-        cx.bind_keys(bindings);
+                &command,
+                Some(CUSTOM_COMMAND_CONTEXT.as_str()),
+            )
+        });
+        shortcuts::register(extensions.chain(custom), cx);
     }
 
-    pub(in crate::model) fn extension_keystrokes(&self) -> Vec<gpui::Keystroke> {
+    pub(in crate::model) fn extension_keystrokes(&self) -> Vec<runtime::Keystroke> {
         self.extension_bindings()
             .iter()
-            .filter_map(|(_, key)| gpui::Keystroke::parse_with_os(key.as_str(), crate::OS).ok())
+            .filter_map(|(_, key)| runtime::Keystroke::parse_with_os(key.as_str(), crate::OS).ok())
             .collect()
     }
 

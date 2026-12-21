@@ -1,9 +1,9 @@
-use gpui::{Context, ParentElement, Styled};
 use muxy_protocol::ExitReason;
-use muxy_ui::components::h_flex;
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
+use muxy_ui::{Align, Paint, Space, Stack, TextStyle};
 
 use super::terminal::pane::PaneState;
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 pub(crate) fn label(state: PaneState) -> Option<String> {
@@ -30,19 +30,18 @@ pub(crate) fn label(state: PaneState) -> Option<String> {
     }
 }
 
-pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<gpui::Div> {
+pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Stack> {
     let state = model.status(cx);
     if !matches!(state, PaneState::Exited { .. }) {
         return None;
     }
     let text = label(state)?;
-    let m = model.metrics;
-    let theme = &model.theme;
     Some(
-        h_flex()
-            .gap(m.spacing4())
-            .text_color(theme.fg_muted)
-            .text_size(m.font_footnote())
+        Stack::new(&model.style())
+            .align(Align::Center)
+            .gap(Space::S4)
+            .text_paint(Paint::FgMuted)
+            .text_style(TextStyle::FOOTNOTE)
             .child(text),
     )
 }

@@ -1,13 +1,16 @@
-use gpui::{Div, FontWeight, ParentElement, Styled, div};
-use muxy_ui::components::{IconGlyph, h_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, FontWeight};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Justify, Length, Radius, Sides, Space, Stack, TextStyle,
+};
 
 use super::kit::{
     AMBER, CYAN, Curve, Frame, GREEN, INK, Mark, ORCHID, PINK, TEXT, VIOLET, caption, card, dim,
     line, mono, muted, packet, paint_marks, place, solid, text, tint, units,
 };
 use super::timeline::{cycle, lerp, progress, span, wave};
+use crate::l10n::tr;
 
 pub(super) const STILL: f32 = 5.5;
 
@@ -77,7 +80,7 @@ fn clients() -> [Client; 4] {
     ]
 }
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let local = cycle(frame.t, PERIOD);
     let closed = span(local, 4.2, 9.2, 0.45);
     let clients = clients();
@@ -109,8 +112,8 @@ pub(super) fn scene(frame: &Frame) -> Div {
         tr!("muxy command"),
         tr!("Phone"),
     ];
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .children(rings(frame))
         .child(paint_marks(frame, marks))
@@ -142,32 +145,30 @@ pub(super) fn scene(frame: &Frame) -> Div {
         ))
 }
 
-fn rings(frame: &Frame) -> impl Iterator<Item = Div> + use<> {
+fn rings(frame: &Frame) -> impl Iterator<Item = Stack> {
     let center = (HUB_X + HUB_WIDTH / 2.0, HUB_Y + HUB_HEIGHT / 2.0);
     let time = frame.t;
-    let scale = frame.m;
     (0..3).map(move |index| {
         let x = cycle(time / 3.6 + units(index) / 3.0, 1.0);
         let radius = lerp(70.0, 180.0, x);
-        div()
+        Stack::block(frame.style)
             .absolute()
-            .left(scale.scaled(center.0 - radius))
-            .top(scale.scaled(center.1 - radius))
-            .size(scale.scaled(radius * 2.0))
-            .rounded_full()
-            .border_1()
-            .border_color(tint(VIOLET, (1.0 - x) * 0.2))
+            .left(Length::scaled(center.0 - radius))
+            .top(Length::scaled(center.1 - radius))
+            .size(Length::scaled(radius * 2.0))
+            .radius(Radius::FULL)
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(tint(VIOLET, (1.0 - x) * 0.2))
     })
 }
 
-fn client_card(frame: &Frame, client: &Client, label: gpui::SharedString, quiet: f32) -> Div {
+fn client_card(frame: &Frame, client: &Client, label: runtime::SharedString, quiet: f32) -> Stack {
     card(frame, client.x, client.y, CLIENT_WIDTH, CLIENT_HEIGHT)
         .opacity(lerp(1.0, 0.45, quiet))
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .gap(frame.px(6.0))
+        .flex_layout(Direction::Column)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S3)
         .child(IconGlyph::new(
             client.icon,
             frame.px(17.0),
@@ -176,7 +177,7 @@ fn client_card(frame: &Frame, client: &Client, label: gpui::SharedString, quiet:
         .child(text(frame, 10.0, tint(TEXT, 0.88), label))
 }
 
-fn closed_badge(frame: &Frame, client: &Client, closed: f32) -> Div {
+fn closed_badge(frame: &Frame, client: &Client, closed: f32) -> Stack {
     place(
         frame,
         client.x + CLIENT_WIDTH - 44.0,
@@ -184,52 +185,59 @@ fn closed_badge(frame: &Frame, client: &Client, closed: f32) -> Div {
         52.0,
         18.0,
     )
-    .flex()
-    .items_center()
-    .justify_center()
-    .rounded_full()
-    .bg(solid(AMBER))
+    .flex_layout(Direction::Row)
+    .align(Align::Center)
+    .justify(Justify::Center)
+    .radius(Radius::FULL)
+    .background(solid(AMBER))
     .opacity(progress(closed, 0.4, 0.4))
     .child(text(frame, 9.5, solid(INK), tr!("Closed")))
 }
 
-fn hub(frame: &Frame) -> Div {
+fn hub(frame: &Frame) -> Stack {
     let sessions = [
         ("claude", 3.1, 0.0),
         ("npm dev", 2.3, 1.2),
         ("zsh", 4.4, 2.6),
     ];
     card(frame, HUB_X, HUB_Y, HUB_WIDTH, HUB_HEIGHT)
-        .bg(solid(super::kit::RAISED))
-        .border_color(tint(VIOLET, 0.5))
-        .flex()
-        .flex_col()
-        .gap(frame.px(7.0))
-        .p(frame.px(11.0))
-        .child(mono(frame, 11.5, solid(TEXT), "muxy-server").font_weight(FontWeight::SEMIBOLD))
-        .child(div().h(gpui::px(1.0)).bg(line()))
+        .background(solid(super::kit::RAISED))
+        .border_paint(tint(VIOLET, 0.5))
+        .flex_layout(Direction::Column)
+        .gap(Space::scaled(7.0))
+        .padding(Space::scaled(11.0))
+        .child(
+            mono(frame, 11.5, solid(TEXT), "muxy-server")
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD)),
+        )
+        .child(
+            Stack::block(frame.style)
+                .height(Length::px(1.0))
+                .background(line()),
+        )
         .children(sessions.map(|(name, period, phase)| {
             let level = wave(frame.t + phase, period);
-            h_flex()
-                .gap(frame.px(6.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::S3)
                 .child(
-                    div()
-                        .flex_none()
-                        .size(frame.px(5.0))
-                        .rounded_full()
-                        .bg(solid(GREEN)),
+                    Stack::block(frame.style)
+                        .fixed()
+                        .size(Length::scaled(5.0))
+                        .radius(Radius::FULL)
+                        .background(solid(GREEN)),
                 )
                 .child(
-                    div()
-                        .w(frame.px(48.0))
+                    Stack::block(frame.style)
+                        .width(Length::scaled(48.0))
                         .child(mono(frame, 9.5, muted(), name)),
                 )
                 .child(
-                    div()
-                        .h(frame.px(3.0))
-                        .w(frame.px(14.0 + level * 38.0))
-                        .rounded_full()
-                        .bg(tint(CYAN, 0.75)),
+                    Stack::block(frame.style)
+                        .height(Length::scaled(3.0))
+                        .width(Length::scaled(14.0 + level * 38.0))
+                        .radius(Radius::FULL)
+                        .background(tint(CYAN, 0.75)),
                 )
         }))
         .child(text(frame, 9.0, dim(), tr!("Always running")))

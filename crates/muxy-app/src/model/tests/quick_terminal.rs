@@ -1,8 +1,81 @@
 use super::*;
-use crate::model::quick_terminal::QuickClose;
+use crate::model::quick_terminal::{QuickClose, panel_shortcut, stored_shortcut};
+
+#[test]
+fn keypad_enter_keeps_its_physical_code_and_conflicts_with_the_native_binding_after_reload() {
+    use muxy_app_core::settings::{Keymap, QuickTerminalSettings, Settings};
+    use muxy_core::shortcuts::ShortcutId;
+    use muxy_ui::drop_down_panel::{
+        DropDownPanelShortcut,
+        keys::{COMMAND, KeyCombo, OPTION, SHIFT},
+        platform,
+    };
+
+    let captured = DropDownPanelShortcut::KeyCombo {
+        key_combo: KeyCombo::new("return", COMMAND | OPTION | SHIFT),
+        virtual_key_code: 76,
+    };
+    let directory = tempfile::tempdir().expect("settings directory");
+    let path = directory.path().join("settings.toml");
+    QuickTerminalSettings {
+        enabled: true,
+        shortcut: stored_shortcut(captured.clone()),
+        ..QuickTerminalSettings::default()
+    }
+    .save(&path)
+    .expect("save");
+    let quick = Settings::load(&path).expect("load").quick_terminal;
+    assert_eq!(
+        platform::canonicalize(&panel_shortcut(&quick.shortcut)),
+        Some(captured)
+    );
+    let native = if cfg!(target_os = "macos") {
+        "cmd-alt-shift-enter"
+    } else {
+        "ctrl-alt-shift-enter"
+    };
+    let keymap = Keymap::default()
+        .with_binding(
+            ShortcutId::NewTab.name(),
+            Some(native.parse().expect("chord")),
+        )
+        .expect("bind");
+    assert!(AppModel::quick_keymap_conflict(&keymap, &quick).is_err());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_recordings_preserve_the_virtual_key_codes_used_by_imported_shortcuts() {
+    use muxy_core::quick_terminal::{QuickTerminalShortcut, keys};
+    use muxy_ui::drop_down_panel::{ShortcutRecordingEvent, start_shortcut_recording};
+
+    let (recorder, events) = start_shortcut_recording().expect("recorder");
+    for key in (0..=127).filter_map(keys::legacy_key_for_virtual_key_code) {
+        let combo = keys::KeyCombo::new(key, keys::CONTROL | keys::OPTION);
+        recorder.record(&Keystroke {
+            key: key.into(),
+            key_char: None,
+            modifiers: Modifiers {
+                control: true,
+                alt: true,
+                ..Modifiers::default()
+            },
+        });
+        let ShortcutRecordingEvent::Captured(captured) = events.try_recv().expect("event") else {
+            panic!("failed to record {key}");
+        };
+        assert_eq!(
+            stored_shortcut(captured),
+            QuickTerminalShortcut::KeyCombo {
+                key_combo: combo,
+                virtual_key_code: keys::legacy_virtual_key_code(key).expect("key code"),
+            }
+        );
+    }
+}
 
 #[cfg(target_os = "macos")]
-#[gpui::test]
+#[muxy_ui::test]
 fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_home());
     let (view, cx) = launch(boot, cx);
@@ -23,7 +96,7 @@ fn toggling_twice_while_opening_leaves_one_hidden_panel(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide(
     cx: &mut TestAppContext,
 ) {
@@ -57,7 +130,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
     cx: &mut TestAppContext,
 ) {
@@ -127,7 +200,7 @@ fn close_quick_terminal_running(
     model.receive(local(model.servers.local.generation, checked), cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -173,7 +246,7 @@ fn quick_terminal_close_prompts_only_for_commands_it_alone_shows(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -195,7 +268,7 @@ fn quick_terminal_pin_is_saved_and_survives_reopening(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let old = project_id(&state);
@@ -227,7 +300,7 @@ fn removing_the_cached_owner_does_not_discard_a_moved_quick_terminal(cx: &mut Te
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let pane = state.prepare_quick_terminal().expect("quick");
@@ -279,7 +352,7 @@ fn quick_terminal_follows_its_session_when_a_live_catalog_loses_the_owner(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -341,7 +414,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -365,7 +438,7 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
         let _ = sent();
         assert!(model.quick_theme().is_none());
         let app = model.palette.terminal_colors();
-        let other = if model.dark { "Muxy Light" } else { "Muxy" };
+        let other = model.appearance.theme(!model.dark);
         let mut settings = model.settings.quick_terminal.clone();
         settings.set_theme(model.dark, Some(other.into()));
         model
@@ -387,14 +460,14 @@ fn quick_terminal_theme_overrides_the_app_and_gives_its_session_colors(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let mut settings = model.settings.quick_terminal.clone();
-        let other = if model.dark { "Muxy Light" } else { "Muxy" };
+        let other = model.appearance.theme(!model.dark);
         settings.set_theme(model.dark, Some(other.into()));
         model.apply_quick_settings(settings, cx).expect("theme");
         let colors = model
@@ -431,7 +504,7 @@ fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     cx: &mut TestAppContext,
 ) {
@@ -470,7 +543,7 @@ fn quick_terminal_takes_session_titles_and_marks_completions_only_while_hidden(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_local_project(
     cx: &mut TestAppContext,
 ) {
@@ -525,7 +598,7 @@ fn quick_terminal_creates_home_when_no_local_projects_exist_and_reuses_existing_
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
     cx: &mut TestAppContext,
 ) {
@@ -556,7 +629,7 @@ fn quick_terminal_creates_local_home_without_selecting_it_over_a_remote_tab(
     assert_eq!(saved.window().active_pane, Some(active));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let existing = project_id(&state);

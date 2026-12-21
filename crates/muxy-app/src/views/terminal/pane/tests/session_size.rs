@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn frame(size: Size, seq: u64) -> ScreenFrame {
     ScreenFrame {
@@ -17,14 +18,14 @@ fn frame(size: Size, seq: u64) -> ScreenFrame {
     }
 }
 
-fn moved(x: f32) -> gpui::MouseMoveEvent {
-    gpui::MouseMoveEvent {
+fn moved(x: f32) -> runtime::MouseMoveEvent {
+    runtime::MouseMoveEvent {
         position: point(px(x), px(5.0)),
-        ..gpui::MouseMoveEvent::default()
+        ..runtime::MouseMoveEvent::default()
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn working_in_a_pane_takes_back_a_size_another_client_changed(cx: &mut TestAppContext) {
     let pane = cx.new(live_pane);
     let cx = cx.add_empty_window();
@@ -58,10 +59,10 @@ fn working_in_a_pane_takes_back_a_size_another_client_changed(cx: &mut TestAppCo
 
             pane.apply(&frame(phone, 5), cx);
             pane.mouse_down(
-                &gpui::MouseDownEvent {
+                &runtime::MouseDownEvent {
                     button: MouseButton::Left,
                     position: point(px(5.0), px(5.0)),
-                    ..gpui::MouseDownEvent::default()
+                    ..runtime::MouseDownEvent::default()
                 },
                 window,
                 cx,

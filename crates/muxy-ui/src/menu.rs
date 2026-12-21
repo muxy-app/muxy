@@ -2,7 +2,6 @@ use std::cell::RefCell;
 use std::time::Duration;
 
 use gpui::{Bounds, Context, Hsla, Pixels, Point, SharedString, Task, Window, actions, px};
-use muxy_core::shortcuts::ShortcutId;
 
 #[cfg(target_os = "macos")]
 #[allow(
@@ -29,14 +28,7 @@ actions!(
     ]
 );
 
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::MenuDismissMenu, &DismissMenu);
-    registry.register(ShortcutId::MenuHighlightPrevious, &HighlightPrevious);
-    registry.register(ShortcutId::MenuHighlightNext, &HighlightNext);
-    registry.register(ShortcutId::MenuConfirmHighlighted, &ConfirmHighlighted);
-    registry.register(ShortcutId::MenuOpenSubmenu, &OpenSubmenu);
-    registry.register(ShortcutId::MenuCloseSubmenu, &CloseSubmenu);
-}
+pub const KEY_CONTEXT: &str = "Menu";
 
 const SUBMENU_GRACE: Duration = Duration::from_millis(250);
 

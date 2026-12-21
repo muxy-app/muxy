@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use gpui::Context;
 use muxy_app_core::settings::ProxySettings;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_protocol::Feature;
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, ConnectionState};
+use crate::l10n::tr;
 
 pub(crate) struct ProxyState {
     pub(crate) settings: Option<ProxySettings>,

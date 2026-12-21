@@ -10,21 +10,18 @@ use std::sync::{Arc, Mutex, mpsc};
 
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
-use muxy_core::capability::Capability;
-use muxy_core::sync::Unpoison;
 use raw_window_handle::HasWindowHandle;
 
 use self::page::{Key, Runtime, Setup};
-use super::{AssetResult, Event, Pointer, assets::Source};
+use super::{AssetResult, Event, Failure, Pointer, assets::Source};
+use crate::sync::Unpoison;
+use crate::{ServiceError, Support};
 
-pub const CAPABILITY: Capability = Capability::Supported;
+pub const CAPABILITY: Support<Failure> = Ok(());
 pub(super) const DRAWN_BY_APP: bool = true;
 
-pub(super) fn probe() -> Capability {
-    match ffi::load() {
-        Ok(_) => Capability::Supported,
-        Err(reason) => Capability::Unavailable(reason),
-    }
+pub(super) fn probe() -> Support<Failure> {
+    ffi::load().map(|_| ()).map_err(ServiceError::Unavailable)
 }
 
 static DATA_DIRECTORY: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -37,17 +34,17 @@ fn data_directory() -> Option<PathBuf> {
     DATA_DIRECTORY.lock().unpoison().clone()
 }
 
-type Job = Box<dyn FnOnce(Result<&Rc<Runtime>, &str>) + Send>;
+type Job = Box<dyn FnOnce(Result<&Rc<Runtime>, &Failure>) + Send>;
 
 enum Thread {
     Idle,
     Running(mpsc::Sender<Job>),
-    Failed(String),
+    Failed(Failure),
 }
 
 static THREAD: Mutex<Thread> = Mutex::new(Thread::Idle);
 
-fn post(job: impl FnOnce(Result<&Rc<Runtime>, &str>) + Send + 'static) {
+fn post(job: impl FnOnce(Result<&Rc<Runtime>, &Failure>) + Send + 'static) {
     let job: Job = Box::new(job);
     let mut thread = THREAD.lock().unpoison();
     let job = match &*thread {
@@ -77,7 +74,7 @@ fn post(job: impl FnOnce(Result<&Rc<Runtime>, &str>) + Send + 'static) {
             *thread = Thread::Running(jobs);
         }
         Err(error) => {
-            let reason = error.to_string();
+            let reason = Failure::Native(error.to_string());
             *thread = Thread::Failed(reason.clone());
             drop(thread);
             job(Err(&reason));
@@ -125,9 +122,9 @@ impl NativeWebview {
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
         HasWindowHandle::window_handle(window).map_err(|error| error.to_string())?;
-        Self::open(source, script, background)
+        Self::open(source, script, background).map_err(ServiceError::Unavailable)
     }
 
     fn open(
@@ -152,7 +149,7 @@ impl NativeWebview {
         post(move |runtime| match runtime {
             Ok(runtime) => runtime.open(setup),
             Err(reason) => {
-                let _ = setup.events.try_send(Event::Failed(reason.to_owned()));
+                let _ = setup.events.try_send(Event::Unavailable(reason.clone()));
             }
         });
         Ok((

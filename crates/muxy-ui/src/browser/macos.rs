@@ -64,7 +64,10 @@ impl NativeBrowser {
     #[allow(clippy::unused_self)]
     pub fn choose(&self, _option: Option<usize>) {}
 
-    pub fn new(window: &Window, options: &Options<'_>) -> Result<(Self, Receiver<Event>), String> {
+    pub fn new(
+        window: &Window,
+        options: &Options<'_>,
+    ) -> Result<(Self, Receiver<Event>), crate::ServiceError> {
         let mtm = MainThreadMarker::new().ok_or("browser must be created on the main thread")?;
         let parent = crate::appkit::gpui_view(window)?;
         let mut host = Host::new(parent.clone(), mtm);

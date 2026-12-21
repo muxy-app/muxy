@@ -22,13 +22,12 @@ mod worktrees;
 pub(crate) use checks::UpdateCheck;
 pub(crate) use commands::{ExtensionShortcut, RunCommand};
 pub(crate) use installs::{ActiveInstall, FinishedInstall};
-pub(crate) use items::Placement;
+pub(crate) use items::{Item, Placement};
 pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 
-use gpui::{Context, Entity, Window};
 use muxy_app_core::ServerId;
 use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
@@ -36,11 +35,12 @@ use muxy_app_core::extensions::{
 use muxy_core::capability::Feature;
 use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
+use muxy_ui::runtime::{self, Context, Entity, Window};
 use muxy_ui::task::then;
-use muxy_ui::tr;
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::webview::{Request as PageRequest, Webview};
 
 pub(crate) struct Runtime {
@@ -145,12 +145,12 @@ struct Job {
 
 #[derive(Clone)]
 enum Reply {
-    Page(gpui::WeakEntity<Webview>, PageRequest),
+    Page(runtime::WeakEntity<Webview>, PageRequest),
     Script(u64, std::sync::mpsc::SyncSender<String>),
 }
 
 impl Reply {
-    fn send(&self, result: Result<Value, String>, cx: &mut gpui::App) {
+    fn send(&self, result: Result<Value, String>, cx: &mut runtime::App) {
         match self {
             Self::Page(view, request) => {
                 let _ = view.update(cx, |view, _| view.reply(request, result));
@@ -334,7 +334,10 @@ impl AppModel {
                     Feature::ExtensionScripts,
                     muxy_desktop_core::javascript::probe(),
                 ),
-                (Feature::ExtensionWebviews, muxy_ui::webview::probe()),
+                (
+                    Feature::ExtensionWebviews,
+                    super::capabilities::from_ui(muxy_ui::webview::probe()),
+                ),
             ]
         });
         then(cx, probe, move |model, found, cx| {
@@ -440,7 +443,7 @@ impl AppModel {
         owner: &str,
         trusted: bool,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -462,7 +465,7 @@ impl AppModel {
         owner: &str,
         rule: Rule,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -488,7 +491,7 @@ impl AppModel {
         &mut self,
         operation: impl FnOnce(&mut local::State) -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let task = self.extensions.local.submit(move |state| {
             let result = operation(state);
             Ok((state.snapshot(), result))
@@ -517,7 +520,7 @@ impl AppModel {
     pub(crate) fn refresh_installed_extensions_task(
         &mut self,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             |state| {
                 state.registry.reload();
@@ -531,7 +534,7 @@ impl AppModel {
         &mut self,
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
                 let target = state.registry.unpacked_target(&path)?;
@@ -559,7 +562,7 @@ impl AppModel {
     pub(crate) fn reload_extensions(
         &mut self,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let checks = self.extension_close_checks(None, cx);
         let epoch = self.extensions.epoch;
         cx.spawn(async move |model, cx| {
@@ -657,7 +660,7 @@ impl AppModel {
         owner: &str,
         enabled: bool,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(move |state| state.registry.set_enabled(&owner, enabled), cx)
     }
@@ -668,7 +671,7 @@ impl AppModel {
         key: &str,
         value: Option<Value>,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let (owner, key) = (owner.to_owned(), key.to_owned());
         self.change_extensions(
             move |state| {
@@ -687,7 +690,7 @@ impl AppModel {
         &mut self,
         owner: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -705,7 +708,7 @@ impl AppModel {
         &mut self,
         owner: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         let flushed = self.extensions.logs.flush();
         self.change_extensions(
@@ -874,7 +877,7 @@ impl AppModel {
         }
     }
 
-    fn page_project(&self, view: &Entity<Webview>, _cx: &gpui::App) -> ProjectId {
+    fn page_project(&self, view: &Entity<Webview>, _cx: &runtime::App) -> ProjectId {
         self.state
             .panes()
             .find(|placed| {
@@ -908,7 +911,7 @@ impl AppModel {
         })
     }
 
-    fn call_live(&self, call: &Call, cx: &gpui::App) -> bool {
+    fn call_live(&self, call: &Call, cx: &runtime::App) -> bool {
         call.epoch == self.extensions.epoch_for(&call.owner)
             && call.generation == self.project_generation(call.project)
             && self.extensions.registry.enabled(&call.owner).is_some()

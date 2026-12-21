@@ -1,6 +1,5 @@
-use gpui::{
+use muxy_ui::runtime::{
     AnyElement, AppContext, Context, Entity, IntoElement, Render, Subscription, WeakEntity, Window,
-    div,
 };
 
 pub(crate) struct CachedView<T> {
@@ -35,6 +34,6 @@ impl<T: 'static> Render for CachedView<T> {
         }
         self.parent
             .update(cx, |parent, cx| (self.render)(parent, window, cx))
-            .unwrap_or_else(|_| div().into_any_element())
+            .unwrap_or_else(|_| muxy_ui::empty())
     }
 }

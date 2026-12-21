@@ -12,17 +12,17 @@ mod welcome;
 
 use std::time::Instant;
 
-use gpui::{
-    AnyElement, BackgroundExecutor, Context, Div, InteractiveElement, IntoElement, ParentElement,
-    PathBuilder, Render, Role, StatefulInteractiveElement as _, Styled, WeakEntity, Window, canvas,
-    div, linear_color_stop, linear_gradient, point,
-};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    self, AnyElement, BackgroundExecutor, Context, IntoElement, Render, Role, WeakEntity, Window,
+    point,
+};
+use muxy_ui::{Length, Radius, Stack};
 
 use self::kit::{BACKDROP, CYAN, Frame, H, INDIGO, PINK, VIOLET, W, solid};
 use self::timeline::progress;
 use super::{ART_RADIUS, Layout};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::onboarding::Step;
 use crate::views::shortcut_hints::key_glyph;
@@ -66,7 +66,7 @@ impl ArtView {
 impl Render for ArtView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(model) = self.model.upgrade() else {
-            return div().into_any_element();
+            return muxy_ui::empty();
         };
         let now = self.clock.now();
         let since = |moment: Instant| now.duration_since(moment).as_secs_f32();
@@ -86,32 +86,34 @@ impl Render for ArtView {
             (art.width - m.scaled(W)) / 2.0,
             (art.height - m.scaled(H)) / 2.0,
         );
+        let style = &model.style();
         let stage = |step: Step, time: f32, opacity: f32| {
             let frame = Frame {
+                style,
                 t: if still { still_time(step) } else { time },
                 m,
                 model,
             };
-            div()
+            Stack::block(frame.style)
                 .absolute()
                 .left(origin.x)
                 .top(origin.y)
-                .w(m.scaled(W))
-                .h(m.scaled(H))
+                .width(Length::scaled(W))
+                .height(Length::scaled(H))
                 .opacity(opacity)
                 .child(scene(step, &frame))
         };
         let entering = if still { 1.0 } else { entrance(incoming) };
-        div()
+        Stack::block(style)
             .id("onboarding-art")
-            .debug_selector(|| "onboarding-art".into())
+            .test_selector(|| "onboarding-art".into())
             .role(Role::Image)
-            .aria_label(description(self.step))
+            .label(description(self.step))
             .relative()
-            .size_full()
-            .overflow_hidden()
-            .rounded(m.scaled(ART_RADIUS))
-            .bg(solid(BACKDROP))
+            .fill()
+            .clip(true)
+            .radius(Radius::scaled(ART_RADIUS))
+            .background(solid(BACKDROP))
             .children(
                 self.outgoing
                     .filter(|_| !still)
@@ -129,7 +131,7 @@ fn entrance(time: f32) -> f32 {
     timeline::ease_out(progress(time, 0.0, SCENE_FADE))
 }
 
-fn scene(step: Step, frame: &Frame) -> Div {
+fn scene(step: Step, frame: &Frame) -> Stack {
     match step {
         Step::Welcome => welcome::scene(frame),
         Step::Server => server::scene(frame),
@@ -157,7 +159,7 @@ fn still_time(step: Step) -> f32 {
     }
 }
 
-fn description(step: Step) -> gpui::SharedString {
+fn description(step: Step) -> runtime::SharedString {
     match step {
         Step::Welcome => tr!("Muxy's logo above terminals running side by side."),
         Step::Server => {
@@ -197,42 +199,34 @@ fn logo(frame: &Frame, x: f32, y: f32, side: f32, reveals: [f32; 2]) -> AnyEleme
         (LEFT, 135.0, CYAN, INDIGO, reveals[0]),
         (RIGHT, 45.0, PINK, VIOLET, reveals[1]),
     ];
-    canvas(
-        |_, _, _| {},
-        move |bounds, (), window, _| {
-            for (shape, angle, from, to, reveal) in shapes {
-                if reveal <= 0.0 {
-                    continue;
-                }
-                let shift = (1.0 - reveal) * -side * 0.22;
-                let at = |(across, down): (f32, f32)| {
-                    bounds.origin
-                        + point(
-                            m.scaled(across / 1024.0 * side + shift),
-                            m.scaled(down / 1024.0 * side),
-                        )
-                };
-                let mut builder = PathBuilder::fill();
-                builder.move_to(at(shape[0]));
-                for corner in &shape[1..] {
-                    builder.line_to(at(*corner));
-                }
-                builder.close();
-                if let Ok(path) = builder.build() {
-                    let fill = linear_gradient(
-                        angle,
-                        linear_color_stop(gpui::rgb(from), 0.0),
-                        linear_color_stop(gpui::rgb(to), 1.0),
-                    );
-                    window.paint_path(path, fill.opacity(reveal));
-                }
+    muxy_ui::Drawing::new(frame.style, move |bounds, drawing| {
+        for (shape, angle, from, to, reveal) in shapes {
+            if reveal <= 0.0 {
+                continue;
             }
-        },
-    )
+            let shift = (1.0 - reveal) * -side * 0.22;
+            let at = |(across, down): (f32, f32)| {
+                bounds.origin
+                    + point(
+                        m.scaled(across / 1024.0 * side + shift),
+                        m.scaled(down / 1024.0 * side),
+                    )
+            };
+            drawing.gradient_polygon(
+                &shape.map(at),
+                muxy_ui::Gradient {
+                    angle,
+                    from: solid(from).into(),
+                    to: solid(to).into(),
+                    opacity: reveal,
+                },
+            );
+        }
+    })
     .absolute()
-    .left(frame.px(x))
-    .top(frame.px(y))
-    .size(frame.px(side))
+    .left(Length::scaled(x))
+    .top(Length::scaled(y))
+    .size(Length::scaled(side))
     .into_any_element()
 }
 
@@ -244,13 +238,13 @@ pub(crate) fn key_caps(id: ShortcutId, model: &AppModel) -> Vec<String> {
         .map_or_default(|chord| caps(chord.as_str()))
 }
 
-pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> gpui::SharedString {
+pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> runtime::SharedString {
     let separator = if cfg!(target_os = "macos") { "" } else { "+" };
     key_caps(id, model).join(separator).into()
 }
 
 fn caps(chord: &str) -> Vec<String> {
-    let Ok(key) = gpui::Keystroke::parse_with_os(chord, crate::OS) else {
+    let Ok(key) = runtime::Keystroke::parse_with_os(chord, crate::OS) else {
         return vec![chord.to_owned()];
     };
     let modifiers = key.modifiers;

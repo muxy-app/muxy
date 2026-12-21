@@ -1,9 +1,18 @@
-pub(super) const SCHEME: &str = "muxy-ext";
-pub(super) const HANDLER: &str = "muxy";
+pub(super) fn scheme() -> &'static str {
+    &crate::identity::current().webview_scheme
+}
 
-pub(super) const CONTENT_SECURITY_POLICY: &str = "default-src 'self' muxy-ext: data: blob:; \
-     script-src 'self' muxy-ext: data: blob: 'unsafe-inline' 'unsafe-eval'; \
-     style-src 'self' muxy-ext: data: blob: 'unsafe-inline'";
+pub(super) fn handler() -> &'static str {
+    &crate::identity::current().webview_handler
+}
+
+pub(super) fn content_security_policy(scheme: &str) -> String {
+    format!(
+        "default-src 'self' {scheme}: data: blob:; \
+         script-src 'self' {scheme}: data: blob: 'unsafe-inline' 'unsafe-eval'; \
+         style-src 'self' {scheme}: data: blob: 'unsafe-inline'"
+    )
+}
 
 const CLICK_EVIDENCE: std::time::Duration = std::time::Duration::from_secs(2);
 
@@ -23,12 +32,12 @@ pub(super) const QUEUE_FULL: &str = "webview request queue full";
 pub(super) const DOCUMENT_RETIRED: &str = "document retired";
 pub(super) const INVALID_RESPONSE: &str = "invalid host response";
 
-pub(super) fn owns(scheme: &str, host: &str, owner: &str) -> bool {
-    scheme == SCHEME && host == owner
+pub(super) fn owns(expected: &str, scheme: &str, host: &str, owner: &str) -> bool {
+    scheme == expected && host == owner
 }
 
-pub(super) fn may_navigate(scheme: &str, host: &str, owner: &str) -> bool {
-    owns(scheme, host, owner) || scheme == "about"
+pub(super) fn may_navigate(expected: &str, scheme: &str, host: &str, owner: &str) -> bool {
+    owns(expected, scheme, host, owner) || scheme == "about"
 }
 
 pub(super) fn admits_message(bytes: usize, pending: usize) -> bool {
@@ -87,13 +96,13 @@ mod tests {
 
     #[test]
     fn the_content_policy_names_no_remote_source() {
-        let policy = CONTENT_SECURITY_POLICY;
-        assert!(policy.starts_with("default-src 'self' muxy-ext: data: blob:;"));
+        let policy = content_security_policy("test-ext");
+        assert!(policy.starts_with("default-src 'self' test-ext: data: blob:;"));
         for directive in policy.split(';') {
             let sources = directive.split_whitespace().skip(1);
             for source in sources {
                 assert!(
-                    source.starts_with('\'') || ["muxy-ext:", "data:", "blob:"].contains(&source),
+                    source.starts_with('\'') || ["test-ext:", "data:", "blob:"].contains(&source),
                     "{source} reaches the network",
                 );
             }
@@ -103,22 +112,23 @@ mod tests {
     #[test]
     fn only_the_owners_own_pages_and_blank_documents_are_reachable() {
         let allowed = |url: &str| {
-            origin(url).is_some_and(|(scheme, host)| may_navigate(scheme, host, "git.tools"))
+            origin(url)
+                .is_some_and(|(scheme, host)| may_navigate("test-ext", scheme, host, "git.tools"))
         };
-        assert!(allowed("muxy-ext://git.tools/index.html"));
-        assert!(allowed("muxy-ext://git.tools"));
+        assert!(allowed("test-ext://git.tools/index.html"));
+        assert!(allowed("test-ext://git.tools"));
         assert!(allowed("about:blank"));
         assert!(allowed("about:srcdoc"));
         for url in [
-            "muxy-ext://other/index.html",
-            "muxy-ext://git.tools@other/index.html",
-            "muxy-ext://git.tools:80/index.html",
-            "muxy-ext://git.tools.other/index.html",
-            "muxy-ext:/git.tools/index.html",
+            "test-ext://other/index.html",
+            "test-ext://git.tools@other/index.html",
+            "test-ext://git.tools:80/index.html",
+            "test-ext://git.tools.other/index.html",
+            "test-ext:/git.tools/index.html",
             "https://git.tools/index.html",
             "file:///etc/passwd",
             "data:text/html,hello",
-            "blob:muxy-ext://git.tools/1",
+            "blob:test-ext://git.tools/1",
             "javascript:alert(1)",
             "git.tools/index.html",
         ] {
@@ -129,19 +139,19 @@ mod tests {
     #[test]
     fn asset_paths_are_decoded_once_and_stop_at_the_query() {
         assert_eq!(
-            path("muxy-ext://owner/a%20b/c.js?x=/1#y").as_deref(),
+            path("test-ext://owner/a%20b/c.js?x=/1#y").as_deref(),
             Some("/a b/c.js")
         );
         assert_eq!(
-            path("muxy-ext://owner/%2e%2e/secret").as_deref(),
+            path("test-ext://owner/%2e%2e/secret").as_deref(),
             Some("/../secret")
         );
-        assert_eq!(path("muxy-ext://owner/%2541").as_deref(), Some("/%41"));
-        assert_eq!(path("muxy-ext://owner").as_deref(), Some(""));
-        assert_eq!(path("muxy-ext://owner?x=/y").as_deref(), Some(""));
-        assert_eq!(path("muxy-ext://owner/%zz"), None);
-        assert_eq!(path("muxy-ext://owner/%ff"), None);
-        assert_eq!(path("muxy-ext://owner/%4"), None);
+        assert_eq!(path("test-ext://owner/%2541").as_deref(), Some("/%41"));
+        assert_eq!(path("test-ext://owner").as_deref(), Some(""));
+        assert_eq!(path("test-ext://owner?x=/y").as_deref(), Some(""));
+        assert_eq!(path("test-ext://owner/%zz"), None);
+        assert_eq!(path("test-ext://owner/%ff"), None);
+        assert_eq!(path("test-ext://owner/%4"), None);
     }
 
     #[test]

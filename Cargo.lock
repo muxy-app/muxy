@@ -4629,9 +4629,6 @@ name = "muxy-app"
 version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
- "gpui",
- "gpui_platform",
- "gpui_platform_apple",
  "image",
  "muxy-app-core",
  "muxy-client",
@@ -4821,11 +4818,11 @@ dependencies = [
  "dispatch2",
  "gpui",
  "gpui_platform",
+ "gpui_platform_apple",
  "gpui_platform_macos",
  "image",
  "libloading",
- "muxy-core",
- "muxy-desktop-core",
+ "muxy-ui-macros",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
@@ -4837,12 +4834,23 @@ dependencies = [
  "raw-window-handle",
  "roxmltree 0.20.0",
  "serde_json",
+ "syn 2.0.119",
  "tempfile",
  "unicode-segmentation",
+ "usvg 0.49.0",
  "windows 0.62.2",
  "windows-core 0.62.2",
  "x11rb",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "muxy-ui-macros"
+version = "2.0.0-beta-0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

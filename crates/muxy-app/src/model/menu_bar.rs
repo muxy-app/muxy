@@ -1,12 +1,11 @@
-use gpui::Context;
 use muxy_app_core::ServerId;
-use muxy_ui::l10n::translate;
 use muxy_ui::menu_bar::{Action, Labels, State};
+use muxy_ui::runtime::Context;
 use muxy_ui::task::each;
-use muxy_ui::tr;
 
 use super::preferences::Change;
 use super::{AppModel, Quitting, ServerStatus};
+use crate::l10n::{tr, translate};
 
 impl AppModel {
     pub(super) fn menu_bar_state(&self) -> State {

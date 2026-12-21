@@ -1,14 +1,13 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::accesskit::{Live, Node, Role};
+use gpui::accesskit::Role;
 use gpui::{
-    AccessibleAction, AnyElement, App, Bounds, ClickEvent, Div, Element, ElementId,
-    GlobalElementId, InspectorElementId, InteractiveElement, IntoElement, LayoutId, ParentElement,
-    Pixels, Point, SharedString, Stateful, StatefulInteractiveElement, Styled, Window, canvas, div,
-    px,
+    AccessibleAction, AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, canvas, div, px,
 };
 
-pub trait OnPress: Sized {
+pub(crate) trait OnPress: Sized {
     #[must_use]
     fn on_press(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
 }
@@ -24,18 +23,48 @@ impl OnPress for Stateful<Div> {
     }
 }
 
-pub fn hidden_button(
+pub fn press<T: 'static>(
+    cx: &gpui::Context<T>,
+    action: impl Fn(&mut T, &mut Window, &mut gpui::Context<T>) + 'static,
+) -> impl FnMut(Option<&crate::runtime::ActionData>, &mut Window, &mut App) + 'static {
+    let press = cx.listener(move |model, (): &(), window, cx| action(model, window, cx));
+    move |_, window, cx| press(&(), window, cx)
+}
+
+pub fn action(
+    style: &crate::Style,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    on_press: impl Fn(&Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> crate::Stack<crate::Identified> {
+    crate::Stack::from_element(
+        style,
+        action_surface(id.into(), name, move |point, window, cx| {
+            on_press(&point, window, cx);
+        }),
+    )
+}
+
+pub(crate) fn hidden_button(
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     on_press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
 ) -> Stateful<Div> {
-    let id = id.into();
+    action_surface(id.into().into(), name, on_press)
+}
+
+fn action_surface(
+    id: ElementId,
+    name: impl Into<SharedString>,
+    on_press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
     let position = Rc::new(Cell::new(None));
     let anchor = position.clone();
+    let author_id = id.to_string();
     div()
-        .id(id.clone())
+        .id(id)
         .role(Role::Button)
-        .accessibility_id(id)
+        .accessibility_id(author_id)
         .aria_label(name)
         .absolute()
         .size(px(1.0))
@@ -53,7 +82,7 @@ pub fn hidden_button(
         )
 }
 
-pub fn value(element: Stateful<Div>, value: impl Into<SharedString>) -> Stateful<Div> {
+pub(crate) fn value(element: Stateful<Div>, value: impl Into<SharedString>) -> Stateful<Div> {
     let value = value.into();
     if cfg!(target_os = "linux") && !value.is_empty() {
         element.aria_description(value.clone()).aria_value(value)
@@ -66,128 +95,28 @@ pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>) -> AnyElem
     gpui::Text::new(id.into(), text.into()).into_any_element()
 }
 
-pub fn announced(
-    element: Stateful<Div>,
-    text: impl Into<SharedString>,
-    is_problem: bool,
-) -> LiveRegion {
-    let role = if is_problem {
-        Role::Alert
-    } else {
-        Role::Status
-    };
-    LiveRegion {
-        element: element.role(role).aria_label(text),
-        live: if is_problem {
-            Live::Assertive
-        } else {
-            Live::Polite
-        },
-    }
-}
-
-pub struct LiveRegion {
-    element: Stateful<Div>,
-    live: Live,
-}
-
-impl std::fmt::Debug for LiveRegion {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("LiveRegion")
-            .field("live", &self.live)
-            .finish_non_exhaustive()
-    }
-}
-
-impl LiveRegion {
-    #[must_use]
-    pub fn child(mut self, child: impl IntoElement) -> Self {
-        self.element = self.element.child(child);
-        self
-    }
-}
-
-impl Element for LiveRegion {
-    type RequestLayoutState = <Stateful<Div> as Element>::RequestLayoutState;
-    type PrepaintState = <Stateful<Div> as Element>::PrepaintState;
-
-    fn id(&self) -> Option<ElementId> {
-        Element::id(&self.element)
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        Element::source_location(&self.element)
-    }
-
-    fn a11y_role(&self) -> Option<Role> {
-        self.element.a11y_role()
-    }
-
-    fn write_a11y_info(&self, node: &mut Node) {
-        self.element.write_a11y_info(node);
-        node.set_live(self.live);
-    }
-
-    fn request_layout(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        self.element.request_layout(id, inspector_id, window, cx)
-    }
-
-    fn prepaint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        request_layout: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        self.element
-            .prepaint(id, inspector_id, bounds, request_layout, window, cx)
-    }
-
-    fn paint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector_id: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        request_layout: &mut Self::RequestLayoutState,
-        prepaint: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.element.paint(
-            id,
-            inspector_id,
-            bounds,
-            request_layout,
-            prepaint,
-            window,
-            cx,
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Element;
+    use gpui::accesskit::{Live, Node};
 
     #[test]
     fn a_problem_interrupts_and_anything_else_waits() {
-        let problem = announced(div().id("problem"), "Failed", true);
+        use crate::theme::{ColorScheme, Metrics, Theme};
+        let style = crate::Style::new(
+            Rc::new(Theme::from_scheme(&ColorScheme::default())),
+            Metrics::new(1.0),
+        );
+        let form = crate::form::Form::new(&style);
+        let problem = form.message("problem", "Failed", crate::Paint::Danger, true);
         let mut node = Node::new(Role::Alert);
         problem.write_a11y_info(&mut node);
         assert_eq!(problem.a11y_role(), Some(Role::Alert));
         assert_eq!(node.live(), Some(Live::Assertive));
         assert_eq!(node.label(), Some("Failed"));
 
-        let status = announced(div().id("status"), "Saved", false);
+        let status = form.message("status", "Saved", crate::Paint::Fg, false);
         let mut node = Node::new(Role::Status);
         status.write_a11y_info(&mut node);
         assert_eq!(status.a11y_role(), Some(Role::Status));

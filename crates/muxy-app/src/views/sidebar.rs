@@ -1,3 +1,7 @@
+use muxy_ui::{
+    Align, ClickInfo, Cursor, Direction, Identified, Justify, Length, Paint, PressInfo, Radius,
+    Sides, Space, Spacer, Stack, TextStyle,
+};
 mod background;
 mod island;
 mod resize;
@@ -10,16 +14,13 @@ pub(super) use resize::handle as resize_handle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, App, AppContext, Bounds, Context, Div, DragMoveEvent, Empty,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div,
-    px,
-};
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
     settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle},
+};
+use muxy_ui::runtime::{
+    self, AccessibleAction, AnyElement, Bounds, Color, Context, DragMoveEvent, FluentBuilder,
+    FontWeight, IntoElement, Pixels, Point, Role, SharedString, Window, px,
 };
 
 use super::{
@@ -27,15 +28,15 @@ use super::{
     overlays::Overlay,
     tab_activity,
 };
+use crate::l10n::{tr, translate};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::picker::path_service::natural_compare;
-use muxy_ui::accessibility::hidden_button;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph, h_flex, v_flex};
+use muxy_ui::color::{Rgb, contrasting_foreground};
+use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
-use muxy_ui::theme::{contrasting_foreground, parse_hex};
-use muxy_ui::tr;
+use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
-use crate::model::AppModel;
+use crate::model::{AppModel, project_icons};
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
@@ -149,22 +150,28 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
         super::move_drag::Owner::Sidebar,
     );
     if model.extension_sidebar_active() {
-        return v_flex()
-            .debug_selector(|| "workspace-sidebar".into())
-            .flex_none()
-            .w(px(model.sidebar_panel_width()))
-            .h_full()
-            .min_h(px(0.0))
-            .bg(model.sidebar_background())
+        return Stack::new(&model.style())
+            .direction(Direction::Column)
+            .test_selector(|| "workspace-sidebar".into())
+            .fixed()
+            .width(px(model.sidebar_panel_width()))
+            .height(Length::FULL)
+            .min_height(Length::ZERO)
+            .background(model.sidebar_background())
             .map(|sidebar| super::titlebar::top_corners(sidebar, window, true, false))
-            .child(div().h(top_inset(model)).flex_none())
+            .child(
+                Stack::block(&model.style())
+                    .height(top_inset(model))
+                    .fixed(),
+            )
             .children(model.webviews.sidebar.as_ref().map(|sidebar| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h(px(0.0))
+                Stack::new(&model.style())
+                    .flexible()
+                    .min_height(Length::ZERO)
                     .when(model.sidebar_peeking(), |surface| {
-                        surface.pt(m.spacing3()).pb(m.radius_xl())
+                        surface
+                            .padding_on(Sides::TOP, Space::S3)
+                            .padding_on(Sides::BOTTOM, Space::px(f32::from(m.radius_xl())))
                     })
                     .child(sidebar.surface.view.clone())
             }))
@@ -172,19 +179,25 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
     }
     let header = header(model, cx);
     let contents = project_list(model, cx);
-    v_flex()
-        .debug_selector(|| "workspace-sidebar".into())
-        .flex_none()
-        .w(px(model.sidebar_panel_width()))
-        .h_full()
-        .min_h(px(0.0))
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .test_selector(|| "workspace-sidebar".into())
+        .fixed()
+        .width(px(model.sidebar_panel_width()))
+        .height(Length::FULL)
+        .min_height(Length::ZERO)
         .child(
-            v_flex()
-                .flex_1()
-                .min_h(px(0.0))
-                .bg(model.sidebar_background())
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .flexible()
+                .min_height(Length::ZERO)
+                .background(model.sidebar_background())
                 .map(|sidebar| super::titlebar::top_corners(sidebar, window, true, false))
-                .child(div().h(top_inset(model)).flex_none())
+                .child(
+                    Stack::block(&model.style())
+                        .height(top_inset(model))
+                        .fixed(),
+                )
                 .child(header)
                 .child(contents)
                 .children(super::agents_panel::collapsed_button(model, cx)),
@@ -205,22 +218,22 @@ fn top_inset(model: &AppModel) -> Pixels {
 }
 
 fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .pb(m.spacing3())
+    Stack::new(&model.style())
+        .fixed()
+        .align(Align::Center)
+        .padding_on(Sides::BOTTOM, Space::S3)
         .when(model.appearance.sidebar_expanded, |footer| {
-            footer.gap(m.spacing1()).px(m.spacing3())
+            footer
+                .gap(Space::S1)
+                .padding_on(Sides::HORIZONTAL, Space::S3)
         })
         .when(!model.appearance.sidebar_expanded, |footer| {
-            footer.flex_col().gap(m.spacing3())
+            footer.direction(Direction::Column).gap(Space::S3)
         })
-        .bg(model.sidebar_background())
+        .background(model.sidebar_background())
         .child(host_filter_button(model, cx))
         .when(model.appearance.sidebar_expanded, |footer| {
-            footer.child(div().flex_1())
+            footer.child(Spacer::new(&model.style()))
         })
         .child(extensions_button(model, cx))
         .when(model.supports(Feature::SshRemotes), |footer| {
@@ -242,21 +255,17 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
     let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
     footer_control(ID, &label, model)
-        .when(!open, |button| button.tooltip(tooltip))
-        .aria_expanded(open)
-        .when(open, |button| button.bg(theme.hover))
-        .button_interaction(cx.listener(|model, _, window, cx| {
+        .when(!open, |button| button.tooltip_view(tooltip))
+        .expanded(open)
+        .when(open, |button| button.background(Paint::Hover))
+        .on_activate(cx.listener(|model, _, window, cx| {
             model.open_host_filter(window, cx);
         }))
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| anchor.set(Some(bounds)))
+                .into_element()
+                .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
+                .fill(),
         )
         .child(footer_icon(
             ID,
@@ -284,46 +293,46 @@ pub(super) fn footer_button(
     id: &'static str,
     label: impl Into<SharedString>,
     model: &AppModel,
-) -> Stateful<Div> {
+) -> Stack<Identified> {
     let label = label.into();
     let tooltip = muxy_ui::components::tooltip(label.to_string(), &model.theme);
-    footer_control(id, &label, model).tooltip(tooltip)
+    footer_control(id, &label, model).tooltip_view(tooltip)
 }
 
-fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> Stateful<Div> {
-    let theme = &model.theme;
-    h_flex()
+fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> Stack<Identified> {
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(label.clone())
-        .debug_selector(move || id.into())
+        .label(label.clone())
+        .test_selector(move || id.into())
         .group(id)
         .relative()
-        .flex_none()
-        .justify_center()
+        .fixed()
+        .justify(Justify::Center)
         .size(footer_button_size(model))
-        .rounded(model.metrics.radius_md())
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.hover))
-        .focus(|style| style.bg(theme.hover))
+        .radius(Radius::MD)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.background(Paint::Hover))
+        .focused(|style| style.background(Paint::Hover))
 }
 
 pub(super) fn footer_icon(
     group: &'static str,
     icon: Icon,
-    color: Hsla,
-    dot: Option<(&'static str, Hsla)>,
+    color: Color,
+    dot: Option<(&'static str, Color)>,
     model: &AppModel,
-) -> Div {
+) -> Stack {
     let m = model.metrics;
-    div()
+    Stack::block(&model.style())
         .relative()
-        .flex_none()
+        .fixed()
         .child(IconGlyph::new(icon, m.icon_md(), color).hover_in_group(group, model.theme.fg))
         .children(dot.map(|(selector, color)| {
             super::remote_servers::dot(color, model)
-                .debug_selector(move || selector.into())
+                .test_selector(move || selector.into())
                 .absolute()
                 .top(-m.spacing1())
                 .right(-m.spacing1())
@@ -345,21 +354,17 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
     let open = model.menu_rises_from(&anchor);
     let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
     footer_control(ID, &label.into(), model)
-        .when(!open, |button| button.tooltip(tooltip))
-        .aria_expanded(open)
-        .when(open, |button| button.bg(theme.hover))
-        .button_interaction(cx.listener(|model, _, window, cx| {
+        .when(!open, |button| button.tooltip_view(tooltip))
+        .expanded(open)
+        .when(open, |button| button.background(Paint::Hover))
+        .on_activate(cx.listener(|model, _, window, cx| {
             model.open_extensions_menu(window, cx);
         }))
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| anchor.set(Some(bounds)))
+                .into_element()
+                .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
+                .fill(),
         )
         .child(footer_icon(ID, Icon::Puzzle, theme.fg_muted, dot, model))
         .into_any_element()
@@ -368,8 +373,8 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
 fn settings_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "settings-button";
     footer_button(ID, super::tab_strip::settings_tooltip(model), model)
-        .aria_label(tr!("Settings"))
-        .button_interaction(cx.listener(|model, _, window, cx| model.open_settings(window, cx)))
+        .label(tr!("Settings"))
+        .on_activate(cx.listener(|model, _, window, cx| model.open_settings(window, cx)))
         .child(footer_icon(
             ID,
             Icon::Settings,
@@ -385,84 +390,60 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
     let theme = &model.theme;
     let wide = model.appearance.sidebar_expanded;
     let id = add_project_id(server);
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id.clone())
-        .aria_label(tr!("Add Project"))
-        .debug_selector(move || id.to_string())
-        .flex_none()
-        .rounded(m.radius_md())
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.hover))
-        .focus(|style| style.bg(theme.hover))
+        .label(tr!("Add Project"))
+        .test_selector(move || id.to_string())
+        .fixed()
+        .radius(Radius::MD)
+        .cursor(Cursor::PointingHand)
+        .hover(|style| style.background(Paint::Hover))
+        .focused(|style| style.background(Paint::Hover))
         .when(wide, |row| {
-            row.p(m.spacing2()).h(row_height(model)).gap(m.spacing3())
+            row.padding(Space::S2)
+                .height(row_height(model))
+                .gap(Space::S3)
         })
         .when(!wide, |row| {
-            row.justify_center()
+            row.justify(Justify::Center)
                 .size(collapsed_item_size(model))
-                .tooltip(muxy_ui::components::tooltip(
-                    if model.status_server() == server {
-                        model.tooltip(
-                            tr!("Add Project"),
-                            muxy_core::shortcuts::ShortcutId::AddProject,
-                        )
-                    } else {
-                        tr!("Add Project")
-                    },
-                    &model.theme,
-                ))
+                .tooltip(if model.status_server() == server {
+                    model.tooltip(
+                        tr!("Add Project"),
+                        muxy_core::shortcuts::ShortcutId::AddProject,
+                    )
+                } else {
+                    tr!("Add Project")
+                })
         })
-        .button_interaction(
-            cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
-                model.choose_project_source(server, event.position(), window, cx);
-            }),
-        )
+        .on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
+            model.choose_project_source(server, event.position, window, cx);
+        }))
         .child(
-            h_flex()
-                .flex_none()
-                .justify_center()
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::Center)
                 .size(tile_size(model))
-                .rounded(m.radius_md())
-                .bg(theme.surface)
+                .radius(Radius::MD)
+                .background(Paint::Surface)
                 .child(IconGlyph::new(Icon::Plus, m.font_body(), theme.fg_muted)),
         )
         .when(wide, |row| {
             row.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
+                Stack::block(&model.style())
+                    .flexible()
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg_muted)
+                    .text_style(TextStyle::BODY.weight(FontWeight::MEDIUM))
+                    .text_paint(Paint::FgMuted)
                     .child(tr!("Add Project")),
             )
         })
         .into_any_element()
-}
-
-pub(super) fn client_press(
-    cx: &Context<AppModel>,
-    action: impl Fn(&mut AppModel, &mut Window, &mut Context<AppModel>) + 'static,
-) -> impl FnMut(Option<&gpui::accesskit::ActionData>, &mut Window, &mut App) + 'static {
-    let press = cx.listener(move |model, (): &(), window, cx| action(model, window, cx));
-    move |_, window, cx| press(&(), window, cx)
-}
-
-pub(super) fn client_button(
-    id: impl Into<SharedString>,
-    name: impl Into<SharedString>,
-    cx: &Context<AppModel>,
-    action: impl Fn(&mut AppModel, Point<Pixels>, &mut Window, &mut Context<AppModel>) + 'static,
-) -> Stateful<Div> {
-    let press = cx.listener(move |model, position: &Point<Pixels>, window, cx| {
-        action(model, *position, window, cx);
-    });
-    hidden_button(id, name, move |position, window, cx| {
-        press(&position, window, cx);
-    })
 }
 
 pub(super) fn row_height(model: &AppModel) -> Pixels {
@@ -490,7 +471,7 @@ impl AppModel {
         ];
         let anchor = self.extensions_anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
@@ -553,7 +534,7 @@ impl AppModel {
         }
         let anchor = self.host_filter_anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
@@ -628,15 +609,11 @@ impl AppModel {
     }
 
     pub(crate) fn cached_sidebar(&self) -> impl IntoElement + use<> {
-        gpui::AnyView::from(self.sidebar_view.clone()).cached(
-            div()
-                .w(px(self.sidebar_panel_width()))
-                .h_full()
-                .min_h(px(0.0))
-                .flex_none()
-                .style()
-                .clone(),
-        )
+        CachedRegion::new(&self.style(), self.sidebar_view.clone())
+            .width(px(self.sidebar_panel_width()))
+            .height(Length::FULL)
+            .min_height(Length::ZERO)
+            .fixed()
     }
 
     pub(crate) fn sidebar_width(&self) -> f32 {
@@ -830,43 +807,43 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
         id.clone()
     };
     let group = id.clone();
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id.clone())
         .role(Role::Heading)
         .accessibility_id(id)
-        .aria_label(name.clone())
-        .aria_description(status.clone())
-        .debug_selector(move || selector.to_string())
+        .label(name.clone())
+        .description(status.clone())
+        .test_selector(move || selector.to_string())
         .group(group.clone())
-        .flex_none()
-        .h(m.control_small())
-        .pl(m.spacing2())
-        .gap(m.spacing2())
+        .fixed()
+        .height(m.control_small())
+        .padding_on(Sides::LEFT, Space::S2)
+        .gap(Space::S2)
         .child(
             IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted)
                 .hover_in_group(group.clone(), theme.fg),
         )
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+        .on_press(
+            runtime::MouseButton::Right,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
                 model.open_sidebar_server_menu(server, event.position, window, cx);
             }),
         )
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(m.font_footnote())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .group_hover(group.clone(), |style| style.text_color(theme.fg))
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
+                .text_paint(Paint::FgMuted)
+                .group_hover(group.clone(), |style| style.text_paint(Paint::Fg))
                 .child(name.clone()),
         )
         .child(
-            div()
-                .flex_none()
+            Stack::block(&model.style())
+                .fixed()
                 .opacity(0.0)
                 .group_hover(group, |style| style.opacity(1.0))
                 .child(server_menu_button(server, &name, model, cx)),
@@ -886,37 +863,39 @@ fn server_menu_button(
     let group = id.clone();
     let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
     let anchor = bounds.clone();
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id.clone())
         .role(Role::Button)
         .accessibility_id(id.clone())
-        .aria_label(tr!("Server Actions for %@", name.as_ref()))
-        .debug_selector(move || id.to_string())
+        .label(tr!("Server Actions for %@", name.as_ref()))
+        .test_selector(move || id.to_string())
         .group(group.clone())
         .relative()
-        .flex_none()
-        .justify_center()
+        .fixed()
+        .justify(Justify::Center)
         .size(m.control_small())
-        .rounded(m.radius_sm())
-        .cursor_pointer()
-        .focus(|style| style.bg(theme.hover))
-        .tooltip(muxy_ui::components::tooltip(tr!("Server Actions"), theme))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .button_interaction(
-            cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
+        .radius(Radius::SM)
+        .cursor(Cursor::PointingHand)
+        .focused(|style| style.background(Paint::Hover))
+        .tooltip(tr!("Server Actions"))
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_activate_at(
+            cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
                 cx.stop_propagation();
-                let position = match event {
-                    gpui::ClickEvent::Mouse(_) | gpui::ClickEvent::Touch(_) => None,
-                    gpui::ClickEvent::Keyboard(_) => anchor.get().map(|b| b.bottom_left()),
-                }
-                .unwrap_or_else(|| window.mouse_position());
+                let position = position
+                    .is_none()
+                    .then(|| anchor.get().map(|b| b.bottom_left()))
+                    .flatten()
+                    .unwrap_or_else(|| window.mouse_position());
                 model.open_sidebar_server_menu(server, position, window, cx);
             }),
         )
         .child(
-            canvas(move |b, _, _| bounds.set(Some(b)), |_, (), _, _| {})
-                .absolute()
-                .size_full(),
+            Measure::new(&model.style(), move |b| bounds.set(Some(b)))
+                .into_element()
+                .inset(Sides::ALL, Length::auto())
+                .fill(),
         )
         .child(
             IconGlyph::new(Icon::More, m.icon_xs(), theme.fg_dim).hover_in_group(group, theme.fg),
@@ -932,7 +911,7 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     {
         return super::remote_servers::status_label(&remote);
     }
-    muxy_ui::l10n::translate(model.status_of(server).label())
+    translate(model.status_of(server).label())
 }
 
 fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
@@ -942,15 +921,15 @@ fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
     {
         return None;
     }
-    let m = model.metrics;
+
     let status = server_status_label(server, model);
     let id = format!("sidebar-server-note-{server}");
     Some(
-        div()
-            .debug_selector(move || id.clone())
-            .px(m.spacing2())
-            .text_size(m.font_footnote())
-            .text_color(model.theme.fg_dim)
+        Stack::block(&model.style())
+            .test_selector(move || id.clone())
+            .padding_on(Sides::HORIZONTAL, Space::S2)
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(Paint::FgDim)
             .truncate()
             .child(status)
             .into_any_element(),
@@ -959,43 +938,44 @@ fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
 
 fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     if !model.appearance.sidebar_expanded || !model.appearance.sidebar_header_visible {
-        return div().into_any_element();
+        return muxy_ui::empty();
     }
     let m = model.metrics;
     let theme = &model.theme;
-    h_flex()
-        .gap(m.spacing2())
-        .px(m.spacing3())
-        .pt(m.spacing2())
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .gap(Space::S2)
+        .padding_on(Sides::HORIZONTAL, Space::S3)
+        .padding_on(Sides::TOP, Space::S2)
         .child(
-            h_flex()
+            Stack::new(&model.style())
+                .align(Align::Center)
                 .id("sidebar-project-filter")
                 .role(Role::Button)
                 .accessibility_id("sidebar-project-filter")
-                .aria_label(tr!(
+                .label(tr!(
                     "Workspace Filter: %@",
                     model.sidebar_filter_label().as_ref()
                 ))
-                .debug_selector(|| "sidebar-project-filter".into())
-                .flex_1()
-                .min_w(px(0.0))
-                .justify_between()
-                .px(m.spacing4())
-                .h(m.control_medium())
-                .rounded(m.radius_md())
-                .bg(theme.surface)
-                .cursor_pointer()
-                .hover(|style| style.bg(theme.hover))
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
-                    model.open_menu(filter_items(model), event.position(), window, cx);
+                .test_selector(|| "sidebar-project-filter".into())
+                .flexible()
+                .min_width(Length::ZERO)
+                .justify(Justify::SpaceBetween)
+                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .height(m.control_medium())
+                .radius(Radius::MD)
+                .background(Paint::Surface)
+                .cursor(Cursor::PointingHand)
+                .hover(|style| style.background(Paint::Hover))
+                .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
+                .text_paint(Paint::FgMuted)
+                .on_click(cx.listener(|model, event: &ClickInfo, window, cx| {
+                    model.open_menu(filter_items(model), event.position, window, cx);
                 }))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
+                    Stack::block(&model.style())
+                        .flexible()
+                        .min_width(Length::ZERO)
                         .truncate()
                         .child(model.sidebar_filter_label()),
                 )
@@ -1006,19 +986,20 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                 )),
         )
         .child(
-            h_flex()
+            Stack::new(&model.style())
+                .align(Align::Center)
                 .id("sidebar-project-sort")
                 .role(Role::Button)
                 .accessibility_id("sidebar-project-sort")
-                .aria_label(tr!("Sort Projects"))
-                .debug_selector(|| "sidebar-project-sort".into())
-                .justify_center()
+                .label(tr!("Sort Projects"))
+                .test_selector(|| "sidebar-project-sort".into())
+                .justify(Justify::Center)
                 .size(m.control_medium())
-                .rounded(m.radius_md())
-                .bg(theme.surface)
-                .cursor_pointer()
-                .hover(|style| style.bg(theme.hover))
-                .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
+                .radius(Radius::MD)
+                .background(Paint::Surface)
+                .cursor(Cursor::PointingHand)
+                .hover(|style| style.background(Paint::Hover))
+                .on_click(cx.listener(|model, event: &ClickInfo, window, cx| {
                     model.open_menu(
                         [
                             (tr!("Manual Order"), ProjectOrder::Manual),
@@ -1033,7 +1014,7 @@ fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                                 .checked_if(model.appearance.sidebar_project_order == order)
                         })
                         .collect(),
-                        event.position(),
+                        event.position,
                         window,
                         cx,
                     );
@@ -1109,26 +1090,27 @@ fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
     let m = model.metrics;
     let theme = &model.theme;
     let visible = model.appearance.agents_panel_visible;
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id("agents-panel-toggle")
         .role(Role::Button)
         .accessibility_id("agents-panel-toggle")
-        .aria_label(if visible {
+        .label(if visible {
             tr!("Hide agents panel")
         } else {
             tr!("Show agents panel")
         })
-        .debug_selector(|| "agents-panel-toggle".into())
+        .test_selector(|| "agents-panel-toggle".into())
         .group("agents-panel-toggle")
-        .flex_none()
-        .justify_center()
+        .fixed()
+        .justify(Justify::Center)
         .size(m.control_medium())
-        .rounded(m.radius_md())
-        .bg(theme.surface)
-        .hover(|style| style.bg(theme.hover))
-        .cursor_pointer()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .button_interaction(cx.listener(|model, _, window, cx| {
+        .radius(Radius::MD)
+        .background(Paint::Surface)
+        .hover(|style| style.background(Paint::Hover))
+        .cursor(Cursor::PointingHand)
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_activate(cx.listener(|model, _, window, cx| {
             cx.stop_propagation();
             if model.appearance.agents_panel_visible {
                 model.hide_agents_panel(window, cx);
@@ -1178,24 +1160,22 @@ impl ProjectRows {
 }
 
 fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
     let wide = model.appearance.sidebar_expanded;
     let targets = Rc::new(RefCell::new(ProjectRows::default()));
     let measured = targets.clone();
     let moving = targets.clone();
     let (rows, ids) = grouped_rows(model, cx);
-    div()
-        .id("projects-scroll")
+    Scroll::new(&model.style(), "projects-scroll")
+        .block()
         .role(Role::Tree)
         .accessibility_id("projects-scroll")
-        .aria_label(tr!("Projects"))
-        .debug_selector(|| "projects-scroll".into())
-        .flex_1()
-        .min_h(px(0.0))
-        .overflow_y_scroll()
+        .label(tr!("Projects"))
+        .test_selector(|| "projects-scroll".into())
+        .flexible()
+        .min_height(Length::ZERO)
         .on_drag_move(cx.listener(
             move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
-                if event.event.pressed_button != Some(gpui::MouseButton::Left) {
+                if event.event.pressed_button != Some(runtime::MouseButton::Left) {
                     cx.stop_active_drag(window);
                     return;
                 }
@@ -1216,21 +1196,25 @@ fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
             }),
         )
         .child(
-            v_flex()
-                .px(if wide { m.spacing3() } else { m.spacing4() })
-                .gap(if wide { m.spacing2() } else { m.spacing3() })
-                .pt(if wide && model.appearance.sidebar_header_visible {
-                    m.spacing5()
-                } else {
-                    m.spacing2()
-                })
-                .pb(m.spacing3())
-                .when(!wide, Styled::items_center)
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .padding_on(Sides::HORIZONTAL, if wide { Space::S3 } else { Space::S4 })
+                .gap(if wide { Space::S2 } else { Space::S3 })
+                .padding_on(
+                    Sides::TOP,
+                    if wide && model.appearance.sidebar_header_visible {
+                        Space::S5
+                    } else {
+                        Space::S2
+                    },
+                )
+                .padding_on(Sides::BOTTOM, Space::S3)
+                .when(!wide, |row| row.align(Align::Center))
                 .children(rows)
-                .on_children_prepainted(move |bounds, _, _| {
+                .measure_children(move |bounds| {
                     measured.borrow_mut().0 = ids
                         .iter()
-                        .zip(bounds)
+                        .zip(bounds.iter().copied())
                         .filter_map(|(id, bounds)| id.map(|id| (id, bounds)))
                         .collect();
                 }),
@@ -1242,7 +1226,6 @@ fn grouped_rows(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> (Vec<AnyElement>, Vec<Option<ProjectId>>) {
-    let m = model.metrics;
     let wide = model.appearance.sidebar_expanded;
     let shortcuts = model.navigation_projects();
     let mut rows = Vec::new();
@@ -1251,8 +1234,10 @@ fn grouped_rows(
     for (position, group) in model.sidebar_groups().into_iter().enumerate() {
         if group.heading && wide {
             rows.push(
-                div()
-                    .when(position > 0, |heading| heading.pt(m.spacing3()))
+                Stack::block(&model.style())
+                    .when(position > 0, |heading| {
+                        heading.padding_on(Sides::TOP, Space::S3)
+                    })
                     .child(server_heading(group.server, model, cx))
                     .into_any_element(),
             );
@@ -1313,9 +1298,13 @@ fn project_row(
     let tile = hint.map_or_else(
         || project_tile(project, model, tile_size(model), Some(group.clone())),
         |label| {
-            div()
-                .debug_selector(move || format!("project-shortcut-{id}"))
-                .child(super::shortcut_hints::badge(label, tile_size(model), model))
+            Stack::block(&model.style())
+                .test_selector(move || format!("project-shortcut-{id}"))
+                .child(muxy_ui::shortcuts::KeyHint::new(
+                    &model.style(),
+                    label,
+                    tile_size(model),
+                ))
                 .into_any_element()
         },
     );
@@ -1333,111 +1322,122 @@ fn project_row(
         id,
         last_target: Cell::new(None),
     };
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(group.clone())
         .role(Role::TreeItem)
         .accessibility_id(format!("project-row-{}", project.name))
-        .aria_label(name.clone())
-        .aria_selected(active)
-        .aria_level(project_level(project))
-        .aria_disabled(missing)
-        .when_some(expanded, StatefulInteractiveElement::aria_expanded)
-        .when_some(description, StatefulInteractiveElement::aria_description)
-        .debug_selector(|| format!("project-row-{index}"))
+        .label(name.clone())
+        .selected(active)
+        .level(project_level(project))
+        .disabled(missing)
+        .when_some(expanded, Stack::expanded)
+        .when_some(description, Stack::description)
+        .test_selector(|| format!("project-row-{index}"))
         .group(group)
         .relative()
         .when(!missing, |row| {
             row.child(super::move_drag::zone(
+                &model.style(),
                 &model.move_drag.zones,
                 super::move_drag::Owner::Sidebar,
                 super::move_drag::ZoneKind::Project(id),
             ))
         })
-        .flex_none()
+        .fixed()
         .when(wide && project.parent_id.is_some(), |row| {
-            row.ml(m.spacing5())
+            row.margin(Sides::LEFT, Space::S5)
         })
         .when(wide, |row| {
-            row.p(m.spacing2())
-                .h(row_height(model))
-                .gap(m.spacing3())
-                .rounded(m.radius_md())
-                .when(active, |row| row.bg(theme.surface))
-                .hover(|style| style.bg(if active { theme.surface } else { theme.hover }))
+            row.padding(Space::S2)
+                .height(row_height(model))
+                .gap(Space::S3)
+                .radius(Radius::MD)
+                .when(active, |row| row.background(Paint::Surface))
+                .hover(|style| style.background(if active { theme.surface } else { theme.hover }))
         })
         .when(!wide, |row| {
-            row.justify_center()
+            row.justify(Justify::Center)
                 .size(collapsed_item_size(model))
-                .tooltip(muxy_ui::components::tooltip(name.clone(), theme))
+                .tooltip(name.clone())
         })
         .when(missing, |row| row.opacity(0.5))
         .when(!missing, |row| {
             let opens_worktrees = active && has_worktrees;
-            row.cursor_pointer()
+            row.cursor(Cursor::PointingHand)
                 .on_click(cx.listener(move |model, _, window, cx| {
                     press_project(model, id, opens_worktrees, wide, window, cx);
                 }))
-                .on_a11y_action(
+                .on_accessible_action(
                     AccessibleAction::Click,
-                    client_press(cx, move |model, window, cx| {
+                    muxy_ui::accessibility::press(cx, move |model, window, cx| {
                         press_project(model, id, opens_worktrees, wide, window, cx);
                     }),
                 )
         })
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+        .on_press(
+            runtime::MouseButton::Right,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 if let Some(project) = model.state.project(id) {
                     model.open_menu(model.project_menu(project), event.position, window, cx);
                 }
             }),
         )
-        .child(project_actions(project, &name, cx))
+        .child(project_actions(model, project, &name, cx))
         .when(
             project.parent_id.is_none()
                 && !missing
                 && model.appearance.sidebar_project_order == ProjectOrder::Manual,
-            |row| row.on_drag(drag, |_, _, _, cx| cx.new(|_| Empty)),
+            |row| row.draggable_without_preview(drag),
         )
         .child(tile)
         .when(wide, |row| {
             row.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
+                Stack::block(&model.style())
+                    .flexible()
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg)
+                    .text_style(TextStyle::BODY.weight(FontWeight::MEDIUM))
+                    .text_paint(Paint::Fg)
                     .child(name),
             )
         })
         .when(dimmed, |row| {
             row.child(
-                h_flex().absolute().inset_0().justify_center().child(
-                    h_flex()
-                        .justify_center()
-                        .size(tile_size(model))
-                        .rounded(m.radius_md())
-                        .bg(theme.bg.opacity(0.6))
-                        .child(tab_activity::status_glyph(
-                            format!("project-activity-{id}"),
-                            activity,
-                            m.icon_lg(),
-                            model,
-                        )),
-                ),
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .absolute()
+                    .inset(Sides::ALL, Length::ZERO)
+                    .justify(Justify::Center)
+                    .child(
+                        Stack::new(&model.style())
+                            .align(Align::Center)
+                            .justify(Justify::Center)
+                            .size(tile_size(model))
+                            .radius(Radius::MD)
+                            .background(theme.bg.opacity(0.6))
+                            .child(tab_activity::status_glyph(
+                                format!("project-activity-{id}"),
+                                activity,
+                                m.icon_lg(),
+                                model,
+                            )),
+                    ),
             )
         })
         .when(activity != tab_activity::Status::None && !dimmed, |row| {
             row.child(
-                h_flex()
-                    .flex_none()
-                    .justify_center()
-                    .min_w(m.scaled(18.0))
-                    .h(m.scaled(18.0))
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .fixed()
+                    .justify(Justify::Center)
+                    .min_width(Length::scaled(18.0))
+                    .height(Length::scaled(18.0))
                     .when(!wide, |badge| {
-                        badge.absolute().right(m.scaled(-3.0)).top(m.scaled(-3.0))
+                        badge
+                            .absolute()
+                            .right(Length::scaled(-3.0))
+                            .top(Length::scaled(-3.0))
                     })
                     .child(tab_activity::status_glyph(
                         format!("project-activity-{id}"),
@@ -1452,20 +1452,22 @@ fn project_row(
         })
         .when(!wide && active, |row| {
             row.child(
-                div()
+                Stack::block(&model.style())
                     .absolute()
-                    .inset_0()
-                    .rounded(m.scaled(9.0))
-                    .border(m.scaled(1.5))
-                    .border_color(theme.accent),
+                    .inset(Sides::ALL, Length::ZERO)
+                    .radius(Radius::scaled(9.0))
+                    .border_width(Sides::ALL, muxy_ui::BorderWidth::Thin)
+                    .border_paint(Paint::Accent),
             )
         })
         .when(missing, |row| {
-            row.child(div().absolute().top_0().right_0().child(IconGlyph::new(
-                Icon::Alert,
-                m.font_caption(),
-                theme.warning,
-            )))
+            row.child(
+                Stack::block(&model.style())
+                    .absolute()
+                    .top(Length::ZERO)
+                    .right(Length::ZERO)
+                    .child(IconGlyph::new(Icon::Alert, m.font_caption(), theme.warning)),
+            )
         })
         .into_any_element()
 }
@@ -1489,17 +1491,22 @@ fn press_project(
     }
 }
 
-fn project_actions(project: &Project, title: &str, cx: &Context<AppModel>) -> Stateful<Div> {
+fn project_actions(
+    model: &AppModel,
+    project: &Project,
+    title: &str,
+    cx: &Context<AppModel>,
+) -> Stack<Identified> {
     let id = project.id;
-    client_button(
-        format!("project-actions-{}", project.name),
+    muxy_ui::accessibility::action(
+        &model.style(),
+        SharedString::from(format!("project-actions-{}", project.name)),
         tr!("Actions for %@", title),
-        cx,
-        move |model, position, window, cx| {
+        cx.listener(move |model, position, window, cx| {
             if let Some(project) = model.state.project(id) {
-                model.open_menu(model.project_menu(project), position, window, cx);
+                model.open_menu(model.project_menu(project), *position, window, cx);
             }
-        },
+        }),
     )
 }
 
@@ -1536,8 +1543,8 @@ pub(super) fn tile_size(model: &AppModel) -> Pixels {
     }
 }
 
-pub(crate) fn project_color(project: &Project) -> gpui::Rgba {
-    parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
+pub(crate) fn project_color(project: &Project) -> Rgb {
+    Rgb::parse(project.color.as_str()).unwrap_or(Rgb(0x80_80_80))
 }
 
 fn draws_project_icon(icon: &str) -> bool {
@@ -1561,51 +1568,52 @@ pub(crate) fn project_tile(
     let scale = f32::from(size) / f32::from(m.icon_xxl());
     let (background, foreground) = tile_colors(project_color(project), &model.theme);
     let glyph = if let Some((_, logo)) = model.project_logos.get(&project.id) {
-        gpui::img(logo.clone())
+        Image::encoded(&model.style(), logo.clone())
             .size(size)
-            .rounded(m.radius_md() * scale)
-            .object_fit(gpui::ObjectFit::Cover)
+            .radius(Radius::px(f32::from(m.radius_md() * scale)))
+            .fit(ImageFit::Cover)
             .into_any_element()
     } else if let Some(icon) = project
         .icon
         .as_ref()
         .filter(|icon| draws_project_icon(icon))
     {
-        if let Some(glyph) = Icon::from_project(icon) {
+        if let Some(glyph) = project_icons::from_value(icon) {
             IconGlyph::new(glyph, m.font_title_large() * scale, foreground).into_any_element()
         } else if let Some(symbol) = icon.strip_prefix("sf:") {
             SymbolGlyph::new(symbol.to_owned(), m.font_title_large() * scale, foreground)
                 .into_any_element()
         } else {
-            div()
-                .text_size(m.font_title_large() * scale)
+            Stack::block(&model.style())
+                .text_style(TextStyle::default().size((m.font_title_large() * scale).into()))
                 .child(icon.clone())
                 .into_any_element()
         }
     } else if let Some(image) = model.project_icons.image(project) {
-        gpui::img(image)
+        Image::bitmap(&model.style(), image)
             .size(size)
-            .rounded(m.radius_md() * scale)
-            .object_fit(gpui::ObjectFit::Contain)
+            .radius(Radius::px(f32::from(m.radius_md() * scale)))
+            .fit(ImageFit::Contain)
             .into_any_element()
     } else {
-        div()
-            .text_size(m.font_emphasis() * scale)
-            .font_weight(FontWeight::BOLD)
-            .text_color(foreground)
+        Stack::block(&model.style())
+            .text_style(TextStyle::default().size((m.font_emphasis() * scale).into()))
+            .text_style(TextStyle::default().weight(FontWeight::BOLD))
+            .text_paint(foreground)
             .child(muxy_app_core::initial(&project.name).to_uppercase())
             .into_any_element()
     };
-    h_flex()
-        .debug_selector(move || format!("project-tile-{id}"))
-        .flex_none()
-        .justify_center()
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .test_selector(move || format!("project-tile-{id}"))
+        .fixed()
+        .justify(Justify::Center)
         .size(size)
-        .rounded(m.radius_md() * scale)
+        .radius(Radius::px(f32::from(m.radius_md() * scale)))
         .when(!model.project_logos.contains_key(&project.id), |tile| {
-            tile.bg(background)
+            tile.background(background)
         })
-        .overflow_hidden()
+        .clip(true)
         .when_some(group, |tile, group| {
             tile.group_hover(group, |style| style.opacity(0.85))
         })
@@ -1613,14 +1621,14 @@ pub(crate) fn project_tile(
         .into_any_element()
 }
 
-fn tile_colors(color: gpui::Rgba, theme: &muxy_ui::theme::Theme) -> (Hsla, Hsla) {
+fn tile_colors(color: Rgb, theme: &muxy_ui::theme::Theme) -> (Color, Color) {
     const TINT: f32 = 0.2;
     const MARK_LIGHTNESS: f32 = 0.75;
     if theme.bg.l >= 0.5 {
         return (color.into(), contrasting_foreground(color).into());
     }
-    let color = Hsla::from(color);
-    let mark = Hsla {
+    let color = Color::from(color);
+    let mark = Color {
         l: color.l.max(MARK_LIGHTNESS),
         ..color
     };
@@ -1638,15 +1646,15 @@ mod tests {
 
     #[test]
     fn dark_themes_tint_tiles_and_lighten_their_marks() {
-        let red = gpui::rgb(0xe5_48_4d);
+        let red = Rgb(0xe5_48_4d);
         let (background, mark) = tile_colors(red, &theme("#19171f"));
         assert!((background.a - 0.2).abs() < f32::EPSILON);
-        assert!((background.h - Hsla::from(red).h).abs() < 0.001);
+        assert!((background.h - Color::from(red).h).abs() < 0.001);
         assert!(mark.l >= 0.75 && (mark.a - 1.0).abs() < f32::EPSILON);
 
         let (background, mark) = tile_colors(red, &theme("#ffffff"));
-        assert_eq!(background, Hsla::from(red));
-        assert_eq!(mark, Hsla::from(contrasting_foreground(red)));
+        assert_eq!(background, Color::from(red));
+        assert_eq!(mark, Color::from(contrasting_foreground(red)));
     }
 
     #[test]

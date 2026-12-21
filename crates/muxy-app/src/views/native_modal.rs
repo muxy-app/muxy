@@ -1,14 +1,15 @@
-use gpui::{
-    AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Subscription, Task,
-    Window,
-};
+use crate::l10n::tr;
 use muxy_app_core::modal::{ModalItem, ModalOptions, ModalQuery, ModalState, ModalToken};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerStatus,
 };
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Subscription,
+    Task, Window,
+};
 use muxy_ui::task::after;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
+use std::rc::Rc;
 
 pub(crate) struct NativeModal {
     state: ModalState,
@@ -23,7 +24,7 @@ pub(crate) struct NativeModal {
 impl NativeModal {
     pub(crate) fn new(
         options: ModalOptions,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> (
@@ -197,7 +198,7 @@ impl Drop for NativeModal {
 }
 
 impl Focusable for NativeModal {
-    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &runtime::App) -> FocusHandle {
         self.picker.focus_handle(cx)
     }
 }

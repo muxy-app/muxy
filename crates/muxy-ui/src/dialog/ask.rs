@@ -4,13 +4,11 @@ use gpui::{AnyWindowHandle, AsyncApp};
 
 use super::{DialogOptions, PromptChoices, PromptResponse};
 use crate::controls::Style;
-use crate::theme::{Metrics, Theme};
 
 #[derive(Clone)]
 pub struct Parent {
     pub window: AnyWindowHandle,
-    pub theme: Theme,
-    pub metrics: Metrics,
+    pub style: Style,
 }
 
 impl std::fmt::Debug for Parent {
@@ -22,19 +20,8 @@ impl std::fmt::Debug for Parent {
 }
 
 impl Parent {
-    pub fn new(window: AnyWindowHandle, style: Style<'_>) -> Self {
-        Self {
-            window,
-            theme: style.theme.clone(),
-            metrics: *style.metrics,
-        }
-    }
-
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    pub fn new(window: AnyWindowHandle, style: Style) -> Self {
+        Self { window, style }
     }
 }
 
@@ -76,7 +63,7 @@ pub async fn ask(
     if cx.update(|cx| cx.has_global::<Simulated>()) {
         return simulated(parent.window, question, cx).await;
     }
-    let style = parent.style();
+    let style = &parent.style;
     let (sender, receiver) = async_channel::bounded(1);
     let _open_until_answered: Box<dyn std::any::Any> = parent
         .window
@@ -179,7 +166,7 @@ pub async fn choose(
     let _open_until_answered = parent
         .window
         .update(cx, |_, window, cx| {
-            super::present(window, cx, options, parent.style(), move |label| {
+            super::present(window, cx, options, &parent.style, move |label| {
                 let _ = sender.try_send(label);
             })
         })
@@ -304,6 +291,7 @@ async fn simulated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::{Metrics, Theme};
     use gpui::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Window, div};
 
     struct Host;
@@ -323,10 +311,7 @@ mod tests {
         let result = answer.clone();
         cx.update(|window, cx| {
             let theme = Theme::from_scheme(&crate::theme::ColorScheme::default());
-            let style = Style {
-                theme: &theme,
-                metrics: &Metrics::new(1.0),
-            };
+            let style = Style::new(theme.into(), Metrics::new(1.0));
             let parent = Parent::new(window.window_handle(), style);
             cx.spawn(async move |cx| {
                 *result.borrow_mut() = Some(ask(&parent, question, cx).await.expect("asked"));
@@ -360,7 +345,7 @@ mod tests {
         let ticked = ticked_label("Close", "Don't ask again");
         assert!(answer(confirm, &ticked, cx).is_some_and(|answer| answer.ticked()));
         let choose = Question::Choose {
-            title: "Muxy Update",
+            title: "Software Update",
             message: "Install?",
             confirm: "Update",
             decline: "Not Now",

@@ -3,7 +3,7 @@ use objc2_app_kit::{NSPasteboard, NSPasteboardItem};
 use objc2_foundation::{NSArray, NSData, NSString, NSURL};
 use std::{marker::PhantomData, rc::Rc};
 
-use crate::tr;
+use crate::{ServiceError, Support, tr};
 
 type Snapshot = Vec<Vec<(String, Vec<u8>)>>;
 
@@ -44,8 +44,7 @@ pub fn read_content(_cx: &gpui::App) -> Result<Content, String> {
     Ok(Content::Text)
 }
 
-pub const IMAGE_SUBMISSION: muxy_core::capability::Capability =
-    muxy_core::capability::Capability::Supported;
+pub const IMAGE_SUBMISSION: Support = Ok(());
 
 #[derive(Debug)]
 pub struct Lease {
@@ -56,9 +55,9 @@ pub struct Lease {
 }
 
 impl Lease {
-    pub fn capture() -> Result<Self, String> {
+    pub fn capture() -> Result<Self, ServiceError> {
         MainThreadMarker::new().ok_or("Clipboard requires the main thread")?;
-        Self::capture_board(NSPasteboard::generalPasteboard())
+        Self::capture_board(NSPasteboard::generalPasteboard()).map_err(ServiceError::Unavailable)
     }
 
     fn capture_board(board: objc2::rc::Retained<NSPasteboard>) -> Result<Self, String> {

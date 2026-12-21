@@ -5,10 +5,10 @@ use super::{
     Category, PickerKind, SettingsEvent, SettingsView, Snapshot, ai, appearance, backup, browser,
     composer, files, quick_terminal, server, terminal, terminal_lists,
 };
+use crate::l10n::{tr_key, translate};
 use crate::model::preferences::{
     AgentsPanelToggle, BrowserChange, Change, ComposerToggle, WorktreeToggle,
 };
-use gpui::{AnyElement, Context, SharedString};
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
     InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, TerminalColor,
@@ -16,8 +16,10 @@ use muxy_app_core::settings::{
 };
 use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
+use muxy_ui::Stack;
 use muxy_ui::controls::{self, Choice};
-use muxy_ui::l10n::{tr_key, translate};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{AnyElement, Context, SharedString};
 
 type Key = &'static str;
 pub(super) type Choices = &'static [(Key, Key)];
@@ -773,7 +775,7 @@ impl MatchedField {
             .chain(picker.map(|id| format!("settings-picker-{id}")))
     }
 
-    fn frame(&self, pane: &SettingsView, body: gpui::Div) -> AnyElement {
+    fn frame(&self, pane: &SettingsView, body: Stack) -> AnyElement {
         pane.framed_row(
             self.setting.id,
             self.starts_section.then_some(self.setting),
@@ -792,13 +794,7 @@ impl MatchedField {
         let description = description.unwrap_or_else(|| translate(self.setting.description));
         self.frame(
             pane,
-            muxy_ui::form::row(
-                pane.layout_style(),
-                label,
-                Some(&description),
-                control,
-                stacked,
-            ),
+            Form::new(&pane.layout_style()).row(label, Some(&description), control, stacked),
         )
     }
 
@@ -829,7 +825,7 @@ impl MatchedField {
                     .map(|&(key, label)| Choice::new(key, translate(label)))
                     .collect();
                 controls::segmented(
-                    pane.style(),
+                    &pane.style(),
                     id,
                     name.map(translate).as_deref().unwrap_or(label),
                     &choices,
@@ -869,8 +865,7 @@ impl MatchedField {
                 let (action, items) = list(pane, label, cx);
                 return self.frame(
                     pane,
-                    muxy_ui::form::list_row(
-                        pane.layout_style(),
+                    Form::new(&pane.layout_style()).list_row(
                         label,
                         Some(&translate(self.setting.description)),
                         action,

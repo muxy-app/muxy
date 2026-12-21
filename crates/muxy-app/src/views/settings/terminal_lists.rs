@@ -1,13 +1,12 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div, px};
 use muxy_app_core::settings::{FontMap, KeyChord, TerminalAction, TerminalEdit};
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::{controls, form, tr};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
+use muxy_ui::{Align, Direction, Length, Space, Stack, controls};
 
 use super::pickers::FontSlot;
 use super::terminal::change_button;
 use super::{PickerKind, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key};
 use crate::model::preferences::Change;
 
 pub(super) const BINDING_ACTION: &str = "keybind-action";
@@ -60,7 +59,7 @@ fn takes_parameter(action: &str) -> bool {
     )
 }
 
-fn action_label(action: &str) -> gpui::SharedString {
+fn action_label(action: &str) -> runtime::SharedString {
     super::fields::choice_label(&ACTIONS, action).unwrap_or_else(|| action.to_owned().into())
 }
 
@@ -97,10 +96,16 @@ fn list_row(
     pane: &SettingsView,
     label: String,
     controls: impl IntoIterator<Item = AnyElement>,
-) -> gpui::Div {
-    h_flex()
-        .gap(pane.layout_metrics.scaled(6.0))
-        .child(div().flex_1().min_w(px(0.0)).child(label))
+) -> Stack {
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .gap(Space::S3)
+        .child(
+            Stack::block(&pane.layout_style())
+                .flexible()
+                .min_width(Length::ZERO)
+                .child(label),
+        )
         .children(controls)
 }
 
@@ -108,30 +113,34 @@ fn editor_buttons(
     pane: &SettingsView,
     field: &'static str,
     cx: &mut Context<SettingsView>,
-) -> gpui::Div {
-    div()
-        .flex()
-        .gap(pane.layout_metrics.scaled(6.0))
-        .child(controls::button(
-            pane.style(),
-            &format!("{field}-save"),
-            controls::Button::secondary(&tr!("Save")),
-            cx.listener(move |pane, _, _, cx| pane.save_terminal_editor(field, cx)),
-        ))
-        .child(controls::button(
-            pane.style(),
-            &format!("{field}-cancel"),
-            controls::Button::secondary(&tr!("Cancel")),
-            cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx)),
-        ))
+) -> Stack {
+    Stack::new(&pane.layout_style())
+        .gap(Space::S3)
+        .child(
+            controls::Button::new(
+                &pane.style(),
+                format!("settings-button-{field}-save"),
+                &tr!("Save"),
+            )
+            .on_activate(cx.listener(move |pane, _, _, cx| pane.save_terminal_editor(field, cx))),
+        )
+        .child(
+            controls::Button::new(
+                &pane.style(),
+                format!("settings-button-{field}-cancel"),
+                &tr!("Cancel"),
+            )
+            .on_activate(cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx))),
+        )
 }
 
 type ListControl = (AnyElement, Option<AnyElement>);
 
-fn entries(pane: &SettingsView, rows: Vec<gpui::Div>) -> Option<AnyElement> {
+fn entries(pane: &SettingsView, rows: Vec<Stack>) -> Option<AnyElement> {
     (!rows.is_empty()).then(|| {
-        v_flex()
-            .gap(pane.layout_metrics.scaled(6.0))
+        Stack::new(&pane.layout_style())
+            .direction(Direction::Column)
+            .gap(Space::S3)
             .children(rows)
             .into_any_element()
     })
@@ -227,16 +236,16 @@ pub(super) fn codepoint_maps(
                 pane,
                 row.clone(),
                 [
-                    controls::button(
-                        pane.style(),
-                        &format!("codepoint-edit-{index}"),
-                        controls::Button::secondary(&tr!("Edit"))
-                            .named(&tr!("Edit %@", &row))
-                            .enabled(!editing),
-                        cx.listener(move |pane, _, window, cx| {
-                            pane.edit_codepoint_map(Some(edit.clone()), window, cx);
-                        }),
+                    controls::Button::new(
+                        &pane.style(),
+                        format!("settings-button-codepoint-edit-{index}"),
+                        &tr!("Edit"),
                     )
+                    .named(&tr!("Edit %@", &row))
+                    .enabled(!editing)
+                    .on_activate(cx.listener(move |pane, _, window, cx| {
+                        pane.edit_codepoint_map(Some(edit.clone()), window, cx);
+                    }))
                     .into_any_element(),
                     change_button(
                         pane,
@@ -254,12 +263,13 @@ pub(super) fn codepoint_maps(
             )
         })
         .collect();
-    let add = controls::button(
-        pane.style(),
-        "codepoint-add",
-        controls::Button::secondary(&tr!("Add Map")).enabled(!editing),
-        cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)),
+    let add = controls::Button::new(
+        &pane.style(),
+        "settings-button-codepoint-add",
+        &tr!("Add Map"),
     )
+    .enabled(!editing)
+    .on_activate(cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)))
     .into_any_element();
     let rows = rows
         .into_iter()
@@ -268,23 +278,22 @@ pub(super) fn codepoint_maps(
     (add, entries(pane, rows))
 }
 
-fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::Div {
+fn codepoint_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack {
     let family = pane
         .codepoint_editor
         .as_ref()
         .map_or("", |editor| editor.family.as_str());
     let choose = tr!("Choose Font…");
     let label = tr!("Font");
-    v_flex()
-        .child(form::row(
-            pane.layout_style(),
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(Form::new(&pane.layout_style()).row(
             &tr!("Range"),
             Some(tr!("A Unicode range, such as U+E000-U+F8FF.").as_ref()),
             pane.field(CODEPOINT_RANGE),
             pane.compact,
         ))
-        .child(form::row(
-            pane.layout_style(),
+        .child(Form::new(&pane.layout_style()).row(
             &label,
             None,
             pane.picker(
@@ -322,16 +331,16 @@ pub(super) fn bindings(
                 pane,
                 row.clone(),
                 [
-                    controls::button(
-                        pane.style(),
-                        &format!("keybind-edit-{index}"),
-                        controls::Button::secondary(&tr!("Edit"))
-                            .named(&tr!("Edit %@", &row))
-                            .enabled(!editing),
-                        cx.listener(move |pane, _, window, cx| {
-                            pane.edit_binding(Some(edit.clone()), window, cx);
-                        }),
+                    controls::Button::new(
+                        &pane.style(),
+                        format!("settings-button-keybind-edit-{index}"),
+                        &tr!("Edit"),
                     )
+                    .named(&tr!("Edit %@", &row))
+                    .enabled(!editing)
+                    .on_activate(cx.listener(move |pane, _, window, cx| {
+                        pane.edit_binding(Some(edit.clone()), window, cx);
+                    }))
                     .into_any_element(),
                     change_button(
                         pane,
@@ -349,15 +358,16 @@ pub(super) fn bindings(
             )
         })
         .collect();
-    let add = controls::button(
-        pane.style(),
-        "keybind-add",
-        controls::Button::secondary(&tr!("Add Binding")).enabled(!editing),
-        cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)),
+    let add = controls::Button::new(
+        &pane.style(),
+        "settings-button-keybind-add",
+        &tr!("Add Binding"),
     )
+    .enabled(!editing)
+    .on_activate(cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)))
     .into_any_element();
     let empty = (bindings.is_empty() && !editing).then(|| {
-        div().child(pane.readable_note(
+        Stack::block(&pane.layout_style()).child(pane.readable_note(
             "settings-no-key-bindings",
             &tr!("No custom key bindings yet."),
         ))
@@ -370,9 +380,9 @@ pub(super) fn bindings(
     (add, entries(pane, rows))
 }
 
-fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::Div {
+fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack {
     let Some(editor) = &pane.binding_editor else {
-        return div();
+        return Stack::block(&pane.layout_style());
     };
     let key = if pane.recording.as_deref() == Some(BINDING_CHORD) {
         tr!("Press a key…")
@@ -390,22 +400,26 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
         )
     };
     let label = tr!("Action");
-    v_flex()
-        .child(form::row(
-            pane.layout_style(),
-            &tr!("Key"),
-            None,
-            controls::button(
-                pane.style(),
-                BINDING_CHORD,
-                controls::Button::secondary(&key).named(&tr!("Key: %@", &key)),
-                cx.listener(|pane, _, window, cx| pane.begin_recording(BINDING_CHORD, window, cx)),
-            )
-            .into_any_element(),
-            pane.compact,
-        ))
-        .child(form::row(
-            pane.layout_style(),
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(
+            Form::new(&pane.layout_style()).row(
+                &tr!("Key"),
+                None,
+                controls::Button::new(
+                    &pane.style(),
+                    format!("settings-button-{BINDING_CHORD}"),
+                    &key,
+                )
+                .named(&tr!("Key: %@", &key))
+                .on_activate(cx.listener(|pane, _, window, cx| {
+                    pane.begin_recording(BINDING_CHORD, window, cx);
+                }))
+                .into_any_element(),
+                pane.compact,
+            ),
+        )
+        .child(Form::new(&pane.layout_style()).row(
             &label,
             None,
             pane.picker(
@@ -417,8 +431,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> gpui::
             pane.compact,
         ))
         .when(takes_parameter(editor.action), |body| {
-            body.child(form::row(
-                pane.layout_style(),
+            body.child(Form::new(&pane.layout_style()).row(
                 &tr!("Value"),
                 Some(hint.as_ref()),
                 pane.field(BINDING_PARAMETER),

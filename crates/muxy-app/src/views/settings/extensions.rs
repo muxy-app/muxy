@@ -1,25 +1,24 @@
-use muxy_ui::components::{h_flex, v_flex};
-use muxy_ui::icon::Icon;
 use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, ScrollHandle, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, WeakEntity, Window, canvas, div, point, px,
+use muxy_ui::form::Form;
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement, Pixels,
+    Render, SharedString, Subscription, WeakEntity, Window, point, px,
 };
 use muxy_ui::task::then;
 use muxy_ui::{
-    accessibility,
+    Align, BorderWidth, Direction, FontFamily, Identified, Justify, Length, LiveRegion, Paint,
+    Radius, ScrollState, Sides, Space, Spacer, Stack, TextStyle, accessibility,
     components::IconGlyph,
     controls::{self, Choice, Style},
-    form,
     text_input::{InputEvent, InputStyle, TextInput},
     theme::{Metrics, Theme},
 };
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::{
     extensions::{
         authoring::AgentTask,
@@ -32,8 +31,6 @@ use crate::{
     },
 };
 use muxy_app_core::extensions::{Consent, Extension, Marketplace, Rule};
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::tr;
 
 mod cards;
 mod configuration;
@@ -44,7 +41,7 @@ mod pictures;
 mod tests;
 
 async fn settled<T: 'static>(
-    task: gpui::Result<gpui::Task<Result<T, String>>>,
+    task: runtime::Result<runtime::Task<Result<T, String>>>,
 ) -> Result<T, String> {
     task.map_err(|error| error.to_string())?.await
 }
@@ -132,7 +129,7 @@ enum Loading {
 
 pub(crate) struct ExtensionsView {
     model: WeakEntity<AppModel>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     tab: Tab,
     search: Entity<TextInput>,
@@ -156,8 +153,8 @@ pub(crate) struct ExtensionsView {
     selected: Option<ExtensionDetails>,
     screenshot: usize,
     pictures: pictures::Pictures,
-    list_scroll: ScrollHandle,
-    detail_scroll: ScrollHandle,
+    list_scroll: ScrollState,
+    detail_scroll: ScrollState,
     sections: Vec<(detail::Section, usize)>,
     jumped: Option<detail::Section>,
     shown_error: Option<String>,
@@ -170,7 +167,7 @@ pub(crate) struct ExtensionsView {
 impl ExtensionsView {
     pub(crate) fn new(
         model: WeakEntity<AppModel>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -237,8 +234,8 @@ impl ExtensionsView {
             selected: None,
             screenshot: 0,
             pictures: pictures::Pictures::default(),
-            list_scroll: ScrollHandle::new(),
-            detail_scroll: ScrollHandle::new(),
+            list_scroll: ScrollState::new(),
+            detail_scroll: ScrollState::new(),
             sections: Vec::new(),
             jumped: None,
             shown_error: None,
@@ -251,7 +248,7 @@ impl ExtensionsView {
 
     pub(crate) fn sync_appearance(
         &mut self,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -271,23 +268,23 @@ impl ExtensionsView {
         super::layout_metrics(self.metrics)
     }
 
-    fn active_install<'a>(&self, cx: &'a gpui::App) -> Option<&'a ActiveInstall> {
+    fn active_install<'a>(&self, cx: &'a runtime::App) -> Option<&'a ActiveInstall> {
         let model = self.model.upgrade()?;
         model.read(cx).extensions.installs.active.as_ref()
     }
 
-    fn status_note(&self, cx: &gpui::App) -> Option<String> {
+    fn status_note(&self, cx: &runtime::App) -> Option<String> {
         self.model
             .upgrade()
             .and_then(|model| model.read(cx).extensions.installs.status.clone())
             .or_else(|| self.install_status.clone())
     }
 
-    fn mutating(&self, cx: &gpui::App) -> bool {
+    fn mutating(&self, cx: &runtime::App) -> bool {
         self.mutation.is_some() || self.active_install(cx).is_some()
     }
 
-    fn busy(&self, cx: &gpui::App) -> bool {
+    fn busy(&self, cx: &runtime::App) -> bool {
         self.mutating(cx) || self.loading.is_some()
     }
 
@@ -349,7 +346,7 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn installed_from(&self, name: &str, cx: &gpui::App) -> Marketplace {
+    fn installed_from(&self, name: &str, cx: &runtime::App) -> Marketplace {
         self.model
             .upgrade()
             .map_or_default(|model| model.read(cx).extensions.registry.source(name))
@@ -556,7 +553,8 @@ impl ExtensionsView {
         if !same {
             self.screenshot = 0;
             self.jumped = None;
-            self.detail_scroll.set_offset(point(px(0.0), px(0.0)));
+            self.detail_scroll
+                .set_offset_preserving_target(point(px(0.0), px(0.0)));
         }
         self.selected = Some(details);
         self.error = None;
@@ -691,7 +689,7 @@ impl ExtensionsView {
     fn run(
         &mut self,
         mutation: Mutation,
-        change: impl FnOnce(&mut AppModel, &mut Context<AppModel>) -> gpui::Task<Result<(), String>>,
+        change: impl FnOnce(&mut AppModel, &mut Context<AppModel>) -> runtime::Task<Result<(), String>>,
         cx: &mut Context<Self>,
     ) {
         if self.mutating(cx) {
@@ -802,7 +800,7 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn button_label<'a>(&self, id: &str, idle: &'a str, cx: &gpui::App) -> &'a str {
+    fn button_label<'a>(&self, id: &str, idle: &'a str, cx: &runtime::App) -> &'a str {
         let mutation = self
             .mutation
             .or_else(|| self.active_install(cx).map(Mutation::from));
@@ -831,7 +829,7 @@ impl ExtensionsView {
         label: &'static str,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    ) -> Stack<Identified> {
         self.styled_button(id, label, false, action, cx)
     }
 
@@ -842,30 +840,25 @@ impl ExtensionsView {
         primary: bool,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    ) -> Stack<Identified> {
         let id = id.into();
         let text = translate(self.button_label(&id, label, cx));
         let kind = if primary {
-            controls::Button::primary(&text)
+            controls::ButtonKind::Primary
         } else {
-            controls::Button::secondary(&text)
+            controls::ButtonKind::Secondary
         };
-        controls::button(
-            Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-            &id,
-            kind.enabled(!self.busy(cx)),
-            cx.listener(move |view, _, window, cx| {
+        controls::Button::new(&self.style(), format!("settings-button-{id}"), &text)
+            .kind(kind)
+            .enabled(!self.busy(cx))
+            .on_activate(cx.listener(move |view, _, window, cx| {
                 if !view.busy(cx) {
                     view.completed = None;
                     view.install_status = None;
                     action(view, window, cx);
                     cx.notify();
                 }
-            }),
-        )
+            }))
     }
 }
 
@@ -873,7 +866,7 @@ impl Render for ExtensionsView {
     #[allow(clippy::too_many_lines, reason = "The page's one declarative layout")]
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(model) = self.model.upgrade() else {
-            return div().into_any_element();
+            return muxy_ui::empty();
         };
         let selected = self.selected.as_ref().and_then(|details| {
             let name = details.name.as_str();
@@ -905,9 +898,10 @@ impl Render for ExtensionsView {
         ]
         .into_iter()
         .filter_map(|feature| capabilities.reason(feature))
+        .map(SharedString::from)
         .collect();
         if !unavailable.is_empty() {
-            unavailable.push(muxy_core::tr!(
+            unavailable.push(tr!(
                 "Language packs and other resource-only extensions keep working."
             ));
         }
@@ -916,7 +910,7 @@ impl Render for ExtensionsView {
             if self.error.is_some() {
                 let top = point(px(0.0), px(0.0));
                 self.list_scroll.set_offset(top);
-                self.detail_scroll.set_offset(top);
+                self.detail_scroll.set_offset_preserving_target(top);
                 self.jumped = None;
             }
             self.shown_error.clone_from(&self.error);
@@ -924,37 +918,37 @@ impl Render for ExtensionsView {
         let mut children: Vec<AnyElement> = Vec::new();
         if let Some(error) = &self.error {
             children.push(
-                accessibility::announced(
-                    form::note(self.style(), error, true).id("extension-error"),
-                    error.clone(),
-                    true,
-                )
-                .into_any_element(),
+                Form::new(&self.style())
+                    .note(error, true)
+                    .id("extension-error")
+                    .label(error.clone())
+                    .live_region(LiveRegion::Assertive)
+                    .into_any_element(),
             );
         }
         if let Some(status) = &status {
             children.push(
-                accessibility::announced(
-                    form::note(self.style(), status, false).id("extension-status"),
-                    status.clone(),
-                    false,
-                )
-                .into_any_element(),
+                Form::new(&self.style())
+                    .note(status, false)
+                    .id("extension-status")
+                    .label(status.clone())
+                    .live_region(LiveRegion::Polite)
+                    .into_any_element(),
             );
         }
         children.extend(errors.iter().enumerate().map(|(index, error)| {
-            accessibility::announced(
-                form::note(self.style(), error, true).id(("extension-registry-error", index)),
-                error.clone(),
-                true,
-            )
-            .into_any_element()
+            Form::new(&self.style())
+                .note(error, true)
+                .id(("extension-registry-error", index))
+                .label(error.clone())
+                .live_region(LiveRegion::Assertive)
+                .into_any_element()
         }));
-        children.extend(
-            unavailable
-                .iter()
-                .map(|reason| form::note(self.style(), reason, false).into_any_element()),
-        );
+        children.extend(unavailable.iter().map(|reason| {
+            Form::new(&self.style())
+                .note(reason, false)
+                .into_any_element()
+        }));
         let mut sections = Vec::new();
         if let Some(details) = &self.selected {
             for (section, child) in self.detail_children(details, &installed, cx) {
@@ -983,51 +977,42 @@ impl Render for ExtensionsView {
             (&self.list_scroll, "extension-list-scroll")
         };
 
-        v_flex()
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .text_size(self.metrics.font_body())
+        Stack::new(&self.style())
+            .direction(Direction::Column)
+            .fill()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .text_style(TextStyle::BODY)
             .child(
                 header
-                    .flex_none()
-                    .py(self.metrics.spacing7())
-                    .border_b_1()
-                    .border_color(self.theme.border),
+                    .fixed()
+                    .padding_on(Sides::VERTICAL, Space::S7)
+                    .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                    .border_paint(Paint::Border),
             )
             .child(
-                div()
+                Stack::block(&self.style())
                     .relative()
-                    .flex_1()
-                    .min_h_0()
-                    .min_w_0()
+                    .flexible()
+                    .min_height(Length::ZERO)
+                    .min_width(Length::ZERO)
+                    .child(muxy_ui::Measure::width_changes(
+                        &self.style(),
+                        width,
+                        px(0.5),
+                        view,
+                    ))
                     .child(
-                        canvas(
-                            move |bounds, _, cx| {
-                                if (width.get() - bounds.size.width).abs() > px(0.5) {
-                                    width.set(bounds.size.width);
-                                    cx.notify(view);
-                                }
-                            },
-                            |_, (), _, _| {},
-                        )
-                        .absolute()
-                        .size_full(),
-                    )
-                    .child(
-                        v_flex()
-                            .id(scroll_id)
-                            .track_scroll(scroll)
+                        muxy_ui::Scroll::with_state(&self.style(), scroll_id, scroll)
                             .on_scroll(cx.listener(|view, _, _, cx| {
                                 if view.selected.is_some() {
                                     view.jumped = None;
                                     cx.notify();
                                 }
                             }))
-                            .size_full()
-                            .overflow_y_scroll()
-                            .gap(self.metrics.spacing7())
-                            .py(self.metrics.spacing7())
+                            .fill()
+                            .gap(Space::S7)
+                            .padding_on(Sides::VERTICAL, Space::S7)
                             .children(children),
                     ),
             )
@@ -1036,11 +1021,8 @@ impl Render for ExtensionsView {
 }
 
 impl ExtensionsView {
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
     }
 
     pub(crate) fn open_listing(&mut self, name: String, cx: &mut Context<Self>) {
@@ -1098,44 +1080,54 @@ impl ExtensionsView {
         cx.notify();
     }
 
-    fn header(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> gpui::Div {
-        let heading = h_flex()
-            .flex_none()
-            .gap(self.metrics.spacing4())
+    fn header(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> Stack {
+        let heading = Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S4)
             .child(IconGlyph::new(
                 Icon::Puzzle,
                 self.metrics.icon_md(),
                 self.theme.fg_muted,
             ))
             .child(
-                div()
-                    .text_size(self.metrics.font_title())
-                    .font_weight(FontWeight::SEMIBOLD)
+                Stack::block(&self.style())
+                    .text_style(TextStyle::TITLE.weight(FontWeight::SEMIBOLD))
                     .child(accessibility::label(
                         "extensions-heading",
                         tr!("Extensions"),
                     )),
             );
-        let tabs = div()
-            .flex_none()
+        let tabs = Stack::block(&self.style())
+            .fixed()
             .child(self.tab_control(installed.len(), cx));
         let installed_tab = self.tab == Tab::Installed;
         let packaged = installed.iter().any(|(_, _, unpacked)| !unpacked);
-        let status = div()
-            .flex()
-            .flex_1()
-            .min_w_0()
-            .justify_end()
+        let status = Stack::new(&self.style())
+            .flexible()
+            .min_width(Length::ZERO)
+            .justify(Justify::End)
             .when(installed_tab && packaged, |status| {
                 status.children(self.update_status(cx))
             });
         let actions = installed_tab.then(|| self.header_actions(installed, cx));
-        let row = || h_flex().gap(self.metrics.spacing6());
+        let row = || {
+            Stack::new(&self.style())
+                .align(Align::Center)
+                .gap(Space::S6)
+        };
         let compact = self.compact();
-        let header = v_flex().gap(self.metrics.spacing6());
+        let header = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S6);
         if compact {
             header
-                .child(row().child(heading).child(div().flex_1()).children(actions))
+                .child(
+                    row()
+                        .child(heading)
+                        .child(Spacer::new(&self.style()))
+                        .children(actions),
+                )
                 .child(row().child(tabs).child(status))
         } else {
             header.child(
@@ -1166,7 +1158,7 @@ impl ExtensionsView {
             choice
         });
         controls::segmented(
-            self.style(),
+            &self.style(),
             "extensions",
             &tr!("Extensions"),
             &choices,
@@ -1207,19 +1199,28 @@ impl ExtensionsView {
                 true,
             ),
         };
-        let status = div()
+        let status = Stack::block(&self.style())
             .id("extension-check-status")
-            .min_w_0()
+            .min_width(Length::ZERO)
             .truncate()
-            .text_size(self.metrics.font_footnote())
-            .text_color(if error {
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(if error {
                 self.theme.danger
             } else {
                 self.theme.fg_muted
             })
             .child(message.clone())
-            .tooltip(muxy_ui::components::tooltip(message.clone(), &self.theme));
-        Some(accessibility::announced(status, message, error).into_any_element())
+            .tooltip(message.clone());
+        Some(
+            status
+                .label(message)
+                .live_region(if error {
+                    LiveRegion::Assertive
+                } else {
+                    LiveRegion::Polite
+                })
+                .into_any_element(),
+        )
     }
 
     fn compact(&self) -> bool {
@@ -1235,7 +1236,7 @@ impl ExtensionsView {
         danger: bool,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
-    ) -> gpui::Stateful<gpui::Div> {
+    ) -> Stack<Identified> {
         let checking = id == "extension-check-updates"
             && self.model.upgrade().is_some_and(|model| {
                 *model.read(cx).extension_update_check() == UpdateCheck::Checking
@@ -1245,44 +1246,38 @@ impl ExtensionsView {
         } else {
             translate(self.button_label(id, label, cx))
         };
-        controls::button(
-            self.style(),
-            id,
-            if danger {
-                controls::Button::danger("")
+        controls::Button::new(&self.style(), format!("settings-button-{id}"), "")
+            .kind(if danger {
+                controls::ButtonKind::Danger
             } else {
-                controls::Button::secondary("")
-            }
+                controls::ButtonKind::Secondary
+            })
             .named(&label)
             .icon(icon)
-            .enabled(!self.busy(cx) && !checking),
-            cx.listener(move |view, _, window, cx| {
+            .enabled(!self.busy(cx) && !checking)
+            .on_activate(cx.listener(move |view, _, window, cx| {
                 if !view.busy(cx) {
                     view.completed = None;
                     view.install_status = None;
                     action(view, window, cx);
                     cx.notify();
                 }
-            }),
-        )
-        .size(self.metrics.control_medium())
-        .p_0()
-        .tooltip(muxy_ui::components::tooltip(label, &self.theme))
+            }))
+            .size(self.metrics.control_medium())
+            .padding(Space::ZERO)
+            .tooltip(label)
     }
 
-    fn header_actions(
-        &self,
-        installed: &[(Extension, bool, bool)],
-        cx: &Context<Self>,
-    ) -> gpui::Div {
+    fn header_actions(&self, installed: &[(Extension, bool, bool)], cx: &Context<Self>) -> Stack {
         let updates = self
             .model
             .upgrade()
             .map_or(0, |model| model.read(cx).extension_update_count());
         let packaged = installed.iter().any(|(_, _, unpacked)| !unpacked);
-        h_flex()
-            .flex_none()
-            .gap(self.metrics.spacing3())
+        Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
             .child(self.icon_button(
                 "extension-load",
                 tr_key!("Load Unpacked…"),
@@ -1309,7 +1304,7 @@ impl ExtensionsView {
                         |view, _, cx| view.check_updates(cx),
                         cx,
                     )
-                    .debug_selector(|| "extension-check-updates".into()),
+                    .test_selector(|| "extension-check-updates".into()),
                 )
             })
             .when(packaged && updates > 0, |actions| {
@@ -1321,61 +1316,38 @@ impl ExtensionsView {
                         |view, _, cx| view.update_all(cx),
                         cx,
                     )
-                    .aria_description(if updates == 1 {
+                    .description(if updates == 1 {
                         tr!("1 update available")
                     } else {
                         tr!("%@ updates available", updates.to_string())
                     })
                     .child(
-                        h_flex()
-                            .justify_center()
-                            .min_w(self.metrics.scaled(16.0))
-                            .h(self.metrics.scaled(16.0))
-                            .px(self.metrics.spacing2())
-                            .rounded_full()
-                            .bg(self.theme.accent_foreground)
-                            .text_color(self.theme.accent)
-                            .text_size(self.metrics.font_caption())
-                            .font_weight(FontWeight::SEMIBOLD)
+                        Stack::new(&self.style())
+                            .align(Align::Center)
+                            .justify(Justify::Center)
+                            .min_width(Length::scaled(16.0))
+                            .height(Length::scaled(16.0))
+                            .padding_on(Sides::HORIZONTAL, Space::S2)
+                            .radius(Radius::FULL)
+                            .background(Paint::AccentForeground)
+                            .text_paint(Paint::Accent)
+                            .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
                             .child(updates.to_string()),
                     ),
                 )
             })
     }
 
-    fn card(&self) -> gpui::Div {
-        div()
-            .flex_none()
-            .min_w_0()
-            .w_full()
-            .rounded(self.metrics.radius_lg())
-            .bg(self.theme.surface)
-            .border_1()
-            .border_color(self.theme.border)
+    fn card(&self) -> Stack {
+        controls::card(&self.style()).fixed().width(Length::FULL)
     }
 
-    fn badge(&self, text: impl Into<SharedString>, active: bool) -> gpui::Div {
-        div()
-            .flex_none()
-            .px(self.metrics.spacing3())
-            .py(self.metrics.spacing1())
-            .rounded(self.metrics.radius_sm())
-            .text_size(self.metrics.font_footnote())
-            .text_color(if active {
-                self.theme.accent
-            } else {
-                self.theme.fg_muted
-            })
-            .bg(if active {
-                self.theme.accent_soft
-            } else {
-                self.theme.hover
-            })
-            .child(text.into())
+    fn badge(&self, text: impl Into<SharedString>, active: bool) -> Stack {
+        controls::badge(&self.style(), active).child(text.into())
     }
 
-    fn section(&self, title: &str, content: impl IntoElement) -> gpui::Div {
-        self.section_with_actions(title, div(), content)
+    fn section(&self, title: &str, content: impl IntoElement) -> Stack {
+        self.section_with_actions(title, Stack::block(&self.style()), content)
     }
 
     fn section_with_actions(
@@ -1383,21 +1355,20 @@ impl ExtensionsView {
         title: &str,
         actions: impl IntoElement,
         content: impl IntoElement,
-    ) -> gpui::Div {
+    ) -> Stack {
         self.card()
-            .p(self.metrics.spacing7())
-            .flex()
-            .flex_col()
-            .gap(self.metrics.spacing6())
+            .padding(Space::S7)
+            .flex_layout(Direction::Column)
+            .gap(Space::S6)
             .child(
-                h_flex()
-                    .flex_wrap()
-                    .justify_between()
-                    .gap(self.metrics.spacing6())
+                Stack::new(&self.style())
+                    .align(Align::Center)
+                    .wrap(true)
+                    .justify(Justify::SpaceBetween)
+                    .gap(Space::S6)
                     .child(
-                        div()
-                            .text_size(self.metrics.font_emphasis())
-                            .font_weight(FontWeight::SEMIBOLD)
+                        Stack::block(&self.style())
+                            .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
                             .child(accessibility::label(
                                 SharedString::from(format!("extension-section-{title}")),
                                 title.to_owned(),
@@ -1408,16 +1379,15 @@ impl ExtensionsView {
             .child(content)
     }
 
-    fn rules_section(&self, owner: &str, model: &AppModel, cx: &Context<Self>) -> gpui::Div {
+    fn rules_section(&self, owner: &str, model: &AppModel, cx: &Context<Self>) -> Stack {
         let rules = model.extension_rules(owner);
         let trusted = model.extension_trusted(owner);
         let audit_log = model.extension_audit_log();
         let clear = owner.to_owned();
         let trust = owner.to_owned();
-        let actions = div()
-            .flex()
-            .flex_wrap()
-            .gap(self.metrics.spacing4())
+        let actions = Stack::new(&self.style())
+            .wrap(true)
+            .gap(Space::S4)
             .child(self.button(
                 "extension-audit-log",
                 tr_key!("Reveal audit log"),
@@ -1440,43 +1410,46 @@ impl ExtensionsView {
                         move |view, window, cx| view.trust(&trust, window, cx),
                         cx,
                     )
-                    .text_color(self.theme.danger),
+                    .text_paint(Paint::Danger),
                 )
             });
         let content = if rules.is_empty() {
-            div().text_color(self.theme.fg_muted).child(accessibility::label(
+            Stack::block(&self.style()).text_paint(Paint::FgMuted).child(accessibility::label(
                 "extension-no-rules",
                 tr!("No saved rules. When you choose to remember an answer to a permission request, it appears here."),
             ))
         } else {
             rules.iter().enumerate().fold(
-                v_flex().gap(self.metrics.spacing3()),
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .gap(Space::S3),
                 |list, (index, rule)| list.child(self.rule_row(owner, index, rule, cx)),
             )
         };
-        let content = v_flex()
-            .gap(self.metrics.spacing6())
+        let content = Stack::new(&self.style())
+            .direction(Direction::Column)
+            .gap(Space::S6)
             .when(trusted, |column| column.child(self.trusted_row(owner, cx)))
             .child(content);
         self.section_with_actions(&tr!("Permission rules"), actions, content)
     }
 
-    fn trusted_row(&self, owner: &str, cx: &Context<Self>) -> gpui::Div {
+    fn trusted_row(&self, owner: &str, cx: &Context<Self>) -> Stack {
         let owner = owner.to_owned();
-        h_flex()
-            .flex_wrap()
-            .justify_between()
-            .gap(self.metrics.spacing6())
-            .px(self.metrics.spacing5())
-            .py(self.metrics.spacing3())
-            .rounded(self.metrics.radius_sm())
-            .border_1()
-            .border_color(self.theme.danger)
+        Stack::new(&self.style()).align(Align::Center)
+            .wrap(true)
+            .justify(Justify::SpaceBetween)
+            .gap(Space::S6)
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .padding_on(Sides::VERTICAL, Space::S3)
+            .radius(Radius::SM)
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(Paint::Danger)
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(self.theme.danger)
+                Stack::block(&self.style())
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .text_paint(Paint::Danger)
                     .child(accessibility::label(
                         "extension-trusted",
                         tr!("Always allowed: every permission request from this extension is allowed without asking, and the rules below don't apply."),
@@ -1490,7 +1463,7 @@ impl ExtensionsView {
             ))
     }
 
-    fn rule_row(&self, owner: &str, index: usize, rule: &Rule, cx: &Context<Self>) -> gpui::Div {
+    fn rule_row(&self, owner: &str, index: usize, rule: &Rule, cx: &Context<Self>) -> Stack {
         let (decision, color) = match rule.consent {
             Consent::Allow => (tr!("allow"), self.theme.diff_add),
             Consent::Blocked => (tr!("blocked"), self.theme.danger),
@@ -1503,35 +1476,37 @@ impl ExtensionsView {
         };
         let (owner, removed) = (owner.to_owned(), rule.clone());
         let name = tr!("Remove %@ %@ %@", &decision, rule.gate.name(), &scope);
-        h_flex()
-            .gap(self.metrics.spacing6())
-            .px(self.metrics.spacing5())
-            .py(self.metrics.spacing3())
-            .rounded(self.metrics.radius_sm())
-            .bg(self.theme.hover)
+        Stack::new(&self.style())
+            .align(Align::Center)
+            .gap(Space::S6)
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .padding_on(Sides::VERTICAL, Space::S3)
+            .radius(Radius::SM)
+            .background(Paint::Hover)
             .child(
-                div()
-                    .flex_none()
-                    .w(self.layout_scale().scaled(64.0))
-                    .text_size(self.metrics.font_footnote())
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(color)
+                Stack::block(&self.style())
+                    .fixed()
+                    .width(self.layout_scale().scaled(64.0))
+                    .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
+                    .text_paint(color)
                     .child(decision),
             )
             .child(
-                div()
-                    .flex_none()
-                    .w(self.layout_scale().scaled(130.0))
+                Stack::block(&self.style())
+                    .fixed()
+                    .width(self.layout_scale().scaled(130.0))
                     .truncate()
                     .child(rule.gate.name()),
             )
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
+                Stack::block(&self.style())
+                    .flexible()
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .font_family(".SystemUIFontMonospaced")
-                    .text_color(self.theme.fg_muted)
+                    .text_style(
+                        TextStyle::default().family(FontFamily::Named(".SystemUIFontMonospaced")),
+                    )
+                    .text_paint(Paint::FgMuted)
                     .child(scope),
             )
             .child(
@@ -1541,34 +1516,33 @@ impl ExtensionsView {
                     move |view, _, cx| view.remove_rule(&owner, removed.clone(), cx),
                     cx,
                 )
-                .aria_label(name),
+                .label(name),
             )
     }
 
-    fn empty_state(&self, title: &str, description: &str) -> gpui::Div {
+    fn empty_state(&self, title: &str, description: &str) -> Stack {
         self.card()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(self.metrics.spacing6())
-            .p(self.metrics.spacing9())
+            .flex_layout(Direction::Column)
+            .align(Align::Center)
+            .gap(Space::S6)
+            .padding(Space::S9)
             .child(IconGlyph::new(
                 Icon::Puzzle,
                 self.metrics.icon_xxl(),
                 self.theme.fg_muted,
             ))
             .child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
+                Stack::block(&self.style())
+                    .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
                     .child(accessibility::label(
                         "extension-empty-title",
                         title.to_owned(),
                     )),
             )
             .child(
-                div()
-                    .text_color(self.theme.fg_muted)
-                    .text_center()
+                Stack::block(&self.style())
+                    .text_paint(Paint::FgMuted)
+                    .text_style(TextStyle::default().align(muxy_ui::TextAlign::Center))
                     .child(accessibility::label(
                         "extension-empty-description",
                         description.to_owned(),
@@ -1610,7 +1584,7 @@ impl ExtensionsView {
         extension: &Extension,
         unpacked: bool,
         cx: &Context<Self>,
-    ) -> Option<gpui::Stateful<gpui::Div>> {
+    ) -> Option<Stack<Identified>> {
         let (label, task) = self.agent_action(extension, unpacked, cx)?;
         Some(self.button(
             format!("{id}-{}", extension.name),

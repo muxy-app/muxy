@@ -25,29 +25,31 @@ pub(crate) use fields::terminal_field;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
-};
 use muxy_app_core::settings::{Settings, TerminalSettings};
 use muxy_core::l10n::searchable;
-use muxy_core::tr_key;
 use muxy_desktop_core::repository_actions::Action as AiAction;
-use muxy_ui::accessibility;
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form;
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, Window,
+};
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::{
+    BorderWidth, FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint,
+    Responsive, Sides, Space, Stack, TextStyle,
+};
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
     model: &crate::model::AppModel,
-    cx: &gpui::App,
+    cx: &runtime::App,
 ) {
     super::workspace::commands::register_placed(
         registry,
@@ -165,13 +167,17 @@ pub(crate) struct SettingsView {
     pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     navigation_view: Entity<super::cached::CachedView<Self>>,
     content_view: Entity<super::cached::CachedView<Self>>,
-    quick_recording: Option<(muxy_ui::quick_terminal::ShortcutRecording, gpui::Task<()>)>,
+    quick_recording: Option<(
+        muxy_ui::drop_down_panel::ShortcutRecording,
+        runtime::Task<()>,
+    )>,
     slider: Option<slider::Drag>,
+    slider_drag: controls::SliderDrag,
     codepoint_editor: Option<terminal_lists::CodepointEditor>,
     binding_editor: Option<terminal_lists::BindingEditor>,
     pub(crate) focus: FocusHandle,
     snapshot: Snapshot,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     layout_metrics: Metrics,
     search: Entity<TextInput>,
@@ -193,6 +199,7 @@ pub(crate) struct SettingsView {
     compact: bool,
     picker_anchors: HashMap<PickerKind, PickerAnchor>,
     subscriptions: Vec<Subscription>,
+    _recorder: KeystrokeRecorder,
     #[cfg(test)]
     pub(crate) render_count: usize,
     #[cfg(test)]
@@ -229,7 +236,7 @@ fn layout_metrics(content: Metrics) -> Metrics {
 impl SettingsView {
     pub(crate) fn new(
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -248,18 +255,16 @@ impl SettingsView {
         });
         let focus = cx.focus_handle();
         let weak = cx.weak_entity();
-        let recorder = cx.intercept_keystrokes(move |event, window, cx| {
+        let recorder = KeystrokeRecorder::new(&focus, cx, move |key, cx| {
             let _ = weak.update(cx, |pane: &mut Self, cx| {
-                if pane.focus.is_focused(window) {
-                    if pane
-                        .quick_recording
-                        .as_ref()
-                        .is_some_and(|(recorder, _)| recorder.record(&event.keystroke))
-                    {
-                        cx.stop_propagation();
-                    } else {
-                        pane.record_key(&event.keystroke, cx);
-                    }
+                if pane
+                    .quick_recording
+                    .as_ref()
+                    .is_some_and(|(recorder, _)| recorder.record(key))
+                {
+                    cx.stop_propagation();
+                } else {
+                    pane.record_key(key, cx);
                 }
             });
         });
@@ -270,13 +275,11 @@ impl SettingsView {
             extensions: None,
             servers: None,
             clients: None,
-            navigation_view: super::cached::CachedView::new(
-                |view, window, cx| view.navigation(window, cx),
-                cx,
-            ),
+            navigation_view: super::cached::CachedView::new(|view, _, cx| view.navigation(cx), cx),
             content_view: super::cached::CachedView::new(|view, _, cx| view.content(cx), cx),
             quick_recording: None,
             slider: None,
+            slider_drag: controls::SliderDrag::default(),
             codepoint_editor: None,
             binding_editor: None,
             focus,
@@ -321,7 +324,8 @@ impl SettingsView {
             .chain(fields::terminal_pickers())
             .map(|kind| (kind, PickerAnchor::default()))
             .collect(),
-            subscriptions: vec![search_subscription, recorder],
+            subscriptions: vec![search_subscription],
+            _recorder: recorder,
             #[cfg(test)]
             render_count: 0,
             #[cfg(test)]
@@ -341,7 +345,7 @@ impl SettingsView {
                 if let Some(label) = catalog::control_label(id) {
                     input = input.with_accessible_label(label);
                 } else if let Some(index) = palette_index(id) {
-                    input.set_accessible_name(muxy_ui::tr!("Palette color %@", index));
+                    input.set_accessible_name(tr!("Palette color %@", index));
                 }
                 if multiline { input.multiline() } else { input }
             });
@@ -396,7 +400,7 @@ impl SettingsView {
     pub(crate) fn sync(
         &mut self,
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -614,18 +618,12 @@ impl SettingsView {
         }
     }
 
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
     }
 
-    fn layout_style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.layout_metrics,
-        }
+    fn layout_style(&self) -> Style {
+        Style::new(self.theme.clone(), self.layout_metrics)
     }
 
     fn text_row(
@@ -639,35 +637,34 @@ impl SettingsView {
         self.framed_row(
             id,
             None,
-            form::row(self.layout_style(), label, description, control, stacked),
+            Form::new(&self.layout_style()).row(label, description, control, stacked),
         )
     }
 
-    fn framed_row(
-        &self,
-        id: &str,
-        section: Option<&catalog::Setting>,
-        body: gpui::Div,
-    ) -> AnyElement {
+    fn framed_row(&self, id: &str, section: Option<&catalog::Setting>, body: Stack) -> AnyElement {
         let focus = self.results.row_focus[id].clone();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.get() == Some(id);
-        div()
+        Stack::block(&self.style())
             .relative()
             .track_focus(&focus)
-            .debug_selector({
+            .test_selector({
                 let id = id.to_owned();
                 move || format!("settings-row-{id}")
             })
-            .min_w(px(0.0))
-            .border_b_1()
-            .border_color(self.theme.border)
+            .min_width(Length::ZERO)
+            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
             .when_some(section, |row, setting| {
                 row.child(self.subsection_heading(setting.category, setting.section))
             })
             .child(body)
             .when_some(self.errors.get(id), |row, error| {
-                row.child(announced_error(self.note(error, true).pt_0(), id, error))
+                row.child(announced_error(
+                    self.note(error, true).padding_on(Sides::TOP, Space::ZERO),
+                    id,
+                    error,
+                ))
             })
             .when(id == "quick-size", |row| {
                 row.children(
@@ -677,8 +674,8 @@ impl SettingsView {
                             self.errors.get(id).map(|error| {
                                 announced_error(
                                     self.note(error, true)
-                                        .pt_0()
-                                        .debug_selector(move || format!("settings-error-{id}")),
+                                        .padding_on(Sides::TOP, Space::ZERO)
+                                        .test_selector(move || format!("settings-error-{id}")),
                                     id,
                                     error,
                                 )
@@ -686,35 +683,19 @@ impl SettingsView {
                         }),
                 )
             })
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        if reveal.get() && focus.contains_focused(window, cx) {
-                            reveal.set(false);
-                            window.request_autoscroll(bounds);
-                        } else if reveal_row {
-                            window.request_autoscroll(bounds);
-                        }
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(Measure::reveal(&self.style(), focus, reveal, reveal_row))
             .into_any_element()
     }
 
-    fn note(&self, text: &str, error: bool) -> gpui::Div {
-        form::note(self.style(), text, error)
+    fn note(&self, text: &str, error: bool) -> Stack {
+        Form::new(&self.style()).note(text, error)
     }
 
     fn readable_note(&self, id: &'static str, text: &str) -> AnyElement {
         self.note(text, false)
             .id(id)
-            .role(gpui::Role::Label)
-            .aria_value(text.to_owned())
+            .role(runtime::Role::Label)
+            .value_only(text.to_owned())
             .into_any_element()
     }
 
@@ -724,7 +705,7 @@ impl SettingsView {
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
         controls::text_field(
-            self.style(),
+            &self.style(),
             id,
             &self.fields[id],
             (!self.compact).then_some(width),
@@ -739,25 +720,18 @@ impl SettingsView {
         change: Change,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        controls::toggle(
-            self.style(),
-            id,
-            label,
-            value,
-            cx.listener(move |_, _, _, cx| {
+        controls::Switch::new(&self.style(), format!("settings-toggle-{id}"), label, value)
+            .on_activate(cx.listener(move |_, _, _, cx| {
                 cx.emit(SettingsEvent::Change(change.clone()));
-            }),
-        )
-        .into_any_element()
+            }))
+            .into_any_element()
     }
 }
 
-fn announced_error(note: gpui::Div, id: &str, error: &str) -> accessibility::LiveRegion {
-    accessibility::announced(
-        note.id(gpui::SharedString::from(format!("settings-error-{id}"))),
-        error.to_owned(),
-        true,
-    )
+fn announced_error(note: Stack, id: &str, error: &str) -> Stack<Identified> {
+    note.id(runtime::SharedString::from(format!("settings-error-{id}")))
+        .label(error.to_owned())
+        .live_region(LiveRegion::Assertive)
 }
 
 fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
@@ -779,8 +753,8 @@ fn palette_index(id: &str) -> Option<&str> {
     id.strip_prefix("palette-")
 }
 
-fn control_name(id: &str) -> gpui::SharedString {
-    catalog::control_label(id).map_or_else(Default::default, muxy_ui::l10n::translate)
+fn control_name(id: &str) -> runtime::SharedString {
+    catalog::control_label(id).map_or_else(Default::default, translate)
 }
 
 impl Render for SettingsView {
@@ -793,24 +767,21 @@ impl Render for SettingsView {
         let view = cx.entity();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.clone();
-        div()
+        Stack::new(&self.style())
             .id("settings-view")
-            .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
-                view.move_slider(event.position, cx);
-            }))
-            .on_mouse_up(
-                gpui::MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.finish_slider(cx)),
+            .slider_drag(
+                &self.slider_drag,
+                cx.listener(|view, fraction: &f32, _, cx| view.slide_to(*fraction, cx)),
+                cx.listener(|view, (), _, cx| view.finish_slider(cx)),
             )
-            .on_mouse_up_out(
-                gpui::MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.finish_slider(cx)),
-            )
-            .debug_selector(|| "settings-view".into())
+            .test_selector(|| "settings-view".into())
             .track_focus(&self.focus)
             .tab_group()
-            .font_family(".SystemUIFont")
-            .line_height(gpui::relative(1.3))
+            .text_style(
+                TextStyle::default()
+                    .family(FontFamily::Ui)
+                    .line_height(Length::relative(1.3)),
+            )
             .on_action(cx.listener(|view, _: &SearchSettings, window, cx| {
                 view.search.focus_handle(cx).focus(window, cx);
             }))
@@ -825,32 +796,24 @@ impl Render for SettingsView {
                     view.advance_focus(true, window, cx);
                 }),
             )
-            .size_full()
+            .fill()
             .relative()
-            .flex()
-            .overflow_hidden()
-            .bg(self.theme.bg)
-            .text_color(self.theme.fg)
-            .text_size(self.metrics.font_body())
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let mut content = view
-                            .update(cx, |pane, cx| pane.layout_content(bounds.size, window, cx));
-                        content.layout_as_root(bounds.size.into(), window, cx);
-                        content.prepaint_at(bounds.origin, window, cx);
-                        reveal.set(false);
-                        reveal_row.set(None);
-                        content
-                    },
-                    |_, mut content, window, cx| content.paint(window, cx),
-                )
-                .size_full(),
-            )
+            .clip(true)
+            .background(Paint::Bg)
+            .text_paint(Paint::Fg)
+            .text_style(TextStyle::BODY)
+            .child(Responsive::new(
+                &self.style(),
+                move |size, cx| view.update(cx, |pane, cx| pane.layout_content(size, cx)),
+                move || {
+                    reveal.set(false);
+                    reveal_row.set(None);
+                },
+            ))
     }
 }
 
-gpui::actions!(
+muxy_ui::actions!(
     settings,
     [
         CloseSettings,
@@ -861,7 +824,7 @@ gpui::actions!(
     ]
 );
 
-pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(crate) fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     use muxy_core::shortcuts::ShortcutId;
     registry.register(ShortcutId::CloseSettings, &CloseSettings);
     registry.register(ShortcutId::SearchSettings, &SearchSettings);
@@ -878,8 +841,8 @@ mod tests {
     use super::*;
 
     use crate::model::tests::{accessibility_id, accessibility_tree, launch, stub_boot};
-    use gpui::{TestAppContext, VisualTestContext};
     use muxy_core::capability::Feature;
+    use muxy_ui::runtime::{TestAppContext, VisualTestContext, px};
 
     fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
         let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
@@ -893,7 +856,7 @@ mod tests {
         (view, cx)
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn the_interface_size_is_found_by_its_other_names(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         view.update(cx, |view, _| {
@@ -919,11 +882,11 @@ mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn every_picker_and_slider_has_a_name(cx: &mut TestAppContext) {
         let (view, cx) = settings(cx);
         cx.simulate_accessibility_activation();
-        cx.simulate_resize(gpui::size(px(1600.0), px(20000.0)));
+        cx.simulate_resize(runtime::size(px(1600.0), px(20000.0)));
         for category in Category::ALL {
             let feature = match category {
                 Category::QuickTerminal => Some(Feature::QuickTerminal),
