@@ -1,5 +1,5 @@
 use crate::components::{h_flex, v_flex};
-use crate::controls::{DISABLED, pressed};
+use crate::controls::{DISABLED, focus_ring, pressed};
 use crate::theme::{Metrics, Theme};
 use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
@@ -104,7 +104,10 @@ impl<'a> Popover<'a> {
                 id,
                 enabled,
                 highlighted,
-            ),
+            )
+            .when(enabled, |row| {
+                row.focus_visible(|focus| focus.shadow(focus_ring(self.style, true)))
+            }),
         )
     }
 

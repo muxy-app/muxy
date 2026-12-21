@@ -6,6 +6,7 @@ use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
+use muxy_ui::navigation::State;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
     self, AnyElement, Color, Context, Entity, FluentBuilder, Focusable, IntoElement, Role,
@@ -197,50 +198,31 @@ fn section_label(servers: &[RemoteServer]) -> String {
 }
 
 pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let theme = &model.theme;
+    const ID: &str = "remote-servers-section";
     let anchor = model.remote_anchor.clone();
-    let open = matches!(model.overlay, Some(Overlay::RemoteServers));
+    let state = State::open(matches!(model.overlay, Some(Overlay::RemoteServers)));
     let servers = model.remote_servers();
     let dot = servers
         .iter()
         .filter(|server| attention(server) > 0)
         .max_by_key(|server| attention(server))
         .map(|server| ("remote-servers-dot", status_color(server, model)));
-    controls::IconButton::tile(
-        &model.style(),
-        "remote-servers-section",
-        section_label(&servers),
-        super::sidebar::footer_button_size(model),
-    )
-    .expanded(open)
-    .when(open, |button| button.background(Paint::Hover))
-    .on_activate(cx.listener(|model, _, window, cx| {
-        model.toggle_remote_popover(window, cx);
-    }))
-    .child(muxy_ui::Measure::new(&model.style(), move |bounds| {
-        anchor.set(Some(bounds));
-    }))
-    .child(
-        Stack::block(&model.style())
-            .relative()
-            .shrink(0.0)
-            .child(
-                IconGlyph::new(
-                    Icon::Network,
-                    model.metrics.icon_md(),
-                    if open { theme.fg } else { theme.fg_muted },
-                )
-                .hover_in_group("remote-servers-section", theme.fg),
-            )
-            .children(dot.map(|(selector, color)| {
-                self::dot(color, model)
-                    .test_selector(move || selector.into())
-                    .absolute()
-                    .top(-Space::S1)
-                    .right(-Space::S1)
-            })),
-    )
-    .into_any_element()
+    super::sidebar::footer_control(ID, section_label(&servers), state, model)
+        .expanded(state.open)
+        .on_activate(cx.listener(|model, _, window, cx| {
+            model.toggle_remote_popover(window, cx);
+        }))
+        .child(muxy_ui::Measure::new(&model.style(), move |bounds| {
+            anchor.set(Some(bounds));
+        }))
+        .child(super::sidebar::footer_icon(
+            ID,
+            Icon::Network,
+            state,
+            dot,
+            model,
+        ))
+        .into_any_element()
 }
 
 fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
@@ -250,11 +232,14 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let error = install_error(server);
     let hint = install_note(server, model);
     let name = server.entry.name.clone();
+    let source = group.clone();
+    let open = model.menu_opened_from(&source);
     Stack::new(&model.style())
         .direction(Direction::Column)
         .child(
             Popover::new(&model.style())
                 .row(group.clone(), true, false)
+                .when(open, |row| row.background(Paint::Hover))
                 .group(group.clone())
                 .role(Role::TreeItem)
                 .label(name.clone())
@@ -267,6 +252,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                     runtime::MouseButton::Right,
                     cx.listener(move |model, event: &PressInfo, window, cx| {
                         model.open_server_menu(id, false, event.position, window, cx);
+                        model.mark_menu_source(&source);
                         cx.stop_propagation();
                     }),
                 )

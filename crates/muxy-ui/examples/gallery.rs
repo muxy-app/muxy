@@ -11,13 +11,14 @@ use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
+use muxy_ui::navigation::State;
 use muxy_ui::picker::{
     DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
 };
 use muxy_ui::popover::{self, Popover};
 use muxy_ui::runtime::{
-    self, AppContext, Context, Entity, FocusHandle, Focusable, FontWeight, IntoElement, Point,
-    Render, Window, WindowOptions, application, px,
+    self, AppContext, Context, Entity, FluentBuilder, FocusHandle, Focusable, FontWeight,
+    IntoElement, Point, Render, Window, WindowOptions, application, px,
 };
 use muxy_ui::scrollbar::{ScrollGrab, Scrollbar};
 use muxy_ui::text_input::TextInput;
@@ -94,6 +95,8 @@ struct Gallery {
     spinners: Spinners,
     covers: Covers,
     activations: usize,
+    place: usize,
+    expanded: bool,
     drawing: Box<dyn Fn(&Style) -> Stack>,
 }
 
@@ -176,6 +179,8 @@ impl Gallery {
             spinners: Spinners::default(),
             covers: Covers::default(),
             activations: 0,
+            place: 0,
+            expanded: true,
             drawing: Box::new(drawing_demo()),
         }
     }
@@ -598,6 +603,61 @@ impl Gallery {
             )
     }
 
+    fn navigation(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let expanded = self.expanded;
+        let category = |index: usize, name: &'static str| {
+            navigation::item(
+                style,
+                ("category", index),
+                name,
+                self.place == index,
+                cx.listener(move |gallery, _, _, cx| {
+                    gallery.place = index;
+                    cx.notify();
+                }),
+            )
+        };
+        let toggle = navigation::disclosure(
+            style,
+            "sections",
+            expanded,
+            cx.listener(|gallery, _, _, cx| {
+                gallery.expanded = !gallery.expanded;
+                cx.notify();
+            }),
+        );
+        let tree = Stack::new(style)
+            .direction(Direction::Column)
+            .flexible()
+            .gap(Space::S1)
+            .child(category(0, "Appearance").child(toggle).child("Appearance"))
+            .when(expanded, |tree| {
+                tree.child(
+                    navigation::subitem(
+                        style,
+                        "fonts",
+                        "Fonts",
+                        self.place == 2,
+                        cx.listener(|gallery, _, _, cx| {
+                            gallery.place = 2;
+                            cx.notify();
+                        }),
+                    )
+                    .child("Fonts"),
+                )
+            })
+            .child(category(1, "Keyboard").child("Keyboard"));
+        column(style)
+            .child(
+                Stack::new(style)
+                    .align(Align::Start)
+                    .gap(Space::S8)
+                    .child(tree)
+                    .child(project_rows(style)),
+            )
+            .child(project_tiles(style, cx))
+    }
+
     fn indicators(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let busy = (1..100).contains(&self.progress);
         let covers = self.covers.clone();
@@ -1007,6 +1067,60 @@ fn column(style: &Style) -> Stack {
         .gap(Space::S6)
 }
 
+fn navigation_states() -> [(&'static str, State); 4] {
+    [
+        ("Project", State::default()),
+        ("Current project", State::current(true)),
+        ("Open menu", State::open(true)),
+        (
+            "Missing folder",
+            State {
+                disabled: true,
+                ..State::default()
+            },
+        ),
+    ]
+}
+
+fn project_mark(style: &Style, size: runtime::Pixels) -> Stack {
+    navigation::mark(style, size)
+        .background(Paint::AccentSoft)
+        .child("P")
+}
+
+fn project_rows(style: &Style) -> Stack {
+    Stack::new(style)
+        .direction(Direction::Column)
+        .flexible()
+        .gap(Space::S1)
+        .children(navigation_states().map(|(name, state)| {
+            navigation::tree_row(style, name, state)
+                .label(name)
+                .child(project_mark(style, style.metrics.control_small()))
+                .child(name)
+        }))
+}
+
+fn project_tiles(style: &Style, cx: &Context<Gallery>) -> Stack {
+    let metrics = style.metrics;
+    row(style)
+        .children(navigation_states().map(|(name, state)| {
+            navigation::tree_tile(style, name, metrics.scaled(34.0), state)
+                .label(name)
+                .child(project_mark(style, metrics.icon_xxl()))
+        }))
+        .children(navigation_states().map(|(name, state)| {
+            let id = format!("tile-{name}");
+            let glyph =
+                navigation::tile_glyph(style, id.clone(), Icon::Puzzle, Length::ICON_MD, state);
+            navigation::tile(style, id, name, metrics.control_large(), state)
+                .when(!state.disabled, |tile| {
+                    tile.on_activate(cx.listener(Gallery::count))
+                })
+                .child(glyph)
+        }))
+}
+
 fn row(style: &Style) -> Stack {
     Stack::new(style)
         .align(Align::Center)
@@ -1063,6 +1177,7 @@ impl Render for Gallery {
                     )
                     .child(self.forms(style, cx))
                     .child(self.collections(style, cx))
+                    .child(self.navigation(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

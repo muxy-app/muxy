@@ -92,6 +92,7 @@ pub(crate) fn color_items(current: Option<&str>, command: impl Fn(usize) -> Comm
 pub(crate) struct Menu {
     pub(crate) popup: menu::Menu<Command>,
     pub(crate) over_remote_servers: bool,
+    pub(crate) source: Option<runtime::SharedString>,
 }
 
 impl Menu {
@@ -99,6 +100,7 @@ impl Menu {
         Self {
             popup: menu::Menu::new(items, position),
             over_remote_servers: false,
+            source: None,
         }
     }
 
@@ -370,7 +372,7 @@ impl OverlayView for Menu {
 
     fn on_dismiss(&self, _: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
         if self.over_remote_servers {
-            Dismissal::Reopen(Overlay::RemoteServers)
+            Dismissal::Reopen(Box::new(Overlay::RemoteServers))
         } else {
             Dismissal::Close
         }

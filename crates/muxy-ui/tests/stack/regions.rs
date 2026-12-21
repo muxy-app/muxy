@@ -704,6 +704,48 @@ fn grid_controls_preserve_keyboard_traversal_and_activation(cx: &mut TestAppCont
 }
 
 #[gpui::test]
+fn a_disclosure_toggles_without_opening_or_focusing_its_row(cx: &mut TestAppContext) {
+    use muxy_ui::navigation;
+
+    let hits = Rc::new(RefCell::new(Vec::new()));
+    let events = hits.clone();
+    let focus = cx.update(|cx| cx.focus_handle());
+    let tracked = focus.clone();
+    let cx = show(cx, move |style| {
+        let row = events.clone();
+        let toggle = events.clone();
+        Stack::new(style).width(px(200.0)).child(
+            navigation::item(style, "row", "Terminal", true, move |_, _, _| {
+                row.borrow_mut().push("row");
+            })
+            .test_selector(|| "row".into())
+            .track_focus(&tracked)
+            .child(
+                navigation::disclosure(style, "toggle", false, move |_, _, _| {
+                    toggle.borrow_mut().push("toggle");
+                })
+                .test_selector(|| "toggle".into()),
+            )
+            .child("Terminal"),
+        )
+    });
+    let toggle = cx.debug_bounds("toggle").expect("disclosure");
+    for at in [
+        toggle.center(),
+        toggle.origin + point(px(1.0), px(1.0)),
+        toggle.bottom_right() - point(px(1.0), px(1.0)),
+    ] {
+        cx.simulate_click(at, Modifiers::none());
+    }
+    assert_eq!(hits.take(), ["toggle"; 3]);
+    assert!(!cx.update(|window, _| focus.is_focused(window)));
+
+    let row = cx.debug_bounds("row").expect("row");
+    cx.simulate_click(row.center(), Modifiers::none());
+    assert_eq!(hits.take(), ["row"]);
+}
+
+#[gpui::test]
 fn disabled_choices_skip_tab_and_ignore_clicks(cx: &mut TestAppContext) {
     use muxy_ui::controls::{self, Checkbox, Choice, ControlSize};
     use muxy_ui::shortcuts;
