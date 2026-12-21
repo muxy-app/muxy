@@ -521,8 +521,9 @@ impl Gallery {
             .enumerate()
         {
             let selected = self.checks[index];
+            let position = collection::RowPosition::new(index, self.checks.len());
             list = list.child(
-                collection::selectable_row(style, index > 0, selected)
+                collection::selectable_row(style, position, selected)
                     .id(("server", index))
                     .child(
                         Checkbox::new(style, ("select", index), name, selected).on_activate(

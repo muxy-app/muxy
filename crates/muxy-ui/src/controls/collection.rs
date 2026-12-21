@@ -101,14 +101,38 @@ fn selection_fill(style: &Style) -> gpui::Hsla {
     style.theme.raised().blend(style.theme.accent_soft)
 }
 
-pub fn selectable_row(style: &Style, separator: bool, selected: bool) -> Stack {
+#[derive(Clone, Copy, Debug)]
+pub struct RowPosition {
+    first: bool,
+    last: bool,
+}
+
+impl RowPosition {
+    pub fn new(index: usize, count: usize) -> Self {
+        Self {
+            first: index == 0,
+            last: index + 1 == count,
+        }
+    }
+
+    fn round(self, style: &Style, row: Stack) -> Stack {
+        let radius = Radius::px(f32::from(
+            style.radius(Radius::LG) - style.border_width(BorderWidth::Hairline),
+        ));
+        row.when(self.first, |row| row.radius_on(Sides::TOP, radius))
+            .when(self.last, |row| row.radius_on(Sides::BOTTOM, radius))
+    }
+}
+
+pub fn selectable_row(style: &Style, position: RowPosition, selected: bool) -> Stack {
     let theme = &style.theme;
     let fill = if selected {
         selection_fill(style)
     } else {
         theme.raised()
     };
-    grouped_row(style, separator)
+    position
+        .round(style, grouped_row(style, !position.first))
         .align(Align::Start)
         .justify(Justify::Start)
         .gap(Space::S5)
@@ -135,7 +159,7 @@ pub fn selection_bar(style: &Style, selected: bool) -> Stack {
 #[derive(Clone, Copy, Debug)]
 pub enum Entry {
     Card,
-    Row { separator: bool },
+    Row(RowPosition),
 }
 
 impl Entry {
@@ -154,7 +178,8 @@ impl Entry {
                         .background(hover)
                 })
                 .focused(|card| card.border_paint(emphasis(theme, theme.accent, active))),
-            Self::Row { separator } => divided(row(style), separator)
+            Self::Row(position) => position
+                .round(style, divided(row(style), !position.first))
                 .padding_on(Sides::HORIZONTAL, Space::S7)
                 .padding_on(Sides::VERTICAL, Space::S6)
                 .id(id.clone())

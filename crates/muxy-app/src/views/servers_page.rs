@@ -499,11 +499,10 @@ struct Section<'a> {
 
 fn group_section(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     let selected = |server: &RemoteServer| section.selection.contains(&server.entry.id);
-    let rows = section
-        .members
-        .iter()
-        .enumerate()
-        .map(|(index, server)| row(server, index == 0, selected(server), model, cx));
+    let rows = section.members.iter().enumerate().map(|(index, server)| {
+        let position = collection::RowPosition::new(index, section.members.len());
+        row(server, position, selected(server), model, cx)
+    });
     Stack::new(&style(model))
         .direction(Direction::Column)
         .gap(Space::S4)
@@ -606,7 +605,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
 
 fn row(
     server: &RemoteServer,
-    first: bool,
+    position: collection::RowPosition,
     selected: bool,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -614,7 +613,7 @@ fn row(
     let m = model.servers_page.metrics;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
-    collection::selectable_row(&style(model), !first, selected)
+    collection::selectable_row(&style(model), position, selected)
         .id(group.clone())
         .role(Role::Group)
         .label(server.entry.name.clone())
