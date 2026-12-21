@@ -1,4 +1,6 @@
+use muxy_ui::activity::{LampSize, Spinners, lamp, progress_ring};
 use muxy_ui::assets::Assets;
+use muxy_ui::components::{Separator, covering_tooltip};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField,
@@ -14,6 +16,7 @@ use muxy_ui::runtime::{
 use muxy_ui::scrollbar::{ScrollGrab, Scrollbar};
 use muxy_ui::text_input::TextInput;
 use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::webview::{Covers, Grips, SurfaceRegions};
 use muxy_ui::{
     Align, Direction, Drawing, Grid, Length, Paint, Scroll, ScrollState, Space, Spacer, Stack,
     Style, TextStyle, navigation, shortcuts,
@@ -60,6 +63,9 @@ struct Gallery {
     expanded: bool,
     drag: SliderDrag,
     level: f32,
+    progress: u8,
+    spinners: Spinners,
+    covers: Covers,
     activations: usize,
     drawing: Box<dyn Fn(&Style) -> Stack>,
 }
@@ -108,6 +114,9 @@ impl Gallery {
             expanded: false,
             drag: SliderDrag::default(),
             level: 0.4,
+            progress: 0,
+            spinners: Spinners::default(),
+            covers: Covers::default(),
             activations: 0,
             drawing: Box::new(drawing_demo()),
         }
@@ -368,6 +377,83 @@ impl Gallery {
             )
     }
 
+    fn indicators(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let busy = (1..100).contains(&self.progress);
+        let covers = self.covers.clone();
+        let advance = Button::new(
+            style,
+            "advance",
+            if busy { "Advance" } else { "Update all" },
+        )
+        .kind(ButtonKind::Primary)
+        .on_activate(cx.listener(|gallery, _, _, cx| {
+            gallery.progress = gallery.progress % 100 + 25;
+            cx.notify();
+        }))
+        .tooltip_view(covering_tooltip(
+            "Advance the update by one step. The spinner stops when the update finishes.",
+            &style.theme,
+            Rc::new(move |bounds| covers.borrow_mut().push((None, bounds.into()))),
+        ));
+        let mut progress = row(style)
+            .child(label(style, "Progress"))
+            .child(if busy {
+                advance
+            } else {
+                advance.child(controls::count_on_accent(style, 3))
+            })
+            .child(progress_ring(
+                style,
+                Length::ICON_LG,
+                f32::from(self.progress) / 100.,
+                Paint::Accent,
+            ))
+            .child(format!("{}%", self.progress));
+        if busy {
+            progress = progress.child(self.spinners.glyph(
+                style,
+                "updating",
+                Length::ICON_MD,
+                Paint::Accent,
+            ));
+        }
+        column(style)
+            .child(
+                row(style)
+                    .child(label(style, "Shortcuts"))
+                    .child(shortcuts::KeyHint::new(style, "1", style.metrics.icon_md()))
+                    .child(shortcuts::KeyHint::new(
+                        style,
+                        "F12",
+                        style.metrics.control_small(),
+                    ))
+                    .child(Separator::themed(style).height(Length::CONTROL_SMALL))
+                    .child(
+                        IconButton::glyph(
+                            style,
+                            "hint",
+                            "Search",
+                            Glyph::new(Icon::Search, Length::ICON_MD),
+                            ControlSize::Small.height(),
+                            Some("⌘K".into()),
+                        )
+                        .on_activate(cx.listener(Self::count)),
+                    ),
+            )
+            .child(
+                row(style)
+                    .child(label(style, "Status"))
+                    .child(controls::badge(style, false).child("Unpacked"))
+                    .child(controls::badge(style, true).child("Connected"))
+                    .child(controls::compact_tag(style, "PRIMARY"))
+                    .child(lamp(style, LampSize::Small, Paint::Warning))
+                    .child("Waiting")
+                    .child(progress_ring(style, Length::ICON_MD, 0.6, Paint::Danger))
+                    .child("Failed"),
+            )
+            .child(progress)
+    }
+
     fn forms(&self, style: &Style, cx: &Context<Self>) -> Stack {
         let form = Form::new(style);
         let empty = self.notes.read(cx).text().trim().is_empty();
@@ -442,6 +528,7 @@ fn label(style: &Style, text: &'static str) -> Stack {
 
 impl Render for Gallery {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.covers.borrow_mut().clear();
         let style = &Style::new(
             self.themes[self.theme].1.clone(),
             Metrics::of_window(window),
@@ -481,10 +568,17 @@ impl Render for Gallery {
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Hints and activity"),
+                    )
+                    .child(self.indicators(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
                             .child("Scrolling and drawing"),
                     )
                     .child((self.drawing)(style)),
             )
+            .child(SurfaceRegions::new(&self.covers, &Grips::default()).present(&self.spinners))
     }
 }
 

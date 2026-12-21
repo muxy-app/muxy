@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use muxy_app_core::ServerId;
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::form::Form;
@@ -13,8 +14,8 @@ use muxy_ui::runtime::{
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 use muxy_ui::{
-    Align, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo, Radius, Sides,
-    Space, Spacer, Stack, TextStyle, accessibility, controls,
+    Align, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo, Sides, Space,
+    Spacer, Stack, TextStyle, accessibility, controls,
 };
 
 use super::command_palette::Handler;
@@ -159,11 +160,7 @@ pub(crate) fn can_update(server: &RemoteServer) -> bool {
 }
 
 pub(crate) fn dot(color: Color, model: &AppModel) -> Stack {
-    Stack::block(&model.style())
-        .size(Length::scaled(6.0))
-        .fixed()
-        .radius(Radius::FULL)
-        .background(color)
+    lamp(&model.style(), LampSize::ExtraSmall, color)
 }
 
 fn attention(server: &RemoteServer) -> usize {

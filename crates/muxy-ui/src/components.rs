@@ -209,7 +209,7 @@ pub struct Tooltip {
 
 impl Tooltip {
     pub fn themed(text: impl Into<SharedString>, theme: &Theme) -> Self {
-        Self::new(text, theme.raised(), theme.fg, theme.border, theme.bg)
+        Self::new(text, theme.fg, theme.bg, theme.fg, theme.bg)
     }
 
     pub fn new(
@@ -236,11 +236,12 @@ impl Tooltip {
             .line_clamp(4)
             .px(metrics.spacing4())
             .py(metrics.spacing2())
-            .rounded(metrics.scaled(5.0))
+            .rounded(metrics.radius_sm())
             .bg(self.background)
             .border_1()
             .border_color(self.border)
-            .text_size(metrics.font_footnote())
+            .text_size(metrics.font_emphasis())
+            .line_height(metrics.line_height_field())
             .text_color(self.foreground)
             .shadow(crate::theme::Elevation::Elevated.shadow(self.theme_background))
             .child(self.text.clone())
@@ -302,11 +303,19 @@ impl Separator {
     pub fn new(color: Hsla) -> Self {
         Self { color }
     }
+
+    pub fn themed(style: &crate::Style) -> crate::Stack {
+        crate::Stack::from_element(style, Self::new(style.theme.border_solid()).surface())
+    }
+
+    fn surface(self) -> gpui::Div {
+        div().w(px(1.0)).h_full().flex_none().bg(self.color)
+    }
 }
 
 impl RenderOnce for Separator {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div().w(px(1.0)).h_full().flex_none().bg(self.color)
+        self.surface()
     }
 }
 
@@ -470,32 +479,70 @@ pub fn draws_symbol(symbol: &str) -> bool {
     Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
     use crate::theme::ColorScheme;
+    use gpui::{Modifiers, TestAppContext};
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
-    #[test]
-    fn themed_tooltips_share_the_raised_colors() {
-        let theme = Theme::from_scheme(&ColorScheme::default());
-        let button = IconButton::new(
-            "find-previous",
-            "Previous match",
-            Icon::ChevronUp,
-            px(12.0),
-            px(20.0),
-            theme.fg_muted,
-            theme.fg,
-        )
-        .tooltip(&theme);
-        let tooltip = button.tooltip.as_ref().unwrap();
-        assert_eq!(tooltip.text.as_ref(), "Previous match");
-        assert_eq!(tooltip.background, theme.raised());
-        assert_eq!(tooltip.foreground, theme.fg);
-        assert_eq!(tooltip.border, theme.border);
-        assert_eq!(tooltip.theme_background, theme.bg);
-        assert_eq!(button.glyph_size, px(12.0));
-        assert_eq!(button.box_size, px(20.0));
+    #[gpui::test]
+    #[allow(clippy::expect_used)]
+    fn moving_between_buttons_releases_the_previous_tooltip_cover(cx: &mut TestAppContext) {
+        struct Buttons(Rc<Cell<bool>>);
+
+        impl Render for Buttons {
+            fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let theme = Theme::from_scheme(&ColorScheme::default());
+                let style = crate::Style::new(Rc::new(theme), Metrics::of_window(window));
+                let covered = self.0.clone();
+                let button = |id, icon| {
+                    IconButton::new(
+                        id,
+                        id,
+                        icon,
+                        px(12.),
+                        px(20.),
+                        style.theme.fg_muted,
+                        style.theme.fg,
+                    )
+                };
+                h_flex()
+                    .child(
+                        button("previous", Icon::ChevronUp)
+                            .into_button(&style, crate::Radius::SM, true, None)
+                            .debug_selector(|| "previous".into())
+                            .tooltip(covering_tooltip(
+                                "previous",
+                                &style.theme,
+                                Rc::new(move |_| covered.set(true)),
+                            )),
+                    )
+                    .child(
+                        button("next", Icon::ChevronDown)
+                            .tooltip(&style.theme)
+                            .into_button(&style, crate::Radius::SM, true, None)
+                            .debug_selector(|| "next".into()),
+                    )
+            }
+        }
+
+        let covered = Rc::new(Cell::new(false));
+        let (_, cx) = cx.add_window_view(|_, _| Buttons(covered.clone()));
+        cx.run_until_parked();
+        for id in ["previous", "next"] {
+            let at = cx.debug_bounds(id).expect("button").center();
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            cx.executor().advance_clock(Duration::from_millis(700));
+            cx.run_until_parked();
+            covered.set(false);
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            assert_eq!(covered.get(), id == "previous");
+        }
+        assert!(cx.debug_bounds("tooltip:next").is_some());
+        cx.simulate_mouse_move(gpui::point(px(100.), px(100.)), None, Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tooltip:next").is_none());
     }
 }

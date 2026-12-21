@@ -78,9 +78,13 @@ impl ControlSize {
 pub(crate) const DISABLED: f32 = 0.45;
 
 pub(crate) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
+    tint(theme, color, fill, 3.0)
+}
+
+pub(super) fn tint(theme: &Theme, color: Hsla, fill: Hsla, minimum: f32) -> Hsla {
     for strength in [0.0, 0.2, 0.4, 0.6, 0.8] {
         let candidate = color.blend(theme.fg_alpha(strength));
-        if contrast_ratio(candidate, fill) >= 3.0 {
+        if contrast_ratio(candidate, fill) >= minimum {
             return candidate;
         }
     }

@@ -5,7 +5,7 @@ use muxy_ui::{
     Space, Stack, TextStyle,
 };
 
-use muxy_ui::components::IconGlyph;
+use muxy_ui::components::{IconGlyph, Separator};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{
@@ -73,12 +73,7 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
 }
 
 fn item_separator(model: &AppModel) -> AnyElement {
-    Stack::block(&model.style())
-        .width(Length::px(1.0))
-        .height(Length::FULL)
-        .fixed()
-        .background(Paint::Border)
-        .into_any_element()
+    Separator::themed(&model.style()).into_any_element()
 }
 
 fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
@@ -247,12 +242,8 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
 }
 
 fn separator(model: &AppModel) -> AnyElement {
-    Stack::block(&model.style())
+    Separator::themed(&model.style())
         .test_selector(|| "git-status-separator".into())
-        .width(Length::px(1.0))
-        .height(Length::FULL)
-        .fixed()
-        .background(Paint::Border)
         .into_any_element()
 }
 

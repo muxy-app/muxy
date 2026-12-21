@@ -1,5 +1,6 @@
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
@@ -246,11 +247,7 @@ fn status_counts(
                                 model,
                             )
                         } else {
-                            Stack::block(&model.style())
-                                .size(Length::scaled(7.0))
-                                .radius(Radius::FULL)
-                                .background(color)
-                                .into_any_element()
+                            lamp(&model.style(), LampSize::Small, color).into_any_element()
                         })
                         .child(count.to_string())
                 }),
@@ -943,13 +940,10 @@ pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> 
                 .hover_in_group("agents-panel-button", theme.fg),
             )
             .children(urgent.map(|status| {
-                Stack::block(&model.style())
+                lamp(&model.style(), LampSize::Small, status_color(status, model))
                     .absolute()
                     .top(Length::scaled(5.0))
                     .right(Length::scaled(5.0))
-                    .size(Length::scaled(7.0))
-                    .radius(Radius::FULL)
-                    .background(status_color(status, model))
             }))
             .into_any_element(),
     )

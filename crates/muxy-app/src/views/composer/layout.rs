@@ -11,6 +11,7 @@ use muxy_ui::{
 };
 use muxy_ui::{
     accessibility,
+    activity::{LampSize, lamp},
     components::IconGlyph,
     controls::{self, Style},
     drag::Pointer,
@@ -257,13 +258,7 @@ impl Composer {
             .fixed()
             .gap(Space::S3)
             .height(Length::scaled(22.0))
-            .child(
-                Stack::block(&self.style())
-                    .size(Length::scaled(6.0))
-                    .radius(Radius::FULL)
-                    .background(Paint::DiffAdd)
-                    .fixed(),
-            )
+            .child(lamp(&self.style(), LampSize::ExtraSmall, Paint::DiffAdd))
             .child(
                 Stack::block(&self.style())
                     .min_width(Length::ZERO)
