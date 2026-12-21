@@ -1,5 +1,6 @@
 use crate::accessibility::{self, OnPress};
-use crate::components::{IconGlyph, h_flex, v_flex};
+use crate::components::{IconGlyph, v_flex};
+use crate::controls::{checkbox_mark, focus_ring, toggled};
 use crate::icon::Icon;
 use crate::popover::{self, clamp_to_viewport as clamp};
 use crate::theme::{Metrics, Theme};
@@ -8,7 +9,7 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, Bounds, Context, FocusHandle, FontWeight, InteractiveElement, IntoElement,
     MouseMoveEvent, ParentElement, Pixels, Point, Role, SharedString, Size,
-    StatefulInteractiveElement, Styled, Toggled, Window, div, point, px,
+    StatefulInteractiveElement, Styled, Window, div, point, px,
 };
 
 use super::{
@@ -87,11 +88,14 @@ impl Popup<'_> {
             theme, metrics: m, ..
         } = *self;
         let style = crate::Style::new(theme.clone(), m);
-        let (List::Anchored(id) | List::Pointer(id)) = list;
+        let (id, anchored) = match list {
+            List::Anchored(id) => (id, true),
+            List::Pointer(id) => (id, false),
+        };
         let level = &menu.levels[0];
         let mut panel = self.surface(id, level).debug_selector(move || id.into());
         let viewport = window.viewport_size();
-        if matches!(list, List::Anchored(_)) {
+        if anchored {
             panel = panel
                 .when_some(
                     menu.items.first().filter(|item| item.is_heading()),
@@ -128,12 +132,17 @@ impl Popup<'_> {
             };
             let highlighted = level.highlighted == Some(index);
             let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
+                .text_size(m.font_emphasis())
+                .when(!anchored, Styled::truncate)
+                .when(!item.disabled && anchored, |row| {
+                    row.focus_visible(|focus| focus.shadow(focus_ring(&style, true)))
+                })
                 .map(|row| item.semantics(row, highlighted));
             let row = crate::Stack::from_element(&style, row).when(!item.disabled, |row| {
                 let click = cx.listener(move |host, _, window, cx| {
                     activate::<C, _, false>(host, Some((0, index)), window, cx);
                 });
-                if matches!(list, List::Anchored(_)) {
+                if anchored {
                     row.on_activate(click)
                 } else {
                     row.on_accessible_click(click)
@@ -142,9 +151,9 @@ impl Popup<'_> {
             let row = decorate(command, item.label.clone(), row);
             panel = panel.child(row.when_some(item.checked, |row, checked| {
                 row.child(div().flex_1().min_w(m.spacing6())).child(
-                    div()
-                        .opacity(if checked { 1.0 } else { 0.0 })
-                        .child(IconGlyph::new(Icon::Check, m.font_footnote(), theme.accent)),
+                    center(div()).size(m.icon_sm()).when(checked, |slot| {
+                        slot.child(IconGlyph::new(Icon::Check, m.icon_sm(), theme.fg))
+                    }),
                 )
             }));
         }
@@ -308,11 +317,7 @@ impl<C, const NESTED: bool> Item<C, NESTED> {
         .aria_disabled(self.disabled)
         .aria_selected(highlighted)
         .when_some(self.checked, |row, checked| {
-            row.aria_toggled(if checked {
-                Toggled::True
-            } else {
-                Toggled::False
-            })
+            row.aria_toggled(toggled(checked))
         })
     }
 }
@@ -339,17 +344,13 @@ impl<C: Copy + 'static> Item<C> {
             format!("menu-item-{level}-{index}")
         };
         if self.is_heading() {
-            return self
-                .part("heading")
-                .flex()
-                .flex_none()
+            let label = self.label.clone();
+            return popover::header(theme, m)
+                .debug_selector(move || format!("menu-heading-{label}"))
                 .items_end()
                 .h(m.scaled(popover::ROW_HEIGHT))
-                .px(m.scaled(popover::ROW_PADDING))
                 .pb(m.spacing1())
-                .text_size(m.font_footnote())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
+                .truncate()
                 .child(accessibility::label(
                     SharedString::from(format!("menu-heading-{level}-{index}")),
                     self.label.clone(),
@@ -369,6 +370,7 @@ impl<C: Copy + 'static> Item<C> {
             row.aria_expanded(highlighted && panel.has_child)
         })
         .font_weight(FontWeight::NORMAL)
+        .text_size(m.font_emphasis())
         .when(columns.checkmarks, |row| {
             row.child(center(div()).w(m.scaled(CHECKMARK)).when(
                 self.checked == Some(true)
@@ -376,7 +378,7 @@ impl<C: Copy + 'static> Item<C> {
                 |mark| {
                     mark.child(self.part("check").flex().child(IconGlyph::new(
                         Icon::Check,
-                        m.font_caption(),
+                        m.scaled(CHECKMARK),
                         theme.fg,
                     )))
                 },
@@ -388,7 +390,11 @@ impl<C: Copy + 'static> Item<C> {
                     .flex_none()
                     .size(m.scaled(SWATCH))
                     .rounded_full()
-                    .when_some(self.swatch, Styled::bg),
+                    .when_some(self.swatch, |dot, color| {
+                        dot.bg(color)
+                            .border_1()
+                            .border_color(theme.border_solid().blend(theme.surface))
+                    }),
             )
         })
         .when(columns.icons, |row| row.child(self.leading_icon(popup)))
@@ -404,11 +410,11 @@ impl<C: Copy + 'static> Item<C> {
                 self.part("shortcut")
                     .flex_none()
                     .whitespace_nowrap()
-                    .text_size(m.font_footnote())
+                    .text_size(m.font_body())
                     .text_color(if enabled {
-                        theme.fg_muted
+                        theme.fg_alpha(0.75)
                     } else {
-                        theme.fg_dim
+                        theme.fg
                     })
                     .child(shortcut),
             )
@@ -451,27 +457,14 @@ impl<C: Copy + 'static> Item<C> {
         let theme = popup.theme;
         let slot = center(self.part("trailing")).size(m.scaled(ICON));
         match (self.checkmark, self.checked) {
-            (Checkmark::Trailing, Some(true)) => slot.child(IconGlyph::new(
-                Icon::Check,
-                m.font_caption(),
-                theme.fg_muted,
+            (Checkmark::Trailing, Some(true)) => {
+                slot.child(IconGlyph::new(Icon::Check, m.icon_md(), theme.fg))
+            }
+            (Checkmark::Checkbox, Some(checked)) => slot.child(checkbox_mark(
+                &crate::Style::new(theme.clone(), m),
+                toggled(checked),
+                None,
             )),
-            (Checkmark::Checkbox, Some(checked)) => slot.child(
-                h_flex()
-                    .justify_center()
-                    .size(m.scaled(ICON))
-                    .rounded(m.radius_sm())
-                    .when(checked, |box_| {
-                        box_.bg(theme.accent).child(IconGlyph::new(
-                            Icon::Check,
-                            m.font_xs(),
-                            theme.accent_foreground,
-                        ))
-                    })
-                    .when(!checked, |box_| {
-                        box_.border(m.scaled(1.5)).border_color(theme.fg_dim)
-                    }),
-            ),
             _ => slot,
         }
     }
@@ -483,22 +476,15 @@ impl<C: Copy + 'static> Item<C> {
 
     fn chevron(&self, highlighted: bool, popup: &Popup) -> gpui::Div {
         let theme = popup.theme;
-        let color = match (self.disabled, highlighted) {
-            (true, _) => theme.fg_dim,
-            (false, true) => theme.fg,
-            (false, false) => theme.fg_muted,
+        let color = if highlighted || self.disabled {
+            theme.fg
+        } else {
+            theme.fg_muted
         };
-        self.part("chevron")
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_end()
-            .w(popup.metrics.scaled(CHEVRON))
-            .child(IconGlyph::new(
-                Icon::ChevronRight,
-                popup.metrics.font_xs(),
-                color,
-            ))
+        let size = popup.metrics.scaled(CHEVRON);
+        center(self.part("chevron"))
+            .size(size)
+            .child(IconGlyph::new(Icon::ChevronRight, size, color))
     }
 }
 
@@ -533,8 +519,8 @@ impl<C: Copy> Panel<'_, C> {
         let columns = self.columns;
         let mut width = m.scaled(minimum);
         let mut style = window.text_style();
-        style.font_weight = FontWeight::NORMAL;
-        let measure = |text: &SharedString, font_size| {
+        let mut measure = |text: &SharedString, font_size, weight| {
+            style.font_weight = weight;
             window
                 .text_system()
                 .shape_line(text.clone(), font_size, &[style.to_run(text.len())], None)
@@ -553,14 +539,18 @@ impl<C: Copy> Panel<'_, C> {
         .fold(px(0.0), |width, (_, size)| {
             width + m.scaled(size + popover::ROW_PADDING)
         });
+        let insets = m.scaled(popover::ROW_PADDING + popover::PADDING) * 2.0 + px(2.0);
         for (item, shortcut) in self.items.iter().zip(&self.shortcuts) {
-            let mut row_width = measure(&item.label, m.font_body())
-                + leading
-                + m.scaled(popover::ROW_PADDING) * 2.0
-                + m.scaled(popover::PADDING) * 2.0
-                + px(2.0);
+            if item.is_heading() {
+                width =
+                    width.max(insets + measure(&item.label, m.font_footnote(), FontWeight::MEDIUM));
+                continue;
+            }
+            let mut row_width =
+                insets + leading + measure(&item.label, m.font_emphasis(), FontWeight::NORMAL);
             if let Some(shortcut) = shortcut {
-                row_width += m.scaled(popover::ROW_PADDING) + measure(shortcut, m.font_footnote());
+                row_width += m.scaled(popover::ROW_PADDING)
+                    + measure(shortcut, m.font_body(), FontWeight::NORMAL);
             }
             if item.submenu_items().is_some() {
                 row_width += m.scaled(CHEVRON + popover::ROW_PADDING);

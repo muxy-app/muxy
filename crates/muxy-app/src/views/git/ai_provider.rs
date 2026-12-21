@@ -245,7 +245,7 @@ fn render_provider_menu(
                             row.accessibility_id(format!("ai-provider-{key}"))
                                 .test_selector(move || format!("ai-provider-{id}"))
                                 .child(provider_icon(provider.copied(), model))
-                                .child(Stack::block(style).text_style(TextStyle::BODY).child(label))
+                                .child(label)
                         }
                         Choice::Prompt => {
                             let row = row

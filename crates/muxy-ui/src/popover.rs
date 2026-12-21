@@ -1,10 +1,12 @@
 use crate::components::{h_flex, v_flex};
+use crate::controls::{DISABLED, pressed};
 use crate::theme::{Metrics, Theme};
 use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ElementId, FontWeight, InteractiveElement,
-    IntoElement, Pixels, Point, Size, Styled, Window, canvas, div, point, px, size,
+    IntoElement, Pixels, Point, Size, StatefulInteractiveElement, Styled, Window, canvas, div,
+    point, px, size,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -135,8 +137,8 @@ pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .occlude()
         .rounded(metrics.radius_lg())
         .border_1()
-        .border_color(theme.border)
-        .bg(theme.bg)
+        .border_color(theme.border_solid().blend(theme.fg_alpha(0.1)))
+        .bg(theme.raised())
         .p(metrics.scaled(PADDING))
         .gap(metrics.scaled(ROW_GAP))
         .shadow(crate::theme::Elevation::Elevated.shadow(theme.bg))
@@ -168,8 +170,9 @@ pub(crate) fn row(
     enabled: bool,
     highlighted: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    menu_row(theme, metrics, id, enabled, highlighted)
-        .when(enabled, |row| row.hover(|style| style.bg(theme.hover)))
+    menu_row(theme, metrics, id, enabled, highlighted).when(enabled && !highlighted, |row| {
+        row.hover(|style| style.bg(theme.hover))
+    })
 }
 
 pub(crate) fn menu_row(
@@ -187,9 +190,13 @@ pub(crate) fn menu_row(
         .h(metrics.scaled(ROW_HEIGHT))
         .rounded(metrics.radius_sm())
         .text_size(metrics.font_body())
-        .text_color(if enabled { theme.fg } else { theme.fg_dim })
-        .when(enabled, Styled::cursor_pointer)
-        .when(enabled && highlighted, |row| row.bg(theme.hover))
+        .text_color(theme.fg)
+        .when(!enabled, |row| row.opacity(DISABLED))
+        .when(enabled, |row| {
+            row.cursor_pointer()
+                .when(highlighted, |row| row.bg(theme.surface))
+                .active(|active| active.bg(pressed(theme)))
+        })
 }
 
 pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
@@ -199,8 +206,12 @@ pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .pb(metrics.spacing2())
         .gap(metrics.spacing3())
         .text_size(metrics.font_footnote())
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.fg_muted)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.fg_alpha(0.75))
+}
+
+fn divider_color(theme: &Theme) -> gpui::Hsla {
+    theme.border_solid().blend(theme.hover)
 }
 
 pub(crate) fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
@@ -211,7 +222,7 @@ pub(crate) fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .pt(metrics.spacing2())
         .gap(metrics.spacing3())
         .border_t_1()
-        .border_color(theme.border)
+        .border_color(divider_color(theme))
 }
 
 pub(crate) fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
@@ -219,7 +230,7 @@ pub(crate) fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .flex_none()
         .h(px(1.0))
         .my(metrics.spacing2())
-        .bg(theme.border)
+        .bg(divider_color(theme))
 }
 
 pub fn anchored_popover(

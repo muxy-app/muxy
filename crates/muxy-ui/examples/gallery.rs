@@ -7,6 +7,7 @@ use muxy_ui::controls::{
 };
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
@@ -18,8 +19,8 @@ use muxy_ui::text_input::TextInput;
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::webview::{Covers, Grips, SurfaceRegions};
 use muxy_ui::{
-    Align, Direction, Drawing, Grid, Length, Paint, Scroll, ScrollState, Space, Spacer, Stack,
-    Style, TextStyle, navigation, shortcuts,
+    Align, Direction, Drawing, Grid, Length, Measure, Paint, Scroll, ScrollState, Space, Spacer,
+    Stack, Style, TextStyle, navigation, shortcuts,
 };
 use std::cell::Cell;
 use std::io::Write;
@@ -47,11 +48,20 @@ fn themes(assets: &Assets) -> runtime::Result<Themes> {
     Ok(themes)
 }
 
+#[derive(Clone, Copy)]
+enum ViewAction {
+    Theme(usize),
+    ToggleSize,
+    Reset,
+}
+
 struct Gallery {
     themes: Themes,
     theme: usize,
     huge: bool,
     focus: FocusHandle,
+    menu_focus: FocusHandle,
+    menu: Option<Menu<ViewAction>>,
     name: Entity<TextInput>,
     password: Entity<TextInput>,
     port: Entity<TextInput>,
@@ -68,6 +78,29 @@ struct Gallery {
     covers: Covers,
     activations: usize,
     drawing: Box<dyn Fn(&Style) -> Stack>,
+}
+
+impl Host<ViewAction> for Gallery {
+    fn menu(&mut self) -> Option<&mut Menu<ViewAction>> {
+        self.menu.as_mut()
+    }
+
+    fn finish(&mut self, action: Option<ViewAction>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.take() else { return };
+        match action {
+            Some(ViewAction::Theme(index)) => self.theme = index,
+            Some(ViewAction::ToggleSize) => self.set_size(!self.huge, window),
+            Some(ViewAction::Reset) => {
+                self.theme = 0;
+                self.set_size(false, window);
+            }
+            None => {}
+        }
+        if let Some(focus) = menu.returns_focus_to.and_then(|focus| focus.upgrade()) {
+            focus.focus(window, cx);
+        }
+        cx.notify();
+    }
 }
 
 impl Gallery {
@@ -96,6 +129,8 @@ impl Gallery {
             theme: 0,
             huge: false,
             focus: cx.focus_handle(),
+            menu_focus: cx.focus_handle(),
+            menu: None,
             name,
             password: cx.new(|cx| {
                 TextInput::new(medium, cx)
@@ -149,12 +184,90 @@ impl Gallery {
                     .kind(ButtonKind::Outlined)
                     .preserve_focus()
                     .on_activate(cx.listener(|gallery, _, window, cx| {
-                        gallery.huge = !gallery.huge;
-                        Metrics::new(if gallery.huge { 1.4 } else { 1.0 }).apply_to_window(window);
+                        gallery.set_size(!gallery.huge, window);
                         cx.notify();
                     }))
                     .tooltip("Change interface size"),
             )
+            .child(self.menu_button(style, cx))
+    }
+
+    fn set_size(&mut self, huge: bool, window: &mut Window) {
+        self.huge = huge;
+        Metrics::new(if huge { 1.4 } else { 1.0 }).apply_to_window(window);
+    }
+
+    fn menu_button(&self, style: &Style, cx: &Context<Self>) -> Stack<muxy_ui::Identified> {
+        let anchor = Rc::new(Cell::new(None));
+        let measured = anchor.clone();
+        Button::new(style, "view", "View")
+            .icon(Icon::ChevronDown)
+            .test_selector(|| "view".into())
+            .on_activate(cx.listener(move |gallery, _, window, cx| {
+                let themes = gallery
+                    .themes
+                    .iter()
+                    .enumerate()
+                    .map(|(index, (name, theme))| {
+                        Item::action(name.clone(), ViewAction::Theme(index))
+                            .checked_if(index == gallery.theme)
+                            .swatch(theme.accent)
+                    })
+                    .collect();
+                let items = vec![
+                    Item::heading("Appearance"),
+                    Item::submenu("Theme", themes),
+                    Item::action("Huge interface", ViewAction::ToggleSize)
+                        .checkmark(Checkmark::Checkbox)
+                        .checked_if(gallery.huge),
+                    Item::action("Restore defaults", ViewAction::Reset)
+                        .separated_if(true)
+                        .enabled(gallery.huge || gallery.theme != 0),
+                ];
+                let mut menu = Menu::new(items, Point::default()).highlight_first();
+                menu.drops_from = anchor.get();
+                menu.returns_focus_to = window.focused(cx).map(|focus| focus.downgrade());
+                gallery.menu = Some(menu);
+                gallery.menu_focus.focus(window, cx);
+                cx.notify();
+            }))
+            .expanded(self.menu.is_some())
+            .child(Measure::new(style, move |bounds| {
+                measured.set(Some(bounds));
+            }))
+    }
+
+    fn menu_layer(&self, style: &Style, window: &Window, cx: &Context<Self>) -> Option<Stack> {
+        let menu = self.menu.as_ref()?;
+        let popup = Popup {
+            theme: &style.theme,
+            metrics: style.metrics,
+            focus: &self.menu_focus,
+        };
+        let mark = || {
+            let covers = self.covers.clone();
+            Some(
+                Measure::new(style, move |bounds| {
+                    covers.borrow_mut().push((None, bounds.into()));
+                })
+                .into_any_element(),
+            )
+        };
+        Some(
+            Stack::block(style)
+                .absolute()
+                .inset(muxy_ui::Sides::ALL, Length::ZERO)
+                .occlude(true)
+                .on_press(
+                    runtime::MouseButton::Left,
+                    cx.listener(|gallery, _, window, cx| {
+                        window.prevent_default();
+                        gallery.finish(None, window, cx);
+                        cx.stop_propagation();
+                    }),
+                )
+                .child(popup.render(menu, 180.0, |_, _| None, mark, window, cx)),
+        )
     }
 
     fn count(&mut self, _: &muxy_ui::ClickInfo, _: &mut Window, cx: &mut Context<Self>) {
@@ -533,7 +646,7 @@ impl Render for Gallery {
             self.themes[self.theme].1.clone(),
             Metrics::of_window(window),
         );
-        Scroll::new(style, "gallery")
+        let content = Scroll::new(style, "gallery")
             .contain_focus(&self.focus)
             .fill()
             .background(Paint::Bg)
@@ -577,7 +690,11 @@ impl Render for Gallery {
                             .child("Scrolling and drawing"),
                     )
                     .child((self.drawing)(style)),
-            )
+            );
+        Stack::block(style)
+            .fill()
+            .child(content)
+            .children(self.menu_layer(style, window, cx))
             .child(SurfaceRegions::new(&self.covers, &Grips::default()).present(&self.spinners))
     }
 }

@@ -5,8 +5,8 @@ use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
 pub use appearance::ControlSize;
-pub(crate) use appearance::{DISABLED, emphasis};
-use appearance::{field_fill, field_ring, focus_color, focus_ring, lift, pressed};
+pub(crate) use appearance::{DISABLED, emphasis, focus_ring, pressed};
+use appearance::{field_fill, field_ring, focus_color, lift};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
@@ -163,7 +163,7 @@ fn switch_surface(switch: Switch) -> gpui::Stateful<gpui::Div> {
         .child(knob)
 }
 
-fn toggled(on: bool) -> Toggled {
+pub(crate) fn toggled(on: bool) -> Toggled {
     if on { Toggled::True } else { Toggled::False }
 }
 
@@ -273,44 +273,9 @@ impl<'a> Checkbox<'a> {
             state,
             enabled,
         } = self;
-        let Style { theme, metrics } = style;
-        let on = state != Toggled::False;
         let selector = id.to_string();
-        let fill = if on { theme.accent } else { field_fill(theme) };
-        let edge = if on {
-            theme.accent
-        } else {
-            theme.border_solid().blend(theme.fg_alpha(0.22))
-        };
         let group = SharedString::from(selector.clone());
-        let mark = h_flex()
-            .id("mark")
-            .flex_none()
-            .justify_center()
-            .size(metrics.scaled(16.0))
-            .rounded(metrics.scaled(3.0))
-            .bg(fill)
-            .border_1()
-            .border_color(edge)
-            .when(enabled, |mark| {
-                mark.group_hover(group.clone(), |hover| {
-                    hover.border_color(edge.blend(theme.fg_alpha(0.25)))
-                })
-                .group_active(group.clone(), |active| {
-                    active.bg(fill.blend(pressed(theme)))
-                })
-            })
-            .when(on, |mark| {
-                mark.child(IconGlyph::new(
-                    if state == Toggled::Mixed {
-                        Icon::Minus
-                    } else {
-                        Icon::Check
-                    },
-                    metrics.icon_sm(),
-                    theme.accent_foreground,
-                ))
-            });
+        let mark = checkbox_mark(style, state, enabled.then(|| group.clone()));
         let element = h_flex()
             .id(id)
             .group(group)
@@ -321,7 +286,7 @@ impl<'a> Checkbox<'a> {
             .aria_disabled(!enabled)
             .flex_none()
             .justify_center()
-            .rounded(metrics.radius_sm())
+            .rounded(style.metrics.radius_sm())
             .when(!enabled, |control| control.opacity(DISABLED))
             .when(enabled, |control| {
                 control
@@ -334,6 +299,47 @@ impl<'a> Checkbox<'a> {
             .test_selector(|| selector)
             .when(enabled, |control| control.on_activate(on_click))
     }
+}
+
+pub(crate) fn checkbox_mark(
+    style: &Style,
+    state: Toggled,
+    group: Option<SharedString>,
+) -> gpui::Stateful<gpui::Div> {
+    let Style { theme, metrics } = style;
+    let on = state != Toggled::False;
+    let fill = if on { theme.accent } else { field_fill(theme) };
+    let edge = if on {
+        theme.accent
+    } else {
+        theme.border_solid().blend(theme.fg_alpha(0.22))
+    };
+    h_flex()
+        .id("mark")
+        .flex_none()
+        .justify_center()
+        .size(metrics.scaled(16.0))
+        .rounded(metrics.scaled(3.0))
+        .bg(fill)
+        .border_1()
+        .border_color(edge)
+        .when_some(group, |mark, group| {
+            mark.group_hover(group.clone(), |hover| {
+                hover.border_color(edge.blend(theme.fg_alpha(0.25)))
+            })
+            .group_active(group, |active| active.bg(fill.blend(pressed(theme))))
+        })
+        .when(on, |mark| {
+            mark.child(IconGlyph::new(
+                if state == Toggled::Mixed {
+                    Icon::Minus
+                } else {
+                    Icon::Check
+                },
+                metrics.icon_sm(),
+                theme.accent_foreground,
+            ))
+        })
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
