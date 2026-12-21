@@ -191,7 +191,13 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - run: Set-MpPreference -DisableRealtimeMonitoring $true
+      - name: Turn off Defender scanning to speed up the build
+        run: |
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+          } catch {
+            Write-Output "::warning::Defender scanning stays on: $_"
+          }
       - run: |
           git config --global core.autocrlf false
           git config --global core.longpaths true
