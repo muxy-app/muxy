@@ -1,3 +1,5 @@
+pub mod native;
+
 use crate::runtime::VisualTestContext;
 use serde_json::Value;
 

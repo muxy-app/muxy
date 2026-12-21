@@ -227,3 +227,80 @@ fn pressing_a_tab_keeps_spinners_turning_until_the_tab_lifts(cx: &mut TestAppCon
     release(cx, point(second.left() + px(4.0), second.center().y));
     assert!(!hidden(&view, cx));
 }
+
+#[gpui::test]
+fn shell_drag_releasing_inside_a_tab_clears_its_click_before_the_next_press(
+    cx: &mut TestAppContext,
+) {
+    let (state, [a, b], _) = state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let (first, new_tab) = view.read_with(cx, |model, _| {
+        let cells = model.tab_drag.cells.borrow();
+        let first = cells[0].1.center();
+        let last = cells[1].1;
+        (
+            first,
+            point(
+                last.right() + model.metrics.spacing2() + model.metrics.control_medium() / 2.,
+                last.center().y,
+            ),
+        )
+    });
+    let drop = first + point(px(8.), px(0.));
+    press(cx, first, false);
+    pointer(cx, drop, true);
+    assert_eq!(
+        view.read_with(cx, |model, _| model.tab_drag.lifted()),
+        Some(a)
+    );
+    release(cx, drop);
+    cx.dispatch_action(crate::views::workspace::SelectTab { index: 1 });
+    redraw(cx);
+    assert_eq!(view.read_with(cx, |model, _| model.active_tab()), Some(b));
+    press(cx, new_tab, false);
+    pointer(cx, first, true);
+    release(cx, first);
+    assert_eq!(view.read_with(cx, |model, _| model.active_tab()), Some(b));
+    press(cx, new_tab, false);
+    release(cx, new_tab);
+    assert_eq!(view.read_with(cx, |model, _| listed(model).len()), 3);
+}
+
+#[gpui::test]
+fn shell_drag_clamped_divider_keeps_the_hovered_headers_actions_clear_of_the_drag_handle(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, [tab, _], [left, right, _, _]) = state();
+    state.focus_pane(left).expect("focus left");
+    state
+        .set_pane_title(right, "long-running-process-".repeat(4))
+        .expect("title");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(2300.), px(800.)));
+    cx.run_until_parked();
+    let (divider, header) = view.read_with(cx, |model, _| {
+        let area = model.layout_drag.geometry.get(tab).expect("split tab").0;
+        let m = model.metrics;
+        let y =
+            area.top() + m.title_bar_height() / 2. + (m.control_small() + m.control_medium()) / 4.;
+        (
+            area.center(),
+            point(area.right() - m.control_small() * 3., y),
+        )
+    });
+    press(cx, divider, false);
+    assert!(view.read_with(cx, |model, _| model.split_resize.active()));
+    pointer(cx, header, true);
+    release(cx, header);
+    redraw(cx);
+    press(cx, header, false);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.active_pane(), Some(right));
+        assert!(
+            !model.layout_drag_pending(),
+            "pressing beside the actions grabbed the obscured title"
+        );
+    });
+}

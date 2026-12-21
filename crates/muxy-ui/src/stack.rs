@@ -13,6 +13,15 @@ use gpui::{
     TouchPhase, Window, WindowControlArea, div,
 };
 use std::fmt;
+use std::rc::Rc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Direction {
@@ -139,12 +148,32 @@ pub trait StackState: sealed::Sealed {}
 impl StackState for Plain {}
 impl StackState for Identified {}
 
+type WindowPress = Box<dyn Fn(&MouseDownEvent, &mut Window, &mut App)>;
+type MeasureStrip = Rc<dyn Fn(&[Bounds<Pixels>], Bounds<Pixels>) -> bool>;
+
+#[derive(Default)]
+struct WindowGestures {
+    presses: Vec<WindowPress>,
+    drags: Vec<drag::Capture>,
+}
+
+#[derive(Default)]
+enum MouseBlocking {
+    #[default]
+    None,
+    All,
+    ExceptScroll,
+}
+
 type Gesture = Box<dyn FnOnce(&gpui::GlobalElementId, Bounds<Pixels>, &mut Window)>;
 
 #[derive(Default)]
 struct Options {
     gesture: Option<Gesture>,
-    occlude: bool,
+    window_gestures: Option<Box<WindowGestures>>,
+    measure_strip: Option<MeasureStrip>,
+    window_cursor: Option<Cursor>,
+    mouse_blocking: MouseBlocking,
     has_role: bool,
     has_description: bool,
     order: Option<i32>,
@@ -174,14 +203,39 @@ impl<S: StackState> Stack<S> {
         bounds: Bounds<Pixels>,
         window: &mut Window,
     ) {
+        if let Some(cursor) = self.options.window_cursor {
+            window.set_window_cursor_style(cursor);
+        }
+        if let Some(gestures) = &mut self.options.window_gestures {
+            for drag in &gestures.drags {
+                drag.cancel(window, true);
+            }
+            for press in gestures.presses.drain(..) {
+                window.on_mouse_event(move |event, phase, window, cx| {
+                    if phase == gpui::DispatchPhase::Capture {
+                        press(event, window, cx);
+                    }
+                });
+            }
+        }
         if let (Some(gesture), Some(id)) = (self.options.gesture.take(), id) {
             gesture(id, bounds, window);
         }
     }
 
+    fn after_paint(&mut self, window: &mut Window) {
+        if let Some(gestures) = self.options.window_gestures.take() {
+            for drag in gestures.drags {
+                drag.consume(window);
+            }
+        }
+    }
+
     fn prepare(&mut self) {
-        if self.options.occlude {
-            self.element.interactivity().occlude_mouse();
+        match self.options.mouse_blocking {
+            MouseBlocking::None => {}
+            MouseBlocking::All => self.element.interactivity().occlude_mouse(),
+            MouseBlocking::ExceptScroll => self.element.interactivity().block_mouse_except_scroll(),
         }
     }
 }
@@ -203,7 +257,7 @@ fn deferred_priority(order: i32) -> usize {
 }
 
 impl<S: StackState> Element for Stack<S> {
-    crate::element::forward_element!(S::Element, prepare, paint_gesture);
+    crate::element::forward_element!(S::Element, prepare, paint_gesture, after_paint);
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.element.write_a11y_info(node);
@@ -232,7 +286,7 @@ struct PanStart {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct PanState(std::rc::Rc<GrabState<PanStart>>);
+pub struct PanState(Rc<GrabState<PanStart>>);
 
 impl PanState {
     fn offset(&self, position: Point<Pixels>, side: Pixels) -> Option<Point<f32>> {
@@ -255,6 +309,11 @@ impl Stack<Identified> {
     ) -> Self {
         self.options.gesture = Some(Box::new(paint));
         self
+    }
+
+    pub fn draggable_without_preview<T: 'static>(self, payload: T) -> Self {
+        use gpui::AppContext;
+        self.draggable(payload, |_, _, _, cx| cx.new(|_| gpui::Empty))
     }
 
     pub fn track_drag(
@@ -345,16 +404,33 @@ impl Stack<Identified> {
 }
 
 impl Stack {
-    #[doc(hidden)]
-    pub fn debug_selector(self, selector: impl FnOnce() -> String) -> Self {
-        self.test_selector(selector)
-    }
-
-    pub fn measure_children(mut self, report: impl Fn(&[Bounds<Pixels>]) + 'static) -> Self {
+    pub fn measure_strip(
+        mut self,
+        report: impl Fn(&[Bounds<Pixels>], Bounds<Pixels>) -> bool + 'static,
+    ) -> Self {
+        let previous = self.options.measure_strip.take();
+        let report: MeasureStrip = Rc::new(move |bounds, clip| {
+            let refresh = previous
+                .as_ref()
+                .is_some_and(|observer| observer(bounds, clip));
+            report(bounds, clip) || refresh
+        });
+        self.options.measure_strip = Some(report.clone());
         self.element = self
             .element
-            .on_children_prepainted(move |bounds, _, _| report(&bounds));
+            .on_children_prepainted(move |bounds, window, _| {
+                if report(&bounds, window.content_mask().bounds) {
+                    window.request_animation_frame();
+                }
+            });
         self
+    }
+
+    pub fn measure_children(self, report: impl Fn(&[Bounds<Pixels>]) + 'static) -> Self {
+        self.measure_strip(move |bounds, _| {
+            report(bounds);
+            false
+        })
     }
 
     #[track_caller]
@@ -408,6 +484,17 @@ macro_rules! surface {
 
         pub fn radius(mut self, radius: Radius) -> Self {
             self.element = self.element.rounded(self.style.radius(radius));
+            self
+        }
+
+        pub fn corner(mut self, corner: Corner, radius: Radius) -> Self {
+            let radius = self.style.radius(radius);
+            self.element = match corner {
+                Corner::TopLeft => self.element.rounded_tl(radius),
+                Corner::TopRight => self.element.rounded_tr(radius),
+                Corner::BottomLeft => self.element.rounded_bl(radius),
+                Corner::BottomRight => self.element.rounded_br(radius),
+            };
             self
         }
 
@@ -634,6 +721,15 @@ macro_rules! typography {
 }
 
 impl StateStyle<'_> {
+    pub fn padding_on(mut self, sides: Sides, padding: Space) -> Self {
+        set_edges(
+            &mut self.element.style().padding,
+            sides,
+            self.style.space(padding).into(),
+        );
+        self
+    }
+
     surface!();
     typography!();
 }
@@ -713,6 +809,41 @@ macro_rules! container {
 }
 
 impl<S: StackState> Stack<S> {
+    pub fn on_window_press(
+        mut self,
+        handler: impl Fn(&PressInfo, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.options
+            .window_gestures
+            .get_or_insert_default()
+            .presses
+            .push(Box::new(press_handler(handler)));
+        self
+    }
+
+    pub fn move_drag(
+        mut self,
+        active: impl Fn(gpui::WindowId, &App) -> bool + 'static,
+        handler: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        self.options
+            .window_gestures
+            .get_or_insert_default()
+            .drags
+            .push(drag::Capture::move_drag(active, handler));
+        self
+    }
+
+    pub fn window_cursor(mut self, cursor: Cursor) -> Self {
+        self.options.window_cursor = Some(cursor);
+        self
+    }
+
+    pub fn block_mouse_except_scroll(mut self) -> Self {
+        self.options.mouse_blocking = MouseBlocking::ExceptScroll;
+        self
+    }
+
     pub fn flex_layout(mut self, direction: Direction) -> Self {
         self.element = self.element.flex();
         self.direction(direction)
@@ -748,9 +879,17 @@ impl Drawing {
         style: &Style,
         draw: impl FnOnce(Bounds<Pixels>, &mut crate::DrawingContext<'_>) + 'static,
     ) -> Self {
+        Self::measured(style, |_| (), draw)
+    }
+
+    pub fn measured(
+        style: &Style,
+        measure: impl FnOnce(Bounds<Pixels>) + 'static,
+        draw: impl FnOnce(Bounds<Pixels>, &mut crate::DrawingContext<'_>) + 'static,
+    ) -> Self {
         let palette = style.clone();
         let content = gpui::canvas(
-            |_, _, _| (),
+            move |bounds, _, _| measure(bounds),
             move |bounds, (), window, _| {
                 draw(
                     bounds,
@@ -912,10 +1051,48 @@ impl Spacer {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabPlacement<T> {
+    pub window: gpui::WindowId,
+    pub tab: T,
+    pub bounds: Bounds<Pixels>,
+    pub scale: f32,
+}
+
+mod sidebar_edge;
+pub use sidebar_edge::{EdgeEvent, SidebarEdge};
+
 impl Measure {
+    pub fn tab<T: 'static>(
+        style: &Style,
+        tab: T,
+        report: impl FnOnce(TabPlacement<T>) + 'static,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, window, _| {
+            report(TabPlacement {
+                window: window.window_handle().window_id(),
+                tab,
+                bounds,
+                scale: window.scale_factor(),
+            });
+        })
+    }
+
+    pub fn drop_zone(
+        style: &Style,
+        report: impl FnOnce(gpui::WindowId, Bounds<Pixels>) + 'static,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, window, _| {
+            report(
+                window.window_handle().window_id(),
+                bounds.intersect(&window.content_mask().bounds),
+            );
+        })
+    }
+
     pub fn width_changes(
         style: &Style,
-        width: std::rc::Rc<std::cell::Cell<Pixels>>,
+        width: Rc<std::cell::Cell<Pixels>>,
         tolerance: Pixels,
         owner: gpui::EntityId,
     ) -> Self {
@@ -930,7 +1107,7 @@ impl Measure {
     pub fn reveal(
         style: &Style,
         focus: FocusHandle,
-        pending: std::rc::Rc<std::cell::Cell<bool>>,
+        pending: Rc<std::cell::Cell<bool>>,
         requested: bool,
     ) -> Self {
         Self::during_layout(style, move |bounds, window, cx| {

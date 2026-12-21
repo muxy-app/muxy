@@ -327,6 +327,10 @@ impl FloatingCard {
         ParentElement::child(self, child)
     }
 
+    pub fn children(self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
+        ParentElement::children(self, children)
+    }
+
     pub fn new(
         id: impl Into<ElementId>,
         frame: FloatingFrame,

@@ -1,6 +1,6 @@
+use muxy_ui::Stack;
 use std::rc::Rc;
 
-use gpui::{Div, InteractiveElement, div};
 use muxy_app_core::settings::TerminalAction;
 use muxy_app_core::{Direction, TabCloseScope, TabSide};
 use muxy_core::capability::Feature;
@@ -85,10 +85,10 @@ struct CommandDef {
     palette: Palette,
     boxed: fn() -> Box<dyn Action>,
     run: Option<Run>,
-    listen: fn(Div, Run, &mut Context<AppModel>) -> Div,
+    listen: fn(Stack, Run, &mut Context<AppModel>) -> Stack,
 }
 
-fn listen<A: Action>(div: Div, run: Run, cx: &mut Context<AppModel>) -> Div {
+fn listen<A: Action>(div: Stack, run: Run, cx: &mut Context<AppModel>) -> Stack {
     div.on_action(cx.listener(move |model, _: &A, window, cx| run(model, window, cx)))
 }
 
@@ -1030,8 +1030,8 @@ static COMMANDS: &[CommandDef] = &[
     .run(|model, _, cx| model.open_active_page_externally(cx)),
 ];
 
-pub(super) fn action_handlers(cx: &mut Context<AppModel>) -> Div {
-    let mut div = div();
+pub(super) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>) -> Stack {
+    let mut div = Stack::new(style);
     for row in COMMANDS {
         if let Some(run) = row.run {
             div = (row.listen)(div, run, cx);

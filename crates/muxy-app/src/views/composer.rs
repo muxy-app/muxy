@@ -210,21 +210,13 @@ impl Composer {
     pub(crate) fn refresh_style(&mut self, cx: &mut Context<Self>) {
         let mut style = InputStyle::field(&self.theme, &self.metrics);
         style.font_size = px(self.settings.font_size);
-        let family = if self.settings.font_family.is_empty()
-            || !cx
-                .text_system()
-                .all_font_names()
-                .contains(&self.settings.font_family)
-        {
-            muxy_ui::font::monospace()
-        } else {
-            self.settings.font_family.clone().into()
-        };
-        let font = gpui::font(family.clone());
-        let id = cx.text_system().resolve_font(&font);
-        let height = cx.text_system().ascent(id, style.font_size)
-            + px(f32::from(cx.text_system().descent(id, style.font_size)).abs());
-        style.line_height = px((f32::from(height) * self.settings.line_height).ceil());
+        let family = muxy_ui::font::installed_or_monospace(&self.settings.font_family, cx);
+        style.line_height = muxy_ui::font::line_height(
+            family.clone(),
+            style.font_size,
+            self.settings.line_height,
+            cx,
+        );
         style.cursor = self.theme.fg;
         style.placeholder = Color {
             a: self.theme.fg_muted.a * 0.55,

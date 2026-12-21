@@ -4,13 +4,14 @@ use std::sync::Arc;
 use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div};
 use muxy_app_core::extensions::{Action, Extension, Icon, Side};
 use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph, h_flex};
+use muxy_ui::controls::IconButton;
 use muxy_ui::runtime::{
     self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels, Window,
 };
 use muxy_ui::task::then;
+use muxy_ui::{Length, Measure, Sides, Space};
 
 use super::AppModel;
-use crate::views::titlebar;
 
 const FALLBACK: &str = "puzzle";
 const MAX_ICON_BYTES: u64 = 256 * 1024;
@@ -352,27 +353,26 @@ impl AppModel {
         let rail = item.placement == Placement::Rail;
         let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));
         let tooltip = item_tooltip(&item, cx);
-        titlebar::action_button(element_id, tooltip, self)
-            .aria_label(item.tooltip.clone())
-            .debug_selector(move || {
+        let style = self.style();
+        IconButton::toolbar_surface(&style, element_id, tooltip)
+            .label(item.tooltip.clone())
+            .test_selector(move || {
                 if rail {
                     "rail-item".into()
                 } else {
                     "extension-toolbar-item".into()
                 }
             })
-            .when(rail, Styled::mr_0)
-            .button_interaction(cx.listener(move |model, _, window, cx| {
+            .when(rail, |button| button.margin(Sides::RIGHT, Space::ZERO))
+            .on_activate(cx.listener(move |model, _, window, cx| {
                 cx.stop_propagation();
                 model.click_extension_item(&item, window, cx);
             }))
             .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
+                Measure::new(&style, move |bounds| anchor.set(Some(bounds)))
+                    .into_element()
+                    .inset(Sides::ALL, Length::auto())
+                    .fill(),
             )
             .child(icon)
             .into_any_element()

@@ -45,6 +45,20 @@ scale! {
 }
 
 scale! {
+    pub Length {
+        ICON_XS => icon_xs = 10.0;
+        ICON_SM => icon_sm = 12.0;
+        ICON_MD => icon_md = 14.0;
+        ICON_LG => icon_lg = 16.0;
+        ICON_XXL => icon_xxl = 28.0;
+
+        CONTROL_SMALL => control_small = 20.0;
+        CONTROL_MEDIUM => control_medium = 24.0;
+        CONTROL_LARGE => control_large = 32.0;
+    }
+}
+
+scale! {
     pub Space {
         S1 => spacing1 = 2.0;
         S2 => spacing2 = 4.0;
@@ -104,15 +118,6 @@ impl Metrics {
     }
 
     metrics! {
-        icon_xs = 10.0;
-        icon_sm = 12.0;
-        icon_md = 14.0;
-        icon_lg = 16.0;
-        icon_xxl = 28.0;
-
-        control_small = 20.0;
-        control_medium = 24.0;
-        control_large = 32.0;
         resize_handle_hit_area = 10.0;
 
         sidebar_collapsed_width = 44.0;

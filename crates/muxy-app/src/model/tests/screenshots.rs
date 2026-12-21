@@ -1,3 +1,5 @@
+mod web;
+
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
@@ -119,6 +121,40 @@ fn show_tip(model: &mut AppModel, cx: &mut Context<AppModel>) {
     model.show_tip(cx);
 }
 
+fn blocked_agent(model: &mut AppModel, session: SessionId, cx: &mut Context<AppModel>) {
+    model.servers.local.activity.loaded = true;
+    model.receive_activity(
+        ServerId::local(),
+        Ok(muxy_protocol::ActivitySnapshot {
+            agents: vec![muxy_protocol::AgentActivity {
+                session,
+                project: PROJECT,
+                provider: muxy_protocol::AgentProvider::Claude,
+                state: muxy_protocol::AgentState::Blocked,
+                title: Some("Review tests".into()),
+            }],
+            ..Default::default()
+        }),
+        cx,
+    );
+}
+
+fn running_progress(model: &mut AppModel, session: SessionId, cx: &mut Context<AppModel>) {
+    use muxy_protocol::{ProgressState, SessionProgress, TerminalProgress};
+    model.receive_progress(
+        ServerId::local(),
+        session,
+        SessionProgress {
+            progress: Some(TerminalProgress {
+                state: ProgressState::Running,
+                percent: Some(65),
+            }),
+            completed: 0,
+        },
+        cx,
+    );
+}
+
 fn show_updates(model: &mut AppModel, window: &mut Window, cx: &mut Context<AppModel>) {
     model.updates.server = Some(muxy_protocol::ServerInfo::current());
     model.updates.ready = Some(crate::updater::PreparedUpdate::fixture());
@@ -161,25 +197,31 @@ impl Screens<'_> {
     }
 
     fn draw(&mut self) {
+        self.draw_window(self.window.into());
+    }
+
+    fn draw_window(&mut self, handle: runtime::AnyWindowHandle) {
         self.cx.run_until_parked();
         self.cx
-            .update_window(self.window.into(), |_, window, cx| {
+            .update_window(handle, |_, window, cx| {
                 window.draw(cx).clear(cx);
             })
             .expect("draw");
     }
 
     fn capture(&mut self, name: &str) {
+        self.capture_window(name, self.window.into());
+    }
+
+    fn capture_window(&mut self, name: &str, handle: runtime::AnyWindowHandle) {
         name.clone_into(&mut self.scene);
-        self.draw();
+        self.draw_window(handle);
         self.cx.advance_clock(Duration::from_millis(500));
-        self.draw();
+        self.draw_window(handle);
         let path = self.folder.join(format!("{name}-{}.png", self.scheme));
-        let image = self
-            .cx
-            .capture_screenshot(self.window.into())
-            .expect("Metal frame");
-        let tree = muxy_ui::testing::accessibility_tree(&mut self.visual);
+        let image = self.cx.capture_screenshot(handle).expect("Metal frame");
+        let mut visual = VisualTestContext::from_window(handle, &self.visual.cx);
+        let tree = muxy_ui::testing::accessibility_tree(&mut visual);
         std::fs::write(
             path.with_extension("json"),
             serde_json::to_vec_pretty(&tree).expect("accessibility JSON"),
@@ -633,18 +675,37 @@ impl Screens<'_> {
     }
 }
 
+enum Suite {
+    General,
+    Shell,
+    Scaled(InterfaceSize, &'static str),
+    Web,
+}
+
 #[test]
 #[ignore = "Renders with Core Text and Metal on macOS"]
 fn render_screens() {
     let folder = PathBuf::from(std::env::var_os("MUXY_SHOTS").expect("set MUXY_SHOTS"));
     std::fs::create_dir_all(&folder).expect("screenshot directory");
-    for scheme in ["dark", "light"] {
+    for (scheme, suite) in ["dark", "light"].into_iter().flat_map(|scheme| {
+        [
+            Suite::Scaled(InterfaceSize::Large, "large"),
+            Suite::Scaled(InterfaceSize::Huge, "huge"),
+            Suite::General,
+            Suite::Shell,
+            Suite::Web,
+        ]
+        .map(|suite| (scheme, suite))
+    }) {
         let mut cx = runtime::headless_app(Arc::new(crate::assets::BUNDLED));
         let (state, tab, panes) = workspace_state();
         let remote = ServerId::new();
         let mut server = servers::entry(remote, "Build server");
         server.identity_file = Some("/home/dev/.ssh/id_ed25519".into());
         let (mut boot, requests, _remotes) = remote_boot(state, vec![server]);
+        if let Suite::Scaled(size, _) = suite {
+            boot.settings.appearance.interface_size = size;
+        }
         boot.settings.appearance.agents_panel_visible = false;
         boot.settings.appearance.sidebar_expanded = true;
         boot.settings.appearance.sidebar_remote_servers = true;
@@ -681,36 +742,29 @@ fn render_screens() {
                 cx,
             );
         });
-        screens.capture("workspace");
-        screens.workspace_details(tab);
-        screens.overlays(tab);
-        screens.pickers(&requests);
-        screens.git_actions();
-        screens.projects();
-        screens.sessions();
-        screens.update(|model, window, cx| {
-            model.servers.local.activity.loaded = true;
-            model.receive_activity(
-                ServerId::local(),
-                Ok(muxy_protocol::ActivitySnapshot {
-                    agents: vec![muxy_protocol::AgentActivity {
-                        session: SessionId::new(1).expect("session"),
-                        project: PROJECT,
-                        provider: muxy_protocol::AgentProvider::Claude,
-                        state: muxy_protocol::AgentState::Blocked,
-                        title: Some("Review tests".into()),
-                    }],
-                    ..Default::default()
-                }),
-                cx,
-            );
-            model.toggle_agents_panel(window, cx);
-        });
-        screens.capture("agents");
-        screens.update(AppModel::toggle_agents_panel);
-        screens.banners();
-        screens.settings();
-        screens.onboarding();
+        match suite {
+            Suite::Shell => screens.shell(tab, panes),
+            Suite::Scaled(_, scale) => screens.scaled_shell(tab, scale),
+            Suite::Web => screens.browser_and_webview(),
+            Suite::General => {
+                screens.capture("workspace");
+                screens.workspace_details(tab);
+                screens.overlays(tab);
+                screens.pickers(&requests);
+                screens.git_actions();
+                screens.projects();
+                screens.sessions();
+                screens.update(|model, window, cx| {
+                    blocked_agent(model, SessionId::new(1).expect("session"), cx);
+                    model.toggle_agents_panel(window, cx);
+                });
+                screens.capture("agents");
+                screens.update(AppModel::toggle_agents_panel);
+                screens.banners();
+                screens.settings();
+                screens.onboarding();
+            }
+        }
         for writer in screens.writers {
             writer.join().expect("PNG writer");
         }
@@ -915,5 +969,257 @@ impl Screens<'_> {
                     .update(cx, |root, cx| root.dismiss_overlay(window, cx));
             });
         }
+    }
+}
+
+impl Screens<'_> {
+    fn scaled_shell(&mut self, tab: TabId, scale: &str) {
+        let other = self
+            .window
+            .update(&mut self.cx, |model, _, cx| {
+                let logs = first_project(&model.state)
+                    .listed_tabs()
+                    .nth(1)
+                    .expect("logs");
+                let (id, pane) = (logs.id, logs.panes[0].id);
+                let session = SessionId::new(5).expect("session");
+                model
+                    .state
+                    .set_pane_session(pane, Some(session))
+                    .expect("logs session");
+                blocked_agent(model, session, cx);
+                running_progress(model, SessionId::new(1).expect("session"), cx);
+                id
+            })
+            .expect("workspace");
+        self.capture_scaled(
+            "tab-activity",
+            scale,
+            &[
+                "workspace-sidebar",
+                "tabs-scroll",
+                "titlebar-actions",
+                format!("tab-progress-{tab}").leak(),
+                format!("tab-completion-{other}").leak(),
+            ],
+        );
+        self.update(|model, _, cx| {
+            model.appearance.sidebar_expanded = false;
+            model.appearance.sidebar_collapsed_style =
+                muxy_app_core::settings::SidebarCollapsedStyle::Icons;
+            cx.notify();
+        });
+        self.capture_scaled("sidebar-collapsed", scale, &["workspace-sidebar"]);
+        self.update(|model, _, cx| {
+            model.appearance.sidebar_expanded = true;
+            model.appearance.sidebar_auto_hide = true;
+            model.pin_sidebar_peek(cx);
+        });
+        self.capture_scaled("sidebar-island", scale, &["sidebar-island"]);
+        self.update(|model, _, cx| {
+            model.reset_sidebar_peek();
+            model.appearance.sidebar_auto_hide = false;
+            model
+                .state
+                .split_tab(other, tab, Direction::Right)
+                .expect("groups");
+            cx.notify();
+        });
+        self.capture_scaled(
+            "group-titlebar",
+            scale,
+            &["project-title", "titlebar-actions"],
+        );
+    }
+
+    fn capture_scaled(&mut self, scene: &str, scale: &str, selectors: &[&'static str]) {
+        for density in [1_u8, 2] {
+            self.visual.simulate_scale_factor_change(f32::from(density));
+            self.draw();
+            for selector in selectors {
+                assert!(
+                    self.visual
+                        .debug_bounds(selector)
+                        .is_some_and(|area| !area.is_empty()),
+                    "{scene}-{scale}-{density}x missing {selector}"
+                );
+            }
+            self.capture(&format!("{scene}-{scale}-{density}x"));
+        }
+    }
+
+    fn shell(&mut self, tab: TabId, panes: [PaneId; 4]) {
+        use muxy_app_core::settings::SidebarCollapsedStyle;
+        self.update(|model, _, cx| {
+            model.appearance.pane_headers = true;
+            cx.notify();
+        });
+        self.capture("splits-headers");
+        self.rail_and_zoom(panes[0]);
+        let at = self
+            .window
+            .update(&mut self.cx, |model, _, _| {
+                model.tab_drag.cells.borrow()[0].1.center()
+            })
+            .expect("tab cell");
+        self.visual
+            .simulate_mouse_down(at, runtime::MouseButton::Left, Modifiers::none());
+        self.visual.simulate_mouse_move(
+            at + point(px(12.), px(4.)),
+            runtime::MouseButton::Left,
+            Modifiers::none(),
+        );
+        self.update(|model, _, _| assert!(model.move_drag.lifted().is_some()));
+        std::thread::sleep(Duration::from_millis(170));
+        self.capture("drag-ghost");
+        self.update(|model, _, cx| {
+            model.cancel_titlebar_drag(cx);
+            model.appearance.sidebar_expanded = false;
+            model.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
+            cx.notify();
+        });
+        self.capture("sidebar-collapsed");
+        self.update(|model, _, cx| {
+            model.appearance.sidebar_expanded = true;
+            model.appearance.sidebar_auto_hide = true;
+            model.pin_sidebar_peek(cx);
+            cx.notify();
+        });
+        self.capture("sidebar-island");
+        self.update(|model, window, cx| {
+            model.reset_sidebar_peek();
+            model.appearance.sidebar_auto_hide = false;
+            model.toggle_composer(window, cx);
+        });
+        self.capture("composer");
+        self.update(AppModel::toggle_composer);
+        self.quick_terminal();
+        self.update(|model, _, cx| {
+            model.float_pane(panes[3], muxy_app_core::FloatScope::Project, cx);
+        });
+        self.capture("floating-tab");
+        self.update(|model, window, cx| {
+            model.appearance.pane_headers = false;
+            model.set_agents_panel_detached(true, window, cx);
+        });
+        self.capture("floating-panels");
+        self.update(|model, window, cx| {
+            model.hide_agents_panel(window, cx);
+            model.appearance.pane_headers = true;
+            model.move_pane_to_window(panes[2], None, None, cx);
+        });
+        self.draw();
+        let detached = self
+            .window
+            .update(&mut self.cx, |model, _, _| model.window_for_pane(panes[2]))
+            .expect("pane window");
+        assert_ne!(detached.window_id(), self.window.window_id());
+        self.capture_window("tab-window", detached);
+        self.update(|model, _, cx| {
+            model.enter_surface(crate::model::tab_windows::Surface::Main);
+            for index in 1..=24 {
+                let id = model.state.open_terminal_tab(PROJECT).expect("tab");
+                model
+                    .state
+                    .set_tab_title(id, Some(format!("Test {index}")))
+                    .expect("title");
+            }
+            model.state.select_tab(PROJECT, tab).expect("select tests");
+            cx.notify();
+        });
+        self.capture("tab-overflow");
+        self.update(|model, _, cx| {
+            let second = model
+                .state
+                .current_project()
+                .expect("project")
+                .listed_tabs()
+                .nth(1)
+                .expect("second")
+                .id;
+            model
+                .state
+                .split_tab(second, tab, Direction::Right)
+                .expect("groups");
+            cx.notify();
+        });
+        self.capture("group-titlebar");
+    }
+
+    fn rail_and_zoom(&mut self, pane: PaneId) {
+        use muxy_app_core::extensions::Extension;
+        use muxy_protocol::SessionProgress;
+        let session = SessionId::new(1).expect("session");
+        self.update(|model, _, cx| {
+            let registry = &mut model.extensions.registry;
+            registry.extensions.insert("tools".into(), Extension {
+                name: "tools".into(),
+                version: "1.0.0".into(),
+                directory: crate::test_support::project_directory(),
+                manifest: serde_json::from_value(serde_json::json!({
+                    "commands": [{"id":"toggle", "title":"Toggle"}],
+                    "railItems": [{"id":"notes", "icon":"note.text", "command":"toggle", "tooltip":"Notes"}],
+                    "topbarItems": [{"id":"star", "icon":"star", "command":"toggle", "tooltip":"Star"}]
+                })).expect("manifest"),
+            });
+            registry.set_enabled("tools", true).expect("enable");
+            model.appearance.rail_enabled = true;
+            model.appearance.rail_expanded = true;
+            assert!(model.rail_shown());
+            running_progress(model, session, cx);
+        });
+        self.capture("rail-progress");
+        self.update(|model, _, cx| {
+            model.appearance.rail_expanded = false;
+            model.state.toggle_zoom(pane).expect("zoom");
+            cx.notify();
+        });
+        self.capture("zoomed-header");
+        self.update(|model, _, cx| {
+            model.state.toggle_zoom(pane).expect("restore");
+            model.extensions.registry.extensions.remove("tools");
+            model.receive_progress(ServerId::local(), session, SessionProgress::default(), cx);
+            cx.notify();
+        });
+        self.draw();
+    }
+
+    fn quick_terminal(&mut self) {
+        use crate::views::quick_terminal::{QuickTerminalView, QuickTerminalViewModel};
+        use muxy_ui::drop_down_panel::{
+            AccessibilityPreferences, DropDownPanelConfiguration, effective_appearance,
+        };
+        let (owner, theme, metrics) = self
+            .window
+            .update(&mut self.cx, |model, _, cx| {
+                (cx.weak_entity(), model.theme.clone(), model.metrics)
+            })
+            .expect("workspace");
+        let configuration = DropDownPanelConfiguration {
+            width: 800,
+            height: 480,
+            transparency: 0,
+            blur: 0,
+        };
+        let model = QuickTerminalViewModel {
+            appearance: effective_appearance(configuration, AccessibilityPreferences::default()),
+            configuration,
+            theme,
+            metrics,
+            status: "Ready".into(),
+            shortcut: "⌃`".into(),
+            pinned: true,
+        };
+        let handle = self
+            .cx
+            .open_window(size(px(800.), px(480.)), |window, cx| {
+                cx.new(|cx| QuickTerminalView::new(owner, model, window, cx))
+            })
+            .expect("quick terminal");
+        self.capture_window("quick-terminal", handle.into());
+        handle
+            .update(&mut self.cx, QuickTerminalView::show_close_confirmation)
+            .expect("confirm close");
+        self.capture_window("quick-confirm", handle.into());
     }
 }

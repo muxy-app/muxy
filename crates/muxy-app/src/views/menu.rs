@@ -355,7 +355,7 @@ impl OverlayView for Menu {
             .left(Length::ZERO)
             .fill()
             .child(remote)
-            .child(backdrop(cx))
+            .child(backdrop(model, cx))
             .child(layer)
             .into_any_element()
     }

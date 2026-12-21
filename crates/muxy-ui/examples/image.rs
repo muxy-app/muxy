@@ -27,6 +27,13 @@ fn main() {
                     .radius(Radius::MD)
                     .fit(ImageFit::Cover),
             )
+            .child(
+                Stack::block(style)
+                    .relative()
+                    .width(side)
+                    .height(side)
+                    .child(Image::snapshot(style, bitmap.clone(), Radius::MD)),
+            )
             .child(Image::svg(style, Icon::Activity.path(), Paint::Fg).size(side))
             .children(
                 Image::named_icon(style, "terminal", Paint::Accent).map(|icon| icon.size(side)),

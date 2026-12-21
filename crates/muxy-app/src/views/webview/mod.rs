@@ -1,29 +1,32 @@
+#[cfg(all(test, target_os = "macos"))]
+mod fixture;
+use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Space, Stack, TextStyle};
+
 pub(crate) mod automation;
-pub(crate) mod input;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
 use crate::l10n::tr;
 use crate::model::capabilities::{UnavailableReason, service_error};
-use muxy_ui::components::v_flex;
 use muxy_ui::icon::Icon;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui::{
-    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div, img,
-};
 use muxy_app_core::webview::{ACKNOWLEDGEMENT_TIMEOUT, CloseRequests};
 use muxy_core::capability::Feature;
 use muxy_ui::runtime::{
     self, AppContext, Color, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
-    IntoElement, MouseButton, Render, Task, Window, px,
+    IntoElement, Render, Task, Window, px,
 };
 use muxy_ui::task::{after, each};
+#[cfg(test)]
+pub(crate) use muxy_ui::testing::native::NativeWebview;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::webview::{Event, NativeWebview, OptionMenu, assets::Source};
+#[cfg(not(test))]
+pub(crate) use muxy_ui::webview::NativeWebview;
+use muxy_ui::webview::{Event, OptionMenu, assets::Source};
 use serde_json::{Value, json};
 
 #[derive(Clone)]
@@ -112,7 +115,7 @@ pub(crate) struct Webview {
     pub icon_revision: u64,
     data: Value,
     theme: Value,
-    background: gpui::Rgba,
+    background: Color,
     transparent: bool,
     pass_through: bool,
     panel_instance: Option<String>,
@@ -120,10 +123,10 @@ pub(crate) struct Webview {
     snapshot: Option<Arc<runtime::RenderImage>>,
     error: Option<String>,
     radius: f64,
-    palette: Theme,
+    palette: Rc<Theme>,
     metrics: Metrics,
     cursor: runtime::CursorStyle,
-    pointer: Rc<input::PointerState>,
+    pointer: Rc<muxy_ui::webview::PointerState>,
     menu: Option<OptionMenu>,
     closes: CloseRequests,
     close_results: HashMap<u64, async_channel::Sender<bool>>,
@@ -137,7 +140,7 @@ impl EventEmitter<SurfaceEvent> for Webview {}
 impl Webview {
     pub(crate) fn create(
         page: Page,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         window: &Window,
         cx: &mut runtime::App,
@@ -161,8 +164,15 @@ impl Webview {
             &theme_values,
         );
         let background = page_background(&theme, transparent);
-        let (native, events) = NativeWebview::new(window, source.clone(), &script, background)
-            .map_err(|error| service_error(Feature::ExtensionWebviews, error))?;
+        let (native, events) = NativeWebview::new(
+            #[cfg(test)]
+            cx,
+            window,
+            source.clone(),
+            &script,
+            background.into(),
+        )
+        .map_err(|error| service_error(Feature::ExtensionWebviews, error))?;
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
                 .detach();
@@ -401,7 +411,7 @@ impl Webview {
 
     pub(crate) fn refresh_theme(
         &mut self,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -415,7 +425,7 @@ impl Webview {
     pub(crate) fn update_content(
         &mut self,
         data: Value,
-        theme: &Theme,
+        theme: &Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -545,58 +555,6 @@ impl Webview {
         }
     }
 
-    fn option_menu(&self, menu: &OptionMenu, cx: &mut Context<Self>) -> impl IntoElement {
-        let rows = menu.options.iter().enumerate().map(|(index, option)| {
-            if option.heading {
-                return muxy_ui::popover::header(&self.palette, self.metrics)
-                    .child(muxy_ui::accessibility::label(
-                        ("page-option-heading", index),
-                        option.label.clone(),
-                    ))
-                    .into_any_element();
-            }
-            muxy_ui::popover::row(
-                &self.palette,
-                self.metrics,
-                ("page-option", index),
-                option.enabled,
-                option.selected,
-            )
-            .role(runtime::Role::MenuItem)
-            .aria_label(option.label.clone())
-            .aria_disabled(!option.enabled)
-            .when(option.selected, |row| {
-                row.aria_toggled(runtime::Toggled::True)
-            })
-            .child(option.label.clone())
-            .when(option.enabled, |row| {
-                row.on_click(cx.listener(move |view, _, _, cx| view.choose(Some(index), cx)))
-            })
-            .into_any_element()
-        });
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|view, _, _, cx| {
-                    view.choose(None, cx);
-                    cx.stop_propagation();
-                }),
-            )
-            .child(muxy_ui::popover::contained_dropdown(
-                menu.anchor,
-                self.metrics.scaled(240.0),
-                muxy_ui::popover::surface(&self.palette, self.metrics)
-                    .id("page-options")
-                    .role(runtime::Role::Menu)
-                    .overflow_y_scroll()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .children(rows),
-            ))
-    }
-
     fn resolve_close(&mut self, id: u64, prevent: bool) {
         crate::diagnostics::event(
             "webview.close",
@@ -651,11 +609,14 @@ impl Drop for Webview {
 impl Render for Webview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let native = self.native.clone();
+        let style = &muxy_ui::Style::new(self.palette.clone(), self.metrics);
         let background = self.background;
         let radius = self.radius;
         let failed = self.error.is_some();
         let visible = self.presentation.native_visible(failed);
         let drawn = NativeWebview::DRAWN_BY_APP;
+        #[cfg(test)]
+        let drawn = drawn || self.native.simulated();
         let pointer = self.pointer.clone();
         let cursor = self.cursor;
         #[allow(
@@ -664,10 +625,15 @@ impl Render for Webview {
         )]
         let corners = px(radius as f32);
         let pass_through = self.pass_through;
-        div()
+        Stack::new(style)
             .when(!pass_through, |page| page.track_focus(&self.focus))
             .when(pass_through, |page| {
-                page.child(div().absolute().size_0().track_focus(&self.focus))
+                page.child(
+                    Stack::block(style)
+                        .absolute()
+                        .size(Length::ZERO)
+                        .track_focus(&self.focus),
+                )
             })
             .when(drawn, |page| {
                 page.on_key_down(cx.listener(|view, event: &runtime::KeyDownEvent, _, cx| {
@@ -680,68 +646,66 @@ impl Render for Webview {
                 ))
             })
             .relative()
-            .flex()
-            .size_full()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
-            .bg(background)
-            .rounded(corners)
-            .overflow_hidden()
+            .fill()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .background(background)
+            .radius(Radius::px(f32::from(corners)))
+            .clip(true)
             .children(
                 self.snapshot
                     .clone()
-                    .filter(|_| self.presentation.show_snapshot(failed))
-                    .map(|image| img(image).absolute().size_full().rounded(corners)),
+                    .filter(|_| drawn || self.presentation.show_snapshot(failed))
+                    .map(|image| {
+                        muxy_ui::Image::snapshot(style, image, Radius::px(f32::from(corners)))
+                    }),
             )
             .children(
                 self.error
                     .clone()
-                    .map(|error| div().p(self.metrics.scaled(20.0)).child(error)),
+                    .map(|error| Stack::block(style).padding(Space::S8).child(error)),
             )
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        native.sync(
-                            bounds,
-                            window.content_mask().bounds,
-                            background,
-                            radius,
-                            window.scale_factor(),
-                        );
-                        native.set_visible(visible);
-                        (drawn && visible).then(|| {
-                            let hitbox = window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal);
-                            (native, hitbox)
-                        })
-                    },
-                    move |bounds, page, window, _| {
-                        if let Some((native, hitbox)) = page {
-                            pointer.forward(
-                                move |event| native.pointer(event),
-                                bounds,
-                                hitbox,
-                                cursor,
-                                window,
-                            );
-                        }
-                    },
+            .child(pointer.surface(
+                style,
+                drawn && visible,
+                cursor,
+                move |bounds, clip, scale| {
+                    native.sync(bounds, clip, background.into(), radius, scale);
+                    native.set_visible(visible);
+                },
+                self.native.clone().into(),
+            ))
+            .children(self.menu.as_ref().map(|menu| {
+                menu.popup(
+                    style,
+                    "page-options",
+                    option_id,
+                    cx.listener(|view, choice, _, cx| view.choose(*choice, cx)),
                 )
-                .absolute()
-                .size_full(),
-            )
-            .children(
-                self.menu
-                    .as_ref()
-                    .map(|menu| self.option_menu(menu, cx).into_any_element()),
-            )
+                .into_any_element()
+            }))
     }
 }
 
-fn page_background(theme: &Theme, transparent: bool) -> gpui::Rgba {
+pub(super) fn option_id(
+    index: usize,
+    option: &muxy_ui::webview::MenuOption,
+) -> (&'static str, usize) {
+    (
+        if option.heading {
+            "page-option-heading"
+        } else {
+            "page-option"
+        },
+        index,
+    )
+}
+
+fn page_background(theme: &Theme, transparent: bool) -> Color {
     if transparent {
-        gpui::Rgba::default()
+        muxy_ui::color::transparent_black()
     } else {
-        theme.bg.into()
+        theme.bg
     }
 }
 
@@ -762,50 +726,39 @@ fn bridge_script(
 }
 
 fn theme_snapshot(theme: &Theme, metrics: Metrics) -> Value {
-    let color = |color: Color| -> String {
-        let rgba: gpui::Rgba = color.into();
-        let hex = u32::from(rgba);
-        if rgba.a >= 0.999 {
-            format!("#{:06x}", hex >> 8)
-        } else {
-            format!("#{hex:08x}")
-        }
-    };
+    let color = muxy_ui::color::css_hex;
+    let [r, g, b, _] = muxy_ui::color::channels(theme.bg);
     json!({
         "background": color(theme.bg), "foreground": color(theme.fg), "foregroundMuted": color(theme.fg_muted),
         "surface": color(theme.surface), "surfaceSolid": color(theme.raised()), "border": color(theme.border),
         "hover": color(theme.hover), "accent": color(theme.accent), "accentForeground": color(theme.accent_foreground),
         "accentSoft": color(theme.accent_soft), "diffAdd": color(theme.diff_add), "diffRemove": color(theme.diff_remove),
-        "diffHunk": color(theme.diff_hunk), "colorScheme": if gpui::Rgba::from(theme.bg).r + gpui::Rgba::from(theme.bg).g + gpui::Rgba::from(theme.bg).b < 1.5 { "dark" } else { "light" },
+        "diffHunk": color(theme.diff_hunk), "colorScheme": if r + g + b < 1.5 { "dark" } else { "light" },
         "topbarHeight": format!("{}px", f32::from(metrics.title_bar_height()).round())
     })
 }
 
-pub(crate) fn placeholder(
-    owner: &str,
-    kind: &str,
-    theme: &Theme,
-    metrics: Metrics,
-) -> runtime::AnyElement {
-    v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap(metrics.scaled(8.0))
+pub(crate) fn placeholder(owner: &str, kind: &str, style: &muxy_ui::Style) -> runtime::AnyElement {
+    Stack::new(style)
+        .direction(Direction::Column)
+        .fill()
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S4)
         .child(muxy_ui::components::IconGlyph::new(
             Icon::Puzzle,
-            metrics.scaled(32.0),
-            theme.fg,
+            style.metrics.scaled(32.0),
+            style.theme.fg,
         ))
         .child(
-            div()
-                .text_size(metrics.font_headline())
+            Stack::block(style)
+                .text_style(TextStyle::HEADLINE)
                 .child(tr!("Extension %@ is not loaded", owner)),
         )
         .child(
-            div()
-                .text_color(theme.fg_muted)
-                .text_size(metrics.font_body())
+            Stack::block(style)
+                .text_paint(Paint::FgMuted)
+                .text_style(TextStyle::BODY)
                 .child(tr!("Tab type: %@", kind)),
         )
         .into_any_element()

@@ -23,6 +23,14 @@ impl OnPress for Stateful<Div> {
     }
 }
 
+pub fn press<T: 'static>(
+    cx: &gpui::Context<T>,
+    action: impl Fn(&mut T, &mut Window, &mut gpui::Context<T>) + 'static,
+) -> impl FnMut(Option<&crate::runtime::ActionData>, &mut Window, &mut App) + 'static {
+    let press = cx.listener(move |model, (): &(), window, cx| action(model, window, cx));
+    move |_, window, cx| press(&(), window, cx)
+}
+
 pub fn action(
     style: &crate::Style,
     id: impl Into<ElementId>,

@@ -275,17 +275,7 @@ impl AppModel {
             .filter(|id| !wanted.contains(id))
             .collect();
         for id in gone {
-            #[cfg(target_os = "macos")]
-            self.tab_windows.drags.remove(&id);
-            if let Some(handle) = self.tab_windows.open.remove(&id) {
-                if self.tab_windows.key == Some(id) {
-                    self.tab_windows.key = None;
-                }
-                self.tab_windows.focus.remove(&id);
-                self.tab_windows.titles.remove(&id);
-                let window = handle.window_id();
-                self.move_drag.zones.forget_window(window);
-                self.layout_drag.geometry.clear(window);
+            if let Some(handle) = self.forget_tab_window(id, cx) {
                 cx.defer(move |cx| {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 });
@@ -408,9 +398,14 @@ impl AppModel {
                 self.reload_configuration(cx);
             }
             self.acknowledge_focused_activity(cx);
-        } else if self.tab_windows.key == Some(id) {
-            self.tab_windows.key = None;
-            self.cancel_tab_and_layout_drags(cx);
+        } else {
+            if let Some(handle) = self.tab_windows.handle(id) {
+                self.finish_split_resize(handle.window_id(), cx);
+            }
+            if self.tab_windows.key == Some(id) {
+                self.tab_windows.key = None;
+                self.cancel_tab_and_layout_drags(cx);
+            }
         }
         if let Some(pane) = self
             .state
@@ -449,20 +444,29 @@ impl AppModel {
     }
 
     pub(crate) fn tab_window_closed(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
+        if self.forget_tab_window(id, cx).is_some() {
+            cx.notify();
+        }
+    }
+
+    fn forget_tab_window(
+        &mut self,
+        id: TabWindowId,
+        cx: &mut Context<Self>,
+    ) -> Option<WindowHandle<TabWindowView>> {
         #[cfg(target_os = "macos")]
         self.tab_windows.drags.remove(&id);
-        let Some(handle) = self.tab_windows.open.remove(&id) else {
-            return;
-        };
+        let handle = self.tab_windows.open.remove(&id)?;
         self.tab_windows.titles.remove(&id);
         self.tab_windows.focus.remove(&id);
         if self.tab_windows.key == Some(id) {
             self.tab_windows.key = None;
         }
         let window = handle.window_id();
+        self.finish_split_resize(window, cx);
         self.move_drag.zones.forget_window(window);
         self.layout_drag.geometry.clear(window);
-        cx.notify();
+        Some(handle)
     }
 
     #[cfg_attr(

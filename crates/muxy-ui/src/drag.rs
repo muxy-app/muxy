@@ -2,8 +2,8 @@ use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
 use gpui::{
-    App, DispatchPhase, GlobalElementId, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, Styled, Window, canvas,
+    App, DispatchPhase, GlobalElementId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    Pixels, Point, Window, WindowId,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -115,71 +115,86 @@ pub(crate) fn capture_drag(
     window: &mut Window,
     on_pointer: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
 ) {
-    let on_pointer = Rc::new(on_pointer);
-    let on_press = on_pointer.clone();
-    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-        if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-            on_press(Pointer::Lost, window, cx);
-        }
-    });
-    track_drag(window, move |pointer, window, cx| {
+    let capture = Capture(Rc::new(move |pointer, window, cx| {
         on_pointer(pointer, window, cx) && matches!(pointer, Pointer::Moved(_))
-    });
+    }));
+    capture.cancel(window, false);
+    capture.consume(window);
 }
 
-pub fn track_drag(
-    window: &mut Window,
-    on_pointer: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
-) {
-    let on_pointer = Rc::new(on_pointer);
-    let on_move = on_pointer.clone();
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-        if phase != DispatchPhase::Capture {
-            return;
-        }
-        let pointer = match event.pressed_button {
-            Some(MouseButton::Left) => Pointer::Moved(event.position),
-            None => Pointer::Lost,
-            Some(_) => return,
-        };
-        if on_move(pointer, window, cx) {
-            cx.stop_propagation();
-        }
-    });
-    window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-        if phase == DispatchPhase::Capture
-            && event.button == MouseButton::Left
-            && on_pointer(Pointer::Released(event.position), window, cx)
-        {
-            cx.stop_propagation();
-        }
-    });
-}
+type PointerHandler = dyn Fn(Pointer, &mut Window, &mut App) -> bool;
 
-pub fn drag_tracker(
-    on_pointer: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| track_drag(window, on_pointer),
-    )
-    .absolute()
-    .size_full()
+pub(crate) struct Capture(Rc<PointerHandler>);
+
+impl Capture {
+    pub(crate) fn move_drag(
+        active: impl Fn(WindowId, &App) -> bool + 'static,
+        handler: impl Fn(Pointer, &mut Window, &mut App) -> bool + 'static,
+    ) -> Self {
+        Self(Rc::new(move |pointer, window, cx| {
+            active(window.window_handle().window_id(), cx) && handler(pointer, window, cx)
+        }))
+    }
+
+    pub(crate) fn cancel(&self, window: &mut Window, any_press: bool) {
+        let press = self.0.clone();
+        window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && (any_press || event.button == MouseButton::Left) {
+                press(Pointer::Lost, window, cx);
+            }
+        });
+        let lost = self.0.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture && event.pressed_button.is_none() {
+                lost(Pointer::Lost, window, cx);
+            }
+        });
+    }
+
+    pub(crate) fn consume(self, window: &mut Window) {
+        let movement = self.0.clone();
+        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture
+                && event.pressed_button == Some(MouseButton::Left)
+                && movement(Pointer::Moved(event.position), window, cx)
+            {
+                cx.stop_propagation();
+            }
+        });
+        let release = self.0;
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+            if phase == DispatchPhase::Capture
+                && event.button == MouseButton::Left
+                && release(Pointer::Released(event.position), window, cx)
+            {
+                cx.stop_propagation();
+            }
+        });
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::{Context, Modifiers, Render, TestAppContext, point, px};
+    use gpui::{Context, IntoElement, Modifiers, Render, TestAppContext, point, px};
 
     struct Tracker(Vec<Pointer>);
 
     impl Render for Tracker {
         fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-            drag_tracker(cx.processor(|tracker, pointer, _, _| {
+            let track = cx.processor(|tracker, pointer, _, _| {
                 tracker.0.push(pointer);
                 false
-            }))
+            });
+            let style = crate::Style::new(
+                Rc::new(crate::theme::Theme::from_scheme(
+                    &crate::theme::ColorScheme::default(),
+                )),
+                crate::theme::Metrics::new(1.0),
+            );
+            crate::Stack::block(&style)
+                .fill()
+                .move_drag(|_, _| true, track)
         }
     }
 

@@ -1,13 +1,10 @@
+use muxy_ui::PressInfo;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use gpui::{DispatchPhase, MouseDownEvent, Styled, canvas};
 use muxy_app_core::{Layout, PaneId, ProjectId, TabId};
-use muxy_ui::drag::{Pointer, track_drag};
-use muxy_ui::runtime::{
-    self, AnyElement, Bounds, Context, IntoElement, MouseButton, Pixels, Point, Window, WindowId,
-    px,
-};
+use muxy_ui::drag::Pointer;
+use muxy_ui::runtime::{self, Bounds, Context, MouseButton, Pixels, Point, Window, WindowId, px};
 
 mod target;
 pub(crate) use target::{DropTarget, target_at};
@@ -26,28 +23,17 @@ pub(crate) struct LayoutDragState {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TabGeometry(Rc<RefCell<Vec<Placement>>>);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Placement {
-    pub(crate) window: WindowId,
-    pub(crate) tab: TabId,
-    pub(crate) bounds: Bounds<Pixels>,
-    pub(crate) scale: f32,
-}
+pub(crate) type Placement = muxy_ui::TabPlacement<TabId>;
 
 impl TabGeometry {
     pub(crate) fn clear(&self, window: WindowId) {
         self.0.borrow_mut().retain(|entry| entry.window != window);
     }
 
-    pub(crate) fn set(&self, window: WindowId, tab: TabId, bounds: Bounds<Pixels>, scale: f32) {
+    pub(super) fn set(&self, placement: Placement) {
         let mut entries = self.0.borrow_mut();
-        entries.retain(|entry| entry.tab != tab);
-        entries.push(Placement {
-            window,
-            tab,
-            bounds,
-            scale,
-        });
+        entries.retain(|entry| entry.tab != placement.tab);
+        entries.push(placement);
     }
 
     pub(crate) fn get(&self, tab: TabId) -> Option<(Bounds<Pixels>, f32)> {
@@ -100,6 +86,10 @@ pub(crate) struct Preview {
 }
 
 impl LayoutDragState {
+    pub(in crate::views) fn source(&self) -> Option<WindowId> {
+        self.pane.as_ref().map(|drag| drag.window)
+    }
+
     pub(crate) fn active(&self) -> bool {
         self.pane.as_ref().is_some_and(|drag| drag.active)
     }
@@ -226,9 +216,9 @@ impl AppModel {
         }
     }
 
-    fn begin_pane_drag(
+    pub(in crate::views) fn begin_pane_drag(
         &mut self,
-        event: &MouseDownEvent,
+        event: &PressInfo,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -269,7 +259,7 @@ impl AppModel {
     pub(crate) fn begin_pane_handle_drag(
         &mut self,
         pane: PaneId,
-        event: &MouseDownEvent,
+        event: &PressInfo,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -416,7 +406,7 @@ impl AppModel {
         self.hold_move(Moving::Pane(pane), window, position, local, cx);
     }
 
-    fn pane_pointer(
+    pub(in crate::views) fn pane_pointer(
         &mut self,
         pointer: Pointer,
         window: &mut Window,
@@ -485,23 +475,4 @@ impl AppModel {
             self.apply_layout_drop(preview.intent, cx);
         }
     }
-}
-
-pub(crate) fn track_pointer(cx: &Context<AppModel>) -> AnyElement {
-    let on_down = cx.listener(AppModel::begin_pane_drag);
-    let on_pointer = cx.processor(AppModel::pane_pointer);
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                if phase == DispatchPhase::Capture {
-                    on_down(event, window, cx);
-                }
-            });
-            track_drag(window, on_pointer);
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
 }

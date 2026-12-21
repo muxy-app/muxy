@@ -1,4 +1,3 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::panel::{
     PanelAction, PanelChrome, PanelControl, PanelFrame, PanelId, PanelMode, PanelPosition,
@@ -7,6 +6,7 @@ use muxy_ui::panel::{
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Window, px,
 };
+use muxy_ui::{Direction, Length, Stack};
 
 use crate::model::AppModel;
 
@@ -39,7 +39,7 @@ impl AppModel {
             let style = PanelStyle::new(self.theme.clone(), self.metrics);
             let chrome = self
                 .webview_panel_chrome(id, cx)
-                .map_or_else(|| div().into_any_element(), IntoElement::into_any_element);
+                .map_or_else(muxy_ui::empty, IntoElement::into_any_element);
             let resize_id = id.clone();
             let model = cx.weak_entity();
             let frame = PanelFrame::new(
@@ -64,20 +64,19 @@ impl AppModel {
                 Some(panel.surface.view.entity_id()),
                 panel.placement.position.resize_cursor(),
             ));
-            let body = div()
+            let body = Stack::new(&self.style())
                 .relative()
-                .flex()
-                .size_full()
-                .min_w_0()
-                .min_h_0()
-                .when(!right, Styled::flex_col)
+                .fill()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
+                .when(!right, |row| row.direction(Direction::Column))
                 .child(
-                    div()
+                    Stack::block(&self.style())
                         .relative()
-                        .flex_1()
-                        .min_w_0()
-                        .min_h_0()
-                        .overflow_hidden()
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .min_height(Length::ZERO)
+                        .clip(true)
                         .child(content),
                 );
             content = if pinned {
@@ -85,19 +84,19 @@ impl AppModel {
             } else {
                 let close_id = id.clone();
                 body.child(
-                    div()
+                    Stack::block(&self.style())
                         .id(runtime::SharedString::from(format!(
                             "floating-{}",
                             id.as_str()
                         )))
                         .absolute()
-                        .right_0()
-                        .bottom_0()
-                        .max_w_full()
-                        .max_h_full()
-                        .when(right, |view| view.top_0().w(extent))
-                        .when(!right, |view| view.left_0().h(extent))
-                        .on_mouse_down_out(cx.listener(move |model, _, _, cx| {
+                        .right(Length::ZERO)
+                        .bottom(Length::ZERO)
+                        .max_width(Length::FULL)
+                        .max_height(Length::FULL)
+                        .when(right, |view| view.top(Length::ZERO).width(extent))
+                        .when(!right, |view| view.left(Length::ZERO).height(extent))
+                        .on_press_outside(cx.listener(move |model, _, _, cx| {
                             if model.overlay.is_none() {
                                 model.dismiss_webview_panel(&close_id, cx);
                             }
@@ -130,17 +129,17 @@ impl AppModel {
         };
         let model = cx.weak_entity();
         let rect = |rect: &Rect| {
-            div()
+            Stack::block(&self.style())
                 .absolute()
-                .left(px(rect.x))
-                .top(px(rect.y))
-                .w(px(rect.width))
-                .h(px(rect.height))
+                .left(Length::px(rect.x))
+                .top(Length::px(rect.y))
+                .width(Length::px(rect.width))
+                .height(Length::px(rect.height))
         };
         let blockers = regions.unwrap_or_default().iter().map(|region| {
             rect(region)
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .occlude(true)
+                .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .into_any_element()
         });
         let drags = panel
@@ -156,8 +155,8 @@ impl AppModel {
                         "{}-drag-{index}",
                         id.as_str()
                     )))
-                    .occlude()
-                    .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                    .occlude(true)
+                    .on_press(MouseButton::Left, move |event, window, cx| {
                         let _ = model.update(cx, |model, cx| {
                             model.begin_floating_drag(&id, None, event.position, window, cx);
                         });
@@ -167,13 +166,13 @@ impl AppModel {
                     .child(self.webview_grip(Some(entity), runtime::CursorStyle::Arrow))
                     .into_any_element()
             });
-        let header = header.map(|chrome| Self::detached_header(id, panel.movable, chrome, cx));
-        let content = div()
+        let header = header.map(|chrome| self.detached_header(id, panel.movable, chrome, cx));
+        let content = Stack::block(&self.style())
             .relative()
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .overflow_hidden()
+            .flexible()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .clip(true)
             .children(blockers)
             .child(panel.surface.view.clone())
             .children(drags);
@@ -253,6 +252,7 @@ impl AppModel {
     }
 
     fn detached_header(
+        &self,
         id: &PanelId,
         movable: bool,
         chrome: PanelChrome,
@@ -260,11 +260,11 @@ impl AppModel {
     ) -> AnyElement {
         let id = id.clone();
         let model = cx.weak_entity();
-        div()
-            .flex_none()
-            .occlude()
+        Stack::block(&self.style())
+            .fixed()
+            .occlude(true)
             .when(movable, |header| {
-                header.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                header.on_press(MouseButton::Left, move |event, window, cx| {
                     let _ = model.update(cx, |model, cx| {
                         model.begin_floating_drag(&id, None, event.position, window, cx);
                     });

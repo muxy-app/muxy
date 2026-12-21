@@ -642,6 +642,7 @@ impl AppModel {
         } else {
             self.cancel_titlebar_drag(cx);
             self.finish_sidebar_resize(cx);
+            self.finish_split_resize(self.window.window_id(), cx);
         }
         if let Some(pane) = self.active_pane().and_then(|id| self.terminal(&id)) {
             pane.view.update(cx, |pane, cx| {
@@ -678,6 +679,7 @@ impl AppModel {
             #[cfg(not(test))]
             crate::ai::terminate_all();
             model.menu_bar.remove();
+            model.split_resize.end();
             model.save(cx);
             model.flush_composer(cx)
         });

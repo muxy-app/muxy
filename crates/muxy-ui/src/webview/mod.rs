@@ -1,3 +1,5 @@
+mod input;
+pub use input::{NativeSurface, PointerState};
 pub mod assets;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;

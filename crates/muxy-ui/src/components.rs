@@ -60,16 +60,16 @@ pub(crate) fn activate(
 #[must_use]
 pub struct IconGlyph {
     icon: Icon,
-    size: Pixels,
+    size: gpui::Length,
     color: Hsla,
     hover: Option<(SharedString, Hsla)>,
 }
 
 impl IconGlyph {
-    pub fn new(icon: Icon, size: Pixels, color: Hsla) -> Self {
+    pub fn new(icon: Icon, size: impl Into<gpui::Length>, color: Hsla) -> Self {
         Self {
             icon,
-            size,
+            size: size.into(),
             color,
             hover: None,
         }
@@ -91,12 +91,12 @@ impl RenderOnce for IconGlyph {
                 .flex_none()
                 .size(self.size)
                 .child(
-                    svg_layer(self.icon, self.size, self.color)
+                    svg_layer(self.icon, gpui::relative(1.).into(), self.color)
                         .absolute()
                         .group_hover(group.clone(), |style| style.opacity(0.0)),
                 )
                 .child(
-                    svg_layer(self.icon, self.size, hover_color)
+                    svg_layer(self.icon, gpui::relative(1.).into(), hover_color)
                         .absolute()
                         .opacity(0.0)
                         .group_hover(group, |style| style.opacity(1.0)),
@@ -106,11 +106,11 @@ impl RenderOnce for IconGlyph {
     }
 }
 
-fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
+fn svg_layer(icon: Icon, size: gpui::Length, color: Hsla) -> gpui::Div {
     div().flex_none().size(size).child(
         gpui::svg()
             .path(icon.path())
-            .size(size)
+            .size_full()
             .flex_none()
             .text_color(color),
     )
@@ -118,15 +118,15 @@ fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
 
 #[derive(IntoElement)]
 #[must_use]
-pub struct IconButton {
+pub struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
     id: ElementId,
     name: SharedString,
     accessible_name: Option<SharedString>,
     accessibility_id: Option<SharedString>,
     expanded: Option<bool>,
     icon: Icon,
-    glyph_size: Pixels,
-    box_size: Pixels,
+    glyph_size: S,
+    box_size: S,
     color: Hsla,
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
@@ -135,13 +135,13 @@ pub struct IconButton {
     on_click: Option<ClickHandler>,
 }
 
-impl IconButton {
+impl<S: Into<gpui::Length> + 'static> IconButton<S> {
     pub fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         icon: Icon,
-        glyph_size: Pixels,
-        box_size: Pixels,
+        glyph_size: S,
+        box_size: S,
         color: Hsla,
         hover_color: Hsla,
     ) -> Self {
@@ -215,7 +215,7 @@ impl IconButton {
             .group(group.clone())
             .flex_none()
             .justify_center()
-            .size(self.box_size)
+            .size(self.box_size.into())
             .cursor_pointer()
             .child(
                 IconGlyph::new(self.icon, self.glyph_size, self.color)
@@ -243,7 +243,7 @@ impl IconButton {
     }
 }
 
-impl RenderOnce for IconButton {
+impl<S: Into<gpui::Length> + 'static> RenderOnce for IconButton<S> {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         self.into_button()
     }
@@ -484,7 +484,7 @@ impl RenderOnce for TemplateGlyph {
 
 fn symbol_layer(symbol: &SharedString, size: Pixels, color: Hsla, scale: f32) -> Option<gpui::Div> {
     if let Some(icon) = Icon::from_symbol(symbol) {
-        return Some(svg_layer(icon, size, color));
+        return Some(svg_layer(icon, size.into(), color));
     }
     native_symbol_layer(symbol, size, color, scale)
 }
@@ -521,7 +521,7 @@ pub fn draws_symbol(symbol: &str) -> bool {
     Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
-impl std::fmt::Debug for IconButton {
+impl<S: Into<gpui::Length> + std::fmt::Debug + 'static> std::fmt::Debug for IconButton<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("IconButton")
             .field("id", &self.id)

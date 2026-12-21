@@ -39,6 +39,30 @@ impl std::fmt::Debug for DrawingContext<'_> {
 }
 
 impl DrawingContext<'_> {
+    pub fn request_animation_frame(&self) {
+        self.window.request_animation_frame();
+    }
+
+    pub fn outline(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        radius: Pixels,
+        width: crate::BorderWidth,
+        dashed: bool,
+        paint: impl Into<Paint>,
+    ) {
+        let border = if dashed {
+            gpui::BorderStyle::Dashed
+        } else {
+            gpui::BorderStyle::Solid
+        };
+        self.window.paint_quad(
+            gpui::outline(bounds, self.style.paint(paint), border)
+                .border_widths(self.style.border_width(width))
+                .corner_radii(radius),
+        );
+    }
+
     pub fn rect(&mut self, bounds: Bounds<Pixels>, radius: Pixels, paint: impl Into<Paint>) {
         self.window
             .paint_quad(fill(bounds, self.style.paint(paint)).corner_radii(radius));

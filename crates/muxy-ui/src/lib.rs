@@ -1,4 +1,5 @@
 pub mod accessibility;
+pub mod activity;
 #[cfg(target_os = "macos")]
 pub mod app_icon;
 #[cfg(target_os = "macos")]
@@ -51,6 +52,8 @@ pub mod shortcuts;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod spinner;
+mod split;
+pub use split::{SplitAxis, SplitPane};
 mod stack;
 mod style;
 mod sync;
@@ -99,10 +102,10 @@ pub use identity::AppIdentity;
 pub use region::{KeystrokeRecorder, ListOffset, VirtualListState};
 pub use runtime::{Color, CursorStyle as Cursor, FontWeight, TextAlign};
 pub use stack::{
-    Align, Anchor, AnchorPosition, Anchored, Bitmap, CachedRegion, ClickInfo, Direction, Drawing,
-    Grid, Identified, Image, ImageFit, Justify, Layer, LiveRegion, Measure, PanState, Plain,
-    PressInfo, Responsive, Scroll, ScrollAxis, ScrollInfo, ScrollState, Spacer, Span, Stack,
-    StackState, StateStyle, Text, VirtualList,
+    Align, Anchor, AnchorPosition, Anchored, Bitmap, CachedRegion, ClickInfo, Corner, Direction,
+    Drawing, EdgeEvent, Grid, Identified, Image, ImageFit, Justify, Layer, LiveRegion, Measure,
+    PanState, Plain, PressInfo, Responsive, Scroll, ScrollAxis, ScrollInfo, ScrollState,
+    SidebarEdge, Spacer, Span, Stack, StackState, StateStyle, TabPlacement, Text, VirtualList,
 };
 pub use style::{BorderWidth, FontFamily, Length, Paint, Radius, Sides, Space, Style, TextStyle};
 pub use theme::Elevation;

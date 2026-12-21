@@ -8,7 +8,7 @@ use muxy_ui::runtime::{
 
 use super::*;
 use crate::model::sidebar_peek::{DWELL, GRACE, SLIDE};
-use crate::views::workspace::ToggleSidebar;
+use crate::views::workspace::{ToggleSidebar, ToggleStatusBar};
 
 const EDGE: Point<Pixels> = point(px(15.0), px(400.0));
 const AWAY: Point<Pixels> = point(px(800.0), px(400.0));
@@ -330,6 +330,137 @@ fn toggle_sidebar_shows_and_hides_the_island_without_ending_auto_hide(cx: &mut T
 }
 
 #[gpui::test]
+fn entering_a_keyboard_opened_sidebar_from_within_reach_restores_auto_hide(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx) = open(FLOATING, cx);
+    hover(cx, INSIDE);
+    cx.dispatch_action(ToggleSidebar);
+    wait(cx, SLIDE);
+    assert!(peeking(&view, cx));
+    hover(cx, point(px(70.), INSIDE.y));
+    hover(cx, AWAY);
+    wait(cx, GRACE / 2);
+    assert!(view.read_with(cx, |model, _| model.sidebar_peek_open()));
+    wait(cx, GRACE / 2 + SLIDE);
+    assert!(!peeking(&view, cx));
+}
+
+#[gpui::test]
+fn an_edge_move_after_keyboard_dismissal_starts_a_fresh_dwell(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    cx.dispatch_action(crate::views::workspace::ToggleCommandPalette);
+    wait(cx, DWELL);
+    assert!(view.read_with(cx, |model, _| model.coverage().modal()));
+    hover(cx, EDGE);
+    wait(cx, DWELL + SLIDE);
+    assert!(!peeking(&view, cx));
+    cx.simulate_keystrokes("escape");
+    wait(cx, DWELL + SLIDE);
+    assert!(!view.read_with(cx, |model, _| model.coverage().modal()));
+    assert!(!peeking(&view, cx));
+    hover(cx, EDGE + point(px(1.), px(0.)));
+    wait(cx, DWELL / 2);
+    assert!(!peeking(&view, cx));
+    wait(cx, DWELL / 2 + SLIDE);
+    assert!(peeking(&view, cx));
+    hover(cx, AWAY);
+    wait(cx, GRACE + SLIDE);
+    assert!(!peeking(&view, cx));
+}
+
+#[gpui::test]
+fn edge_dwell_uses_the_current_modal_before_redraw(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    hover(cx, AWAY);
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| model.toggle_command_palette(window, cx));
+        assert!(view.read(cx).coverage().modal());
+        window.simulate_mouse_move(EDGE, cx);
+    });
+    wait(cx, DWELL + SLIDE);
+    assert!(!peeking(&view, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| model.toggle_command_palette(window, cx));
+        assert!(!view.read(cx).coverage().modal());
+        window.simulate_mouse_move(EDGE + point(px(1.), px(0.)), cx);
+    });
+    wait(cx, DWELL / 2);
+    assert!(!peeking(&view, cx));
+    wait(cx, DWELL / 2 + SLIDE);
+    assert!(peeking(&view, cx));
+}
+
+#[gpui::test]
+fn moving_along_the_edge_after_explicit_dismissal_restarts_dwell(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    hover(cx, EDGE);
+    wait(cx, DWELL + SLIDE);
+    assert!(peeking(&view, cx));
+    cx.dispatch_action(ToggleSidebar);
+    wait(cx, SLIDE * 2);
+    assert!(!peeking(&view, cx));
+    hover(cx, point(EDGE.x, px(200.)));
+    wait(cx, DWELL / 2);
+    assert!(!peeking(&view, cx));
+    wait(cx, DWELL / 2 + SLIDE);
+    assert!(peeking(&view, cx));
+}
+
+#[gpui::test]
+fn leaving_after_hiding_the_status_bar_during_grace_closes_the_island(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    hover(cx, EDGE);
+    wait(cx, DWELL + SLIDE);
+    assert!(peeking(&view, cx));
+    let status = cx.update(|window, cx| {
+        let model = view.read(cx);
+        assert!(model.appearance.status_bar_visible);
+        let width = px(model.sidebar_natural_width()) + model.metrics.spacing4() * 2.;
+        point(
+            window.pixel_snap(width) - px(1.),
+            window.viewport_size().height - model.metrics.status_bar_height() / 2.,
+        )
+    });
+    hover(cx, status);
+    wait(cx, GRACE / 2);
+    cx.dispatch_action(ToggleStatusBar);
+    wait(cx, GRACE + SLIDE);
+    assert!(view.read_with(cx, |model, _| {
+        !model.appearance.status_bar_visible && model.sidebar_peek_open()
+    }));
+    hover(cx, point(AWAY.x, status.y));
+    wait(cx, GRACE / 2);
+    assert!(view.read_with(cx, |model, _| model.sidebar_peek_open()));
+    wait(cx, GRACE / 2 + SLIDE);
+    assert!(!peeking(&view, cx));
+}
+
+#[gpui::test]
+fn leaving_at_the_snapped_reach_boundary_dismisses_the_island(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    cx.simulate_scale_factor_change(1.);
+    view.update(cx, |model, cx| {
+        model.appearance.interface_size = muxy_app_core::settings::InterfaceSize::Large;
+        model.refresh_theme(cx);
+    });
+    wait(cx, DWELL);
+    hover(cx, EDGE);
+    wait(cx, DWELL + SLIDE);
+    assert!(view.read_with(cx, |model, _| model.sidebar_peek_open()));
+    let width = view.read_with(cx, |model, _| {
+        px(model.sidebar_natural_width()) + model.metrics.spacing4() * 2.
+    });
+    let boundary = cx.update(|window, _| window.pixel_snap(width));
+    hover(cx, point(boundary - px(1.), EDGE.y));
+    wait(cx, GRACE + SLIDE);
+    assert!(peeking(&view, cx));
+    hover(cx, point(boundary, EDGE.y));
+    wait(cx, GRACE + SLIDE);
+    assert!(!peeking(&view, cx));
+}
+
+#[gpui::test]
 fn clicking_the_content_hides_an_island_opened_with_toggle_sidebar(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     hover(cx, AWAY);
@@ -443,4 +574,46 @@ fn hiding_with_toggle_sidebar_is_not_undone_by_a_small_move(cx: &mut TestAppCont
     hover(cx, point(INSIDE.x + px(40.0), INSIDE.y));
     wait(cx, SLIDE * 2);
     assert!(!peeking(&view, cx));
+}
+
+#[gpui::test]
+fn shell_drag_dwell_reveals_project_drop_targets_during_a_pane_grab(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    let left = state.open_terminal_tab(project).expect("left");
+    let right = state.open_terminal_tab(project).expect("right");
+    let pane = state.window().active_pane.expect("right pane");
+    state
+        .split_tab(right, left, Direction::Right)
+        .expect("groups");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = open_boot(boot, FLOATING, cx);
+    let from = view.read_with(cx, |model, _| {
+        model
+            .layout_drag
+            .geometry
+            .get(right)
+            .expect("right group")
+            .0
+            .center()
+    });
+    cx.simulate_mouse_down(
+        from,
+        MouseButton::Left,
+        Modifiers {
+            platform: true,
+            ..Default::default()
+        },
+    );
+    cx.run_until_parked();
+    cx.simulate_mouse_move(EDGE, MouseButton::Left, Modifiers::none());
+    wait(cx, DWELL + SLIDE);
+    view.read_with(cx, |model, _| {
+        assert_eq!(
+            model.move_drag.lifted(),
+            Some(crate::views::move_drag::Moving::Pane(pane))
+        );
+        assert!(model.sidebar_peek_open());
+    });
+    cx.simulate_keystrokes("escape");
 }

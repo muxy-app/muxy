@@ -1,12 +1,15 @@
-use gpui::{InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, actions, div};
 use muxy_core::shortcuts::{ShortcutId, ShortcutSettings};
 use muxy_ui::accessibility;
-use muxy_ui::components::{IconGlyph, h_flex, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Role, Window, px, relative,
+    self, App, Context, FluentBuilder, FontWeight, IntoElement, Render, Role, Window, px,
 };
 use muxy_ui::shortcuts::{self, Binding};
+use muxy_ui::{
+    Align, BorderWidth, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Radius,
+    Sides, Space, Stack, TextStyle,
+};
 
 use super::{overlays, sidebar, status_bar, tab_strip, titlebar};
 use crate::l10n::tr;
@@ -17,7 +20,7 @@ use crate::shortcuts::Registry;
 
 pub(crate) mod commands;
 
-actions!(
+gpui::actions!(
     muxy,
     [
         OpenSettings,
@@ -297,8 +300,8 @@ impl AppModel {
     }
 }
 
-pub(crate) fn action_handlers(cx: &mut Context<AppModel>) -> gpui::Div {
-    commands::action_handlers(cx)
+pub(crate) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>) -> Stack {
+    commands::action_handlers(style, cx)
         .key_context(crate::shortcuts::WORKSPACE)
         .on_modifiers_changed(cx.listener(
             |model, event: &runtime::ModifiersChangedEvent, _, cx| {
@@ -315,11 +318,11 @@ pub(crate) fn action_handlers(cx: &mut Context<AppModel>) -> gpui::Div {
                 model.run_custom_command(&action.id, cx);
             },
         ))
-        .on_mouse_down(
+        .on_press(
             runtime::MouseButton::Navigate(runtime::NavigationDirection::Back),
             cx.listener(|model, _, _, cx| model.navigate(false, cx)),
         )
-        .on_mouse_down(
+        .on_press(
             runtime::MouseButton::Navigate(runtime::NavigationDirection::Forward),
             cx.listener(|model, _, _, cx| model.navigate(true, cx)),
         )
@@ -480,7 +483,7 @@ impl AppModel {
         let (actions, actions_width) = titlebar::actions(self, window, cx);
         #[cfg(not(target_os = "macos"))]
         self.fit_sidebar_to_window(window, actions_width, cx);
-        let theme = &self.theme;
+
         let sidebar_width = self.sidebar_width();
         let header = if self
             .state
@@ -497,8 +500,9 @@ impl AppModel {
         let content = super::agent_sessions::panel_content(content, self, window, cx);
         let content = self.composer_content(content, window, cx);
         let content = super::rail::content(content, self, cx);
-        let workspace = action_handlers(cx)
-            .capture_any_mouse_down(cx.listener(|model, _, _, cx| {
+        let workspace = action_handlers(&self.style(), cx)
+            .when_some(self.split_resize.cursor(window), Stack::window_cursor)
+            .on_press_capture(cx.listener(|model, _, _, cx| {
                 model.enter_main_unless_overlay(cx);
             }))
             .capture_key_down(cx.listener(|model, event, window, cx| {
@@ -507,35 +511,41 @@ impl AppModel {
             }))
             .track_focus(&self.focus)
             .relative()
-            .flex()
-            .size_full()
-            .text_color(theme.fg)
-            .font_family(".SystemUIFont")
-            .line_height(relative(1.2))
+            .fill()
+            .text_paint(Paint::Fg)
+            .text_style(TextStyle::default().family(FontFamily::Ui))
+            .text_style(TextStyle::default().line_height(Length::relative(1.2)))
             .when(sidebar_width > 0.0, |body| {
                 body.child(self.cached_sidebar())
             })
             .child(
-                v_flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .min_h(px(0.0))
+                Stack::new(&self.style())
+                    .direction(Direction::Column)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .min_height(Length::ZERO)
                     .child(
-                        v_flex()
-                            .flex_none()
-                            .bg(theme.bg)
+                        Stack::new(&self.style())
+                            .direction(Direction::Column)
+                            .fixed()
+                            .background(Paint::Bg)
                             .map(|column| {
                                 titlebar::top_corners(column, window, sidebar_width <= 0.0, true)
                             })
                             .child(header)
-                            .child(div().h(px(1.0)).flex_none().bg(theme.border)),
+                            .child(
+                                Stack::block(&self.style())
+                                    .height(Length::px(1.0))
+                                    .fixed()
+                                    .background(Paint::Border),
+                            ),
                     )
                     .child(
-                        div()
-                            .debug_selector(|| "workspace-content".into())
-                            .flex_1()
-                            .min_h(px(0.0))
-                            .overflow_hidden()
+                        Stack::block(&self.style())
+                            .test_selector(|| "workspace-content".into())
+                            .flexible()
+                            .min_height(Length::ZERO)
+                            .clip(true)
                             .child(content),
                     )
                     .when(self.appearance.status_bar_visible, |column| {
@@ -548,33 +558,41 @@ impl AppModel {
                 body.child(sidebar::resize_handle(self, cx))
             })
             .when(self.sidebar_resize.is_some(), |body| {
-                body.child(div().absolute().inset_0().cursor_ew_resize().occlude())
+                body.child(
+                    Stack::block(&self.style())
+                        .absolute()
+                        .inset(Sides::ALL, Length::ZERO)
+                        .cursor(Cursor::ResizeLeftRight)
+                        .occlude(true),
+                )
             })
             .child(super::floating::layer(self, floats, window, cx))
             .children(sidebar::island(self, window, cx))
-            .child(super::splits::drag::track_pointer(cx))
-            .child(super::move_drag::overlay(self, window, cx))
+            .child(super::move_drag::pane_input(self, cx))
+            .children(super::move_drag::overlay(self, window, cx))
             .child(self.floating_composer(window, cx))
             .children(super::tips::toast(self, window, cx))
             .children(super::banners::render(self, window, cx))
             .when(
                 self.settings_picker_open() && self.overlay.is_none(),
                 |body| {
-                    body.children(
-                        self.settings_tab
-                            .as_ref()
-                            .map(|settings| titlebar::overlay(settings.overlay.clone(), window)),
-                    )
+                    body.children(self.settings_tab.as_ref().map(|settings| {
+                        titlebar::overlay(&self.style(), settings.overlay.clone(), window)
+                    }))
                 },
             )
             .when(self.tab_windows.overlay == Surface::Main, |body| {
-                body.child(titlebar::overlay(overlays::layer(self, window, cx), window))
+                body.child(titlebar::overlay(
+                    &self.style(),
+                    overlays::layer(self, window, cx),
+                    window,
+                ))
             })
             .child(self.apply_webview_regions(cx));
         #[cfg(target_os = "linux")]
         let workspace = titlebar::frame::render(
             workspace,
-            theme,
+            &self.style(),
             (sidebar_width > 0.0).then_some((px(sidebar_width), self.sidebar_background())),
             matches!(self.overlay, Some(overlays::Overlay::Onboarding))
                 .then_some(super::onboarding::BACKDROP_ALPHA),
@@ -584,40 +602,43 @@ impl AppModel {
     }
 }
 
-fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> gpui::Div {
+fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> Stack {
     let top = if sidebar_width >= titlebar::navigation_width(model) {
         0.0
     } else {
         f32::from(model.metrics.title_bar_height()) + 1.0
     };
-    div()
+    Stack::block(&model.style())
         .absolute()
-        .top(px(top))
-        .bottom_0()
-        .left(px(sidebar_width - 1.0))
-        .w(px(1.0))
-        .bg(model.theme.border)
+        .top(Length::px(top))
+        .bottom(Length::ZERO)
+        .left(Length::px(sidebar_width - 1.0))
+        .width(Length::px(1.0))
+        .background(Paint::Border)
 }
 
-fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: gpui::Div) -> runtime::AnyElement {
+fn group_titlebar(model: &AppModel, sidebar_width: f32, actions: Stack) -> runtime::AnyElement {
     let project = model.state.current_project();
-    titlebar::background("project-titlebar")
-        .flex()
-        .items_center()
-        .flex_none()
-        .h(model.metrics.scaled(32.0))
-        .pl(px((titlebar::navigation_width(model) - sidebar_width)
-            .max(0.0)
-            + f32::from(model.metrics.scaled(12.0))))
+    titlebar::background(&model.style(), "project-titlebar")
+        .align(Align::Center)
+        .fixed()
+        .height(Length::scaled(32.0))
+        .padding_on(
+            Sides::LEFT,
+            Space::px(
+                (titlebar::navigation_width(model) - sidebar_width).max(0.0)
+                    + f32::from(model.metrics.scaled(12.0)),
+            ),
+        )
         .child(
-            div()
-                .debug_selector(|| "project-title".into())
-                .flex_1()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .test_selector(|| "project-title".into())
+                .flexible()
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(model.metrics.scaled(12.0))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(model.theme.fg_muted)
+                .text_style(TextStyle::default().size(Length::scaled(12.0)))
+                .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                .text_paint(Paint::FgMuted)
                 .child(project.map_or_else(String::new, |project| project.name.clone())),
         )
         .child(actions)
@@ -672,29 +693,33 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
             )],
         ),
     };
-    v_flex()
-        .bg(theme.bg)
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap(m.spacing7())
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .background(Paint::Bg)
+        .fill()
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S7)
         .child(IconGlyph::new(Icon::Window, m.icon_xxl(), theme.fg_muted))
         .child(
-            div()
-                .text_size(m.font_headline())
-                .font_weight(FontWeight::SEMIBOLD)
+            Stack::block(&model.style())
+                .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
                 .child(accessibility::label("empty-title", title)),
         )
         .child(
-            div()
-                .max_w(m.scaled(360.0))
-                .text_center()
-                .text_size(m.font_body())
-                .text_color(theme.fg_muted)
+            Stack::block(&model.style())
+                .max_width(Length::scaled(360.0))
+                .text_style(TextStyle::BODY.align(muxy_ui::TextAlign::Center))
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label("empty-detail", detail)),
         )
         .when(!actions.is_empty(), |view| {
-            view.child(h_flex().gap(m.spacing4()).children(actions))
+            view.child(
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .gap(Space::S4)
+                    .children(actions),
+            )
         })
         .into_any_element()
 }
@@ -705,46 +730,44 @@ fn empty_button(
     shortcut: ShortcutId,
     primary: bool,
     model: &AppModel,
-    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
 ) -> runtime::AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
-    let button = h_flex()
+    let button = Stack::new(&model.style())
+        .align(Align::Center)
         .id(id)
         .role(Role::Button)
         .accessibility_id(id)
-        .aria_label(label.clone())
-        .debug_selector(move || id.into())
-        .gap(m.spacing4())
-        .px(m.spacing6())
-        .py(m.spacing3())
-        .rounded(m.radius_md())
-        .text_size(m.font_body())
-        .cursor_pointer();
+        .label(label.clone())
+        .test_selector(move || id.into())
+        .gap(Space::S4)
+        .padding_on(Sides::HORIZONTAL, Space::S6)
+        .padding_on(Sides::VERTICAL, Space::S3)
+        .radius(Radius::MD)
+        .text_style(TextStyle::BODY)
+        .cursor(Cursor::PointingHand);
     let button = if primary {
         button
-            .bg(muxy_ui::color::rgb(0x0a_7c_ff))
-            .text_color(muxy_ui::color::white())
+            .background(muxy_ui::color::rgb(0x0a_7c_ff))
+            .text_paint(muxy_ui::color::white())
             .hover(|style| style.opacity(0.85))
     } else {
         button
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.surface)
-            .text_color(theme.fg)
-            .hover(|style| style.bg(theme.hover))
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
+            .background(Paint::Surface)
+            .text_paint(Paint::Fg)
+            .hover(|style| style.background(Paint::Hover))
     };
     button
         .on_click(on_click)
         .child(label)
         .when_some(model.settings.keymap.chord(shortcut), |element, chord| {
-            let hint = div()
-                .text_size(m.font_footnote())
-                .font_weight(FontWeight::MEDIUM);
+            let hint = Stack::block(&model.style())
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM));
             let hint = if primary {
                 hint.opacity(0.72)
             } else {
-                hint.text_color(theme.fg_muted)
+                hint.text_paint(Paint::FgMuted)
             };
             element.child(hint.child(chord.to_string()))
         })

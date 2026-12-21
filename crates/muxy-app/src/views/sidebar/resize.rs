@@ -1,8 +1,8 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
-use muxy_ui::drag::{Pointer, drag_tracker};
+use muxy_ui::drag::Pointer;
 use muxy_ui::runtime::{
     self, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Window, px,
 };
+use muxy_ui::{Cursor, Length, Paint, PressInfo, Stack};
 
 use crate::model::AppModel;
 
@@ -58,19 +58,19 @@ impl AppModel {
 }
 
 pub(in crate::views) fn handle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    div()
+    Stack::block(&model.style())
         .id("sidebar-resize")
-        .debug_selector(|| "sidebar-resize".into())
+        .test_selector(|| "sidebar-resize".into())
         .absolute()
-        .top_0()
-        .bottom_0()
+        .top(Length::ZERO)
+        .bottom(Length::ZERO)
         .left(px(model.sidebar_width()) - model.metrics.resize_handle_hit_area())
-        .w(model.metrics.resize_handle_hit_area())
-        .cursor_ew_resize()
-        .occlude()
-        .on_mouse_down(
+        .width(model.metrics.resize_handle_hit_area())
+        .cursor(Cursor::ResizeLeftRight)
+        .occlude(true)
+        .on_press(
             MouseButton::Left,
-            cx.listener(|model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(|model, event: &PressInfo, window, cx| {
                 if model.coverage().modal() {
                     return;
                 }
@@ -90,16 +90,27 @@ pub(in crate::views) fn handle(model: &AppModel, cx: &mut Context<AppModel>) -> 
             ))
         })
         .child(
-            div()
+            Stack::block(&model.style())
                 .absolute()
-                .right_0()
-                .h_full()
-                .w(px(1.0))
-                .bg(model.theme.border)
+                .right(Length::ZERO)
+                .height(Length::FULL)
+                .width(Length::px(1.0))
+                .background(Paint::Border)
                 .when(model.webviews.sidebar.is_some(), |border| {
                     border.child(model.webview_occlusion())
                 }),
         )
-        .child(drag_tracker(cx.processor(AppModel::sidebar_resize_pointer)))
+        .move_drag(
+            {
+                let owner = cx.weak_entity();
+                move |window, cx| {
+                    owner.upgrade().is_some_and(|entity| {
+                        let model = entity.read(cx);
+                        model.window.window_id() == window && model.sidebar_resize.is_some()
+                    })
+                }
+            },
+            cx.processor(AppModel::sidebar_resize_pointer),
+        )
         .into_any_element()
 }

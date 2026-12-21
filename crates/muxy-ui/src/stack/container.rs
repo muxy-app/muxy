@@ -162,7 +162,11 @@ macro_rules! layout {
         }
 
         pub fn occlude(mut self, occlude: bool) -> Self {
-            self.options.occlude = occlude;
+            self.options.mouse_blocking = if occlude {
+                MouseBlocking::All
+            } else {
+                MouseBlocking::None
+            };
             self
         }
 
@@ -419,11 +423,29 @@ macro_rules! identified_interactions {
             self
         }
 
+        pub fn on_activate_at(
+            mut self,
+            handler: impl Fn(&Option<Point<Pixels>>, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = crate::components::activate(self.element, move |event, window, cx| {
+                let position = match event {
+                    ClickEvent::Keyboard(_) => None,
+                    _ => Some(event.position()),
+                };
+                handler(&position, window, cx);
+            });
+            self.button_focus()
+        }
+
         pub fn on_activate(
             mut self,
             handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
         ) -> Self {
             self.element = crate::components::activate(self.element, click_handler(handler));
+            self.button_focus()
+        }
+
+        fn button_focus(mut self) -> Self {
             self.options.tab_index = Some(crate::components::BUTTON_TAB_INDEX);
             let tab_stop = self.options.tab_stop.unwrap_or(true);
             self.tab_stop(tab_stop)

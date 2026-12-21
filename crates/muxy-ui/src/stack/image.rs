@@ -141,6 +141,18 @@ impl Image {
     }
 
     #[track_caller]
+    pub fn snapshot<T: Into<Bitmap>>(
+        style: &Style,
+        data: T,
+        radius: Radius,
+    ) -> impl IntoElement + use<T> {
+        img(data.into().0)
+            .absolute()
+            .size_full()
+            .rounded(style.radius(radius))
+    }
+
+    #[track_caller]
     pub fn bitmap(style: &Style, data: impl Into<Bitmap>) -> Self {
         Self::new(style, Source::Image(data.into().0.into()))
     }

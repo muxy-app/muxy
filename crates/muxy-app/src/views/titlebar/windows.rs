@@ -1,8 +1,6 @@
-use gpui::{Div, InteractiveElement, ParentElement, Rgba, Stateful, Styled, div, rgb, svg};
-use muxy_ui::components::h_flex;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{IntoElement, Window, WindowControlArea, px};
-use muxy_ui::theme::Theme;
+use muxy_ui::{Align, Identified, Justify, Length, Stack};
 
 const BUTTON_WIDTH: f32 = 46.0;
 const CLOSE_HOVER: u32 = 0x00c4_2b1c;
@@ -11,39 +9,39 @@ pub(in crate::views) fn controls_width() -> f32 {
     BUTTON_WIDTH * 3.0
 }
 
-pub(in crate::views) fn controls(window: &Window, theme: &Theme) -> Stateful<Div> {
+pub(in crate::views) fn controls(window: &Window, style: &muxy_ui::Style) -> Stack<Identified> {
+    let theme = &style.theme;
     let maximize = if window.is_maximized() {
         Icon::WindowRestore
     } else {
         Icon::Square
     };
-    div()
+    Stack::new(style)
         .id("window-controls")
-        .debug_selector(|| "window-controls".into())
-        .occlude()
-        .flex()
-        .flex_none()
-        .h_full()
+        .test_selector(|| "window-controls".into())
+        .occlude(true)
+        .fixed()
+        .height(Length::FULL)
         .child(button(
             "window-minimize",
             Icon::Minus,
             WindowControlArea::Min,
-            theme.hover.into(),
-            theme,
+            theme.hover,
+            style,
         ))
         .child(button(
             "window-maximize",
             maximize,
             WindowControlArea::Max,
-            theme.hover.into(),
-            theme,
+            theme.hover,
+            style,
         ))
         .child(button(
             "window-close",
             Icon::X,
             WindowControlArea::Close,
-            rgb(CLOSE_HOVER),
-            theme,
+            muxy_ui::color::rgb(CLOSE_HOVER),
+            style,
         ))
 }
 
@@ -51,31 +49,29 @@ fn button(
     id: &'static str,
     icon: Icon,
     area: WindowControlArea,
-    hover: Rgba,
-    theme: &Theme,
+    hover: muxy_ui::Color,
+    style: &muxy_ui::Style,
 ) -> impl IntoElement {
+    let theme = &style.theme;
     let foreground = theme.fg;
     let hover_foreground = if area == WindowControlArea::Close {
         muxy_ui::color::white()
     } else {
         foreground
     };
-    h_flex()
+    Stack::new(style)
+        .align(Align::Center)
         .id(id)
         .group(id)
-        .debug_selector(move || id.into())
+        .test_selector(move || id.into())
         .window_control_area(area)
-        .flex_none()
-        .justify_center()
-        .w(px(BUTTON_WIDTH))
-        .h_full()
-        .hover(move |style| style.bg(hover))
+        .fixed()
+        .justify(Justify::Center)
+        .width(Length::px(BUTTON_WIDTH))
+        .height(Length::FULL)
+        .hover(move |style| style.background(hover))
         .child(
-            svg()
-                .path(icon.path())
-                .size(px(16.0))
-                .flex_none()
-                .text_color(theme.fg_muted)
-                .group_hover(id, move |style| style.text_color(hover_foreground)),
+            muxy_ui::components::IconGlyph::new(icon, px(16.0), theme.fg_muted)
+                .hover_in_group(id, hover_foreground),
         )
 }

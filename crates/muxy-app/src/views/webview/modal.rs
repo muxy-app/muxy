@@ -1,7 +1,7 @@
 use crate::model::AppModel;
 use crate::views::overlays::{Dismissal, Mark, OverlayView, Placement};
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, MouseButton, Window, px};
+use muxy_ui::{Align, BorderWidth, Justify, Length, Paint, Radius, Sides, Space, Stack};
 
 pub(crate) struct WebviewModal;
 
@@ -32,18 +32,17 @@ impl OverlayView for WebviewModal {
 
 fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(request) = &model.webviews.modal else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let metrics = model.metrics;
     let (width, height, top) = dimensions(&request.options, metrics, window.viewport_size());
     let outside = request.options.dismiss_on_outside_click;
-    div()
+    Stack::new(&model.style())
         .absolute()
-        .inset_0()
-        .flex()
-        .justify_center()
-        .items_start()
-        .pt(top)
+        .inset(Sides::ALL, Length::ZERO)
+        .justify(Justify::Center)
+        .align(Align::Start)
+        .padding_on(Sides::TOP, Space::px(f32::from(top)))
         .key_context(muxy_ui::menu::KEY_CONTEXT)
         .track_focus(&model.overlay_focus)
         .on_action(
@@ -51,9 +50,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 model.dismiss_webview_modal(cx);
             }),
         )
-        .bg(model.theme.backdrop)
-        .occlude()
-        .on_mouse_down(
+        .background(Paint::Backdrop)
+        .occlude(true)
+        .on_press(
             MouseButton::Left,
             cx.listener(move |model, _, _, cx| {
                 if outside {
@@ -63,18 +62,17 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             }),
         )
         .child(
-            div()
-                .flex()
-                .flex_none()
-                .w(width)
-                .h(height)
-                .rounded(metrics.radius_xl())
-                .bg(model.theme.bg)
-                .border_1()
-                .border_color(model.theme.border)
-                .overflow_hidden()
-                .shadow(muxy_ui::theme::Elevation::Modal.shadow(model.theme.bg))
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            Stack::new(&model.style())
+                .fixed()
+                .width(width)
+                .height(height)
+                .radius(Radius::XL)
+                .background(Paint::Bg)
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+                .clip(true)
+                .shadow(muxy_ui::Elevation::Modal)
+                .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(request.surface.view.clone()),
         )
         .into_any_element()

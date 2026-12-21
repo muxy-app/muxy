@@ -1,10 +1,10 @@
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{
     self, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
     MouseButton, Pixels, Point, Render, Subscription, Window,
 };
+use muxy_ui::{Length, Stack};
 
 use super::menu::{Item, Menu};
 use crate::model::AppModel;
@@ -282,11 +282,15 @@ pub(crate) fn place(
     let (anchor, above) = match placement {
         Placement::Above(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
-        Placement::Modal => return muxy_ui::popover::modal(&model.theme, model.metrics, content),
+        Placement::Modal => {
+            return muxy_ui::popover::Popover::new(&model.style())
+                .backdrop(content)
+                .into_any_element();
+        }
         Placement::Own | Placement::OwnBackdrop => return content,
     };
     let content = match mark {
-        Some(mark) => div()
+        Some(mark) => Stack::block(&model.style())
             .relative()
             .child(content)
             .child(mark.of(model))
@@ -304,21 +308,21 @@ pub(crate) fn place(
     }
 }
 
-pub(crate) fn backdrop(cx: &mut Context<AppModel>) -> AnyElement {
-    div()
+pub(crate) fn backdrop(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+    Stack::block(&model.style())
         .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .occlude()
-        .on_mouse_down(
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .fill()
+        .occlude(true)
+        .on_press(
             MouseButton::Left,
             cx.listener(|model, _, _, cx| {
                 model.dismiss_overlay(cx);
                 cx.stop_propagation();
             }),
         )
-        .on_mouse_down(
+        .on_press(
             MouseButton::Right,
             cx.listener(|model, _, _, cx| {
                 model.dismiss_overlay(cx);
@@ -330,7 +334,7 @@ pub(crate) fn backdrop(cx: &mut Context<AppModel>) -> AnyElement {
 
 pub(crate) fn layer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(overlay) = &model.overlay else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let view = overlay.view();
     let mark = overlay.mark(model);
@@ -342,12 +346,12 @@ pub(crate) fn layer(model: &AppModel, window: &Window, cx: &mut Context<AppModel
     if own_backdrop {
         return content;
     }
-    div()
+    Stack::block(&model.style())
         .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .child(backdrop(cx))
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .fill()
+        .child(backdrop(model, cx))
         .child(content)
         .into_any_element()
 }

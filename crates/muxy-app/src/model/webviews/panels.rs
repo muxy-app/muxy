@@ -1270,7 +1270,7 @@ impl AppModel {
             .map(|panel| panel.surface.view.read(cx).native.clone())
             .collect();
         let natives: Vec<_> = natives.iter().map(AsRef::as_ref).collect();
-        muxy_ui::webview::NativeWebview::order_front(&natives);
+        crate::views::webview::NativeWebview::order_front(&natives);
     }
 }
 

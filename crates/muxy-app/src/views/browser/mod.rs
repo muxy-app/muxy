@@ -1,3 +1,7 @@
+use muxy_ui::{Align, Direction, Justify, Length, Paint, ScrollState, Space, Stack, TextStyle};
+
+#[cfg(all(test, target_os = "macos"))]
+mod fixture;
 mod pages;
 #[cfg(test)]
 mod tests;
@@ -5,25 +9,25 @@ mod toolbar;
 
 use crate::l10n::{tr, tr_key};
 use crate::model::capabilities::service_error;
-use muxy_ui::components::v_flex;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{
-    InteractiveElement, ParentElement, StatefulInteractiveElement, Styled, canvas, div, img,
-};
 use muxy_app_core::browser::{self, SearchEngine};
 use muxy_core::capability::Feature;
+#[cfg(not(test))]
+use muxy_ui::browser::NativeBrowser;
 use muxy_ui::browser::polybrowser::{
     BrowserEvent, FindOptions, History, HistoryOrder, HistoryQuery, Profile,
 };
-use muxy_ui::browser::{Event, NativeBrowser, Options};
+use muxy_ui::browser::{Event, Options};
 use muxy_ui::runtime::{
     self, AppContext, Color, Context, Entity, EventEmitter, FluentBuilder, FocusHandle, Focusable,
-    IntoElement, Pixels, Point, Render, Subscription, Task, Window, px,
+    IntoElement, Pixels, Point, Render, Subscription, Task, Window,
 };
 use muxy_ui::task::{each, then};
+#[cfg(test)]
+use muxy_ui::testing::native::NativeBrowser;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
@@ -81,7 +85,7 @@ struct Suggestion {
 struct Suggestions {
     entries: Vec<Suggestion>,
     selected: Option<usize>,
-    scroll: gpui::ScrollHandle,
+    scroll: ScrollState,
     open: bool,
 }
 
@@ -113,7 +117,7 @@ pub(crate) struct BrowserView {
     find: Option<FindBar>,
     presentation: Presentation,
     snapshot: Option<Arc<runtime::RenderImage>>,
-    pointer: Rc<super::webview::input::PointerState>,
+    pointer: Rc<muxy_ui::webview::PointerState>,
     page_origin: Rc<Cell<Point<Pixels>>>,
     cursor: runtime::CursorStyle,
     menu: Option<muxy_ui::webview::OptionMenu>,
@@ -137,6 +141,10 @@ pub(crate) struct Setup<'a> {
 }
 
 impl BrowserView {
+    fn style(&self) -> muxy_ui::Style {
+        muxy_ui::Style::new(self.theme.clone(), self.metrics)
+    }
+
     pub(crate) fn create(
         setup: Setup<'_>,
         theme: &Rc<Theme>,
@@ -145,6 +153,8 @@ impl BrowserView {
         cx: &mut runtime::App,
     ) -> Result<Entity<Self>, String> {
         let (native, events) = NativeBrowser::new(
+            #[cfg(test)]
+            cx,
             window,
             &Options {
                 profile: &setup.profile,
@@ -587,7 +597,7 @@ impl BrowserView {
             })
             .collect();
         self.suggestions.selected = None;
-        self.suggestions.scroll.scroll_to_item(0);
+        self.suggestions.scroll.reveal_item(0);
         cx.notify();
     }
 
@@ -604,7 +614,7 @@ impl BrowserView {
         };
         self.suggestions
             .scroll
-            .scroll_to_item(self.suggestions.selected.unwrap_or(0));
+            .reveal_item(self.suggestions.selected.unwrap_or(0));
         cx.notify();
         true
     }
@@ -765,62 +775,6 @@ impl BrowserView {
         }
     }
 
-    fn option_menu(
-        &self,
-        menu: &muxy_ui::webview::OptionMenu,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let rows = menu.options.iter().enumerate().map(|(index, option)| {
-            if option.heading {
-                return muxy_ui::popover::header(&self.theme, self.metrics)
-                    .child(muxy_ui::accessibility::label(
-                        ("page-option-heading", index),
-                        option.label.clone(),
-                    ))
-                    .into_any_element();
-            }
-            muxy_ui::popover::row(
-                &self.theme,
-                self.metrics,
-                ("page-option", index),
-                option.enabled,
-                option.selected,
-            )
-            .role(runtime::Role::MenuItem)
-            .aria_label(option.label.clone())
-            .aria_disabled(!option.enabled)
-            .when(option.selected, |row| {
-                row.aria_toggled(runtime::Toggled::True)
-            })
-            .child(option.label.clone())
-            .when(option.enabled, |row| {
-                row.on_click(cx.listener(move |view, _, _, cx| view.choose(Some(index), cx)))
-            })
-            .into_any_element()
-        });
-        div()
-            .absolute()
-            .inset_0()
-            .occlude()
-            .on_mouse_down(
-                runtime::MouseButton::Left,
-                cx.listener(|view, _, _, cx| {
-                    view.choose(None, cx);
-                    cx.stop_propagation();
-                }),
-            )
-            .child(muxy_ui::popover::contained_dropdown(
-                menu.anchor,
-                self.metrics.scaled(240.0),
-                muxy_ui::popover::surface(&self.theme, self.metrics)
-                    .id("page-options")
-                    .role(runtime::Role::Menu)
-                    .overflow_y_scroll()
-                    .on_mouse_down(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .children(rows),
-            ))
-    }
-
     fn inputs_focused(&self, window: &Window, cx: &runtime::App) -> bool {
         self.address.focus_handle(cx).is_focused(window)
             || self
@@ -847,12 +801,12 @@ impl Focusable for BrowserView {
 }
 
 fn accent_hex(color: Color) -> String {
-    let rgba: gpui::Rgba = color.into();
+    let [r, g, b, _] = muxy_ui::color::channels(color);
     format!(
         "#{:02x}{:02x}{:02x}",
-        accent_channel(rgba.r),
-        accent_channel(rgba.g),
-        accent_channel(rgba.b)
+        accent_channel(r),
+        accent_channel(g),
+        accent_channel(b)
     )
 }
 
@@ -915,68 +869,53 @@ impl Render for BrowserView {
         let page_origin = self.page_origin.clone();
         let cursor = self.cursor;
         let drawn = NativeBrowser::DRAWN_BY_APP;
+        #[cfg(test)]
+        let drawn = drawn || self.native.simulated();
         let shown = self.presentation.visible && !self.presentation.blocked && self.shows_page();
-        let style = muxy_ui::Style::new(self.theme.clone(), self.metrics);
-        let content = div()
+        let style = &self.style();
+        let content = Stack::block(&self.style())
             .relative()
-            .flex_1()
-            .min_h(px(0.0))
-            .overflow_hidden()
-            .bg(style.theme.bg)
+            .flexible()
+            .min_height(Length::ZERO)
+            .clip(true)
+            .background(Paint::Bg)
             .children(
                 self.snapshot
                     .clone()
                     .filter(|_| (drawn || self.presentation.blocked) && self.shows_page())
-                    .map(|image| img(image).absolute().size_full()),
+                    .map(|image| muxy_ui::Image::snapshot(style, image, muxy_ui::Radius::px(0.))),
             )
             .when(self.is_blank() && self.page.error.is_none(), |content| {
-                content.child(pages::start(self.engine, &style.theme, style.metrics, cx))
+                content.child(pages::start(self.engine, style, cx))
             })
             .children(
                 self.page
                     .error
                     .clone()
-                    .map(|error| pages::error(&error, &style, cx)),
+                    .map(|error| pages::error(&error, style, cx)),
             )
-            .child(
-                canvas(
-                    move |bounds, window, _| {
-                        page_origin.set(bounds.origin);
-                        native.sync(
-                            bounds,
-                            window.content_mask().bounds,
-                            0.0,
-                            window.scale_factor(),
-                        );
-                        native.set_visible(shown);
-                        (drawn && shown).then(|| {
-                            (
-                                native,
-                                window.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
-                            )
-                        })
-                    },
-                    move |bounds, page, window, _| {
-                        if let Some((native, hitbox)) = page {
-                            pointer.forward(
-                                move |event| native.pointer(event),
-                                bounds,
-                                hitbox,
-                                cursor,
-                                window,
-                            );
-                        }
-                    },
+            .child(pointer.surface(
+                style,
+                drawn && shown,
+                cursor,
+                move |bounds, clip, scale| {
+                    page_origin.set(bounds.origin);
+                    native.sync(bounds, clip, 0.0, scale);
+                    native.set_visible(shown);
+                },
+                self.native.clone().into(),
+            ))
+            .children(self.menu.as_ref().map(|menu| {
+                menu.popup(
+                    style,
+                    "page-options",
+                    super::webview::option_id,
+                    cx.listener(|view, choice, _, cx| view.choose(*choice, cx)),
                 )
-                .absolute()
-                .size_full(),
-            )
-            .children(
-                self.menu
-                    .as_ref()
-                    .map(|menu| self.option_menu(menu, cx).into_any_element()),
-            );
-        v_flex()
+                .into_any_element()
+            }));
+        Stack::new(&self.style())
+            .direction(Direction::Column)
             .track_focus(&self.focus)
             .key_context(crate::shortcuts::BROWSER)
             .when(drawn, |page| {
@@ -999,11 +938,11 @@ impl Render for BrowserView {
                     },
                 ))
             })
-            .size_full()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
-            .bg(style.theme.bg)
-            .on_mouse_down(
+            .fill()
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .background(Paint::Bg)
+            .on_press(
                 runtime::MouseButton::Left,
                 cx.listener(|_, _, _, cx| cx.emit(BrowserViewEvent::Focus)),
             )
@@ -1017,32 +956,27 @@ impl Render for BrowserView {
 pub(crate) fn placeholder(
     reason: &str,
     disabled: bool,
-    theme: &Theme,
-    metrics: Metrics,
+    style: &muxy_ui::Style,
 ) -> runtime::AnyElement {
-    v_flex()
-        .size_full()
-        .items_center()
-        .justify_center()
-        .gap(metrics.scaled(8.0))
+    Stack::new(style)
+        .direction(Direction::Column)
+        .fill()
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .gap(Space::S4)
         .child(muxy_ui::components::IconGlyph::new(
             muxy_ui::icon::Icon::Globe,
-            metrics.icon_xxl(),
-            theme.fg_muted,
+            style.metrics.icon_xxl(),
+            style.theme.fg_muted,
         ))
-        .child(
-            div()
-                .text_size(metrics.font_headline())
-                .child(muxy_ui::accessibility::label(
-                    "browser-placeholder",
-                    reason.to_owned(),
-                )),
-        )
+        .child(Stack::block(style).text_style(TextStyle::HEADLINE).child(
+            muxy_ui::accessibility::label("browser-placeholder", reason.to_owned()),
+        ))
         .when(disabled, |placeholder| {
             placeholder.child(
-                div()
-                    .text_color(theme.fg_muted)
-                    .text_size(metrics.font_body())
+                Stack::block(style)
+                    .text_paint(Paint::FgMuted)
+                    .text_style(TextStyle::BODY)
                     .child(muxy_ui::accessibility::label(
                         "browser-placeholder-hint",
                         tr!("Enable it in Settings → Browser."),

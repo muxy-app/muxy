@@ -1,8 +1,9 @@
 use crate::model::AppModel;
 use crate::model::extensions::Placement;
 use crate::views::overlays::{Mark, OverlayView};
-use gpui::{ParentElement, Styled, div};
+use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Window};
+use muxy_ui::{Length, Space};
 
 pub(crate) struct ExtensionPopover;
 
@@ -24,19 +25,19 @@ impl OverlayView for ExtensionPopover {
 
 fn render(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(popover) = &model.webviews.popover else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
-    let metrics = model.metrics;
     #[allow(
         clippy::cast_possible_truncation,
         reason = "Popover sizes are clamped to a few hundred points"
     )]
-    let content = muxy_ui::popover::surface(&model.theme, metrics)
-        .w(metrics.scaled(popover.width as f32))
-        .h(metrics.scaled(popover.height as f32))
-        .p_0()
-        .gap_0()
-        .overflow_hidden()
+    let content = Popover::new(&model.style())
+        .surface()
+        .width(Length::scaled(popover.width as f32))
+        .height(Length::scaled(popover.height as f32))
+        .padding(Space::ZERO)
+        .gap(Space::ZERO)
+        .clip(true)
         .child(popover.surface.view.clone())
         .into_any_element();
     let weak = cx.entity().downgrade();

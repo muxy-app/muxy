@@ -1,22 +1,13 @@
-use gpui::{ParentElement, PathBuilder, StatefulInteractiveElement, Styled, canvas, div, svg};
+use crate::l10n::{tr, tr_key, translate};
+use crate::model::AppModel;
+use crate::model::agents_panel::RunningAgent;
 use muxy_app_core::{
     Pane, ProjectId, ServerId, Tab,
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
-use muxy_ui::components::h_flex;
-use muxy_ui::runtime::{
-    self, AnyElement, Bounds, Color, FluentBuilder, IntoElement, Pixels, SharedString, point, px,
-};
-#[cfg(target_os = "macos")]
-use muxy_ui::spinner::{MotionObserver, NativeSpinner};
-use std::cell::{Cell, RefCell};
-use std::rc::{Rc, Weak};
-
-use crate::l10n::{tr, tr_key, translate};
-use crate::model::AppModel;
-use crate::model::agents_panel::RunningAgent;
-use gpui::InteractiveElement;
+use muxy_ui::runtime::{self, AnyElement, FluentBuilder, IntoElement, Pixels, SharedString};
+use muxy_ui::{Align, Justify, Length, Paint, Radius, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Status {
@@ -188,10 +179,9 @@ pub(super) fn icon(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyEleme
         .map(|agent| agent.provider);
     let id = tab.id;
     if let Some(provider) = provider {
-        div()
-            .debug_selector(move || format!("tab-provider-{id}-{provider:?}"))
-            .flex()
-            .flex_none()
+        Stack::new(&model.style())
+            .test_selector(move || format!("tab-provider-{id}-{provider:?}"))
+            .fixed()
             .size(size)
             .child(provider_icon(provider, size, model))
             .into_any_element()
@@ -233,10 +223,9 @@ pub(super) fn pane_glyph(
         "pane",
         id,
         status,
-        div()
-            .debug_selector(move || format!("pane-provider-{id}-{provider:?}"))
-            .flex()
-            .flex_none()
+        Stack::new(&model.style())
+            .test_selector(move || format!("pane-provider-{id}-{provider:?}"))
+            .fixed()
             .size(size)
             .child(provider_icon(provider, size, model))
             .into_any_element(),
@@ -259,10 +248,11 @@ fn decorated(
         _ => None,
     };
     let completion = format!("{kind}-completion-{id}");
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .relative()
-        .flex_none()
-        .justify_center()
+        .fixed()
+        .justify(Justify::Center)
         .size(size)
         .child(if matches!(status, Status::Progress(_)) {
             status_glyph(format!("{kind}-{id}"), status, size, model)
@@ -271,255 +261,31 @@ fn decorated(
         })
         .when_some(dot, |glyph, color| {
             glyph.child(
-                div()
-                    .debug_selector(move || completion.clone())
+                Stack::block(&model.style())
+                    .test_selector(move || completion.clone())
                     .absolute()
-                    .top(model.metrics.scaled(-3.0))
-                    .right(model.metrics.scaled(-3.0))
-                    .size(model.metrics.scaled(6.0))
-                    .rounded_full()
-                    .bg(color),
+                    .top(Length::scaled(-3.0))
+                    .right(Length::scaled(-3.0))
+                    .size(Length::scaled(6.0))
+                    .radius(Radius::FULL)
+                    .background(color),
             )
         })
         .into_any_element()
 }
 
-#[cfg(target_os = "macos")]
-#[derive(Clone, Default)]
-pub(crate) struct Spinners(Rc<RefCell<Registry>>);
-
-#[cfg(target_os = "macos")]
-#[derive(Default)]
-struct Registry {
-    blocked: bool,
-    natives: Vec<Weak<Native>>,
-    motion: Option<MotionObserver>,
-}
-
-#[cfg(target_os = "macos")]
-struct Native {
-    spinner: Option<NativeSpinner>,
-    bounds: Cell<Option<Bounds<Pixels>>>,
-    owner: Cell<Option<runtime::EntityId>>,
-    in_bounds: Cell<bool>,
-    visible: Cell<bool>,
-}
-
-#[cfg(target_os = "macos")]
-impl Spinners {
-    pub(crate) fn set_blocked(&self, blocked: bool) {
-        self.0.borrow_mut().blocked = blocked;
-    }
-
-    fn sync_motion(registry: &RefCell<Registry>) {
-        let Ok(registry) = registry.try_borrow() else {
-            return;
-        };
-        for native in registry.natives.iter().filter_map(Weak::upgrade) {
-            if let Some(spinner) = &native.spinner {
-                spinner.sync_motion();
-            }
-        }
-    }
-
-    pub(crate) fn present(&self, covers: &[(Option<runtime::EntityId>, muxy_ui::webview::Cover)]) {
-        let mut registry = self.0.borrow_mut();
-        let blocked = registry.blocked;
-        registry.natives.retain(|native| {
-            let Some(native) = native.upgrade() else {
-                return false;
-            };
-            let visible = !blocked
-                && native.in_bounds.get()
-                && native.bounds.get().is_some_and(|bounds| {
-                    let owner = native.owner.get();
-                    !covers.iter().any(|(cover_owner, cover)| {
-                        !cover.pointer_only
-                            && (owner.is_none() || *cover_owner != owner)
-                            && cover.bounds.intersects(&bounds)
-                    })
-                });
-            native.visible.set(visible);
-            if let Some(spinner) = &native.spinner {
-                spinner.set_visible(visible);
-            }
-            true
-        });
-    }
-
-    fn glyph(&self, id: String, size: Pixels, color: Color) -> AnyElement {
-        self.glyph_in(id, size, color, None)
-    }
-
-    pub(super) fn glyph_in(
-        &self,
-        id: String,
-        size: Pixels,
-        color: Color,
-        owner: Option<runtime::EntityId>,
-    ) -> AnyElement {
-        let registry = self.0.clone();
-        canvas(
-            |_, _, _| (),
-            move |bounds, (), window, _| {
-                window.with_global_id(SharedString::from(id).into(), |id, window| {
-                    window.with_element_state(id, |state: Option<Rc<Native>>, window| {
-                        let shared = registry.clone();
-                        let mut registry = registry.borrow_mut();
-                        let native = state.unwrap_or_else(|| {
-                            let native = Rc::new(Native {
-                                spinner: if cfg!(test) {
-                                    None
-                                } else {
-                                    NativeSpinner::new(window).ok()
-                                },
-                                bounds: Cell::new(None),
-                                owner: Cell::new(None),
-                                in_bounds: Cell::new(false),
-                                visible: Cell::new(false),
-                            });
-                            registry.natives.retain(|native| native.strong_count() > 0);
-                            registry.natives.push(Rc::downgrade(&native));
-                            if registry.motion.is_none() && !cfg!(test) {
-                                let weak = Rc::downgrade(&shared);
-                                registry.motion = Some(MotionObserver::new(move || {
-                                    if let Some(shared) = weak.upgrade() {
-                                        Self::sync_motion(&shared);
-                                    }
-                                }));
-                            }
-                            native
-                        });
-                        let mask = window.content_mask().bounds;
-                        native.bounds.set(Some(bounds));
-                        native.owner.set(owner);
-                        native.in_bounds.set(
-                            mask.contains(&bounds.origin) && mask.contains(&bounds.bottom_right()),
-                        );
-                        if let Some(spinner) = &native.spinner {
-                            spinner.show(
-                                bounds,
-                                color.into(),
-                                native.visible.get(),
-                                window.scale_factor(),
-                            );
-                        }
-                        ((), native)
-                    });
-                });
-            },
-        )
-        .size(size)
-        .into_any_element()
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-#[derive(Clone, Default)]
-pub(crate) struct Spinners(
-    Rc<RefCell<std::collections::HashMap<runtime::WindowId, Weak<Cell<bool>>>>>,
-);
-
-#[cfg(not(target_os = "macos"))]
-impl Spinners {
-    #[allow(
-        clippy::unused_self,
-        reason = "GPUI clips its own overlays; only AppKit needs this hook"
-    )]
-    pub(crate) fn set_blocked(&self, _blocked: bool) {}
-    #[allow(
-        clippy::unused_self,
-        reason = "GPUI clips its own overlays; only AppKit needs this hook"
-    )]
-    pub(crate) fn present(&self, _covers: &[(Option<runtime::EntityId>, muxy_ui::webview::Cover)]) {
-    }
-
-    pub(super) fn glyph_in(
-        &self,
-        id: String,
-        size: Pixels,
-        color: Color,
-        _owner: Option<runtime::EntityId>,
-    ) -> AnyElement {
-        self.glyph(id, size, color)
-    }
-
-    fn glyph(&self, id: String, size: Pixels, color: Color) -> AnyElement {
-        let registry = self.0.clone();
-        canvas(
-            |_, _, _| (),
-            move |bounds, (), window, cx| {
-                if !window.content_mask().bounds.intersects(&bounds) {
-                    return;
-                }
-                window.with_global_id(SharedString::from(id).into(), |id, window| {
-                    window.with_element_state(
-                        id,
-                        |state: Option<(std::time::Instant, Rc<Cell<bool>>)>, window| {
-                            let (start, pending) = state.unwrap_or_else(|| {
-                                let mut registry = registry.borrow_mut();
-                                registry.retain(|_, pending| pending.strong_count() > 0);
-                                let id = window.window_handle().window_id();
-                                let pending = registry
-                                    .get(&id)
-                                    .and_then(Weak::upgrade)
-                                    .unwrap_or_else(|| {
-                                        let pending = Rc::new(Cell::new(false));
-                                        registry.insert(id, Rc::downgrade(&pending));
-                                        pending
-                                    });
-                                (std::time::Instant::now(), pending)
-                            });
-                            let angle =
-                                (start.elapsed().as_secs_f32() % 0.8) / 0.8 * std::f32::consts::TAU;
-                            let line = px((f32::from(size) / 8.0).max(1.0));
-                            let center = bounds.center();
-                            let radius = (size - line) / 2.0;
-                            let mut arc = PathBuilder::stroke(line);
-                            for step in 0..=24_u16 {
-                                let theta =
-                                    angle + std::f32::consts::TAU * 0.28 * f32::from(step) / 24.0;
-                                let p = point(
-                                    center.x + radius * theta.cos(),
-                                    center.y + radius * theta.sin(),
-                                );
-                                if step == 0 {
-                                    arc.move_to(p);
-                                } else {
-                                    arc.line_to(p);
-                                }
-                            }
-                            if let Some(track) = ring_path(bounds, 1.0, line) {
-                                window.paint_path(track, color.opacity(0.25));
-                            }
-                            if let Ok(arc) = arc.build() {
-                                window.paint_path(arc, color);
-                            }
-                            let handle = window.window_handle();
-                            if !cfg!(test) && !pending.replace(true) {
-                                let pending = pending.clone();
-                                cx.spawn(async move |cx| {
-                                    cx.background_executor()
-                                        .timer(std::time::Duration::from_millis(50))
-                                        .await;
-                                    pending.set(false);
-                                    let _ = handle.update(cx, |_, window, _| window.refresh());
-                                })
-                                .detach();
-                            }
-                            ((), (start, pending))
-                        },
-                    );
-                });
-            },
-        )
-        .size(size)
-        .into_any_element()
-    }
-}
+pub(crate) type Spinners = muxy_ui::activity::Spinners<{ cfg!(test) }>;
 
 pub(super) fn spinner(id: impl Into<String>, size: Pixels, model: &AppModel) -> AnyElement {
-    model.spinners.glyph(id.into(), size, model.theme.accent)
+    model
+        .spinners
+        .glyph(
+            &model.style(),
+            SharedString::from(id.into()),
+            size,
+            Paint::Accent,
+        )
+        .into_any_element()
 }
 
 pub(super) fn spinner_in(
@@ -530,7 +296,14 @@ pub(super) fn spinner_in(
 ) -> AnyElement {
     model
         .spinners
-        .glyph_in(id.into(), size, model.theme.accent, Some(owner))
+        .glyph_in(
+            &model.style(),
+            SharedString::from(id.into()),
+            size,
+            Paint::Accent,
+            Some(owner),
+        )
+        .into_any_element()
 }
 
 pub(super) fn status_glyph(
@@ -551,13 +324,20 @@ pub(super) fn status_glyph_in(
 ) -> AnyElement {
     let theme = &model.theme;
     let (kind, tooltip, glyph) = match status {
-        Status::None => return div().into_any_element(),
+        Status::None => return muxy_ui::empty(),
         Status::Busy(key) => (
             "busy",
             translate(key).to_string(),
             model
                 .spinners
-                .glyph_in(id.clone(), size, theme.accent, owner),
+                .glyph_in(
+                    &model.style(),
+                    SharedString::from(id.clone()),
+                    size,
+                    Paint::Accent,
+                    owner,
+                )
+                .into_any_element(),
         ),
         Status::Progress(progress) => {
             let tooltip = match progress.state {
@@ -584,7 +364,7 @@ pub(super) fn status_glyph_in(
             (
                 if blocked { "blocked" } else { "completion" },
                 tooltip.to_string(),
-                div()
+                Stack::block(&model.style())
                     .size(model.metrics.scaled(
                         if id.starts_with("tab-") || id.starts_with("agents-panel-") {
                             7.0
@@ -592,8 +372,8 @@ pub(super) fn status_glyph_in(
                             8.0
                         },
                     ))
-                    .rounded_full()
-                    .bg(color)
+                    .radius(Radius::FULL)
+                    .background(color)
                     .into_any_element(),
             )
         }
@@ -604,10 +384,10 @@ pub(super) fn status_glyph_in(
             } else {
                 tr!("%lld unread notifications", count).to_string()
             },
-            div()
-                .size(model.metrics.scaled(8.0))
-                .rounded_full()
-                .bg(theme.accent)
+            Stack::block(&model.style())
+                .size(Length::scaled(8.0))
+                .radius(Radius::FULL)
+                .background(Paint::Accent)
                 .into_any_element(),
         ),
     };
@@ -616,14 +396,15 @@ pub(super) fn status_glyph_in(
     } else {
         format!("{id}-{kind}")
     };
-    h_flex()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(id))
-        .debug_selector(move || selector.clone())
-        .flex_none()
-        .justify_center()
-        .min_w(size)
-        .h(size)
-        .tooltip(muxy_ui::components::tooltip(tooltip, theme))
+        .test_selector(move || selector.clone())
+        .fixed()
+        .justify(Justify::Center)
+        .min_width(size)
+        .height(size)
+        .tooltip(tooltip)
         .child(glyph)
         .into_any_element()
 }
@@ -644,72 +425,32 @@ fn progress_circle(
         }
     };
     if progress.state == ProgressState::Indeterminate {
-        return model.spinners.glyph_in(id.to_owned(), size, color, owner);
+        return model
+            .spinners
+            .glyph_in(
+                &model.style(),
+                SharedString::from(id.to_owned()),
+                size,
+                color,
+                owner,
+            )
+            .into_any_element();
     }
-    progress_ring(
+    muxy_ui::activity::progress_ring(
+        &model.style(),
         size,
         f32::from(progress.percent.unwrap_or(100)) / 100.0,
         color,
     )
-}
-
-fn progress_ring(size: Pixels, fraction: f32, color: Color) -> AnyElement {
-    let line_width = px((f32::from(size) / 8.0).max(1.0));
-    canvas(
-        move |bounds, _, _| {
-            (
-                ring_path(bounds, 1.0, line_width),
-                ring_path(bounds, fraction.max(0.001), line_width),
-            )
-        },
-        move |_, paths, window, _| {
-            if let Some(path) = paths.0 {
-                window.paint_path(path, color.opacity(0.25));
-            }
-            if let Some(path) = paths.1 {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .size(size)
     .into_any_element()
 }
 
-fn ring_path(bounds: Bounds<Pixels>, fraction: f32, line_width: Pixels) -> Option<gpui::Path> {
-    let center = bounds.center();
-    let radius = (bounds.size.width.min(bounds.size.height) - line_width) / 2.0;
-    let mut builder = PathBuilder::stroke(line_width);
-    for step in 0..=48_u16 {
-        let angle = -std::f32::consts::FRAC_PI_2
-            + std::f32::consts::TAU * fraction.clamp(0.0, 1.0) * f32::from(step) / 48.0;
-        let point = point(
-            center.x + radius * angle.cos(),
-            center.y + radius * angle.sin(),
-        );
-        if step == 0 {
-            builder.move_to(point);
-        } else {
-            builder.line_to(point);
-        }
-    }
-    builder.build().ok()
-}
-
 pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppModel) -> AnyElement {
-    let Some(path) = crate::assets::agent_icon_path(provider) else {
-        return svg()
-            .path(muxy_ui::icon::Icon::Terminal.path())
-            .size(size)
-            .text_color(model.theme.fg)
-            .into_any_element();
+    let style = &model.style();
+    let image = match crate::assets::agent_icon_path(provider) {
+        None => muxy_ui::Image::icon(style, muxy_ui::icon::Icon::Terminal, Paint::Fg),
+        Some(path) if provider == AgentProvider::Claude => muxy_ui::Image::asset(style, path),
+        Some(path) => muxy_ui::Image::svg(style, path, Paint::Fg),
     };
-    if provider == AgentProvider::Claude {
-        gpui::img(path).size(size).into_any_element()
-    } else {
-        svg()
-            .path(path)
-            .size(size)
-            .text_color(model.theme.fg)
-            .into_any_element()
-    }
+    image.size(size).into_any_element()
 }

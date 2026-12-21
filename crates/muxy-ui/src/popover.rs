@@ -310,19 +310,54 @@ fn positioned_popover(
     .into_any_element()
 }
 
+pub fn below_field(
+    style: &Style,
+    anchor: Rc<Cell<Bounds<Pixels>>>,
+    gap: crate::Space,
+    menu: Stack<crate::Identified>,
+    cover: impl FnOnce(Bounds<Pixels>) + 'static,
+) -> AnyElement {
+    let gap = style.space(gap);
+    canvas(
+        move |pane, window, cx| {
+            let field = anchor.get();
+            let origin = field.bottom_left() + point(px(0.0), gap);
+            let mut menu = menu
+                .width(field.size.width)
+                .max_height((pane.bottom() - origin.y).max(px(0.0)))
+                .into_any_element();
+            let size = menu.layout_as_root(
+                size(field.size.width.into(), AvailableSpace::MinContent),
+                window,
+                cx,
+            );
+            menu.prepaint_at(origin, window, cx);
+            let bounds = Bounds::new(origin, size).intersect(&window.content_mask().bounds);
+            (menu, bounds)
+        },
+        move |_, (mut menu, bounds), window, cx| {
+            cover(bounds);
+            menu.paint(window, cx);
+        },
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
 pub fn contained_dropdown(
     anchor: Bounds<Pixels>,
     max_height: Pixels,
-    content: gpui::Stateful<gpui::Div>,
+    content: Stack<crate::Identified>,
 ) -> AnyElement {
     canvas(
         move |bounds, window, cx| {
             let width = (bounds.size.width - px(16.0)).max(px(0.0));
             let height = (bounds.size.height - px(16.0)).max(px(0.0));
             let mut content = content
-                .min_w(anchor.size.width.min(width))
-                .max_w(width)
-                .max_h(max_height.min(height))
+                .min_width(anchor.size.width.min(width))
+                .max_width(width)
+                .max_height(max_height.min(height))
                 .into_any_element();
             let panel = content.layout_as_root(
                 size(AvailableSpace::MinContent, AvailableSpace::MinContent),

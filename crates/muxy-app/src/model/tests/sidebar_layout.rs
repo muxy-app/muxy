@@ -157,3 +157,22 @@ fn the_server_heading_shows_only_beside_other_servers(cx: &mut TestAppContext) {
         );
     });
 }
+
+#[gpui::test]
+fn shell_drag_fresh_press_elsewhere_disarms_a_stale_sidebar_resize(cx: &mut TestAppContext) {
+    use runtime::{MouseButton, point};
+    let (view, cx) = open(state_with_project(), cx);
+    let width = view.read_with(cx, |model, _| px(model.sidebar_width()));
+    let grip = point(width - px(1.), px(80.));
+    cx.simulate_mouse_down(grip, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |model, _| model.sidebar_resize.is_some()));
+    let elsewhere = point(width + px(100.), grip.y);
+    cx.simulate_mouse_down(elsewhere, MouseButton::Left, Modifiers::none());
+    assert!(view.read_with(cx, |model, _| model.sidebar_resize.is_none()));
+    cx.simulate_mouse_move(elsewhere, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_up(elsewhere, MouseButton::Left, Modifiers::none());
+    assert_eq!(
+        view.read_with(cx, |model, _| px(model.sidebar_width())),
+        width
+    );
+}

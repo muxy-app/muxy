@@ -2,7 +2,7 @@ use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::theme::{Theme, contrast_ratio};
-use crate::{BorderWidth, ClickInfo, Identified, Radius, Space, Stack, TextStyle};
+use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
@@ -137,11 +137,11 @@ fn toggled(on: bool) -> Toggled {
 
 pub fn card(style: &Style) -> Stack {
     Stack::block(style)
-        .min_width(crate::Length::ZERO)
+        .min_width(Length::ZERO)
         .radius(Radius::LG)
-        .background(crate::Paint::Surface)
+        .background(Paint::Surface)
         .border_width(crate::Sides::ALL, BorderWidth::Hairline)
-        .border_paint(crate::Paint::Border)
+        .border_paint(Paint::Border)
 }
 
 pub fn badge(style: &Style, active: bool) -> Stack {
@@ -152,14 +152,14 @@ pub fn badge(style: &Style, active: bool) -> Stack {
         .radius(Radius::SM)
         .text_style(TextStyle::FOOTNOTE)
         .text_paint(if active {
-            crate::Paint::Accent
+            Paint::Accent
         } else {
-            crate::Paint::FgMuted
+            Paint::FgMuted
         })
         .background(if active {
-            crate::Paint::AccentSoft
+            Paint::AccentSoft
         } else {
-            crate::Paint::Hover
+            Paint::Hover
         })
 }
 
@@ -476,12 +476,50 @@ fn button_surface(
 #[must_use]
 pub struct IconButton(Stack<Identified>);
 
+#[derive(Clone, Copy, Debug)]
+#[must_use]
+pub struct Glyph {
+    icon: Icon,
+    size: Length,
+    color: Paint,
+    hover: Paint,
+}
+
+impl Glyph {
+    pub fn new(icon: Icon, size: impl Into<Length>) -> Self {
+        Self {
+            icon,
+            size: size.into(),
+            color: Paint::FgMuted,
+            hover: Paint::Fg,
+        }
+    }
+
+    pub fn colors(mut self, normal: impl Into<Paint>, hover: impl Into<Paint>) -> Self {
+        self.color = normal.into();
+        self.hover = hover.into();
+        self
+    }
+}
+
 impl IconButton {
     pub fn toolbar(
         style: &Style,
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         icon: Icon,
+    ) -> Stack<Identified> {
+        Self::toolbar_surface(style, id, name).child(IconGlyph::new(
+            icon,
+            style.metrics.icon_lg(),
+            style.theme.fg_muted,
+        ))
+    }
+
+    pub fn toolbar_surface(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
     ) -> Stack<Identified> {
         let name = name.into();
         Stack::new(style)
@@ -490,27 +528,22 @@ impl IconButton {
             .label(name.clone())
             .align(crate::Align::Center)
             .relative()
-            .shrink(0.0)
+            .fixed()
             .justify(crate::Justify::Center)
             .size(style.metrics.control_medium())
             .margin(crate::Sides::RIGHT, Space::S2)
             .radius(Radius::SM)
             .cursor(crate::Cursor::PointingHand)
-            .hover(|state| state.background(crate::Paint::Hover))
+            .hover(|state| state.background(Paint::Hover))
             .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .tooltip(name)
-            .child(IconGlyph::new(
-                icon,
-                style.metrics.icon_lg(),
-                style.theme.fg_muted,
-            ))
     }
 
     pub fn tile(
         style: &Style,
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
-        size: impl Into<crate::Length>,
+        size: impl Into<Length>,
     ) -> Stack<Identified> {
         let name = name.into();
         let id = id.into();
@@ -529,9 +562,31 @@ impl IconButton {
             .size(size)
             .radius(Radius::MD)
             .cursor(crate::Cursor::PointingHand)
-            .hover(|state| state.background(crate::Paint::Hover))
-            .focused(|state| state.background(crate::Paint::Hover))
+            .hover(|state| state.background(Paint::Hover))
+            .focused(|state| state.background(Paint::Hover))
             .tooltip(name)
+    }
+
+    pub fn glyph(
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        glyph: Glyph,
+        size: impl Into<Length>,
+        shortcut: Option<SharedString>,
+    ) -> Stack<Identified> {
+        let button = crate::components::IconButton::new(
+            id,
+            name,
+            glyph.icon,
+            style.length(glyph.size),
+            style.length(size),
+            style.paint(glyph.color),
+            style.paint(glyph.hover),
+        )
+        .tooltip(&style.theme)
+        .shortcut(shortcut);
+        Stack::from_element(style, button.into_button())
     }
 
     pub fn compact(
@@ -539,20 +594,17 @@ impl IconButton {
         id: impl Into<ElementId>,
         tooltip: impl Into<SharedString>,
         icon: Icon,
-        size: Pixels,
-        color: Hsla,
+        size: impl Into<Length>,
+        color: impl Into<Paint>,
     ) -> Stack<Identified> {
-        let button = crate::components::IconButton::new(
+        Self::glyph(
+            style,
             id,
             tooltip,
-            icon,
-            size,
-            style.metrics.control_small(),
-            color,
-            style.theme.fg,
+            Glyph::new(icon, size).colors(color, Paint::Fg),
+            Length::CONTROL_SMALL,
+            None,
         )
-        .tooltip(&style.theme);
-        Stack::from_element(style, button.into_button())
     }
 
     pub fn new(

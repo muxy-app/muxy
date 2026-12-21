@@ -1,12 +1,16 @@
+use muxy_ui::{
+    BorderWidth, Drawing, DrawingContext, Measure, Style,
+    motion::{Animate, Easing},
+};
 mod ghost;
 
+use muxy_ui::{Align, Direction, Length, Sides, Stack};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::{AnimationExt as _, ParentElement, Styled, canvas, div};
 use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
-use muxy_ui::components::{IconGlyph, v_flex};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     AnyElement, AnyWindowHandle, App, Bounds, Color, Context, CursorStyle, FluentBuilder,
@@ -125,23 +129,16 @@ impl Zones {
     }
 }
 
-pub(crate) fn zone(zones: &Zones, owner: Owner, kind: ZoneKind) -> AnyElement {
+pub(crate) fn zone(style: &Style, zones: &Zones, owner: Owner, kind: ZoneKind) -> Measure {
     let zones = zones.clone();
-    canvas(
-        move |bounds, window, _| {
-            let clip = window.content_mask().bounds;
-            zones.add(Zone {
-                owner,
-                window: window.window_handle().window_id(),
-                bounds: bounds.intersect(&clip),
-                kind,
-            });
-        },
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .inset_0()
-    .into_any_element()
+    Measure::drop_zone(style, move |window, bounds| {
+        zones.add(Zone {
+            owner,
+            window,
+            bounds,
+            kind,
+        });
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -879,11 +876,25 @@ fn lifted_pane(model: &AppModel, gesture: &Gesture, here: WindowId) -> Option<Bo
     crate::views::splits::drag::pane_bounds(layout, placement, pane)
 }
 
-pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement {
+pub(crate) fn pane_input(model: &AppModel, cx: &Context<AppModel>) -> Stack {
+    let owner = cx.weak_entity();
+    Stack::block(&model.style())
+        .absolute()
+        .inset(Sides::ALL, Length::ZERO)
+        .on_window_press(cx.listener(AppModel::begin_pane_drag))
+        .move_drag(
+            move |source, cx| {
+                owner
+                    .upgrade()
+                    .is_some_and(|entity| entity.read(cx).layout_drag.source() == Some(source))
+            },
+            cx.processor(AppModel::pane_pointer),
+        )
+}
+
+pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &Context<AppModel>) -> Option<Stack> {
+    let gesture = model.move_drag.gesture.as_ref()?;
     let here = window.window_handle().window_id();
-    let Some(gesture) = &model.move_drag.gesture else {
-        return div().into_any_element();
-    };
     let indicator = gesture
         .indicator
         .filter(|indicator| indicator.window == here);
@@ -899,21 +910,24 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
         .and_then(|_| lifted_pane(model, gesture, here));
     let occlusions = model.webviews.occlusions.clone();
     let main = here == model.window.window_id();
-    let painted = canvas(
-        move |_, _, _| {
+    let painted = Drawing::measured(
+        &model.style(),
+        move |_| {
             if main && let Some(indicator) = indicator {
                 occlusions
                     .borrow_mut()
                     .push((None, indicator.bounds.dilate(px(2.0)).into()));
             }
         },
-        move |_, (), window, _| {
+        move |_, drawing| {
             if let Some(bounds) = lifted {
-                window.paint_quad(gpui::fill(bounds, scrim));
-                window.paint_quad(
-                    gpui::outline(bounds.inset(px(3.0)), outline, gpui::BorderStyle::Dashed)
-                        .border_widths(px(1.5))
-                        .corner_radii(px(6.0)),
+                drawing.rect(bounds, px(0.0), scrim);
+                drawing.outline(
+                    bounds.inset(px(3.0)),
+                    px(6.0),
+                    BorderWidth::px(1.5),
+                    true,
+                    outline,
                 );
             }
             let Some(indicator) = indicator else {
@@ -922,7 +936,7 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
             let bounds = current_bounds(indicator.bounds, glide, Some(indicator));
             let fading = appeared.elapsed() < FADE;
             if fading || glide.is_some_and(|(_, since)| since.elapsed() < GLIDE) {
-                window.request_animation_frame();
+                drawing.request_animation_frame();
             }
             let strength = eased(appeared, FADE);
             paint_indicator(
@@ -930,12 +944,13 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
                 indicator.mark,
                 accent.opacity(strength),
                 refused.opacity(strength),
-                window,
+                drawing,
             );
         },
     )
-    .absolute()
-    .size_full();
+    .fill()
+    .into_element()
+    .absolute();
     let viewport = window.viewport_size();
     let chip = gesture
         .pointer
@@ -946,20 +961,14 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
     } else {
         CursorStyle::ClosedHand
     };
-    div()
-        .absolute()
-        .inset_0()
-        .child(painted)
-        .children(chip)
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |_, (), window, _| window.set_window_cursor_style(cursor),
-            )
+    Some(
+        Stack::block(&model.style())
             .absolute()
-            .size_full(),
-        )
-        .into_any_element()
+            .inset(Sides::ALL, Length::ZERO)
+            .child(painted)
+            .children(chip)
+            .window_cursor(cursor),
+    )
 }
 
 fn paint_indicator(
@@ -967,7 +976,7 @@ fn paint_indicator(
     mark: Mark,
     accent: Color,
     refused: Color,
-    window: &mut Window,
+    drawing: &mut DrawingContext<'_>,
 ) {
     match mark {
         Mark::Area | Mark::Project => {
@@ -976,15 +985,17 @@ fn paint_indicator(
             } else {
                 (inset(bounds, px(4.0)), px(8.0))
             };
-            window.paint_quad(gpui::fill(bounds, accent.opacity(0.16)).corner_radii(radius));
-            window.paint_quad(
-                gpui::outline(bounds, accent.opacity(0.9), gpui::BorderStyle::Solid)
-                    .border_widths(px(1.5))
-                    .corner_radii(radius),
+            drawing.rect(bounds, radius, accent.opacity(0.16));
+            drawing.outline(
+                bounds,
+                radius,
+                BorderWidth::px(1.5),
+                false,
+                accent.opacity(0.9),
             );
         }
         Mark::Insert => {
-            window.paint_quad(gpui::fill(bounds, accent).corner_radii(px(2.0)));
+            drawing.rect(bounds, px(2.0), accent);
             let cap = px(7.0);
             for center in [bounds.origin, bounds.bottom_right()] {
                 let dot = Bounds::new(center - point(cap / 2.0, cap / 2.0), size(cap, cap));
@@ -993,16 +1004,18 @@ fn paint_indicator(
                 } else {
                     Bounds::new(point(dot.left(), bounds.center().y - cap / 2.0), dot.size)
                 };
-                window.paint_quad(gpui::fill(dot, accent).corner_radii(cap / 2.0));
+                drawing.rect(dot, cap / 2.0, accent);
             }
         }
         Mark::Refused => {
             let bounds = inset(bounds, px(2.0));
-            window.paint_quad(gpui::fill(bounds, refused.opacity(0.10)).corner_radii(px(6.0)));
-            window.paint_quad(
-                gpui::outline(bounds, refused.opacity(0.7), gpui::BorderStyle::Dashed)
-                    .border_widths(px(1.5))
-                    .corner_radii(px(6.0)),
+            drawing.rect(bounds, px(6.0), refused.opacity(0.10));
+            drawing.outline(
+                bounds,
+                px(6.0),
+                BorderWidth::px(1.5),
+                true,
+                refused.opacity(0.7),
             );
         }
     }
@@ -1044,40 +1057,30 @@ fn chip(
     let across = side(position.x, reach.width, viewport.width);
     let down = side(position.y, reach.height, viewport.height);
     let occlusions = model.webviews.occlusions.clone();
-    let body = div()
+    let body = Stack::block(&model.style())
         .relative()
         .child(ghost::chip_body(
             label(gesture.moving, model, cx),
             glyph(gesture.moving, model, cx),
-            &model.theme,
-            model.metrics,
+            &model.style(),
         ))
         .when(main, |body| {
-            body.child(
-                canvas(
-                    move |bounds, _, _| {
-                        occlusions.borrow_mut().push((None, bounds.into()));
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            body.child(Measure::new(&model.style(), move |bounds| {
+                occlusions.borrow_mut().push((None, bounds.into()));
+            }))
         });
-    let placed = v_flex().absolute();
+    let placed = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .absolute();
     let placed = match across {
         Side::Start(left) => placed.left(left),
-        Side::End(right) => placed.items_end().right(right),
+        Side::End(right) => placed.align(Align::End).right(right),
     };
     let placed = match down {
         Side::Start(top) => placed.top(top),
         Side::End(bottom) => placed.bottom(bottom),
     };
     placed
-        .child(body.with_animation(
-            "move-drag-chip",
-            gpui::Animation::new(FADE),
-            Styled::opacity,
-        ))
+        .child(body.animate("move-drag-chip", FADE, Easing::Linear, Stack::opacity))
         .into_any_element()
 }
