@@ -126,16 +126,13 @@ pub(super) fn shortcut(
         .test_selector(|| "settings-quick-unassigned".to_owned()),
     );
     buttons = buttons.child(
-        controls::Button::new(
+        controls::Button::recorder(
             &view.layout_style(),
             "settings-button-quick-record",
-            &if recording {
-                tr!("Cancel Recording")
-            } else {
-                tr!("Record Shortcut…")
-            },
+            &tr!("Record Shortcut…"),
+            &tr!("Cancel Recording"),
+            recording,
         )
-        .kind(controls::ButtonKind::Recorder { recording })
         .on_activate(cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)))
         .test_selector(|| "settings-quick-record".to_owned()),
     );

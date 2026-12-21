@@ -385,14 +385,11 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
         return Stack::block(&pane.layout_style());
     };
     let recording = pane.recording.as_deref() == Some(BINDING_CHORD);
-    let key = if recording {
-        tr!("Press a key…")
-    } else {
-        editor.chord.as_ref().map_or_else(
-            || tr!("Record Key"),
-            |chord| chord.as_str().to_owned().into(),
-        )
-    };
+    let key = editor.chord.as_ref().map_or_else(
+        || tr!("Record Key"),
+        |chord| chord.as_str().to_owned().into(),
+    );
+    let prompt = tr!("Press a key…");
     let hint = if editor.action.ends_with("font_size") {
         tr!("Points to change the font size by, such as 1.")
     } else {
@@ -407,13 +404,14 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
             Form::new(&pane.layout_style()).row(
                 &tr!("Key"),
                 None,
-                controls::Button::new(
+                controls::Button::recorder(
                     &pane.layout_style(),
                     format!("settings-button-{BINDING_CHORD}"),
                     &key,
+                    &prompt,
+                    recording,
                 )
-                .kind(ButtonKind::Recorder { recording })
-                .named(&tr!("Key: %@", &key))
+                .named(&tr!("Key: %@", if recording { &prompt } else { &key }))
                 .on_activate(cx.listener(|pane, _, window, cx| {
                     pane.begin_recording(BINDING_CHORD, window, cx);
                 }))

@@ -362,6 +362,7 @@ pub struct Button<'a, Target = ()> {
     kind: ButtonKind,
     size: ControlSize,
     label: &'a str,
+    alternate_label: Option<&'a str>,
     name: Option<&'a str>,
     icon: Option<Icon>,
     enabled: bool,
@@ -375,6 +376,7 @@ impl<'a> Button<'a> {
     ) -> Button<'a, ButtonTarget<'a>> {
         Button {
             label: self.label,
+            alternate_label: self.alternate_label,
             name: self.name,
             icon: self.icon,
             kind: self.kind,
@@ -405,6 +407,7 @@ impl<'a> Button<'a> {
             target: (),
             kind,
             label,
+            alternate_label: None,
             name: None,
             icon: None,
             size: ControlSize::Medium,
@@ -467,11 +470,29 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
             },
             kind: ButtonKind::Secondary,
             label,
+            alternate_label: None,
             name: None,
             icon: None,
             size: ControlSize::Medium,
             enabled: true,
         }
+    }
+
+    pub fn recorder(
+        style: &'a Style,
+        id: impl Into<ElementId>,
+        idle: &'a str,
+        active: &'a str,
+        recording: bool,
+    ) -> Self {
+        let (label, alternate) = if recording {
+            (active, idle)
+        } else {
+            (idle, active)
+        };
+        let mut button = Self::new(style, id, label).kind(ButtonKind::Recorder { recording });
+        button.alternate_label = Some(alternate);
+        button
     }
 
     #[must_use]
@@ -601,12 +622,29 @@ fn button_surface(
             element.child(IconGlyph::new(icon, style.length(size.icon()), colors.icon))
         })
         .when(!button.label.is_empty(), |element| {
-            element.child(
-                div()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .child(SharedString::from(button.label.to_owned())),
-            )
+            let label = div()
+                .min_w(px(0.0))
+                .truncate()
+                .child(SharedString::from(button.label.to_owned()));
+            if let Some(alternate) = button
+                .alternate_label
+                .filter(|_| size == ControlSize::Medium)
+            {
+                element.child(
+                    crate::Layer::new(style)
+                        .justify(crate::Justify::Center)
+                        .align(crate::Align::Center)
+                        .child(
+                            div()
+                                .invisible()
+                                .whitespace_nowrap()
+                                .child(alternate.to_owned()),
+                        )
+                        .child(label),
+                )
+            } else {
+                element.child(label)
+            }
         })
 }
 

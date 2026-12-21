@@ -572,16 +572,13 @@ impl Gallery {
                     .child(collection::title(style).child("Recording preview"))
                     .child(Spacer::new(style))
                     .child(
-                        Button::new(
+                        Button::recorder(
                             style,
                             "preview-shortcut",
-                            if recording {
-                                "Cancel Recording"
-                            } else {
-                                "Record Shortcut…"
-                            },
+                            "Record Shortcut…",
+                            "Cancel Recording",
+                            recording,
                         )
-                        .kind(ButtonKind::Recorder { recording })
                         .on_activate(cx.listener(
                             move |gallery, _, _, cx| {
                                 gallery.recording = !recording;
