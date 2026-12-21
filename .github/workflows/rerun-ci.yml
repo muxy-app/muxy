@@ -19,7 +19,7 @@ jobs:
       && github.event.workflow_run.conclusion == 'failure'
       && github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/rerun_unacquired.py "$GITHUB_REPOSITORY" "$RUN"
