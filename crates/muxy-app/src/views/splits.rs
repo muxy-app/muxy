@@ -1,4 +1,4 @@
-use muxy_ui::{Drawing, Measure, SplitAxis, SplitPane};
+use muxy_ui::{CachedRegion, Drawing, Measure, SplitAxis, SplitPane};
 pub(crate) mod drag;
 mod header;
 
@@ -616,13 +616,14 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
             && model.status_of(*server) != crate::model::ServerStatus::Connected
             && pane.view.read(cx).displayed_grid().is_none()
     });
+    let terminal = CachedRegion::full_size(pane.view.clone());
     let Some(server) = offline else {
-        return pane.element();
+        return terminal;
     };
     Stack::block(&model.style())
         .relative()
         .fill()
-        .child(pane.element())
+        .child(terminal)
         .child(offline_notice(id, server, model, cx))
         .into_any_element()
 }

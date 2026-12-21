@@ -3,8 +3,8 @@ use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Window};
 use muxy_ui::toast::Banner;
 use muxy_ui::{
-    Align, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
-    Style,
+    Align, Cursor, Direction, Identified, Justify, Length, Measure, Paint, Radius, Sides, Space,
+    Stack, Style,
 };
 
 use crate::l10n::tr;
@@ -67,6 +67,8 @@ fn placed(
 ) -> Stack {
     let style = &model.style();
     let progress = toast.motion.sample(window);
+    let covers = model.toast_covers.clone();
+    let owner = window.window_handle().window_id();
     let id = if close.is_some() {
         "workspace-problem-toast"
     } else {
@@ -93,6 +95,13 @@ fn placed(
                 })
                 .children(close)
                 .child(model.webview_occlusion())
-                .child(model.toast_cover()),
+                .child(
+                    Measure::new(style, move |bounds| {
+                        covers.borrow_mut().push((owner, bounds));
+                    })
+                    .into_element()
+                    .inset(Sides::RIGHT | Sides::BOTTOM, Length::auto())
+                    .fill(),
+                ),
         )
 }

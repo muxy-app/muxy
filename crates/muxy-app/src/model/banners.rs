@@ -146,25 +146,6 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn toast_cover(&self) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let covers = self.toast_covers.clone();
-        gpui::canvas(
-            move |bounds, window, _| {
-                covers
-                    .borrow_mut()
-                    .push((window.window_handle().window_id(), bounds));
-            },
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .into_any_element()
-    }
-
     pub(crate) fn covered_by_toast(
         &self,
         window: &runtime::Window,

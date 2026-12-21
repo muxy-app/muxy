@@ -3,9 +3,11 @@ mod fixture;
 use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Space, Stack, TextStyle};
 
 pub(crate) mod automation;
+mod glyph;
 pub(crate) mod modal;
 pub(crate) mod panel;
 pub(crate) mod popover;
+mod regions;
 use crate::l10n::tr;
 use crate::model::capabilities::{UnavailableReason, service_error};
 use muxy_ui::icon::Icon;

@@ -17,6 +17,11 @@ pub(crate) struct SelectedRow {
     text: String,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static ROW_SCANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl Selection {
     pub(crate) fn normalized(self) -> Range<Point> {
         self.anchor.min(self.head)..self.anchor.max(self.head)
@@ -69,6 +74,8 @@ impl Selection {
     }
 
     pub(crate) fn rows(self, grid: &RunGrid) -> Vec<Option<SelectedRow>> {
+        #[cfg(test)]
+        ROW_SCANS.set(ROW_SCANS.get() + 1);
         let range = self.normalized();
         (range.start.row..=range.end.row)
             .map(|row| (row, self.columns(row, grid)))

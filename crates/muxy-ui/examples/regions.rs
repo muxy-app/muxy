@@ -10,6 +10,20 @@ use muxy_ui::{
 };
 use std::io::Write;
 use std::rc::Rc;
+use std::time::Instant;
+
+struct Timing(muxy_ui::RenderPhase, Instant);
+
+impl Drop for Timing {
+    fn drop(&mut self) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "{:?} took {:?}",
+            self.0,
+            self.1.elapsed()
+        );
+    }
+}
 
 struct Log {
     rows: VirtualListState,
@@ -44,7 +58,7 @@ impl Render for Browser {
         let log = self.log.clone();
         let key = self.last_key.clone();
         let content = style.clone();
-        Stack::new(&style)
+        let browser = Stack::new(&style)
             .id("browser")
             .track_focus(&self.focus)
             .fill()
@@ -78,7 +92,8 @@ impl Render for Browser {
                 .id("log")
                 .role(muxy_ui::runtime::Role::Group)
                 .label("Key log"),
-            )
+            );
+        muxy_ui::profile(browser, |phase| Timing(phase, Instant::now()))
     }
 }
 

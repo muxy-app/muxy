@@ -1,13 +1,9 @@
 src/localization_tests.rs 1
-src/model.rs 18
-src/model/banners.rs 2
-src/model/browsers/mod.rs 2
+src/model.rs 16
 src/model/commands.rs 1
-src/model/composer.rs 1
 src/model/extensions/app.rs 1
 src/model/extensions/checks/tests.rs 9
 src/model/extensions/commands.rs 1
-src/model/extensions/items.rs 1
 src/model/extensions/tests.rs 6
 src/model/extensions/tests/api.rs 15
 src/model/extensions/tests/marketplaces.rs 1
@@ -83,10 +79,9 @@ src/model/tests/webviews.rs 1
 src/model/tests/window_title.rs 1
 src/model/tests/worktrees.rs 17
 src/model/updates/tests.rs 1
-src/model/webviews.rs 13
+src/model/webviews.rs 1
 src/model/webviews/panels.rs 1
 src/model/webviews/results.rs 1
-src/profiler/element.rs 1
 src/shortcuts/tests.rs 2
 src/views/composer.rs 1
 src/views/quick_terminal.rs 1

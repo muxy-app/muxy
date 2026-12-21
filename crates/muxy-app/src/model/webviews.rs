@@ -12,10 +12,10 @@ use muxy_app_core::{
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
-use muxy_ui::runtime::{self, Color, Context, Entity, Subscription, Window};
+use muxy_ui::runtime::{self, Context, Entity, Subscription, Window};
 use muxy_ui::task::then;
-use muxy_ui::webview::Cover;
 use muxy_ui::webview::assets::Source;
+use muxy_ui::webview::{Covers, Grips};
 use serde_json::{Value, json};
 
 use super::AppModel;
@@ -53,13 +53,6 @@ impl Drop for Modal {
     }
 }
 
-type Occlusion = (Option<runtime::EntityId>, Cover);
-type Grip = (
-    Option<runtime::EntityId>,
-    runtime::Bounds<runtime::Pixels>,
-    runtime::CursorStyle,
-);
-
 struct Target {
     pane: Option<PaneId>,
     panel: Option<muxy_ui::panel::PanelId>,
@@ -80,8 +73,8 @@ pub(crate) struct Webviews {
     pub popover: Option<popover::Popover>,
     pub sidebar: Option<sidebar::SidebarSurface>,
     sidebar_failure: Option<(String, String)>,
-    pub occlusions: Rc<std::cell::RefCell<Vec<Occlusion>>>,
-    grips: Rc<std::cell::RefCell<Vec<Grip>>>,
+    pub occlusions: Covers,
+    pub grips: Grips,
     results: results::Results,
     sequence: u64,
     close_sequence: u64,
@@ -1011,169 +1004,6 @@ impl AppModel {
             view.read(cx).native.blur();
         }
     }
-
-    pub(crate) fn webview_occlusion(&self) -> runtime::AnyElement {
-        self.webview_occlusion_except(None)
-    }
-
-    pub(crate) fn webview_occlusion_except(
-        &self,
-        except: Option<runtime::EntityId>,
-    ) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let occlusions = self.webviews.occlusions.clone();
-        gpui::canvas(
-            move |bounds, _, _| occlusions.borrow_mut().push((except, bounds.into())),
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .into_any_element()
-    }
-
-    pub(crate) fn webview_layer(&self, owner: runtime::EntityId) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let occlusions = self.webviews.occlusions.clone();
-        gpui::canvas(
-            move |_, _, _| {
-                occlusions
-                    .borrow_mut()
-                    .push((Some(owner), Cover::default()));
-            },
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .size_0()
-        .into_any_element()
-    }
-
-    pub(crate) fn webview_grips(
-        &self,
-        owner: Option<runtime::EntityId>,
-    ) -> impl Fn(runtime::CursorStyle) -> runtime::AnyElement + 'static {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let grips = self.webviews.grips.clone();
-        move |cursor| {
-            let grips = grips.clone();
-            gpui::canvas(
-                move |bounds, window, _| {
-                    let visible = bounds.intersect(&window.content_mask().bounds);
-                    grips.borrow_mut().push((owner, visible, cursor));
-                },
-                |_, (), _, _| (),
-            )
-            .absolute()
-            .size_full()
-            .into_any_element()
-        }
-    }
-
-    pub(crate) fn webview_grip(
-        &self,
-        owner: Option<runtime::EntityId>,
-        cursor: runtime::CursorStyle,
-    ) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let grips = self.webviews.grips.clone();
-        gpui::canvas(
-            move |bounds, window, _| {
-                let visible = bounds.intersect(&window.content_mask().bounds);
-                grips.borrow_mut().push((owner, visible, cursor));
-            },
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
-    }
-
-    pub(crate) fn apply_webview_regions(&self, cx: &runtime::App) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        let main = self.window.window_id();
-        let pages_elsewhere: Vec<_> = self
-            .webviews
-            .panes
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) != main)
-            .map(|(_, surface)| surface.view.read(cx).native.clone())
-            .collect();
-        let browsers_elsewhere: Vec<_> = self
-            .browsers
-            .views
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) != main)
-            .map(|(_, surface)| surface.view.read(cx).native.clone())
-            .collect();
-        let views: Vec<_> = self
-            .webviews
-            .panes
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) == main)
-            .map(|(_, surface)| (&surface.view, true))
-            .chain(
-                self.webviews
-                    .panels
-                    .values()
-                    .map(|panel| (&panel.surface.view, false)),
-            )
-            .chain(
-                self.webviews
-                    .sidebar
-                    .iter()
-                    .map(|sidebar| (&sidebar.surface.view, false)),
-            )
-            .map(|(view, pane)| (view.entity_id(), view.read(cx).native.clone(), pane))
-            .collect();
-        let browsers: Vec<_> = self
-            .browsers
-            .views
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) == main)
-            .map(|(_, surface)| {
-                (
-                    surface.view.entity_id(),
-                    surface.view.read(cx).native.clone(),
-                )
-            })
-            .collect();
-        let occlusions = self.webviews.occlusions.clone();
-        let covers = self.webviews.occlusions.clone();
-        let grips = self.webviews.grips.clone();
-        let spinners = self.spinners.clone();
-        gpui::canvas(
-            move |_, window, _| {
-                for view in &pages_elsewhere {
-                    view.occlude(&[], window);
-                    view.set_grips(&[]);
-                }
-                for view in &browsers_elsewhere {
-                    view.occlude(&[], window);
-                    view.set_grips(&[]);
-                }
-                for (id, view, pane) in &views {
-                    view.occlude(&occlusions_for(*id, &occlusions.borrow()), window);
-                    view.set_grips(&grips_for(*id, *pane, &grips.borrow()));
-                }
-                for (id, view) in &browsers {
-                    view.occlude(&occlusions_for(*id, &occlusions.borrow()), window);
-                    view.set_grips(&grips_for(*id, true, &grips.borrow()));
-                }
-            },
-            move |_, (), _, _| {
-                spinners.present(&covers.borrow());
-            },
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
-    }
 }
 
 fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<runtime::Keystroke> {
@@ -1289,81 +1119,6 @@ impl AppModel {
         }
         Some(Ok(Value::Null))
     }
-
-    pub(crate) fn webview_glyph(
-        &self,
-        tab: &Tab,
-        size: runtime::Pixels,
-        foreground: Color,
-        cx: &runtime::App,
-    ) -> Option<runtime::AnyElement> {
-        let pane = tab.displayed_pane(self.state.shown_pane(tab))?;
-        if tab.pinned {
-            return None;
-        }
-        self.page_glyph(pane, size, foreground, cx)
-    }
-
-    pub(crate) fn page_glyph(
-        &self,
-        pane: &muxy_app_core::Pane,
-        size: runtime::Pixels,
-        foreground: Color,
-        cx: &runtime::App,
-    ) -> Option<runtime::AnyElement> {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        if matches!(pane.content, PaneContent::Browser(_)) {
-            return Some(self.browser_glyph(pane.id, size, foreground, cx));
-        }
-        if !matches!(pane.content, PaneContent::Webview(_)) {
-            return None;
-        }
-        let icon = self
-            .webviews
-            .panes
-            .get(&pane.id)
-            .and_then(|surface| surface.view.read(cx).icon.as_ref());
-        Some(
-            if let Some(crate::views::webview::PageIcon::Svg(image)) = icon {
-                gpui::img(image.clone()).size(size).into_any_element()
-            } else {
-                let fallback = muxy_ui::icon::Icon::Puzzle.name();
-                let symbol = if let Some(crate::views::webview::PageIcon::Symbol(symbol)) = icon {
-                    symbol.clone()
-                } else {
-                    fallback.into()
-                };
-                muxy_ui::components::SymbolGlyph::new(symbol, size, foreground)
-                    .or(fallback)
-                    .into_any_element()
-            },
-        )
-    }
-}
-
-fn grips_for(
-    id: runtime::EntityId,
-    pane: bool,
-    grips: &[Grip],
-) -> Vec<(runtime::Bounds<runtime::Pixels>, runtime::CursorStyle)> {
-    grips
-        .iter()
-        .filter(|(owner, _, _)| *owner == Some(id) || (pane && owner.is_none()))
-        .map(|(_, bounds, cursor)| (*bounds, *cursor))
-        .collect()
-}
-
-fn occlusions_for(id: runtime::EntityId, occlusions: &[Occlusion]) -> Vec<Cover> {
-    let start = occlusions
-        .iter()
-        .position(|(owner, _)| *owner == Some(id))
-        .map_or(0, |index| index + 1);
-    occlusions[start..]
-        .iter()
-        .filter(|(_, cover)| !cover.bounds.is_empty())
-        .map(|(_, cover)| cover.clone())
-        .collect()
 }
 
 impl AppModel {

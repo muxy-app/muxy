@@ -1,13 +1,23 @@
 use std::cell::Cell;
 use std::rc::Rc;
 
-use super::Pointer;
+use super::{Cover, Pointer};
 use crate::runtime::{Bounds, CursorStyle, MouseButton, Pixels, Window};
 use gpui::{DispatchPhase, Hitbox, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ScrollEvent};
 use gpui::{Styled, canvas};
 
 #[derive(Clone)]
-pub struct NativeSurface(Rc<dyn Fn(Pointer)>);
+pub struct NativeSurface(pub(super) Rc<dyn Surface>);
+
+pub(super) trait Surface {
+    fn send(&self, event: Pointer);
+    fn update_regions(
+        &self,
+        covers: &[Cover],
+        grips: &[(Bounds<Pixels>, CursorStyle)],
+        window: &mut Window,
+    );
+}
 
 impl std::fmt::Debug for NativeSurface {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -17,15 +27,31 @@ impl std::fmt::Debug for NativeSurface {
 
 impl NativeSurface {
     fn send(&self, event: Pointer) {
-        (self.0)(event);
+        self.0.send(event);
     }
 }
 
 macro_rules! native_surface {
     ($page:ty) => {
+        impl Surface for $page {
+            fn send(&self, event: Pointer) {
+                self.pointer(event);
+            }
+
+            fn update_regions(
+                &self,
+                covers: &[Cover],
+                grips: &[(Bounds<Pixels>, CursorStyle)],
+                window: &mut Window,
+            ) {
+                self.occlude(covers, window);
+                self.set_grips(grips);
+            }
+        }
+
         impl From<Rc<$page>> for NativeSurface {
             fn from(page: Rc<$page>) -> Self {
-                Self(Rc::new(move |event| page.pointer(event)))
+                Self(page)
             }
         }
     };
@@ -233,6 +259,15 @@ mod tests {
                 ))
         }
     }
+    impl Surface for RefCell<Vec<Native>> {
+        fn send(&self, event: Pointer) {
+            self.borrow_mut().push(event);
+        }
+
+        fn update_regions(&self, _: &[Cover], _: &[(Bounds<Pixels>, CursorStyle)], _: &mut Window) {
+        }
+    }
+
     #[gpui::test]
     fn native_grab_forwards_local_positions_outside_the_surface_then_leaves_once(
         cx: &mut TestAppContext,
@@ -243,10 +278,7 @@ mod tests {
         let (_, cx) = cx.add_window_view(|_, _| Page {
             state: Rc::default(),
             measured: bounds.clone(),
-            sink: NativeSurface(Rc::new({
-                let output = events.clone();
-                move |event| output.borrow_mut().push(event)
-            })),
+            sink: NativeSurface(events.clone()),
         });
         let area = bounds.get().expect("surface");
         let inside = area.center();

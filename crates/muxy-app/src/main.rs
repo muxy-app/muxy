@@ -29,6 +29,7 @@ mod views {
     pub(crate) mod confirm;
     pub(crate) mod disconnected;
     pub(crate) mod extension_agent;
+    mod extension_items;
     pub(crate) mod file_opener;
     pub(crate) mod floating;
     pub(crate) mod floating_tab;

@@ -933,6 +933,12 @@ impl Grid<Identified> {
 }
 
 impl CachedRegion {
+    pub fn full_size(view: impl Into<AnyView>) -> AnyElement {
+        view.into()
+            .cached(StyleRefinement::default().size_full().min_w_0().min_h_0())
+            .into_any_element()
+    }
+
     pub fn new(style: &Style, view: impl Into<AnyView>) -> Self {
         let view = view.into().cached(StyleRefinement::default().size_full());
         Self {

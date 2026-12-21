@@ -80,6 +80,39 @@ fn production_dependencies_preserve_client_and_headless_boundaries() -> Result<(
     Ok(())
 }
 
+#[test]
+fn desktop_ui_dependencies_go_through_muxy_ui() -> Result<(), String> {
+    let metadata = load_metadata()?;
+    let app = metadata["packages"]
+        .as_array()
+        .and_then(|packages| {
+            packages
+                .iter()
+                .find(|package| package["name"] == "muxy-app")
+        })
+        .ok_or_else(|| "missing muxy-app package".to_owned())?;
+    let dependencies = app["dependencies"]
+        .as_array()
+        .ok_or_else(|| "muxy-app has no dependencies array".to_owned())?;
+    let mut direct = Vec::new();
+    for dependency in dependencies {
+        if string_field(dependency, "name")?.starts_with("gpui") {
+            direct.push(dependency);
+        }
+    }
+    assert!(
+        matches!(direct.as_slice(), [macros] if macros["name"] == "gpui"
+            && macros["kind"].is_null()
+            && macros["target"].is_null()
+            && macros["rename"].is_null()
+            && macros["optional"] == false
+            && macros["uses_default_features"] == false
+            && macros["features"] == serde_json::json!([])),
+        "only the single unconditional gpui dependency for action and test macros is allowed in muxy-app: {direct:#?}"
+    );
+    Ok(())
+}
+
 fn load_metadata() -> Result<Value, String> {
     let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let output = Command::new(env!("CARGO"))

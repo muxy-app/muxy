@@ -1,10 +1,8 @@
-use muxy_ui::components::h_flex;
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use gpui::{InteractiveElement, ParentElement, Styled, div};
 use muxy_app_core::{
     PaneId, ServerId,
     composer::{
@@ -21,10 +19,7 @@ use muxy_core::capability::Feature;
 use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
-use muxy_ui::runtime::{
-    self, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Subscription, Task,
-    Window,
-};
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Focusable, Subscription, Task, Window};
 use muxy_ui::task::{after, then};
 
 use super::AppModel;
@@ -837,109 +832,6 @@ impl AppModel {
             }
         })
         .detach();
-    }
-
-    pub(crate) fn composer_content(
-        &self,
-        content: runtime::AnyElement,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> runtime::AnyElement {
-        let Some(view) = &self.composer.view else {
-            return content;
-        };
-        view.update(cx, |view, _| {
-            view.workspace_inset = self.sidebar_width();
-            view.context_label = self
-                .state
-                .current_project()
-                .map_or_else(String::new, |project| {
-                    let parent = project
-                        .parent_id
-                        .and_then(|id| self.state.project(id))
-                        .unwrap_or(project);
-                    format!("{} / {}", parent.name, project.name)
-                });
-        });
-        if self.settings.composer.presentation
-            == muxy_app_core::settings::ComposerPresentation::Floating
-        {
-            return content;
-        }
-        let dimension = runtime::px(view.read(cx).sizing(window).layout().dimension() + 1.0);
-        let Some(placement) = self.panels.placement(&PanelId::new(PANEL)) else {
-            return content;
-        };
-        let right = placement.position == muxy_ui::panel::PanelPosition::Right;
-        let pinned = placement.mode == muxy_ui::panel::PanelMode::Pinned;
-        let body = div()
-            .relative()
-            .flex()
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .when(!right, Styled::flex_col)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(content),
-            );
-        if pinned {
-            return body.child(view.clone()).into_any_element();
-        }
-        body.child(
-            div()
-                .id("floating-composer")
-                .absolute()
-                .right_0()
-                .bottom_0()
-                .when(right, |frame| frame.top_0().w(dimension))
-                .when(!right, |frame| frame.left_0().h(dimension))
-                .on_mouse_down_out(cx.listener(|model, _, _, cx| {
-                    if model.overlay.is_none() {
-                        model.close_composer(cx);
-                    }
-                }))
-                .child(view.clone())
-                .child(self.webview_occlusion()),
-        )
-        .into_any_element()
-    }
-
-    pub(crate) fn floating_composer(
-        &self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> runtime::AnyElement {
-        let Some(view) = self
-            .composer
-            .view
-            .as_ref()
-            .or(self.composer.closing.as_ref())
-        else {
-            return div().into_any_element();
-        };
-        if self.settings.composer.presentation
-            != muxy_app_core::settings::ComposerPresentation::Floating
-        {
-            return div().into_any_element();
-        }
-        h_flex()
-            .absolute()
-            .inset_0()
-            .justify_center()
-            .opacity(view.read(cx).visibility.sample(window))
-            .bg(muxy_ui::color::black().opacity(0.62))
-            .occlude()
-            .on_mouse_down(
-                runtime::MouseButton::Left,
-                cx.listener(|model, _, _, cx| model.close_composer(cx)),
-            )
-            .child(view.clone())
-            .into_any_element()
     }
 
     #[cfg(not(target_os = "macos"))]

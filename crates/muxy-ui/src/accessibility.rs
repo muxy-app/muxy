@@ -1,13 +1,13 @@
 use std::{cell::Cell, rc::Rc};
 
-use gpui::accesskit::{Live, Node, Role};
+use gpui::accesskit::Role;
 use gpui::{
-    AccessibleAction, AnyElement, App, ClickEvent, Div, Element, ElementId, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, canvas, div, px,
+    AccessibleAction, AnyElement, App, ClickEvent, Div, ElementId, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Point, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Window, canvas, div, px,
 };
 
-pub trait OnPress: Sized {
+pub(crate) trait OnPress: Sized {
     #[must_use]
     fn on_press(self, handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self;
 }
@@ -45,7 +45,7 @@ pub fn action(
     )
 }
 
-pub fn hidden_button(
+pub(crate) fn hidden_button(
     id: impl Into<SharedString>,
     name: impl Into<SharedString>,
     on_press: impl Fn(Point<Pixels>, &mut Window, &mut App) + 'static,
@@ -82,7 +82,7 @@ fn action_surface(
         )
 }
 
-pub fn value(element: Stateful<Div>, value: impl Into<SharedString>) -> Stateful<Div> {
+pub(crate) fn value(element: Stateful<Div>, value: impl Into<SharedString>) -> Stateful<Div> {
     let value = value.into();
     if cfg!(target_os = "linux") && !value.is_empty() {
         element.aria_description(value.clone()).aria_value(value)
@@ -95,71 +95,28 @@ pub fn label(id: impl Into<ElementId>, text: impl Into<SharedString>) -> AnyElem
     gpui::Text::new(id.into(), text.into()).into_any_element()
 }
 
-pub fn announced(
-    element: Stateful<Div>,
-    text: impl Into<SharedString>,
-    is_problem: bool,
-) -> Announcement {
-    let role = if is_problem {
-        Role::Alert
-    } else {
-        Role::Status
-    };
-    Announcement {
-        element: element.role(role).aria_label(text),
-        live: if is_problem {
-            Live::Assertive
-        } else {
-            Live::Polite
-        },
-    }
-}
-
-pub struct Announcement {
-    element: Stateful<Div>,
-    live: Live,
-}
-
-impl std::fmt::Debug for Announcement {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Announcement")
-            .field("live", &self.live)
-            .finish_non_exhaustive()
-    }
-}
-
-impl Announcement {
-    #[must_use]
-    pub fn child(mut self, child: impl IntoElement) -> Self {
-        self.element = self.element.child(child);
-        self
-    }
-}
-
-impl Element for Announcement {
-    crate::element::forward_element!(Stateful<Div>);
-
-    fn write_a11y_info(&self, node: &mut Node) {
-        self.element.write_a11y_info(node);
-        node.set_live(self.live);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::Element;
+    use gpui::accesskit::{Live, Node};
 
     #[test]
     fn a_problem_interrupts_and_anything_else_waits() {
-        let problem = announced(div().id("problem"), "Failed", true);
+        use crate::theme::{ColorScheme, Metrics, Theme};
+        let style = crate::Style::new(
+            Rc::new(Theme::from_scheme(&ColorScheme::default())),
+            Metrics::new(1.0),
+        );
+        let form = crate::form::Form::new(&style);
+        let problem = form.message("problem", "Failed", crate::Paint::Danger, true);
         let mut node = Node::new(Role::Alert);
         problem.write_a11y_info(&mut node);
         assert_eq!(problem.a11y_role(), Some(Role::Alert));
         assert_eq!(node.live(), Some(Live::Assertive));
         assert_eq!(node.label(), Some("Failed"));
 
-        let status = announced(div().id("status"), "Saved", false);
+        let status = form.message("status", "Saved", crate::Paint::Fg, false);
         let mut node = Node::new(Role::Status);
         status.write_a11y_info(&mut node);
         assert_eq!(status.a11y_role(), Some(Role::Status));

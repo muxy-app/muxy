@@ -12,17 +12,15 @@ gpui::actions!(button, [ActivateButton]);
 pub const BUTTON_CONTEXT: &str = "Button";
 pub(crate) const BUTTON_TAB_INDEX: isize = 0;
 
-pub fn h_flex() -> gpui::Div {
+pub(crate) fn h_flex() -> gpui::Div {
     div().flex().items_center()
 }
 
-pub fn v_flex() -> gpui::Div {
+pub(crate) fn v_flex() -> gpui::Div {
     div().flex().flex_col()
 }
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-
-pub trait ButtonInteraction: Sized {
+pub(crate) trait ButtonInteraction: Sized {
     #[must_use]
     fn button_interaction(
         self,
@@ -116,14 +114,10 @@ fn svg_layer(icon: Icon, size: gpui::Length, color: Hsla) -> gpui::Div {
     )
 }
 
-#[derive(IntoElement)]
 #[must_use]
-pub struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
+pub(crate) struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
     id: ElementId,
     name: SharedString,
-    accessible_name: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    expanded: Option<bool>,
     icon: Icon,
     glyph_size: S,
     box_size: S,
@@ -131,12 +125,10 @@ pub struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
     shortcut: Option<SharedString>,
-    selected: Option<(bool, Hsla, Pixels)>,
-    on_click: Option<ClickHandler>,
 }
 
 impl<S: Into<gpui::Length> + 'static> IconButton<S> {
-    pub fn new(
+    pub(crate) fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         icon: Icon,
@@ -148,9 +140,6 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
         Self {
             id: id.into(),
             name: name.into(),
-            accessible_name: None,
-            accessibility_id: None,
-            expanded: None,
             icon,
             glyph_size,
             box_size,
@@ -158,60 +147,27 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
             hover_color,
             tooltip: None,
             shortcut: None,
-            selected: None,
-            on_click: None,
         }
     }
 
-    pub fn tooltip(mut self, theme: &Theme) -> Self {
+    pub(crate) fn tooltip(mut self, theme: &Theme) -> Self {
         self.tooltip = Some(Tooltip::themed(self.name.clone(), theme));
         self
     }
 
-    pub fn shortcut(mut self, key: Option<SharedString>) -> Self {
+    pub(crate) fn shortcut(mut self, key: Option<SharedString>) -> Self {
         self.shortcut = key;
-        self
-    }
-
-    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
-        self.accessible_name = Some(name.into());
-        self
-    }
-
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    pub fn expanded(mut self, expanded: bool) -> Self {
-        self.expanded = Some(expanded);
-        self
-    }
-
-    pub fn selected(mut self, selected: bool, background: Hsla, radius: Pixels) -> Self {
-        self.selected = Some((selected, background, radius));
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Box::new(handler));
         self
     }
 
     pub(crate) fn into_button(self) -> gpui::Stateful<gpui::Div> {
         let group = SharedString::from(format!("icon-button-{}", self.id));
-        let accessibility_id = self
-            .accessibility_id
-            .unwrap_or_else(|| SharedString::from(self.id.to_string()));
-        let name = self.name;
+        let accessibility_id = self.id.to_string();
         let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
-            .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
+            .aria_label(self.name)
             .group(group.clone())
             .flex_none()
             .justify_center()
@@ -221,18 +177,6 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
                 IconGlyph::new(self.icon, self.glyph_size, self.color)
                     .hover_in_group(group, self.hover_color),
             );
-        if let Some(expanded) = self.expanded {
-            button = button.aria_expanded(expanded);
-        }
-        if let Some((selected, background, radius)) = self.selected {
-            button = button.aria_selected(selected);
-            if selected {
-                button = button.rounded(radius).bg(background);
-            }
-        }
-        if let Some(handler) = self.on_click {
-            button = button.on_press(move |event, window, cx| handler(event, window, cx));
-        }
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
                 tooltip.text = crate::shortcuts::with_key(&tooltip.text, &key);
@@ -240,12 +184,6 @@ impl<S: Into<gpui::Length> + 'static> IconButton<S> {
             button = button.tooltip(move |_, cx| cx.new(|_| tooltip.clone()).into());
         }
         button
-    }
-}
-
-impl<S: Into<gpui::Length> + 'static> RenderOnce for IconButton<S> {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
-        self.into_button()
     }
 }
 
@@ -521,17 +459,6 @@ pub fn draws_symbol(symbol: &str) -> bool {
     Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
-impl<S: Into<gpui::Length> + std::fmt::Debug + 'static> std::fmt::Debug for IconButton<S> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("IconButton")
-            .field("id", &self.id)
-            .field("icon", &self.icon)
-            .field("glyph_size", &self.glyph_size)
-            .field("box_size", &self.box_size)
-            .finish_non_exhaustive()
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -539,7 +466,7 @@ mod tests {
     use crate::theme::ColorScheme;
 
     #[test]
-    fn themed_tooltips_keep_the_name_and_share_the_raised_colors() {
+    fn themed_tooltips_share_the_raised_colors() {
         let theme = Theme::from_scheme(&ColorScheme::default());
         let button = IconButton::new(
             "find-previous",
@@ -550,7 +477,6 @@ mod tests {
             theme.fg_muted,
             theme.fg,
         )
-        .named("Previous match in terminal")
         .tooltip(&theme);
         let tooltip = button.tooltip.as_ref().unwrap();
         assert_eq!(tooltip.text.as_ref(), "Previous match");

@@ -37,6 +37,13 @@ impl Screens<'_> {
             })
             .expect("window");
         self.browser_scene(&browser, "browser-tab", "browser-start");
+        self.update(|_, _, cx| {
+            let pixels = image::RgbaImage::from_pixel(16, 16, image::Rgba([196, 132, 32, 255]));
+            let icon = runtime::RenderImage::new([image::Frame::new(pixels)]);
+            browser.update(cx, |view, cx| view.set_favicon(Some(Arc::new(icon)), cx));
+            cx.notify();
+        });
+        self.browser_scene(&browser, "browser-favicon", "browser-start");
         self.update(|_, window, cx| {
             browser.update(cx, |view, cx| view.fixture_suggestions(window, cx));
         });
@@ -171,6 +178,16 @@ impl Screens<'_> {
             .expect("window");
         self.update(|_, _, cx| page.update(cx, Webview::fixture_loaded));
         self.webview_scene(&page, SurfaceKind::Tab, "webview-active");
+        self.update(|_, _, cx| {
+            let icon = muxy_ui::icon::svg::page_icon(
+                br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="14"><circle cx="10" cy="7" r="7" fill="orange"/></svg>"#,
+            ).expect("page icon");
+            page.update(cx, |view, _| {
+                view.icon = Some(crate::views::webview::PageIcon::Svg(Arc::new(icon)));
+            });
+            cx.notify();
+        });
+        self.webview_scene(&page, SurfaceKind::Tab, "webview-icon");
         self.update(|_, _, cx| page.update(cx, |view, cx| view.fixture_options(true, cx)));
         self.options_scene(&page, "webview-options");
         self.web_size(true);

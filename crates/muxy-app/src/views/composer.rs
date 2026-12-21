@@ -1,8 +1,8 @@
 mod layout;
 pub(crate) mod menu;
+mod placement;
 
 use crate::l10n::tr_key;
-use gpui::actions;
 use muxy_app_core::{
     composer::{ComposerDraft, DraftId},
     settings::{ComposerPosition, ComposerSettings},
@@ -20,7 +20,7 @@ use muxy_ui::{
 };
 use std::rc::Rc;
 
-actions!(composer, [Submit, Insert, Close]);
+gpui::actions!(composer, [Submit, Insert, Close]);
 pub(crate) const PANEL: &str = "builtin:composer";
 pub(crate) const TRANSITION: std::time::Duration = std::time::Duration::from_millis(150);
 

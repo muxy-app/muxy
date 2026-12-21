@@ -22,7 +22,7 @@ mod worktrees;
 pub(crate) use checks::UpdateCheck;
 pub(crate) use commands::{ExtensionShortcut, RunCommand};
 pub(crate) use installs::{ActiveInstall, FinishedInstall};
-pub(crate) use items::Placement;
+pub(crate) use items::{Item, Placement};
 pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};

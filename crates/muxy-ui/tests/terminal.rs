@@ -376,3 +376,36 @@ fn a_new_thumb_press_and_covered_motion_each_cancel_only_an_active_selection(
         assert_eq!(p.host.cancelled, 2);
     });
 }
+
+#[gpui::test]
+fn losing_a_thumb_grab_skips_only_the_motion_that_ended_it(cx: &mut TestAppContext) {
+    let (pane, cx) = cx.add_window_view(Demo::new);
+    cx.run_until_parked();
+    let thumb = pane.read_with(cx, |p, _| {
+        let bounds = p.geometry().unwrap().0;
+        point(bounds.right() - px(3.), bounds.bottom() - px(4.))
+    });
+    let text = point(px(30.), px(40.));
+    let mods = Modifiers::default();
+    cx.simulate_mouse_move(thumb, None, mods);
+    cx.simulate_mouse_down(thumb, MouseButton::Left, mods);
+    cx.simulate_mouse_move(text, MouseButton::Left, mods);
+    pane.update(cx, |p, _| {
+        assert!(p.host.scroll.len() >= 2);
+        p.host.events.clear();
+    });
+    cx.simulate_mouse_move(text, None, mods);
+    pane.read_with(cx, |p, _| {
+        assert_eq!(p.host.ends, 1);
+        assert_eq!(p.host.events, []);
+    });
+    cx.simulate_mouse_move(text, None, mods);
+    pane.read_with(cx, |p, _| {
+        assert_eq!(p.host.ends, 1);
+        assert_eq!(p.host.events.len(), 1);
+        assert!(matches!(
+            p.host.events[0].action,
+            MouseAction::Motion { held: None }
+        ));
+    });
+}

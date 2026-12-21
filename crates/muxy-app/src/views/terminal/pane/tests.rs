@@ -1328,3 +1328,32 @@ fn jumping_to_a_match_drops_selection_if_the_frozen_view_omits_stale_history() {
         assert!(pane.selection.is_none());
     });
 }
+
+#[test]
+fn editing_find_does_not_rescan_a_live_selection() {
+    use crate::views::terminal::selection::ROW_SCANS;
+
+    let mut app = TestAppContext::single();
+    let (pane, cx) = app.add_window_view(searchable_pane);
+    cx.run_until_parked();
+    pane.update(cx, |pane, cx| {
+        assert!(pane.scroll.view.is_none());
+        pane.select(
+            Selection {
+                anchor: Point { row: 0, column: 0 },
+                head: Point { row: 2, column: 4 },
+            },
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let scans = ROW_SCANS.get();
+    assert!(scans > 0);
+    cx.simulate_input("alpha");
+    cx.run_until_parked();
+    pane.read_with(cx, |pane, _| {
+        assert_eq!(pane.find.as_ref().unwrap().results.query, "alpha");
+        assert!(pane.selection.is_some());
+        assert_eq!(ROW_SCANS.get(), scans);
+    });
+}

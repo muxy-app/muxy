@@ -11,7 +11,7 @@ use muxy_core::capability::Feature;
 use muxy_desktop_core::app_socket;
 use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
-use muxy_ui::runtime::{self, Color, Context, Entity, Pixels, Point, Subscription, Task, Window};
+use muxy_ui::runtime::{self, Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_ui::task::{after, then};
 
 use super::AppModel;
@@ -726,27 +726,6 @@ impl AppModel {
                 let browser = self.state.browser(pane)?;
                 muxy_app_core::browser::display_title("", browser.url.as_deref())
             })
-    }
-
-    pub(crate) fn browser_glyph(
-        &self,
-        pane: PaneId,
-        size: Pixels,
-        foreground: Color,
-        cx: &runtime::App,
-    ) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        match self
-            .browser_view(pane)
-            .and_then(|view| view.read(cx).favicon.clone())
-        {
-            Some(favicon) => gpui::img(favicon).size(size).into_any_element(),
-            None => {
-                muxy_ui::components::IconGlyph::new(muxy_ui::icon::Icon::Globe, size, foreground)
-                    .into_any_element()
-            }
-        }
     }
 }
 

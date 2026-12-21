@@ -226,25 +226,27 @@ impl Render for Dialog {
                     .gap(metrics.spacing4())
                     .when(!enabled, |row| row.opacity(0.5))
                     .child(
-                        controls::toggle(
+                        controls::Switch::new(
                             style,
-                            &format!("dialog-checkbox-{index}"),
+                            gpui::SharedString::from(format!(
+                                "settings-toggle-dialog-checkbox-{index}"
+                            )),
                             &checkbox.label,
                             checked,
-                            move |_, _, cx| {
-                                if enabled {
-                                    let _ = weak.update(cx, |view, cx| {
-                                        if let Some(checkbox) =
-                                            view.request.choices.checkboxes.get_mut(index)
-                                        {
-                                            checkbox.checked = !checkbox.checked;
-                                        }
-                                        cx.notify();
-                                    });
-                                }
-                            },
                         )
-                        .aria_disabled(!enabled),
+                        .on_activate(move |_, _, cx| {
+                            if enabled {
+                                let _ = weak.update(cx, |view, cx| {
+                                    if let Some(checkbox) =
+                                        view.request.choices.checkboxes.get_mut(index)
+                                    {
+                                        checkbox.checked = !checkbox.checked;
+                                    }
+                                    cx.notify();
+                                });
+                            }
+                        })
+                        .disabled(!enabled),
                     )
                     .child(checkbox.label.clone()),
             );

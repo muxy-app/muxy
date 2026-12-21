@@ -1772,3 +1772,64 @@ fn panel_resize_clears_the_grab_before_saving_and_before_a_new_press(cx: &mut Te
     cx.simulate_mouse_up(inside, MouseButton::Left, Modifiers::none());
     assert_eq!(sizes.take(), Vec::<(f32, bool)>::new());
 }
+
+#[gpui::test]
+fn profiling_brackets_each_child_phase_and_preserves_view_caching(cx: &mut TestAppContext) {
+    use gpui::AppContext;
+    use muxy_ui::{CachedRegion, RenderPhase, profile};
+
+    struct Guard(Rc<Cell<Option<RenderPhase>>>);
+
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            self.0.set(None);
+        }
+    }
+
+    let current = Rc::new(Cell::new(None));
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let rendered = Rc::new(Cell::new(0));
+    let count = rendered.clone();
+    let child = cx.new(|_| {
+        super::Surface(move |style: &muxy_ui::Style| {
+            count.set(count.get() + 1);
+            Stack::block(style).fill()
+        })
+    });
+    let view = child.clone();
+    let phases = calls.clone();
+    let active = current.clone();
+    let (parent, cx) = cx.add_window_view(|_, _| {
+        super::Surface(move |_: &muxy_ui::Style| {
+            let outer = active.clone();
+            let inner = active.clone();
+            let phases = phases.clone();
+            let content = profile(CachedRegion::full_size(view.clone()), move |phase| {
+                assert_eq!(inner.get(), Some(phase));
+                phases.borrow_mut().push(phase);
+            });
+            profile(content, move |phase| {
+                assert_eq!(outer.replace(Some(phase)), None);
+                Guard(outer.clone())
+            })
+        })
+    });
+    let initial = rendered.get();
+    assert!(initial > 0);
+    calls.borrow_mut().clear();
+    parent.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    assert_eq!(rendered.get(), initial);
+    assert_eq!(current.get(), None);
+    assert_eq!(
+        calls.take(),
+        [
+            RenderPhase::Layout,
+            RenderPhase::Prepaint,
+            RenderPhase::Paint
+        ]
+    );
+    child.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+    assert!(rendered.get() > initial);
+}

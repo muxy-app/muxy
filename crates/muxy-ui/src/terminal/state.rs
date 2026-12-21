@@ -19,7 +19,7 @@ pub(super) struct State<R> {
     pub clock: SlideClock,
     pub window: RefCell<Option<super::surface::Binding>>,
     pub grab: Cell<Option<super::surface::Grab>>,
-    pub selection_lost: Cell<bool>,
+    pub lost_grab: Cell<Option<super::surface::LostGrab>>,
     pub generation: Cell<u64>,
     #[cfg(target_os = "macos")]
     pub native: RefCell<Option<crate::native_scroll::NativeScrollView>>,
@@ -50,7 +50,7 @@ impl<R: Clone + PartialEq + 'static> TerminalState<R> {
             clock: SlideClock::default(),
             window: RefCell::default(),
             grab: Cell::default(),
-            selection_lost: Cell::default(),
+            lost_grab: Cell::default(),
             generation: Cell::default(),
             #[cfg(target_os = "macos")]
             native: RefCell::default(),

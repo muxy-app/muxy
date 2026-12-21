@@ -18,6 +18,12 @@ pub(super) struct Grab {
     pending: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum LostGrab {
+    Selection,
+    Scrollbar,
+}
+
 pub(super) fn bound<H: TerminalHost>(host: &H, window: &Window) -> bool {
     host.terminal_state()
         .0
@@ -131,7 +137,13 @@ fn deliver<H: TerminalHost>(
     cx: &mut App,
 ) {
     let id = window.window_handle().window_id();
-    if !bound(view.read(cx), window) {
+    let host = view.read(cx);
+    if !bound(host, window) {
+        return;
+    }
+    let lost = host.terminal_state().0.lost_grab.get();
+    let unheld = matches!(action, MouseAction::Motion { held: None });
+    if unheld && lost == Some(LostGrab::Scrollbar) {
         return;
     }
     view.update(cx, |host, cx| {
@@ -152,7 +164,7 @@ fn deliver<H: TerminalHost>(
         ) {
             state.0.grab.set(None);
         }
-        if matches!(action, MouseAction::Motion { held: None }) && state.0.selection_lost.get() {
+        if unheld && lost == Some(LostGrab::Selection) {
             event.report = None;
         }
         host.dispatch_pointer(event, cx);
@@ -211,10 +223,15 @@ pub(super) fn listeners<H: TerminalHost>(
                 let host = lost.read(cx);
                 let state = host.terminal_state();
                 if state.0.grab.get().is_some_and(|grab| grab.window == id) {
-                    if host.input_state().selecting {
+                    let kind = if host.scrollbar_dragging() {
+                        Some(LostGrab::Scrollbar)
+                    } else {
+                        host.input_state().selecting.then_some(LostGrab::Selection)
+                    };
+                    if let Some(kind) = kind {
                         let state = state.clone();
-                        state.0.selection_lost.set(true);
-                        cx.defer(move |_| state.0.selection_lost.set(false));
+                        state.0.lost_grab.set(Some(kind));
+                        cx.defer(move |_| state.0.lost_grab.set(None));
                     }
                     lost.update(cx, |host, cx| cancel(host, id, cx));
                 }

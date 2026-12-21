@@ -93,21 +93,6 @@ pub(crate) struct PaneView {
 }
 
 impl PaneView {
-    pub(crate) fn element(&self) -> runtime::AnyElement {
-        use gpui::Styled;
-        use muxy_ui::runtime::IntoElement;
-        runtime::AnyView::from(self.view.clone())
-            .cached(
-                gpui::div()
-                    .size_full()
-                    .min_w(runtime::px(0.0))
-                    .min_h(runtime::px(0.0))
-                    .style()
-                    .clone(),
-            )
-            .into_any_element()
-    }
-
     pub(crate) fn focus(&self, window: &mut Window, cx: &mut runtime::App) {
         self.view.read(cx).focus.clone().focus(window, cx);
     }
@@ -235,7 +220,7 @@ pub(crate) struct AppModel {
     dismissed_banners: [Option<String>; 2],
     pub(crate) problem_toast: Option<banners::Toast>,
     pub(crate) notice_toast: Option<banners::Toast>,
-    toast_covers: banners::Covers,
+    pub(crate) toast_covers: banners::Covers,
     problem_task: Option<Task<()>>,
     notice_task: Option<Task<()>>,
     language_task: Option<Task<()>>,

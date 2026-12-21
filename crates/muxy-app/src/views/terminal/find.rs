@@ -319,11 +319,13 @@ impl TerminalPane {
         if let Some(find) = &mut self.find {
             find.reveal_first = true;
         }
-        let height = usize::from(self.viewport().map_or(24, |size| size.rows));
-        let request = self.scroll.refresh(height);
-        self.validate_selection();
-        if let Some(request) = request {
-            self.request_history(request, cx);
+        if self.scroll.view.is_some() {
+            let height = usize::from(self.viewport().map_or(24, |size| size.rows));
+            let request = self.scroll.refresh(height);
+            self.validate_selection();
+            if let Some(request) = request {
+                self.request_history(request, cx);
+            }
         }
         self.find_refresh = None;
         if let Some(request) = self.find.as_mut().and_then(|find| find.results.restart()) {

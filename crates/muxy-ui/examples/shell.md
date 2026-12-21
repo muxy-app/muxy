@@ -54,3 +54,55 @@ impl Preview {
 The surface keeps the native page aligned with the pane even while a
 snapshot covers it. Add an option menu after the surface so the menu
 receives input first.
+
+## Overlays and native input
+
+Create a fresh set of regions each frame. Register shared resize handles
+with no owner and set the last argument to `include` to true for pages
+that should forward those presses. Add the result of `present` after
+every cover and grip in the window.
+
+```rust
+use muxy_ui::activity::Spinners;
+use muxy_ui::runtime::{CursorStyle, EntityId};
+use muxy_ui::webview::{Covers, Grips, NativeSurface, SurfaceRegions};
+use muxy_ui::{Measure, Stack, Style};
+
+fn overlay(style: &Style, page: NativeSurface, id: EntityId, spinners: &Spinners) -> Stack {
+    let covers = Covers::default();
+    let grips = Grips::default();
+    let mut regions = SurfaceRegions::new(&covers, &grips);
+    regions.include(id, page, true);
+    Stack::block(style)
+        .fill()
+        .child(Stack::block(style).child("Details").child(
+            Measure::new(style, move |bounds| {
+                covers.borrow_mut().push((None, bounds.into()));
+            }),
+        ))
+        .child(Stack::block(style).height(muxy_ui::Space::S2).child(
+            Measure::drop_zone(style, move |_, bounds| {
+                grips.borrow_mut().push((None, bounds, CursorStyle::ResizeUpDown));
+            }),
+        ))
+        .child(regions.present(spinners))
+}
+```
+
+A pane that already has a parent controlling its size can use
+`muxy_ui::CachedRegion::full_size(view)` as its sole child. This caches the
+view directly. See `examples/regions.rs` for timing the three render phases.
+
+## Measuring menu labels in tests
+
+With `test-support`, measure a label using the window's text style and the
+menu's font settings. Round the result only when checking a rounded layout.
+
+```rust
+use muxy_ui::runtime::{FontWeight, Pixels, Window};
+use muxy_ui::testing::text_width;
+
+fn label_width(window: &Window, label: &str, size: Pixels) -> Pixels {
+    text_width(window, label, size, ".SystemUIFont", FontWeight::NORMAL).ceil()
+}
+```

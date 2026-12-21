@@ -44,6 +44,8 @@ pub mod navigation;
 pub mod panel;
 pub mod picker;
 pub mod popover;
+mod profile;
+pub use profile::{RenderPhase, profile};
 mod region;
 pub mod runtime;
 pub mod screen;

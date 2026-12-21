@@ -165,20 +165,16 @@ fn menu_labels_fit_beside_shortcuts_at_fractional_scales(cx: &mut TestAppContext
                     model.metrics = Metrics::new(scale);
                     let command = Command::ExistingSessions(project_id(&model.state));
                     let shortcut = command.shortcut(model, cx).expect("shortcut");
-                    let mut style = window.text_style();
-                    style.font_family = ".SystemUIFont".into();
-                    style.font_weight = runtime::FontWeight::NORMAL;
                     let measure = |text: &str, font_size| {
-                        window
-                            .text_system()
-                            .shape_line(
-                                text.to_owned().into(),
-                                font_size,
-                                &[style.to_run(text.len())],
-                                None,
-                            )
-                            .width
-                            .ceil()
+                        let width = muxy_ui::testing::text_width(
+                            window,
+                            text,
+                            font_size,
+                            ".SystemUIFont",
+                            runtime::FontWeight::NORMAL,
+                        );
+                        assert!(width > px(0.0), "no measured width for {text:?} at {scale}");
+                        width.ceil()
                     };
                     let expected = (
                         measure(label, model.metrics.font_body()),

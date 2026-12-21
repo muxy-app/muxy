@@ -1,27 +1,15 @@
-use crate::components::{h_flex, v_flex};
+use crate::components::v_flex;
+use crate::{BorderWidth, Direction, FontFamily, Sides, Space};
 use crate::{ClickInfo, Identified, LiveRegion, Paint, Stack, Style, TextStyle};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, ClickEvent, Div, FocusHandle, Hsla, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px, relative,
+    AnyElement, App, Div, FocusHandle, InteractiveElement, ParentElement, SharedString, Styled,
+    Window, div, px, relative,
 };
 
 gpui::actions!(form, [NextControl, PreviousControl]);
 
 pub const KEY_CONTEXT: &str = "Form";
-
-#[doc(hidden)]
-pub trait FocusTraversal: Sized {
-    #[must_use]
-    fn contain_focus(self, container: &FocusHandle) -> Self;
-}
-
-#[doc(hidden)]
-impl FocusTraversal for gpui::Stateful<Div> {
-    fn contain_focus(self, container: &FocusHandle) -> Self {
-        traversal(self.track_focus(container), container)
-    }
-}
 
 pub(crate) fn traversal<E: InteractiveElement>(element: E, container: &FocusHandle) -> E {
     let next = container.clone();
@@ -68,7 +56,16 @@ impl<'a> Form<'a> {
     }
 
     pub fn labeled(&self, label: &str, control: AnyElement) -> Stack {
-        Stack::from_element(self.0, labeled(self.0, label, control))
+        Stack::new(self.0)
+            .direction(Direction::Column)
+            .gap(Space::S3)
+            .child(
+                Stack::block(self.0)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::FgMuted)
+                    .child(label.to_owned()),
+            )
+            .child(control)
     }
 
     pub fn labeled_toggle(
@@ -80,7 +77,7 @@ impl<'a> Form<'a> {
     ) -> Stack {
         Stack::new(self.0)
             .align(crate::Align::Center)
-            .gap(crate::Space::S3)
+            .gap(Space::S3)
             .child(crate::controls::Switch::new(self.0, id, label, value).on_activate(on_click))
             .child(
                 Stack::block(self.0)
@@ -139,67 +136,26 @@ impl<'a> Form<'a> {
     }
 
     pub fn section_heading(&self, id: impl Into<gpui::ElementId>, title: &str) -> Stack {
-        Stack::from_element(self.0, section_heading(self.0, id, title))
+        Stack::block(self.0)
+            .padding_on(Sides::TOP, Space::S8)
+            .padding_on(Sides::BOTTOM, Space::S6)
+            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+            .border_paint(Paint::Border)
+            .text_style(TextStyle::BODY.family(FontFamily::Named(".SystemUIFontMonospaced")))
+            .text_paint(Paint::FgMuted)
+            .child(crate::accessibility::label(id, title.to_owned()))
     }
 
     pub fn note(&self, text: &str, error: bool) -> Stack {
-        Stack::from_element(self.0, note(self.0, text, error))
+        Stack::block(self.0)
+            .padding_on(Sides::VERTICAL, Space::S7)
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(if error { Paint::Danger } else { Paint::FgMuted })
+            .child(text.to_owned())
     }
 }
 
-pub fn labeled(style: &Style, label: &str, control: AnyElement) -> Div {
-    let Style { theme, metrics } = style;
-    v_flex()
-        .gap(metrics.spacing3())
-        .child(
-            div()
-                .text_size(metrics.font_footnote())
-                .text_color(theme.fg_muted)
-                .child(label.to_owned()),
-        )
-        .child(control)
-}
-
-pub fn message(
-    style: &Style,
-    id: &'static str,
-    text: impl Into<SharedString>,
-    color: Hsla,
-    assertive: bool,
-) -> AnyElement {
-    let text = text.into();
-    crate::accessibility::announced(
-        div()
-            .id(id)
-            .accessibility_id(id)
-            .debug_selector(|| id.into())
-            .text_size(style.metrics.font_footnote())
-            .text_color(color),
-        text.clone(),
-        assertive,
-    )
-    .child(text)
-    .into_any_element()
-}
-
-pub fn labeled_toggle(
-    style: &Style,
-    id: &str,
-    label: &str,
-    value: bool,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Div {
-    h_flex()
-        .gap(style.metrics.spacing3())
-        .child(crate::controls::toggle(style, id, label, value, on_click))
-        .child(
-            div()
-                .text_size(style.metrics.font_footnote())
-                .child(label.to_owned()),
-        )
-}
-
-pub fn row(
+fn row(
     style: &Style,
     label: &str,
     description: Option<&str>,
@@ -242,7 +198,7 @@ pub fn row(
         .child(div().flex_none().min_w(px(0.0)).child(control))
 }
 
-pub fn list_row(
+fn list_row(
     style: &Style,
     label: &str,
     description: Option<&str>,
@@ -261,26 +217,4 @@ pub fn list_row(
         .when_some(items, |list, items| {
             list.child(div().min_w(px(0.0)).pb(metrics.spacing8()).child(items))
         })
-}
-
-pub fn section_heading(style: &Style, id: impl Into<gpui::ElementId>, title: &str) -> Div {
-    let Style { theme, metrics } = style;
-    div()
-        .pt(metrics.spacing8())
-        .pb(metrics.spacing6())
-        .border_b_1()
-        .border_color(theme.border)
-        .font_family(".SystemUIFontMonospaced")
-        .text_size(metrics.font_body())
-        .text_color(theme.fg_muted)
-        .child(crate::accessibility::label(id, title.to_owned()))
-}
-
-pub fn note(style: &Style, text: &str, error: bool) -> Div {
-    let Style { theme, metrics } = style;
-    div()
-        .py(metrics.spacing7())
-        .text_size(metrics.font_footnote())
-        .text_color(if error { theme.danger } else { theme.fg_muted })
-        .child(text.to_owned())
 }

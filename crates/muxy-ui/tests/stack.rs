@@ -270,6 +270,14 @@ fn a_runtime_selector_survives_identification_and_is_lazy_without_test_support(
     assert_eq!(cx.debug_bounds("item-1.5").is_some(), enabled);
 }
 
+fn accessibility_tree(cx: &mut VisualTestContext) -> Result<serde_json::Value, String> {
+    cx.simulate_accessibility_activation();
+    let json = cx
+        .update(|window, _| window.debug_a11y_tree_json())
+        .ok_or("missing accessibility tree")?;
+    serde_json::from_str(&json).map_err(|error| error.to_string())
+}
+
 #[gpui::test]
 fn plain_wrappers_preserve_the_accessible_child_and_its_action(cx: &mut TestAppContext) {
     let id = ElementId::from(("entry", 4_usize));
@@ -285,11 +293,7 @@ fn plain_wrappers_preserve_the_accessible_child_and_its_action(cx: &mut TestAppC
             .selected(true)
             .on_accessible_action(AccessibleAction::Click, |_, _, _| {})])
     });
-    cx.simulate_accessibility_activation();
-    let json = cx
-        .update(|window, _| window.debug_a11y_tree_json())
-        .expect("tree");
-    let tree: serde_json::Value = serde_json::from_str(&json).expect("accessibility JSON");
+    let tree = accessibility_tree(cx).expect("accessibility tree");
     let node = tree["nodes"]
         .as_object()
         .expect("nodes")
@@ -426,6 +430,19 @@ fn dragging_delivers_the_payload_and_cancels_the_click(cx: &mut TestAppContext) 
 }
 
 #[cfg(debug_assertions)]
+fn check_hover_tooltip(cx: &mut VisualTestContext, selector: &'static str) {
+    let outside = point(px(200.0), px(200.0));
+    cx.simulate_mouse_move(outside, None, Modifiers::none());
+    cx.simulate_mouse_move(point(px(10.0), px(10.0)), None, Modifiers::none());
+    cx.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(selector).is_some());
+    cx.simulate_mouse_move(outside, None, Modifiers::none());
+    assert!(cx.debug_bounds(selector).is_none());
+}
+
+#[cfg(debug_assertions)]
 #[gpui::test]
 fn an_identified_stack_shows_its_tooltip_only_while_hovered(cx: &mut TestAppContext) {
     let cx = show(cx, |style| {
@@ -435,15 +452,36 @@ fn an_identified_stack_shows_its_tooltip_only_while_hovered(cx: &mut TestAppCont
             .height(Length::px(80.0))
             .tooltip("Details")
     });
-    let outside = point(px(200.0), px(200.0));
-    cx.simulate_mouse_move(outside, None, Modifiers::none());
-    cx.simulate_mouse_move(point(px(20.0), px(20.0)), None, Modifiers::none());
-    cx.executor()
-        .advance_clock(std::time::Duration::from_secs(1));
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("tooltip:Details").is_some());
-    cx.simulate_mouse_move(outside, None, Modifiers::none());
-    assert!(cx.debug_bounds("tooltip:Details").is_none());
+    check_hover_tooltip(cx, "tooltip:Details");
+}
+
+#[gpui::test]
+fn overriding_a_glyph_button_label_preserves_its_hover_tooltip(cx: &mut TestAppContext) {
+    use muxy_ui::controls::{Glyph, IconButton};
+    use muxy_ui::icon::Icon;
+
+    let label = "Previous match in terminal";
+    let cx = show(cx, move |style| {
+        IconButton::glyph(
+            style,
+            "find-previous",
+            "Previous match",
+            Glyph::new(Icon::ChevronUp, Length::ICON_SM),
+            Length::CONTROL_MEDIUM,
+            None,
+        )
+        .label(label)
+    });
+    let tree = accessibility_tree(cx).expect("accessibility tree");
+    let button = tree["nodes"]
+        .as_object()
+        .expect("nodes")
+        .values()
+        .find(|node| node["aria"]["role"] == "Button")
+        .expect("accessible button");
+    assert_eq!(button["aria"]["label"], label);
+    #[cfg(debug_assertions)]
+    check_hover_tooltip(cx, "tooltip:Previous match");
 }
 
 #[gpui::test]

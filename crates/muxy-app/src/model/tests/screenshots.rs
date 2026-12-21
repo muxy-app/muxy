@@ -1103,6 +1103,7 @@ impl Screens<'_> {
         });
         self.capture("composer");
         self.update(AppModel::toggle_composer);
+        self.composer_placements();
         self.quick_terminal();
         self.update(|model, _, cx| {
             model.float_pane(panes[3], muxy_app_core::FloatScope::Project, cx);
@@ -1156,6 +1157,35 @@ impl Screens<'_> {
         self.capture("group-titlebar");
     }
 
+    fn composer_placements(&mut self) {
+        use muxy_app_core::settings::{ComposerPosition, ComposerPresentation};
+
+        let original = self
+            .window
+            .update(&mut self.cx, |model, _, _| model.settings.composer.clone())
+            .expect("composer settings");
+        for (name, position, pinned) in [
+            ("composer-bottom", ComposerPosition::Bottom, false),
+            ("composer-pinned-bottom", ComposerPosition::Bottom, true),
+            ("composer-pinned-right", ComposerPosition::Right, true),
+        ] {
+            self.update(|model, window, cx| {
+                model.settings.composer.position = position;
+                model.settings.composer.pinned = pinned;
+                model.toggle_composer(window, cx);
+            });
+            self.capture(name);
+            self.update(AppModel::toggle_composer);
+        }
+        self.update(|model, window, cx| {
+            model.settings.composer.presentation = ComposerPresentation::Floating;
+            model.toggle_composer(window, cx);
+        });
+        self.capture("composer-floating");
+        self.update(AppModel::toggle_composer);
+        self.update(|model, _, _| model.settings.composer = original);
+    }
+
     fn rail_and_zoom(&mut self, pane: PaneId) {
         use muxy_app_core::extensions::Extension;
         use muxy_protocol::SessionProgress;
@@ -1169,15 +1199,26 @@ impl Screens<'_> {
                 manifest: serde_json::from_value(serde_json::json!({
                     "commands": [{"id":"toggle", "title":"Toggle"}],
                     "railItems": [{"id":"notes", "icon":"note.text", "command":"toggle", "tooltip":"Notes"}],
+                    "statusBarItems": [
+                        {"id":"checks", "side":"left", "icon":"check", "text":"Ready", "command":"toggle"},
+                        {"id":"alerts", "side":"right", "icon":"bell", "command":"toggle"}
+                    ],
                     "topbarItems": [{"id":"star", "icon":"star", "command":"toggle", "tooltip":"Star"}]
                 })).expect("manifest"),
             });
             registry.set_enabled("tools", true).expect("enable");
+            model.appearance.status_bar_visible = true;
             model.appearance.rail_enabled = true;
             model.appearance.rail_expanded = true;
             assert!(model.rail_shown());
             running_progress(model, session, cx);
         });
+        self.draw();
+        assert!(
+            self.visual
+                .debug_bounds("extension-status-item")
+                .is_some_and(|area| !area.is_empty())
+        );
         self.capture("rail-progress");
         self.update(|model, _, cx| {
             model.appearance.rail_expanded = false;

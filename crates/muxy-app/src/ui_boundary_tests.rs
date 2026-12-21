@@ -10,8 +10,15 @@ fn gpui_and_gpui_platform_crate_paths_do_not_increase_per_file() -> io::Result<(
 }
 
 #[test]
-fn raw_input_painting_and_text_system_access_do_not_increase_per_file() -> io::Result<()> {
-    check_boundary("ui-raw-allowance.txt", "raw UI uses", raw_ui_uses)
+fn raw_input_painting_and_text_system_access_stay_in_muxy_ui() -> io::Result<()> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let violations = file_counts(root, raw_ui_uses)?;
+    assert!(
+        violations.is_empty(),
+        "Raw UI access in muxy-app: {violations:#?}"
+    );
+    assert_eq!(fs::read(root.join("ui-raw-allowance.txt"))?, [] as [u8; 0]);
+    Ok(())
 }
 
 fn check_boundary(file_name: &str, usage: &str, count: fn(&str) -> usize) -> io::Result<()> {

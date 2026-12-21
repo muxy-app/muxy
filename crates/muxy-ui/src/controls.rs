@@ -60,17 +60,6 @@ fn choice_focus(
     }
 }
 
-pub fn toggle(
-    style: &Style,
-    id: &str,
-    name: &str,
-    value: bool,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> gpui::Stateful<gpui::Div> {
-    switch_surface(style, format!("settings-toggle-{id}").into(), name, value)
-        .button_interaction(on_click)
-}
-
 #[derive(Debug)]
 #[must_use]
 pub struct Switch(Stack<Identified>);
@@ -368,7 +357,7 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
     }
 }
 
-pub fn button(
+pub(crate) fn button(
     style: &Style,
     id: &str,
     button: Button,
@@ -991,7 +980,7 @@ pub fn search(
     Stack::from_element(style, search_field(style, id, input))
 }
 
-pub fn search_field(
+fn search_field(
     style: &Style,
     id: impl Into<ElementId>,
     input: &Entity<TextInput>,
@@ -1136,8 +1125,10 @@ mod tests {
             let style = &Style::new(Rc::new(theme), metrics);
             for enabled in [false, true] {
                 for checked in [false, true] {
-                    let control = toggle(style, "choice", "Use worktree", checked, |_, _, _| {})
-                        .aria_disabled(!enabled);
+                    let control =
+                        Switch::new(style, "settings-toggle-choice", "Use worktree", checked)
+                            .on_activate(|_, _, _| {})
+                            .disabled(!enabled);
                     let (role, node) = node_of(&control);
                     assert_eq!(role, Some(Role::Switch));
                     assert_eq!(node.label(), Some("Use worktree"));

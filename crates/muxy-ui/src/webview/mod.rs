@@ -1,5 +1,7 @@
 mod input;
+mod regions;
 pub use input::{NativeSurface, PointerState};
+pub use regions::{Covers, Grips, SurfaceRegions};
 pub mod assets;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;

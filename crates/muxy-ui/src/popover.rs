@@ -4,8 +4,7 @@ use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ElementId, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, RenderOnce, Size, StatefulInteractiveElement,
-    Styled, Window, canvas, div, point, px, size,
+    IntoElement, Pixels, Point, Size, Styled, Window, canvas, div, point, px, size,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -114,7 +113,12 @@ impl<'a> Popover<'a> {
     }
 
     pub fn body(&self) -> Stack {
-        Stack::from_element(self.style, body(self.style.metrics))
+        Stack::new(self.style)
+            .direction(crate::Direction::Column)
+            .fixed()
+            .padding_on(crate::Sides::HORIZONTAL, crate::Space::scaled(ROW_PADDING))
+            .padding_on(crate::Sides::VERTICAL, crate::Space::S2)
+            .gap(crate::Space::S4)
     }
 
     pub fn footer(&self) -> Stack {
@@ -126,7 +130,7 @@ impl<'a> Popover<'a> {
     }
 }
 
-pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
+pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
     v_flex()
         .occlude()
         .rounded(metrics.radius_lg())
@@ -141,32 +145,6 @@ pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
 }
 
 pub const MODAL_TOP: f32 = 48.0;
-
-pub fn modal(theme: &Theme, metrics: Metrics, content: impl IntoElement) -> AnyElement {
-    v_flex()
-        .absolute()
-        .inset_0()
-        .items_center()
-        .bg(theme.backdrop)
-        .pt(metrics.scaled(MODAL_TOP))
-        .child(content)
-        .into_any_element()
-}
-
-pub fn modal_card(
-    theme: &Theme,
-    metrics: Metrics,
-    window: Size<Pixels>,
-    id: impl Into<ElementId>,
-    title: impl Into<gpui::SharedString>,
-    width: Pixels,
-) -> gpui::Stateful<gpui::Div> {
-    modal_surface(theme, metrics, window, width)
-        .id(id)
-        .role(gpui::Role::Dialog)
-        .aria_label(title)
-        .overflow_y_scroll()
-}
 
 fn modal_surface(
     theme: &Theme,
@@ -183,7 +161,7 @@ fn modal_surface(
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
-pub fn row(
+pub(crate) fn row(
     theme: &Theme,
     metrics: Metrics,
     id: impl Into<ElementId>,
@@ -194,7 +172,7 @@ pub fn row(
         .when(enabled, |row| row.hover(|style| style.bg(theme.hover)))
 }
 
-pub fn menu_row(
+pub(crate) fn menu_row(
     theme: &Theme,
     metrics: Metrics,
     id: impl Into<ElementId>,
@@ -214,7 +192,7 @@ pub fn menu_row(
         .when(enabled && highlighted, |row| row.bg(theme.hover))
 }
 
-pub fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
+pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
     h_flex()
         .flex_none()
         .px(metrics.scaled(ROW_PADDING))
@@ -225,15 +203,7 @@ pub fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .text_color(theme.fg_muted)
 }
 
-pub fn body(metrics: Metrics) -> gpui::Div {
-    v_flex()
-        .flex_none()
-        .px(metrics.scaled(ROW_PADDING))
-        .py(metrics.spacing2())
-        .gap(metrics.spacing4())
-}
-
-pub fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
+pub(crate) fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
     h_flex()
         .flex_none()
         .justify_end()
@@ -244,7 +214,7 @@ pub fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .border_color(theme.border)
 }
 
-pub fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
+pub(crate) fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
     div()
         .flex_none()
         .h(px(1.0))
@@ -436,54 +406,6 @@ pub fn clamp_to_viewport(
             .max(px(8.0))
             .min((viewport.height - panel.height - px(8.0)).max(px(8.0))),
     )
-}
-
-#[derive(IntoElement)]
-pub struct PopoverSurface {
-    theme: Theme,
-    metrics: Metrics,
-    width: f32,
-    height: f32,
-    content: AnyElement,
-}
-
-impl PopoverSurface {
-    pub fn new(
-        theme: Theme,
-        metrics: Metrics,
-        width: f32,
-        height: f32,
-        content: impl IntoElement,
-    ) -> Self {
-        Self {
-            theme,
-            metrics,
-            width,
-            height,
-            content: content.into_any_element(),
-        }
-    }
-}
-
-impl RenderOnce for PopoverSurface {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        surface(&self.theme, self.metrics)
-            .p_0()
-            .gap_0()
-            .w(self.metrics.scaled(self.width))
-            .h(self.metrics.scaled(self.height))
-            .overflow_hidden()
-            .child(self.content)
-    }
-}
-
-impl std::fmt::Debug for PopoverSurface {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PopoverSurface")
-            .field("width", &self.width)
-            .field("height", &self.height)
-            .finish_non_exhaustive()
-    }
 }
 
 pub fn defer(popover: AnyElement, priority: usize) -> AnyElement {

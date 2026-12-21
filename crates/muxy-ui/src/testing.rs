@@ -1,7 +1,28 @@
 pub mod native;
 
-use crate::runtime::VisualTestContext;
+use crate::runtime::{FontWeight, Pixels, SharedString, VisualTestContext, Window};
 use serde_json::Value;
+
+pub fn text_width(
+    window: &Window,
+    text: &str,
+    size: Pixels,
+    family: impl Into<SharedString>,
+    weight: FontWeight,
+) -> Pixels {
+    let mut style = window.text_style();
+    style.font_family = family.into();
+    style.font_weight = weight;
+    window
+        .text_system()
+        .shape_line(
+            text.to_owned().into(),
+            size,
+            &[style.to_run(text.len())],
+            None,
+        )
+        .width
+}
 
 #[track_caller]
 #[allow(
@@ -44,7 +65,27 @@ fn visit(tree: &Value, id: &str, nodes: &mut Vec<Value>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::px;
     use serde_json::json;
+
+    #[gpui::test]
+    fn measured_text_preserves_fractional_shaped_width(cx: &mut gpui::TestAppContext) {
+        cx.add_empty_window().update(|window, _| {
+            let text = "Menu…";
+            let size = px(13.25);
+            let mut style = window.text_style();
+            style.font_weight = FontWeight::MEDIUM;
+            let expected = window
+                .text_system()
+                .shape_line(text.into(), size, &[style.to_run(text.len())], None)
+                .width;
+            assert_ne!(expected, expected.ceil());
+            assert_eq!(
+                text_width(window, text, size, style.font_family, style.font_weight),
+                expected
+            );
+        });
+    }
 
     #[test]
     fn normalization_preserves_tree_order_and_focus_without_ids() {

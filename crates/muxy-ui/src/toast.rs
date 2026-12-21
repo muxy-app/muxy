@@ -37,7 +37,16 @@ impl Banner {
         message: &str,
         body: Option<&str>,
     ) -> Self {
-        let card = toast(kind, message, body, &style.theme, style.metrics);
+        let Style { theme, metrics } = style;
+        let card = match kind {
+            ToastKind::Success => notice(message, body, theme, *metrics),
+            ToastKind::Warning => {
+                problem(Icon::Alert, theme.warning, message, body, theme, *metrics)
+            }
+            ToastKind::Error => {
+                problem(Icon::OctagonX, theme.danger, message, body, theme, *metrics)
+            }
+        };
         Self(
             Stack::from_element(style, card)
                 .id(id)
@@ -55,14 +64,6 @@ impl IntoElement for Banner {
 
     fn into_element(self) -> Self::Element {
         self.0
-    }
-}
-
-fn toast(kind: ToastKind, message: &str, body: Option<&str>, theme: &Theme, m: Metrics) -> Div {
-    match kind {
-        ToastKind::Success => notice(message, body, theme, m),
-        ToastKind::Warning => problem(Icon::Alert, theme.warning, message, body, theme, m),
-        ToastKind::Error => problem(Icon::OctagonX, theme.danger, message, body, theme, m),
     }
 }
 
