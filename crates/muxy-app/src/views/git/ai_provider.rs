@@ -363,6 +363,7 @@ fn render_provider_menu(
                         &tr!("Save"),
                     )
                     .size(controls::ControlSize::Small)
+                    .kind(controls::ButtonKind::Primary)
                     .enabled(!input.read(cx).text().trim().is_empty())
                     .on_activate(
                         cx.listener(|model, _, _, cx| model.save_project_pr_prompt(false, cx)),

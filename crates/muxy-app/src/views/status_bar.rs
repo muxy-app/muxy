@@ -1,20 +1,17 @@
 use muxy_app_core::extensions::Side;
 use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
-use muxy_ui::{
-    Align, BorderWidth, Cursor, Justify, Length, LiveRegion, Measure, Paint, PressInfo, Sides,
-    Space, Stack, TextStyle,
-};
-
-use muxy_ui::components::{IconGlyph, Separator};
+use muxy_ui::bars::{StatusItem, split_status, status_text};
+use muxy_ui::components::Separator;
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{
-    AccessibleAction, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement,
-    MouseButton, Role, SharedString,
+    AnyElement, Color, Context, FluentBuilder, IntoElement, Role, SharedString,
 };
+use muxy_ui::{Align, BorderWidth, Length, LiveRegion, Paint, PressInfo, Sides, Space, Stack};
 
 use super::git::Kind;
 use super::menu::{Command, Item};
+use super::overlays::Overlay;
 use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ai::Availability, git::Presence};
 use muxy_desktop_core::repository_actions::Action as AiAction;
@@ -39,9 +36,10 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
                 .align(Align::Center)
                 .grow(1.)
                 .min_width(Length::ZERO)
-                .gap(Space::S4)
+                .clip(true)
+                .gap(Space::S1)
                 .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::S5)
+                .padding_on(Sides::HORIZONTAL, Space::S2)
                 .children(path_chip(model, cx))
                 .children(path_actions(model, cx))
                 .children(git_controls(model, cx))
@@ -56,12 +54,17 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
             Stack::new(&model.style())
                 .align(Align::Center)
                 .fixed()
-                .gap(Space::S4)
+                .gap(Space::S1)
                 .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::S5)
-                .children(update_control(model, cx))
-                .children(super::disconnected::status(model, cx))
+                .padding_on(Sides::HORIZONTAL, Space::S2)
+                .children(update_control(model, cx).into_iter().flatten())
+                .children(
+                    super::disconnected::status(model, cx)
+                        .map(|status| status.fixed().padding_on(Sides::RIGHT, Space::S3)),
+                )
+                .child(item_separator(model))
                 .child(super::proxy::control(model, cx))
+                .child(item_separator(model))
                 .child(super::server_status::control(model, cx))
                 .children(
                     model
@@ -76,61 +79,30 @@ fn item_separator(model: &AppModel) -> AnyElement {
     Separator::themed(&model.style()).into_any_element()
 }
 
-fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
+fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<[AnyElement; 2]> {
     let details = model.update_details();
-    if details.is_none() && !matches!(model.overlay, Some(super::overlays::Overlay::Updates)) {
+    let open = matches!(model.overlay, Some(Overlay::Updates));
+    if details.is_none() && !open {
         model.update_anchor().set(None);
         return None;
     }
 
-    let theme = &model.theme;
     let color = if details.as_ref().is_some_and(|details| details.failed) {
-        theme.warning
+        model.theme.warning
     } else {
-        theme.accent
+        model.theme.accent
     };
     let label = SharedString::from(
         details.map_or_else(|| tr!("Updates").to_string(), |details| details.label),
     );
-    let anchor = model.update_anchor();
-    Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .id("beta-update-status")
-            .role(Role::Button)
-            .accessibility_id("beta-update-status")
-            .label(label.clone())
-            .test_selector(|| "beta-update-status".into())
-            .relative()
-            .fixed()
-            .height(Length::FULL)
-            .gap(Space::S3)
-            .padding_on(Sides::LEFT, Space::S4)
-            .border_width(Sides::LEFT, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-            .text_paint(Paint::FgMuted)
-            .cursor(Cursor::PointingHand)
-            .hover(|style| style.text_paint(Paint::Fg))
-            .focused(|style| style.background(Paint::Hover))
-            .on_activate(
-                cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)),
-            )
-            .child(
-                Measure::new(&model.style(), move |bounds| {
-                    anchor.set(Some(bounds));
-                })
-                .into_element()
-                .inset(Sides::ALL, Length::auto())
-                .fill(),
-            )
-            .child(super::remote_servers::dot(color, model))
-            .child(
-                Stack::block(&model.style())
-                    .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                    .child(label),
-            )
-            .into_any_element(),
-    )
+    let item = StatusItem::new(&model.style(), "beta-update-status", label.clone())
+        .anchor(model.update_anchor())
+        .mark(super::remote_servers::dot(color, model))
+        .label(label)
+        .gap(Space::S3)
+        .open(open)
+        .on_activate(cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)));
+    Some([item_separator(model), item.into_any_element()])
 }
 
 fn folder_name(path: &str) -> SharedString {
@@ -194,51 +166,23 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
     } else {
         display
     };
-    Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .id("status-path")
-            .role(Role::Button)
-            .accessibility_id("status-path")
-            .label(name)
-            .disabled(!(available && local))
-            .test_selector(|| "status-path".into())
-            .grow(0.0)
-            .shrink(1.0)
-            .basis(Length::auto())
-            .min_width(Length::ZERO)
-            .gap(Space::S2)
-            .height(Length::FULL)
-            .text_paint(Paint::FgMuted)
-            .when(available, |path| {
-                path.when(local, |row| row.cursor(Cursor::PointingHand))
-                    .on_click(cx.listener(move |model, _, _, cx| {
-                        if let Some(project) = model.state.project(id)
-                            && local
-                        {
-                            cx.reveal_path(&project.directory);
-                        }
-                    }))
-                    .on_press(
-                        MouseButton::Right,
-                        cx.listener(move |model, event: &PressInfo, window, cx| {
-                            model.open_menu(path_items(id, local), event.position, window, cx);
-                        }),
-                    )
-            })
-            .child(IconGlyph::new(
-                Icon::Folder,
-                model.metrics.icon_xs(),
-                model.theme.fg_muted,
-            ))
-            .child(
-                Stack::block(&model.style())
-                    .min_width(Length::ZERO)
-                    .truncate()
-                    .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                    .child(display),
-            ),
-    )
+    let mut item = StatusItem::new(&model.style(), "status-path", name)
+        .icon(Icon::Folder)
+        .label(display)
+        .shrinks()
+        .passive(!(available && local));
+    if available {
+        item = item
+            .on_click(cx.listener(move |model, _, _, cx| {
+                if let Some(project) = model.state.project(id) {
+                    cx.reveal_path(&project.directory);
+                }
+            }))
+            .on_menu(cx.listener(move |model, event: &PressInfo, window, cx| {
+                model.open_menu(path_items(id, local), event.position, window, cx);
+            }));
+    }
+    Some(item)
 }
 
 fn separator(model: &AppModel) -> AnyElement {
@@ -278,16 +222,9 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
     };
     let mut controls = vec![
         separator(model),
-        repository_chip(
-            Kind::Branches,
-            branch,
-            model.theme.fg_muted,
-            enabled,
-            model,
-            cx,
-        ),
+        repository_chip(Kind::Branches, branch, None, enabled, model, cx),
         separator(model),
-        repository_chip(Kind::Changes, changes, color, enabled, model, cx),
+        repository_chip(Kind::Changes, changes, Some(color), enabled, model, cx),
     ];
     if let Some(chip) = ai_action_chip(AiAction::Commit, model, cx) {
         controls.push(separator(model));
@@ -335,10 +272,6 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
     controls
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "Split action button with independent hover targets"
-)]
 fn ai_action_chip(
     action: AiAction,
     model: &AppModel,
@@ -355,110 +288,46 @@ fn ai_action_chip(
         Availability::Available(_) => true,
         Availability::Disabled(_) => false,
     };
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let label = translate(step.map_or_else(|| action.title(), |step| step.title(action)));
     let title = translate(action.title());
-    let id = match action {
-        AiAction::Commit => "ai-commit-status",
-        AiAction::CreatePullRequest => "ai-create-pr-status",
+    let (id, menu_id, icon) = match action {
+        AiAction::Commit => ("ai-commit-status", "ai-commit-provider", Icon::Commit),
+        AiAction::CreatePullRequest => (
+            "ai-create-pr-status",
+            "ai-create-pr-provider",
+            Icon::PullRequest,
+        ),
     };
-    let menu_id = match action {
-        AiAction::Commit => "ai-commit-provider",
-        AiAction::CreatePullRequest => "ai-create-pr-provider",
-    };
-    let color = if can_run || running {
-        theme.fg_muted
+    let open = matches!(&model.overlay, Some(Overlay::AiProvider(menu)) if menu.action == action);
+    let primary = StatusItem::new(style, id, label.clone())
+        .label(label)
+        .enabled(can_run || running)
+        .passive(!can_run)
+        .on_activate(cx.listener(move |model, _, window, cx| {
+            model.open_ai_action(action, window, cx);
+        }));
+    let primary = if running {
+        primary.mark(super::tab_activity::spinner(
+            format!("{id}-progress"),
+            model.metrics.icon_xs(),
+            model,
+        ))
     } else {
-        theme.fg_dim
+        primary.icon(icon)
     };
-    let menu_enabled = !model.ai.running(project);
-    let menu_color = if menu_enabled {
-        theme.fg_muted
-    } else {
-        theme.fg_dim
-    };
-    let chevron = IconGlyph::new(Icon::ChevronDown, m.icon_xs(), menu_color);
-    let anchor = model.ai.anchors[action.index()].clone();
-    Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .relative()
-            .fixed()
-            .height(Length::FULL)
-            .gap(Space::S2)
-            .child(
-                Measure::new(&model.style(), move |bounds| {
-                    anchor.set(Some(bounds));
-                })
-                .into_element()
-                .inset(Sides::ALL, Length::auto())
-                .fill(),
-            )
-            .child(
-                Stack::new(&model.style())
-                    .align(Align::Center)
-                    .id(id)
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .label(label.clone())
-                    .disabled(!can_run)
-                    .test_selector(move || id.into())
-                    .height(Length::FULL)
-                    .gap(Space::S2)
-                    .text_paint(color)
-                    .when(can_run, |button| {
-                        button
-                            .cursor(Cursor::PointingHand)
-                            .hover(|style| style.text_paint(Paint::Fg))
-                            .on_activate(cx.listener(move |model, _, window, cx| {
-                                model.open_ai_action(action, window, cx);
-                            }))
-                    })
-                    .child(if running {
-                        super::tab_activity::spinner(format!("{id}-progress"), m.icon_xs(), model)
-                    } else {
-                        let icon = match action {
-                            AiAction::Commit => Icon::Commit,
-                            AiAction::CreatePullRequest => Icon::PullRequest,
-                        };
-                        IconGlyph::new(icon, m.icon_xs(), color).into_any_element()
-                    })
-                    .child(
-                        Stack::block(&model.style())
-                            .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                            .child(label),
-                    ),
-            )
-            .child(
-                Stack::new(&model.style())
-                    .align(Align::Center)
-                    .id(menu_id)
-                    .role(Role::Button)
-                    .accessibility_id(menu_id)
-                    .label(tr!("Choose Provider for %@", title.as_ref()))
-                    .disabled(!menu_enabled)
-                    .test_selector(move || menu_id.into())
-                    .justify(Justify::Center)
-                    .height(Length::FULL)
-                    .padding_on(Sides::HORIZONTAL, Space::S1)
-                    .text_paint(menu_color)
-                    .when(menu_enabled, |button| {
-                        button
-                            .group(menu_id)
-                            .cursor(Cursor::PointingHand)
-                            .on_activate(cx.listener(move |model, _, window, cx| {
-                                model.open_ai_provider_menu(action, window, cx);
-                            }))
-                    })
-                    .child(if menu_enabled {
-                        chevron.hover_in_group(menu_id, theme.fg)
-                    } else {
-                        chevron
-                    }),
-            )
-            .into_any_element(),
+    let menu = StatusItem::new(
+        style,
+        menu_id,
+        tr!("Choose Provider for %@", title.as_ref()),
     )
+    .enabled(!model.ai.running(project))
+    .open(open)
+    .on_activate(cx.listener(move |model, _, window, cx| {
+        model.open_ai_provider_menu(action, window, cx);
+    }));
+    let anchor = model.ai.anchors[action.index()].clone();
+    Some(split_status(style, anchor, primary, menu).into_any_element())
 }
 
 fn progress_label(action: &GitAction) -> Option<SharedString> {
@@ -486,16 +355,10 @@ fn progress_label(action: &GitAction) -> Option<SharedString> {
 }
 
 fn progress(label: SharedString, model: &AppModel) -> AnyElement {
-    let region = Stack::new(&model.style())
-        .align(Align::Center)
+    status_text(&model.style())
         .id("git-progress-status")
         .accessibility_id("git-progress")
         .test_selector(|| "git-progress".into())
-        .fixed()
-        .gap(Space::S2)
-        .height(Length::FULL)
-        .text_paint(Paint::FgMuted);
-    region
         .label(label.clone())
         .live_region(LiveRegion::Polite)
         .child(super::tab_activity::spinner(
@@ -503,11 +366,7 @@ fn progress(label: SharedString, model: &AppModel) -> AnyElement {
             model.metrics.icon_xs(),
             model,
         ))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                .child(label),
-        )
+        .child(label)
         .into_any_element()
 }
 
@@ -519,7 +378,6 @@ fn pull_request_chip(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let anchor = model.git.pull_request_anchor.clone();
     let Some(project) = model.state.current_project_id() else {
         return muxy_ui::empty();
     };
@@ -543,80 +401,48 @@ fn pull_request_chip(
     } else {
         None
     };
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id("git-pr-status")
-        .role(Role::Button)
-        .accessibility_id("git-pr-status")
-        .label(pull_request_name(number, checks_label.clone()))
-        .disabled(!enabled)
-        .test_selector(|| "git-pr-status".into())
-        .relative()
-        .fixed()
-        .gap(Space::S2)
-        .height(Length::FULL)
-        .text_paint(color)
-        .when(enabled, |chip| {
-            chip.cursor(Cursor::PointingHand)
-                .hover(|style| style.text_paint(Paint::Fg))
-                .on_activate(
-                    cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)),
-                )
-        })
-        .child(
-            Measure::new(&model.style(), move |bounds| {
-                anchor.set(Some(bounds));
-            })
-            .into_element()
-            .inset(Sides::ALL, Length::auto())
-            .fill(),
-        )
-        .child(IconGlyph::new(Icon::Branch, model.metrics.icon_xs(), color))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                .child(tr!("PR #%lld", number)),
-        )
-        .children(checks_label.map(|label| {
-            Stack::block(&model.style())
-                .text_style(TextStyle::CAPTION)
-                .child(format!("· {label}"))
-        }))
-        .into_any_element()
+    let item = StatusItem::new(
+        &model.style(),
+        "git-pr-status",
+        pull_request_name(number, checks_label.clone()),
+    )
+    .anchor(model.git.pull_request_anchor.clone())
+    .icon(Icon::Branch)
+    .label(tr!("PR #%lld", number))
+    .tone(color)
+    .enabled(enabled)
+    .open(matches!(model.overlay, Some(Overlay::PullRequest(_))))
+    .on_activate(cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)));
+    match checks_label {
+        Some(checks) => item.detail(format!("· {checks}")),
+        None => item,
+    }
+    .into_any_element()
 }
 
 fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(project) = model.state.current_project_id() else {
         return muxy_ui::empty();
     };
-    Stack::new(&model.style()).align(Align::Center)
-        .id("git-pr-unavailable")
-        .role(Role::Button)
-        .accessibility_id("git-pr-unavailable")
-        .label(tr!("Retry Pull Request Status"))
-        .description(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."))
-        .test_selector(|| "git-pr-unavailable".into())
-        .fixed()
-        .height(Length::FULL)
-        .padding_on(Sides::HORIZONTAL, Space::S1)
-        .cursor(Cursor::PointingHand)
-        .hover(|style| style.text_paint(Paint::Fg))
-        .tooltip(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI.").to_string())
-        .on_activate(
-            cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)),
-        )
-        .child(IconGlyph::new(
-            Icon::Branch,
-            model.metrics.icon_xs(),
-            model.theme.fg_dim,
-        ))
-        .into_any_element()
+    let help = tr!(
+        "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."
+    );
+    StatusItem::new(
+        &model.style(),
+        "git-pr-unavailable",
+        tr!("Retry Pull Request Status"),
+    )
+    .icon(Icon::Branch)
+    .description(help.clone())
+    .tooltip(help)
+    .on_activate(cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)))
+    .into_any_element()
 }
 
 fn repository_chip(
     kind: Kind,
     label: String,
-    color: Color,
+    color: Option<Color>,
     enabled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -636,54 +462,21 @@ fn repository_chip(
     let Some(project) = model.state.current_project_id() else {
         return muxy_ui::empty();
     };
-    let color = if enabled { color } else { model.theme.fg_dim };
     let name = match kind {
         Kind::Branches => branch_name(&label),
         Kind::Changes => changes_name(&label),
     };
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .label(name)
-        .disabled(!enabled)
-        .test_selector(move || id.into())
-        .relative()
-        .fixed()
-        .gap(Space::S2)
-        .height(Length::FULL)
-        .text_paint(color)
-        .when(enabled, |chip| {
-            chip.cursor(Cursor::PointingHand)
-                .hover(|style| style.text_paint(Paint::Fg))
-                .on_press(
-                    MouseButton::Left,
-                    cx.listener(move |model, _, _, cx| {
-                        model.open_git_picker(project, kind, cx);
-                    }),
-                )
-                .on_accessible_action(
-                    AccessibleAction::Click,
-                    muxy_ui::accessibility::press(cx, move |model, _, cx| {
-                        model.open_git_picker(project, kind, cx);
-                    }),
-                )
-        })
-        .child(
-            Measure::new(&model.style(), move |bounds| {
-                anchor.set(Some(bounds));
-            })
-            .into_element()
-            .inset(Sides::ALL, Length::auto())
-            .fill(),
-        )
-        .child(IconGlyph::new(icon, model.metrics.icon_xs(), color))
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                .child(label),
-        )
+    let open = matches!(&model.overlay, Some(Overlay::Git(picker)) if picker.kind == kind);
+    StatusItem::new(&model.style(), id, name)
+        .anchor(anchor)
+        .icon(icon)
+        .label(label)
+        .when_some(color, StatusItem::tone)
+        .enabled(enabled)
+        .open(open)
+        .on_press(cx.listener(move |model, (): &(), _, cx| {
+            model.open_git_picker(project, kind, cx);
+        }))
         .into_any_element()
 }
 

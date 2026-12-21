@@ -1,16 +1,15 @@
 use muxy_protocol::{GitAction, GitMergeMethod, GitPullRequest, GitPullRequestAction, ProjectId};
+use muxy_ui::bars::fact;
 use muxy_ui::components::IconGlyph;
-use muxy_ui::controls::{self, Style};
+use muxy_ui::controls::{self, ControlSize, Glyph, IconButton, Style};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Role, SharedString,
-    Toggled, Window,
+    AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Role, SharedString, Window,
 };
 use muxy_ui::theme::Theme;
 use muxy_ui::{
-    Align, Cursor, Direction, FontFamily, Identified, Justify, Length, Paint, Radius, Sides, Space,
-    Stack, TextStyle, accessibility,
+    Align, Direction, FontFamily, Identified, Length, Paint, Space, Stack, TextStyle, accessibility,
 };
 
 use crate::l10n::{tr, tr_key, translate};
@@ -272,48 +271,34 @@ impl AppModel {
     }
 }
 
-fn detail_row(style: &Style, label: &str, value: String, color: Color) -> AnyElement {
-    Stack::new(style)
-        .align(Align::Center)
-        .gap(Space::S3)
-        .text_style(TextStyle::FOOTNOTE)
-        .child(
-            Stack::block(style)
-                .fixed()
-                .width(Length::scaled(52.0))
-                .text_paint(Paint::FgMuted)
-                .child(accessibility::label(
-                    SharedString::from(format!("pr-detail-{label}")),
-                    label.to_owned(),
-                )),
-        )
-        .child(
-            Stack::block(style)
-                .min_width(Length::ZERO)
-                .truncate()
-                .text_style(TextStyle::default().family(FontFamily::Monospace))
-                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                .text_paint(color)
-                .child(accessibility::label(
-                    SharedString::from(format!("pr-detail-value-{label}")),
-                    value,
-                )),
-        )
-        .into_any_element()
+fn detail_row(
+    style: &Style,
+    label: &str,
+    value: String,
+    family: FontFamily,
+    color: Color,
+) -> Stack {
+    fact(
+        style,
+        accessibility::label(
+            SharedString::from(format!("pr-detail-{label}")),
+            label.to_owned(),
+        ),
+        Stack::block(style)
+            .truncate()
+            .text_style(TextStyle::default().family(family))
+            .child(accessibility::label(
+                SharedString::from(format!("pr-detail-value-{label}")),
+                value,
+            )),
+        color,
+    )
 }
 
 const MERGE_METHODS: [(GitMergeMethod, &str, &str); 3] = [
-    (
-        GitMergeMethod::Squash,
-        "pr-method-squash",
-        tr_key!("Squash"),
-    ),
-    (GitMergeMethod::Merge, "pr-method-merge", tr_key!("Merge")),
-    (
-        GitMergeMethod::Rebase,
-        "pr-method-rebase",
-        tr_key!("Rebase"),
-    ),
+    (GitMergeMethod::Squash, "squash", tr_key!("Squash")),
+    (GitMergeMethod::Merge, "merge", tr_key!("Merge")),
+    (GitMergeMethod::Rebase, "rebase", tr_key!("Rebase")),
 ];
 
 fn merge_selector(
@@ -322,74 +307,32 @@ fn merge_selector(
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let Style {
-        theme: _,
-        metrics: _m,
-    } = style;
     let project = popover.project;
-    let mut selector = Stack::new(style)
-        .align(Align::Center)
-        .id("pr-merge-method")
-        .role(Role::RadioGroup)
-        .accessibility_id("pr-merge-method")
-        .label(tr!("Merge method"))
-        .fixed()
-        .padding(Space::S1)
-        .radius(Radius::MD)
-        .background(Paint::Hover)
-        .text_style(TextStyle::FOOTNOTE)
-        .when(!enabled, |selector| selector.opacity(0.4));
-    let mut previous_selected = None;
-    for (method, id, label) in MERGE_METHODS {
-        let selected = popover.merge_method == method;
-        if previous_selected == Some(false) && !selected {
-            selector = selector.child(
-                Stack::block(style)
-                    .fixed()
-                    .width(Length::px(1.0))
-                    .height(Length::scaled(14.0))
-                    .background(Paint::Border),
-            );
-        }
-        previous_selected = Some(selected);
-        selector = selector.child(
-            Stack::new(style)
-                .id(id)
-                .role(Role::RadioButton)
-                .accessibility_id(id)
-                .label(translate(label))
-                .toggled(if selected {
-                    Toggled::True
-                } else {
-                    Toggled::False
-                })
-                .disabled(!enabled)
-                .flexible()
-                .justify(Justify::Center)
-                .padding_on(Sides::VERTICAL, Space::scaled(5.0))
-                .radius(Radius::SM)
-                .map(|segment| {
-                    if selected {
-                        segment
-                            .background(Paint::Surface)
-                            .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                            .text_paint(Paint::Fg)
-                    } else {
-                        segment.text_paint(Paint::FgMuted)
-                    }
-                })
-                .when(enabled, |segment| {
-                    segment
-                        .cursor(Cursor::PointingHand)
-                        .hover(|segment| segment.text_paint(Paint::Fg))
-                        .on_activate(cx.listener(move |model, _, _, cx| {
-                            model.set_pull_request_merge_method(project, method, cx);
-                        }))
-                })
-                .child(translate(label)),
-        );
-    }
-    selector.into_any_element()
+    let choices = MERGE_METHODS.map(|(_, value, label)| controls::Choice {
+        enabled,
+        ..controls::Choice::new(value, translate(label))
+    });
+    let selected = MERGE_METHODS
+        .iter()
+        .find(|(method, ..)| *method == popover.merge_method)
+        .map_or("", |(_, value, _)| value);
+    controls::segmented_fill(
+        style,
+        ControlSize::Small,
+        "pr-merge-method",
+        &tr!("Merge method"),
+        &choices,
+        selected,
+        cx.listener(move |model, selected: &SharedString, _, cx| {
+            if let Some((method, ..)) = MERGE_METHODS
+                .iter()
+                .find(|(_, value, _)| *value == selected.as_ref())
+            {
+                model.set_pull_request_merge_method(project, *method, cx);
+            }
+        }),
+    )
+    .into_any_element()
 }
 
 fn merge_removal(
@@ -398,10 +341,6 @@ fn merge_removal(
     enabled: bool,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let Style {
-        theme: _,
-        metrics: _m,
-    } = style;
     let project = popover.project;
     Stack::new(style)
         .align(Align::Center)
@@ -503,37 +442,23 @@ fn header(
                 ),
         )
         .child(
-            Stack::new(style)
-                .align(Align::Center)
-                .id("pr-refresh")
-                .role(Role::Button)
-                .accessibility_id("pr-refresh")
-                .label(tr!("Refresh"))
-                .disabled(busy)
-                .fixed()
-                .justify(Justify::Center)
-                .size(m.control_small())
-                .radius(Radius::SM)
-                .when(!busy, |button| {
-                    button
-                        .cursor(Cursor::PointingHand)
-                        .hover(|button| button.background(Paint::Hover))
-                        .on_activate(cx.listener(move |model, _, _, cx| {
-                            model.refresh_pull_request(project, cx);
-                        }))
-                })
-                .when(busy, |button| button.opacity(0.4))
-                .child(IconGlyph::new(
-                    Icon::Refresh,
-                    m.font_footnote(),
-                    theme.fg_muted,
-                )),
+            IconButton::glyph(
+                style,
+                "pr-refresh",
+                tr!("Refresh"),
+                Glyph::new(Icon::Refresh, ControlSize::ExtraSmall.icon()).enabled(!busy),
+                ControlSize::ExtraSmall.height(),
+                None,
+            )
+            .on_activate(cx.listener(move |model, _, _, cx| {
+                model.refresh_pull_request(project, cx);
+            })),
         )
         .into_any_element()
 }
 
 fn details(pr: &GitPullRequest, has_local_changes: bool, style: &Style) -> AnyElement {
-    let Style { theme, metrics: _m } = style;
+    let theme = &style.theme;
     let mut details = Stack::new(style)
         .direction(Direction::Column)
         .fixed()
@@ -542,19 +467,33 @@ fn details(pr: &GitPullRequest, has_local_changes: bool, style: &Style) -> AnyEl
             style,
             &tr!("Base"),
             pr.base_branch.clone(),
+            FontFamily::Monospace,
             theme.fg,
         ));
     if let Some((label, color)) = merge_status(pr, theme) {
-        details = details.child(detail_row(style, &tr!("Merge"), label.into(), color));
+        details = details.child(detail_row(
+            style,
+            &tr!("Merge"),
+            label.into(),
+            FontFamily::Ui,
+            color,
+        ));
     }
     if let Some((label, color)) = checks_status(pr, theme) {
-        details = details.child(detail_row(style, &tr!("Checks"), label, color));
+        details = details.child(detail_row(
+            style,
+            &tr!("Checks"),
+            label,
+            FontFamily::Ui,
+            color,
+        ));
     }
     if has_local_changes {
         details = details.child(detail_row(
             style,
             &tr!("Local"),
             tr!("Uncommitted changes").into(),
+            FontFamily::Ui,
             theme.warning,
         ));
     }
@@ -647,7 +586,7 @@ fn render_pr(
         )
         .child(
             controls::Button::new(style, "settings-button-pr-open", &tr!("Open on GitHub"))
-                .size(controls::ControlSize::Small)
+                .size(ControlSize::Small)
                 .icon(Icon::External)
                 .on_activate(
                     cx.listener(move |model, _, _, cx| model.open_pull_request_url(project, cx)),
@@ -665,7 +604,7 @@ fn render_pr(
                                 "settings-button-pr-update-branch",
                                 &tr!("Update from %@", &pr.base_branch),
                             )
-                            .size(controls::ControlSize::Small)
+                            .size(ControlSize::Small)
                             .icon(Icon::CircleArrowDown)
                             .enabled(!busy && !has_local_changes)
                             .on_activate(cx.listener(
@@ -697,7 +636,7 @@ fn render_pr(
                         "settings-button-pr-merge",
                         &merge_action_label(merge_method),
                     )
-                    .size(controls::ControlSize::Small)
+                    .size(ControlSize::Small)
                     .kind(controls::ButtonKind::Primary)
                     .icon(Icon::Merge)
                     .enabled(can_merge(pr) && !busy)
@@ -716,7 +655,7 @@ fn render_pr(
                 )
                 .child(
                     controls::Button::new(style, "settings-button-pr-close", &tr!("Close PR"))
-                        .size(controls::ControlSize::Small)
+                        .size(ControlSize::Small)
                         .kind(controls::ButtonKind::Danger)
                         .icon(Icon::XCircle)
                         .enabled(!busy)

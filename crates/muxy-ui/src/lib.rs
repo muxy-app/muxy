@@ -6,6 +6,7 @@ pub mod app_icon;
 #[allow(unsafe_code)]
 pub(crate) mod appkit;
 pub mod assets;
+pub mod bars;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod bitmap;
