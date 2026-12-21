@@ -13,7 +13,7 @@ use muxy_ui::{
 use muxy_ui::{
     accessibility,
     components::IconGlyph,
-    composer::{InputGroup, NoticeTone, Tool, ToolSize, attachment, notice, send_button, target},
+    composer::{NoticeTone, Tool, ToolSize, attachment, input_area, notice, send_button, target},
     controls::{self, ControlSize, Style},
     drag::Pointer,
     icon::Icon,
@@ -211,9 +211,6 @@ impl Composer {
             .fixed()
             .gap(Space::S3)
             .height(Length::scaled(22.0))
-            .margin(Sides::TOP, Space::S4)
-            .margin(Sides::BOTTOM, Space::S2)
-            .margin(Sides::HORIZONTAL, Space::S4)
             .child(target(
                 style,
                 self.context_label.clone(),
@@ -471,15 +468,12 @@ impl Composer {
     fn body(&self, cx: &mut Context<Self>) -> AnyElement {
         let style = &self.style();
         let floating = self.settings.presentation == ComposerPresentation::Floating;
-        Stack::new(style)
-            .direction(Direction::Column)
-            .id("composer-body")
-            .test_selector(|| "composer-body".into())
+        input_area(style, "composer-body", &self.input)
             .key_context(crate::shortcuts::COMPOSER)
             .fill()
             .min_width(Length::ZERO)
             .min_height(Length::ZERO)
-            .padding(Space::S3)
+            .padding(Space::scaled(14.0))
             .on_action(cx.listener(|view, _: &Submit, _, cx| view.submit(true, cx)))
             .on_action(cx.listener(|view, _: &Insert, _, cx| view.submit(false, cx)))
             .on_action(cx.listener(|_, _: &Close, _, cx| cx.emit(ComposerEvent::Close)))
@@ -494,50 +488,38 @@ impl Composer {
             }))
             .when(floating, |body| body.child(self.metadata(cx)))
             .child(
-                InputGroup::new(style, "composer-input", &self.input)
+                Stack::new(style)
+                    .direction(Direction::Column)
+                    .flexible()
+                    .min_height(Length::ZERO)
                     .child(
                         Stack::new(style)
                             .direction(Direction::Column)
+                            .id("composer-editor")
+                            .test_selector(|| "composer-editor".into())
                             .flexible()
+                            .min_width(Length::ZERO)
+                            .min_height(Length::scaled(48.0))
+                            .padding_on(Sides::HORIZONTAL, Space::S1)
+                            .padding_on(Sides::VERTICAL, Space::S6)
+                            .child(self.input.clone()),
+                    )
+                    .children(self.enhancement_preview(cx).map(|preview| {
+                        Stack::new(style)
+                            .direction(Direction::Column)
+                            .shrink(1.)
                             .min_height(Length::ZERO)
-                            .child(
-                                Stack::new(style)
-                                    .direction(Direction::Column)
-                                    .id("composer-editor")
-                                    .test_selector(|| "composer-editor".into())
-                                    .flexible()
-                                    .min_width(Length::ZERO)
-                                    .min_height(if floating {
-                                        Length::scaled(36.0)
-                                    } else {
-                                        Length::scaled(48.0)
-                                    })
-                                    .padding_on(Sides::HORIZONTAL, Space::S1)
-                                    .padding_on(Sides::BOTTOM, Space::S6)
-                                    .when(!floating, |editor| {
-                                        editor.padding_on(Sides::TOP, Space::S6)
-                                    })
-                                    .child(self.input.clone()),
-                            )
-                            .children(self.enhancement_preview(cx).map(|preview| {
-                                Stack::new(style)
-                                    .direction(Direction::Column)
-                                    .shrink(1.)
-                                    .min_height(Length::ZERO)
-                                    .padding_on(Sides::TOP, Space::S2)
-                                    .child(preview)
-                            }))
-                            .children(self.error_row(cx).map(|error| {
-                                Stack::block(style)
-                                    .padding_on(Sides::TOP, Space::S2)
-                                    .child(error)
-                            })),
-                    )
-                    .children(
-                        (!self.draft.file_attachments.is_empty()).then(|| self.attachments(cx)),
-                    )
-                    .child(self.toolbar(cx)),
+                            .padding_on(Sides::TOP, Space::S2)
+                            .child(preview)
+                    }))
+                    .children(self.error_row(cx).map(|error| {
+                        Stack::block(style)
+                            .padding_on(Sides::TOP, Space::S2)
+                            .child(error)
+                    })),
             )
+            .children((!self.draft.file_attachments.is_empty()).then(|| self.attachments(cx)))
+            .child(self.toolbar(cx))
             .into_any_element()
     }
 

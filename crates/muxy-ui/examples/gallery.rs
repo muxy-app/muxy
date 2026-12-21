@@ -5,7 +5,7 @@ use muxy_ui::bars::{
 };
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 use muxy_ui::components::{IconGlyph, Separator, covering_tooltip};
-use muxy_ui::composer::{InputGroup, NoticeTone, Tool, ToolSize, attachment, notice, send_button};
+use muxy_ui::composer::{NoticeTone, Tool, ToolSize, attachment, input_area, notice, send_button};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField, collection,
@@ -835,7 +835,10 @@ impl Gallery {
             ));
         column(style)
             .child(
-                InputGroup::new(style, "compose-field", &self.compose)
+                input_area(style, "compose-field", &self.compose)
+                    .padding(Space::scaled(14.0))
+                    .radius(muxy_ui::Radius::LG)
+                    .background(Paint::Raised)
                     .child(
                         Stack::new(style)
                             .direction(Direction::Column)

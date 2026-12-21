@@ -944,12 +944,12 @@ fn composer_actions_run_once_and_return_the_keyboard_to_the_draft(cx: &mut TestA
     });
 
     cx.update(Window::blur);
-    let group = cx.debug_bounds("composer-input").expect("input group");
+    let area = cx.debug_bounds("composer-body").expect("input area");
     cx.simulate_click(
-        group.origin + runtime::point(px(4.0), px(4.0)),
+        area.bottom_left() + runtime::point(px(12.0), px(-12.0)),
         Modifiers::none(),
     );
-    typing("press the field", "better", cx);
+    typing("press empty space", "better", cx);
 }
 
 #[muxy_ui::test]

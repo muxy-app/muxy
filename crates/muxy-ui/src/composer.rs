@@ -1,7 +1,7 @@
 use crate::activity::{LampSize, lamp};
 use crate::bars::{BarState, bar_button};
-use crate::components::{IconGlyph, v_flex};
-use crate::controls::{Button, ButtonKind, ControlSize, DISABLED, emphasis, field_surface};
+use crate::components::IconGlyph;
+use crate::controls::{Button, ButtonKind, ControlSize, DISABLED, emphasis};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{
@@ -10,82 +10,21 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Entity, Focusable, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, RenderOnce, Role, SharedString, Styled, Window, px,
+    App, Entity, Focusable, FontWeight, Hsla, IntoElement, MouseButton, Role, SharedString, Window,
 };
 
-#[derive(Debug, IntoElement)]
-#[must_use]
-pub struct InputGroup {
-    style: Style,
-    id: SharedString,
-    input: Entity<TextInput>,
-    content: Vec<ContentSlot>,
-}
-
-struct ContentSlot(AnyElement);
-
-impl std::fmt::Debug for ContentSlot {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("ContentSlot")
-    }
-}
-
-impl InputGroup {
-    pub fn new(style: &Style, id: impl Into<SharedString>, input: &Entity<TextInput>) -> Self {
-        Self {
-            style: style.clone(),
-            id: id.into(),
-            input: input.clone(),
-            content: Vec::new(),
-        }
-    }
-
-    pub fn child(mut self, child: impl IntoElement) -> Self {
-        self.content.push(ContentSlot(child.into_any_element()));
-        self
-    }
-
-    pub fn children(mut self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
-        self.content.extend(
-            children
-                .into_iter()
-                .map(|child| ContentSlot(child.into_any_element())),
-        );
-        self
-    }
-}
-
-impl RenderOnce for InputGroup {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let Self {
-            style,
-            id,
-            input,
-            content,
-        } = self;
-        let focus = input.focus_handle(cx);
-        let selector = id.clone();
-        field_surface(
-            v_flex().id(id).debug_selector(move || selector.to_string()),
-            &style,
-            ControlSize::Medium,
-            focus.is_focused(window),
-            false,
-        )
-        .rounded(style.radius(Radius::LG))
-        .p(style.space(Space::S4) - px(1.0))
-        .flex_1()
-        .min_w(px(0.0))
-        .min_h(px(0.0))
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+pub fn input_area(style: &Style, id: &'static str, input: &Entity<TextInput>) -> Stack<Identified> {
+    let input = input.clone();
+    Stack::new(style)
+        .direction(Direction::Column)
+        .id(id)
+        .test_selector(|| id.into())
+        .on_press(MouseButton::Left, move |_, window, cx| {
             if !window.default_prevented() {
-                window.focus(&focus, cx);
+                window.focus(&input.focus_handle(cx), cx);
                 window.prevent_default();
             }
         })
-        .children(content.into_iter().map(|slot| slot.0))
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -349,7 +288,7 @@ pub fn notice(
         .child(IconGlyph::new(
             icon,
             style.metrics.font_caption(),
-            emphasis(theme, color, theme.bg.blend(fill)),
+            emphasis(theme, color, theme.raised().blend(fill)),
         ))
         .child(
             Stack::block(style)
