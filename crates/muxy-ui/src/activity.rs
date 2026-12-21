@@ -34,6 +34,15 @@ pub fn lamp(style: &Style, size: LampSize, color: impl Into<Paint>) -> Stack {
         )
 }
 
+pub fn corner_badge(style: &Style, inset: Pixels, size: Pixels, surface: Paint) -> Stack {
+    Stack::block(style)
+        .absolute()
+        .inset(Sides::TOP | Sides::RIGHT, inset - size * 0.5)
+        .size(size)
+        .radius(Radius::FULL)
+        .background(surface)
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) struct RingColors {
     pub track: Hsla,

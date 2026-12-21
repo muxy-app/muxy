@@ -1425,31 +1425,6 @@ fn project_row(
                     ),
             )
         })
-        .when(activity != tab_activity::Status::None && !dimmed, |row| {
-            row.child(
-                Stack::new(&model.style())
-                    .align(Align::Center)
-                    .fixed()
-                    .justify(Justify::Center)
-                    .min_width(Length::scaled(18.0))
-                    .height(Length::scaled(18.0))
-                    .when(!wide, |badge| {
-                        badge
-                            .absolute()
-                            .right(Length::scaled(-3.0))
-                            .top(Length::scaled(-3.0))
-                    })
-                    .child(tab_activity::status_glyph(
-                        format!("project-activity-{id}"),
-                        activity,
-                        m.icon_sm(),
-                        model,
-                    )),
-            )
-        })
-        .when(wide && has_worktrees, |row| {
-            row.child(worktrees::disclosure(project, model, cx))
-        })
         .when(!wide && active, |row| {
             row.child(
                 Stack::block(&model.style())
@@ -1459,6 +1434,33 @@ fn project_row(
                     .border_width(Sides::ALL, muxy_ui::BorderWidth::Thin)
                     .border_paint(Paint::Accent),
             )
+        })
+        .when(activity != tab_activity::Status::None && !dimmed, |row| {
+            let badge = if wide {
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .fixed()
+                    .justify(Justify::Center)
+                    .min_width(Length::scaled(18.0))
+                    .height(Length::scaled(18.0))
+            } else {
+                let inset = (collapsed_item_size(model) - tile_size(model)) * 0.5;
+                let surface = if model.sidebar_peeking() {
+                    Paint::Raised
+                } else {
+                    Paint::Bg
+                };
+                muxy_ui::activity::corner_badge(&model.style(), inset, m.icon_sm(), surface)
+            };
+            row.child(badge.child(tab_activity::status_glyph(
+                format!("project-activity-{id}"),
+                activity,
+                m.icon_sm(),
+                model,
+            )))
+        })
+        .when(wide && has_worktrees, |row| {
+            row.child(worktrees::disclosure(project, model, cx))
         })
         .when(missing, |row| {
             row.child(
