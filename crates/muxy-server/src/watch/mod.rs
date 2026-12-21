@@ -34,7 +34,6 @@ impl DebouncedWatch {
     pub(crate) fn new<T: Default + Send + 'static>(
         name: &str,
         timing: Timing,
-        config: notify::Config,
         roots: &[&Path],
         mut record: impl FnMut(&mut T, notify::Result<notify::Event>) -> bool + Send + 'static,
         mut flush: impl FnMut(T) + Send + 'static,
@@ -50,7 +49,7 @@ impl DebouncedWatch {
                     let _ = notify.try_send(());
                 }
             },
-            config,
+            notify::Config::default().with_follow_symlinks(false),
         )
         .map_err(failed)?;
         for root in roots {
@@ -118,6 +117,47 @@ fn failed(error: impl std::fmt::Display) -> ServerError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn recursive_watch_skips_symlink_targets_but_observes_nested_directories() {
+        use std::fs;
+
+        let base =
+            std::env::temp_dir().join(format!("muxy-watch-{}", muxy_protocol::OperationId::new()));
+        let root = base.join("project");
+        let nested = root.join("src");
+        let outside = base.join("outside");
+        fs::create_dir_all(&nested).unwrap();
+        fs::create_dir(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, root.join("dependency")).unwrap();
+        let (send, events) = mpsc::channel();
+        let watch = DebouncedWatch::new(
+            "test-watch",
+            Timing {
+                quiet: Duration::from_millis(10),
+                max_delay: MAX_DELAY,
+            },
+            &[&root],
+            move |_: &mut (), event| {
+                if let Ok(event) = event
+                    && event.kind.is_create()
+                {
+                    let _ = send.send(event.paths);
+                }
+                false
+            },
+            |_| {},
+        )
+        .unwrap();
+        fs::write(outside.join("external"), []).unwrap();
+        let inside = nested.join("internal");
+        fs::write(&inside, []).unwrap();
+        let first = events.recv_timeout(MAX_DELAY);
+        drop(watch);
+        fs::remove_dir_all(base).unwrap();
+        assert_eq!(first.unwrap(), [inside]);
+    }
 
     #[test]
     fn steady_changes_settle_within_the_maximum_delay() {
