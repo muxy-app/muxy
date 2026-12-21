@@ -19,7 +19,7 @@ use muxy_protocol::CursorShape;
 use muxy_ui::Stack;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::Form;
-use muxy_ui::runtime::{AnyElement, Context, SharedString};
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
 
 type Key = &'static str;
 pub(super) type Choices = &'static [(Key, Key)];
@@ -837,6 +837,8 @@ impl MatchedField {
                         }
                     }),
                 )
+                .max_height(pane.metrics.control_medium())
+                .into_any_element()
             }
             Picker(kind, read) => pane.picker(kind, label, read(snapshot), cx),
             Prompt(action) => ai::prompt(pane, id, label, default_prompt(action), cx),

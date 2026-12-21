@@ -919,7 +919,7 @@ pub fn segmented(
     choices: &[Choice],
     selected: &str,
     on_select: impl Fn(&SharedString, &mut Window, &mut App) + 'static,
-) -> AnyElement {
+) -> Stack<Identified> {
     let Style { theme, metrics } = style;
     let handler = Rc::new(on_select);
     let compact = size == ControlSize::Small;
@@ -1011,7 +1011,7 @@ pub fn segmented(
         );
     }
 
-    group.into_any_element()
+    Stack::from_element(style, group)
 }
 
 #[derive(Clone, Debug, Default)]

@@ -1,7 +1,9 @@
 use muxy_app_core::extensions::{Extension, Marketplace};
 use muxy_app_core::settings::ExtensionsLayout;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{self, Context, FluentBuilder, FontWeight, Pixels, SharedString, px};
+use muxy_ui::runtime::{
+    self, Context, FluentBuilder, FontWeight, IntoElement, Pixels, SharedString, px,
+};
 use muxy_ui::{
     Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, LiveRegion, Paint, Radius,
     Sides, Space, Stack, TextStyle,
@@ -199,6 +201,8 @@ impl ExtensionsView {
                 view.set_sort(sort, cx);
             }),
         )
+        .max_height(self.metrics.control_medium())
+        .into_any_element()
     }
 
     fn layout_toggle(&self, cx: &Context<Self>) -> Stack<Identified> {

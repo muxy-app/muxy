@@ -61,6 +61,8 @@ pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> Any
             }
         }),
     )
+    .max_height(view.metrics.control_medium())
+    .into_any_element()
 }
 
 fn engine_id(engine: SearchEngine) -> &'static str {

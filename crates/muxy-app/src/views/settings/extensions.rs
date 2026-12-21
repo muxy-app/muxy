@@ -1185,6 +1185,8 @@ impl ExtensionsView {
                 );
             }),
         )
+        .max_height(self.metrics.control_medium())
+        .into_any_element()
     }
 
     fn update_status(&self, cx: &Context<Self>) -> Option<AnyElement> {

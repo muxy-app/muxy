@@ -62,4 +62,6 @@ pub(super) fn images(
             )));
         }),
     )
+    .max_height(view.metrics.control_medium())
+    .into_any_element()
 }
