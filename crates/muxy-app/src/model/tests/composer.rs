@@ -812,3 +812,174 @@ fn editing_the_draft_while_a_preview_is_open_dismisses_the_stale_preview(cx: &mu
         assert_eq!(composer.draft.text, "fix login and signup");
     });
 }
+
+fn press(selector: &'static str, cx: &mut VisualTestContext) {
+    cx.run_until_parked();
+    cx.executor().advance_clock(Duration::from_millis(500));
+    cx.run_until_parked();
+    let bounds = cx
+        .debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not shown"));
+    cx.simulate_click(bounds.center(), Modifiers::none());
+    cx.run_until_parked();
+}
+
+#[muxy_ui::test]
+fn moving_the_composer_keeps_the_keyboard_selection_composition_and_draft(cx: &mut TestAppContext) {
+    use crate::views::composer::menu::Command;
+    use muxy_ui::runtime::Focusable;
+    use muxy_ui::testing::{commit, compose, composition};
+
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix the login bug");
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    let input = composer.read_with(cx, |composer, _| composer.input.clone());
+    for step in [
+        Some("composer-position"),
+        Some("composer-pin"),
+        Some("composer-position"),
+        Some("composer-pin"),
+        Some("composer-floating"),
+        Some("composer-expand"),
+        Some("composer-expand"),
+        None,
+        None,
+    ] {
+        compose(&input, 4..7, "にほん", 1..2, cx);
+        let marked = composition(&input, cx);
+        let (text, selected) = input.read_with(cx, |input, _| {
+            (input.text().to_owned(), input.selected_range())
+        });
+        assert!(marked.is_some() && !selected.is_empty());
+        if let Some(button) = step {
+            press(button, cx);
+        } else {
+            composer.update(cx, |composer, cx| {
+                composer.menu_action(Command::Presentation, cx);
+            });
+            cx.run_until_parked();
+        }
+        view.update_in(cx, |model, window, cx| {
+            assert_eq!(model.composer.view.as_ref(), Some(&composer), "{step:?}");
+            assert!(composer.focus_handle(cx).is_focused(window), "{step:?}");
+            assert_eq!(input.read(cx).text(), text, "{step:?}");
+            assert_eq!(input.read(cx).selected_range(), selected, "{step:?}");
+        });
+        assert_eq!(composition(&input, cx), marked, "{step:?}");
+        assert_eq!(composer_text(&view, cx), text, "{step:?}");
+        commit(&input, "the", cx);
+        assert_eq!(composer_text(&view, cx), "fix the login bug", "{step:?}");
+    }
+}
+
+fn focus_control(label: &str, cx: &mut VisualTestContext) {
+    let reached = (0..80).any(|_| {
+        cx.update(Window::focus_next);
+        control_focused(label, cx)
+    });
+    assert!(reached, "the keyboard cannot reach {label}");
+}
+
+fn control_focused(label: &str, cx: &mut VisualTestContext) -> bool {
+    muxy_ui::testing::accessibility_tree(cx)
+        .iter()
+        .any(|node| node["label"] == label && node["focused"] == true)
+}
+
+#[muxy_ui::test]
+fn composer_actions_run_once_and_return_the_keyboard_to_the_draft(cx: &mut TestAppContext) {
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("draft");
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    composer.update(cx, |composer, _| {
+        composer.draft.file_attachments = vec!["/tmp/a.rs".into(), "/tmp/b.rs".into()];
+    });
+    let typing = |action: &str, text: &str, cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        assert!(control_focused("Composer", cx), "{action}");
+        assert_eq!(composer_text(&view, cx), text, "{action}");
+    };
+    for (action, text) in [
+        ("Discard", "draft"),
+        ("Append Below", "draft\n\nbetter"),
+        ("Replace", "better"),
+    ] {
+        view.update(cx, |model, cx| {
+            let key = model.composer_key();
+            let original = model.composer_text(cx);
+            let id = model.start_prompt_enhancement(&key, cx).0;
+            model.finish_prompt_enhancement(id, &key, &original, Ok("better".into()), cx);
+        });
+        focus_control(action, cx);
+        cx.simulate_keystrokes("enter");
+        typing(action, text, cx);
+        composer.read_with(cx, |composer, _| {
+            assert!(composer.enhanced_preview.is_none());
+        });
+    }
+
+    composer.update(cx, |composer, cx| {
+        composer.error = Some("Open a live terminal before sending.".into());
+        cx.notify();
+    });
+    focus_control("Dismiss Error", cx);
+    cx.simulate_keystrokes("enter");
+    typing("Dismiss Error", "better", cx);
+    composer.read_with(cx, |composer, _| assert_eq!(composer.error, None));
+
+    focus_control("Remove a.rs", cx);
+    cx.simulate_keystrokes("enter");
+    typing("Remove a.rs", "better", cx);
+    composer.read_with(cx, |composer, _| {
+        assert_eq!(composer.draft.file_attachments, ["/tmp/b.rs"]);
+    });
+
+    cx.update(Window::blur);
+    let group = cx.debug_bounds("composer-input").expect("input group");
+    cx.simulate_click(
+        group.origin + runtime::point(px(4.0), px(4.0)),
+        Modifiers::none(),
+    );
+    typing("press the field", "better", cx);
+}
+
+#[muxy_ui::test]
+fn one_activation_of_send_delivers_the_draft_once(cx: &mut TestAppContext) {
+    let (view, cx, requests) = attached_composer(cx);
+    for keyboard in [false, true] {
+        cx.simulate_input("once");
+        if keyboard {
+            focus_control("Send", cx);
+            cx.simulate_keystrokes("enter enter");
+            cx.run_until_parked();
+            assert!(control_focused("Send", cx), "sending drops the keyboard");
+        } else {
+            press("composer-send", cx);
+            press("composer-send", cx);
+        }
+        let mut writes: Vec<_> = requests
+            .try_iter()
+            .filter_map(|(_, work)| match work {
+                Work::WriteInput {
+                    bytes, completion, ..
+                } => Some((bytes, completion)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(writes.len(), 1, "keyboard: {keyboard}");
+        let (bytes, completion) = writes.remove(0);
+        assert_eq!(bytes, b"\x15once\r");
+        completion.try_send(Ok(())).expect("ack");
+        cx.run_until_parked();
+        assert_eq!(composer_text(&view, cx), "");
+        view.update_in(cx, |model, window, cx| {
+            use runtime::Focusable;
+            let composer = model.composer.view.as_ref().expect("composer");
+            window.focus(&composer.focus_handle(cx), cx);
+        });
+    }
+}

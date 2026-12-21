@@ -1,7 +1,32 @@
 pub mod native;
 
-use crate::runtime::{FontWeight, Pixels, SharedString, VisualTestContext, Window};
+use crate::runtime::{Entity, FontWeight, Pixels, SharedString, VisualTestContext, Window};
+use crate::text_input::TextInput;
+use gpui::EntityInputHandler;
 use serde_json::Value;
+use std::ops::Range;
+
+pub fn compose(
+    input: &Entity<TextInput>,
+    replaced: Range<usize>,
+    text: &str,
+    selected: Range<usize>,
+    cx: &mut VisualTestContext,
+) {
+    input.update_in(cx, |input, window, cx| {
+        input.replace_and_mark_text_in_range(Some(replaced), text, Some(selected), window, cx);
+    });
+}
+
+pub fn composition(input: &Entity<TextInput>, cx: &mut VisualTestContext) -> Option<Range<usize>> {
+    input.update_in(cx, |input, window, cx| input.marked_text_range(window, cx))
+}
+
+pub fn commit(input: &Entity<TextInput>, text: &str, cx: &mut VisualTestContext) {
+    input.update_in(cx, |input, window, cx| {
+        input.replace_text_in_range(None, text, window, cx);
+    });
+}
 
 pub fn text_width(
     window: &Window,
