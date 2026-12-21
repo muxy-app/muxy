@@ -49,6 +49,7 @@ pub(crate) struct ComposerRuntime {
     pub(crate) view: Option<Entity<Composer>>,
     pub(crate) closing: Option<Entity<Composer>>,
     exit: Option<Task<()>>,
+    native_menu: bool,
     key: Option<DraftId>,
     pane: Option<PaneId>,
     store: Arc<Mutex<ComposerStore>>,
@@ -76,6 +77,7 @@ impl ComposerRuntime {
             view: None,
             closing: None,
             exit: None,
+            native_menu: false,
             key: None,
             pane: None,
             subscription: None,
@@ -855,10 +857,14 @@ impl AppModel {
             return;
         };
         let view = view.downgrade();
+        self.composer.native_menu = true;
+        cx.notify();
         then(
             cx,
             async move { receiver.recv().await.ok().flatten() },
             move |model, selected, cx| {
+                model.composer.native_menu = false;
+                cx.notify();
                 let Some(active) = &model.composer.view else {
                     return;
                 };
@@ -877,16 +883,22 @@ impl AppModel {
 }
 
 impl AppModel {
-    fn close_composer_menu(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn composer_menu_open(&self) -> bool {
+        self.composer.native_menu || self.composer_menu_overlay()
+    }
+
+    fn composer_menu_overlay(&self) -> bool {
         use crate::views::{menu::Command, overlays::Overlay};
 
-        if let Some(Overlay::Menu(menu)) = &self.overlay
-            && menu
-                .popup
-                .items
-                .iter()
-                .any(|item| matches!(item.command(), Some(Command::Composer(..))))
-        {
+        matches!(&self.overlay, Some(Overlay::Menu(menu)) if menu
+            .popup
+            .items
+            .iter()
+            .any(|item| matches!(item.command(), Some(Command::Composer(..)))))
+    }
+
+    fn close_composer_menu(&mut self, cx: &mut Context<Self>) {
+        if self.composer_menu_overlay() {
             self.dismiss_overlay(cx);
         }
         if let Some(view) = &self.composer.view {

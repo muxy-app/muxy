@@ -5,6 +5,7 @@ use muxy_ui::bars::{
 };
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 use muxy_ui::components::{IconGlyph, Separator, covering_tooltip};
+use muxy_ui::composer::{NoticeTone, Tool, ToolSize, attachment, input_area, notice, send_button};
 use muxy_ui::controls::{
     self, Button, ButtonKind, Checkbox, Choice, ControlSize, Glyph, IconButton, PickerTrigger,
     SliderDrag, Switch, TextField, collection,
@@ -83,6 +84,7 @@ struct Gallery {
     switches: [bool; 4],
     search: Entity<TextInput>,
     notes: Entity<TextInput>,
+    compose: Entity<TextInput>,
     checks: [bool; 2],
     recording: bool,
     mode: runtime::SharedString,
@@ -167,6 +169,11 @@ impl Gallery {
             switches: [true, false, true, false],
             search: cx.new(|cx| TextInput::new(medium, cx).with_placeholder("Search servers…")),
             notes,
+            compose: cx.new(|cx| {
+                TextInput::new(medium, cx)
+                    .multiline()
+                    .with_placeholder("Type or speak…")
+            }),
             checks: [true, false],
             recording: false,
             mode: "local".into(),
@@ -793,6 +800,96 @@ impl Gallery {
             .child(fact(style, "Checks", "2 failing", Paint::Danger))
     }
 
+    fn composer(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let tool = |id, name, icon, size| {
+            Tool::new(style, id, name, icon, size).on_activate(cx.listener(Self::count))
+        };
+        let toolbar = Stack::new(style)
+            .align(Align::Center)
+            .gap(Space::S1)
+            .padding_on(muxy_ui::Sides::TOP, Space::S4)
+            .child(tool(
+                "compose-attach",
+                "Attach file",
+                Icon::Plus,
+                ToolSize::Toolbar,
+            ))
+            .child(
+                Tool::new(
+                    style,
+                    "compose-enhance",
+                    "Enhance",
+                    Icon::Sparkles,
+                    ToolSize::Toolbar,
+                )
+                .enabled(false)
+                .on_activate(cx.listener(Self::count)),
+            )
+            .child(Stack::block(style).flexible())
+            .child(send_button(
+                style,
+                "compose-send",
+                "Send",
+                true,
+                cx.listener(Self::count),
+            ));
+        column(style)
+            .child(
+                input_area(style, "compose-field", &self.compose)
+                    .padding(Space::scaled(14.0))
+                    .radius(muxy_ui::Radius::LG)
+                    .background(Paint::Raised)
+                    .child(
+                        Stack::new(style)
+                            .direction(Direction::Column)
+                            .height(Length::scaled(72.0))
+                            .child(self.compose.clone()),
+                    )
+                    .child(Stack::new(style).child(attachment(
+                        style,
+                        "session_store.rs",
+                        tool(
+                            "compose-remove",
+                            "Remove session_store.rs",
+                            Icon::X,
+                            ToolSize::Tag,
+                        ),
+                    )))
+                    .child(toolbar),
+            )
+            .child(notice(
+                style,
+                "compose-pending",
+                NoticeTone::Pending,
+                "Rewriting prompt…",
+                None,
+            ))
+            .child(notice(
+                style,
+                "compose-preview",
+                NoticeTone::Preview,
+                "Enhanced Prompt",
+                Some(tool(
+                    "compose-discard",
+                    "Discard",
+                    Icon::X,
+                    ToolSize::Dismiss,
+                )),
+            ))
+            .child(notice(
+                style,
+                "compose-error",
+                NoticeTone::Error,
+                "Open a live terminal before sending.",
+                Some(tool(
+                    "compose-dismiss",
+                    "Dismiss error",
+                    Icon::X,
+                    ToolSize::Dismiss,
+                )),
+            ))
+    }
+
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
         if let Some(focus) = self.return_focus.take() {
@@ -1207,6 +1304,9 @@ impl Render for Gallery {
             self.themes[self.theme].1.clone(),
             Metrics::of_window(window),
         );
+        self.compose.update(cx, |input, cx| {
+            input.set_style(ControlSize::Medium.input_style(style), cx);
+        });
         let content = Scroll::new(style, "gallery")
             .contain_focus(&self.focus)
             .fill()
@@ -1253,6 +1353,12 @@ impl Render for Gallery {
                             .child("Bars"),
                     )
                     .child(self.bars(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Composer"),
+                    )
+                    .child(self.composer(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

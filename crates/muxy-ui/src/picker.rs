@@ -1615,17 +1615,34 @@ impl Picker {
     ) -> gpui::Div {
         let style = Style::new(self.theme.clone(), metrics);
         let modal = self.config.presentation == PickerPresentation::Modal;
+        let tabs = layout.inline_tabs && self.config.tabs.len() > 1;
+        let shell = self.metrics.scaled(layout.shell_padding);
+        let (inset, gap, icon) = if modal {
+            (metrics.spacing6(), metrics.spacing4(), metrics.icon_lg())
+        } else {
+            (
+                shell + metrics.scaled(layout.item_inset),
+                metrics.scaled(layout.item_gap),
+                metrics.icon_md(),
+            )
+        };
+        let input = self.input.focus_handle(cx);
         let mut header = h_flex()
+            .debug_selector(|| "picker-header".into())
             .flex_none()
             .h(self.metrics.scaled(layout.header_height))
-            .gap(metrics.spacing4())
-            .when(modal, |header| {
-                header
-                    .px(metrics.spacing6())
-                    .border_b_1()
-                    .border_color(popover::divider_color(&self.theme))
-            })
-            .when(!modal, |header| header.px(metrics.spacing1()));
+            .mt(-shell)
+            .mx(-shell)
+            .mb(shell)
+            .px(inset)
+            .when(tabs, |header| header.pr(shell))
+            .gap(gap)
+            .border_b_1()
+            .border_color(popover::divider_color(&self.theme))
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                window.focus(&input, cx);
+                window.prevent_default();
+            });
         if self.can_navigate_back {
             let back = h_flex()
                 .id("picker-back")
@@ -1650,41 +1667,28 @@ impl Picker {
                 crate::Radius::SM,
                 None,
             ));
-        } else if modal {
-            header = header.child(IconGlyph::new(
-                Icon::Search,
-                metrics.icon_lg(),
-                self.theme.fg_muted,
-            ));
-        }
-        if modal {
-            header = header
-                .when_some(self.scope.as_ref(), |header, scope| {
-                    header.child(
-                        h_flex()
-                            .flex_none()
-                            .max_w(relative(0.45))
-                            .h(style.length(ControlSize::Small.height()))
-                            .px(metrics.spacing3())
-                            .rounded(metrics.radius_sm())
-                            .bg(self.theme.surface)
-                            .text_size(metrics.font_emphasis())
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(div().min_w(px(0.0)).truncate().child(scope.clone())),
-                    )
-                })
-                .child(text_input::growing_input(&self.input));
         } else {
-            let search = controls::search(&style, "picker-search", &self.input);
-            header = header.child(if self.config.compact {
-                search.size(ControlSize::Small)
-            } else {
-                search
-            });
+            header = header.child(IconGlyph::new(Icon::Search, icon, self.theme.fg_muted));
         }
-        header.when(layout.inline_tabs && self.config.tabs.len() > 1, |header| {
-            header.child(self.render_tab_strip(layout, cx))
-        })
+        header
+            .when_some(self.scope.as_ref(), |header, scope| {
+                header.child(
+                    h_flex()
+                        .flex_none()
+                        .max_w(relative(0.45))
+                        .h(style.length(ControlSize::Small.height()))
+                        .px(metrics.spacing3())
+                        .rounded(metrics.radius_sm())
+                        .bg(self.theme.surface)
+                        .text_size(metrics.font_emphasis())
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(div().min_w(px(0.0)).truncate().child(scope.clone())),
+                )
+            })
+            .child(text_input::growing_input(&self.input))
+            .when(tabs, |header| {
+                header.child(self.render_tab_strip(layout, cx))
+            })
     }
 
     fn status_message(&self, status: &PickerStatus, metrics: Metrics) -> gpui::Div {
@@ -2037,6 +2041,18 @@ impl Render for Picker {
             );
         }
         let metrics = Metrics::of_window(window);
+        if self.config.presentation == PickerPresentation::Popover {
+            let size = if self.config.compact {
+                ControlSize::Small
+            } else {
+                ControlSize::Medium
+            };
+            let style = size.input_style(&Style::new(self.theme.clone(), metrics));
+            if self.input.read(cx).style() != style {
+                self.input
+                    .update(cx, |input, cx| input.set_style(style, cx));
+            }
+        }
         panel = panel.child(self.render_header(layout, metrics, cx));
         let list = gpui::list(
             self.scroll.clone(),
@@ -2215,6 +2231,23 @@ mod gpui_regression_tests {
         cx.update(|window, cx| {
             assert!(popover.read(cx).input.focus_handle(cx).is_focused(window));
         });
+    }
+
+    #[gpui::test]
+    fn pressing_beside_the_search_text_keeps_the_keyboard_in_it(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        cx.update(Window::blur);
+        let header = cx.debug_bounds("picker-header").expect("header");
+        cx.simulate_click(
+            header.origin + gpui::point(px(3.0), px(3.0)),
+            gpui::Modifiers::none(),
+        );
+        cx.simulate_input("main");
+        assert_eq!(
+            picker.read_with(cx, |picker, _| picker.query().to_owned()),
+            "main"
+        );
     }
 
     #[cfg(debug_assertions)]
