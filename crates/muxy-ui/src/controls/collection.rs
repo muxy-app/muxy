@@ -78,7 +78,7 @@ pub fn row(style: &Style) -> Stack {
 fn divided(row: Stack, separator: bool) -> Stack {
     row.when(separator, |row| {
         row.border_width(Sides::TOP, BorderWidth::Hairline)
-            .border_paint(Paint::Surface)
+            .border_paint(Paint::Border)
     })
 }
 
@@ -94,21 +94,25 @@ pub fn inset_row(style: &Style) -> Stack {
         .padding_on(Sides::HORIZONTAL, Space::S5)
         .padding_on(Sides::VERTICAL, Space::S3)
         .radius(Radius::SM)
-        .background(Paint::Surface)
+        .background(Paint::Sunken)
+}
+
+fn selection_fill(style: &Style) -> gpui::Hsla {
+    style.theme.raised().blend(style.theme.accent_soft)
 }
 
 pub fn selectable_row(style: &Style, separator: bool, selected: bool) -> Stack {
     let theme = &style.theme;
     let fill = if selected {
-        theme.bg.blend(theme.accent_soft)
+        selection_fill(style)
     } else {
-        theme.bg
+        theme.raised()
     };
     grouped_row(style, separator)
         .align(Align::Start)
         .justify(Justify::Start)
         .gap(Space::S5)
-        .background(fill)
+        .when(selected, |row| row.background(fill))
         .hover(|row| row.background(fill.blend(theme.hover)))
 }
 
@@ -124,7 +128,7 @@ pub fn selection_bar(style: &Style, selected: bool) -> Stack {
         .padding_on(Sides::VERTICAL, Space::S3)
         .when(selected, |bar| {
             bar.border_paint(style.theme.accent.opacity(0.35))
-                .background(Paint::AccentSoft)
+                .background(selection_fill(style))
         })
 }
 
@@ -138,41 +142,72 @@ impl Entry {
     pub fn button(self, style: &Style, id: impl Into<SharedString>) -> Stack<Identified> {
         let id = id.into();
         let theme = &style.theme;
-        let focus = focus_color(theme);
+        let fill = theme.raised();
+        let hover = fill.blend(theme.hover);
         let item = match self {
             Self::Card => card(style)
                 .flex_layout(Direction::Column)
                 .id(id.clone())
                 .hover(|card| {
                     card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
-                        .background(Paint::Hover)
+                        .background(hover)
                 })
-                .active(|card| card.background(pressed(theme)))
-                .focused(|card| card.border_paint(focus)),
+                .focused(|card| card.border_paint(focus_color(theme))),
             Self::Row { separator } => divided(row(style), separator)
                 .padding_on(Sides::HORIZONTAL, Space::S7)
                 .padding_on(Sides::VERTICAL, Space::S6)
                 .id(id.clone())
-                .hover(|row| row.background(Paint::Hover))
-                .active(|row| row.background(pressed(theme)))
-                .focused(|row| row.background(Paint::AccentSoft)),
+                .hover(|row| row.background(hover))
+                .focused(|row| row.background(selection_fill(style))),
         };
-        item.role(Role::Button)
+        item.active(|item| item.background(fill.blend(pressed(theme))))
+            .role(Role::Button)
             .accessibility_id(id.clone())
             .test_selector(move || id.to_string())
             .cursor(Cursor::PointingHand)
     }
 }
 
+pub fn artwork_well(surface: Stack) -> Stack {
+    surface.background(Paint::Sunken)
+}
+
+pub fn artwork_button(
+    style: &Style,
+    id: &'static str,
+    name: impl Into<SharedString>,
+    icon: Icon,
+) -> Stack<Identified> {
+    let theme = &style.theme;
+    let fill = theme.raised();
+    Stack::new(style)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .id(id)
+        .role(Role::Button)
+        .accessibility_id(id)
+        .test_selector(move || id.into())
+        .label(name)
+        .size(ControlSize::Medium.height())
+        .radius(Radius::FULL)
+        .background(fill)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .cursor(Cursor::PointingHand)
+        .hover(|button| button.background(fill.blend(theme.hover)))
+        .active(|button| button.background(fill.blend(pressed(theme))))
+        .focused(|button| button.border_paint(focus_color(theme)))
+        .child(IconGlyph::new(icon, style.metrics.icon_sm(), theme.fg))
+}
+
 pub fn artwork(style: &Style, height: impl Into<Length>) -> Stack {
-    Stack::block(style)
+    artwork_well(Stack::block(style))
         .fixed()
         .width(Length::FULL)
         .height(height)
         .radius_on(Sides::TOP, Radius::LG)
-        .background(Paint::Sunken)
         .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-        .border_paint(Paint::Surface)
+        .border_paint(Paint::Border)
 }
 
 pub fn icon_group(

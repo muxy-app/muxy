@@ -3,11 +3,11 @@ use std::borrow::Cow;
 use muxy_app_core::extensions::Extension;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels, SharedString, px,
+    self, AnyElement, Context, FluentBuilder, IntoElement, Pixels, SharedString, px,
 };
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
-    Space, Stack, TextStyle, accessibility,
+    Align, BorderWidth, Cursor, Direction, Identified, Length, Paint, Radius, Sides, Space, Stack,
+    TextStyle, accessibility,
     components::IconGlyph,
     controls::{ButtonKind, collection},
 };
@@ -511,43 +511,22 @@ impl ExtensionsView {
     fn gallery(&self, art: &Art, width: Pixels, cx: &Context<Self>) -> Stack {
         let count = art.screenshots.len();
         let index = self.screenshot.min(count.saturating_sub(1));
-        let solid = Color {
-            a: 1.0,
-            ..self.theme.raised()
-        };
         let step = |id: &'static str, icon: Icon, name: SharedString, to: usize| {
-            Stack::new(&self.style())
-                .align(Align::Center)
-                .id(id)
-                .role(runtime::Role::Button)
-                .accessibility_id(id)
-                .test_selector(move || id.into())
-                .label(name)
+            collection::artwork_button(&self.style(), id, name, icon)
                 .absolute()
                 .top(width * 0.3125 - self.metrics.scaled(14.0))
-                .justify(Justify::Center)
-                .size(Length::scaled(28.0))
-                .radius(Radius::FULL)
-                .background(solid)
-                .border_width(Sides::ALL, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
-                .cursor(Cursor::PointingHand)
-                .hover(|button| button.background(Paint::Hover))
-                .focused(|button| button.border_paint(Paint::Accent))
                 .on_activate(cx.listener(move |view, _, _, cx| {
                     view.screenshot = to;
                     cx.notify();
                 }))
-                .child(IconGlyph::new(icon, self.metrics.icon_sm(), self.theme.fg))
         };
-        let main = Stack::block(&self.style())
+        let main = collection::artwork_well(Stack::block(&self.style()))
             .id("extension-screenshot")
             .relative()
             .width(Length::FULL)
             .height(width * 0.625)
             .radius_on(Sides::TOP, Radius::LG)
             .when(count < 2, |main| main.radius_on(Sides::BOTTOM, Radius::LG))
-            .background(Paint::Hover)
             .child(self.screenshot_fill(
                 art.screenshots.get(index),
                 Size::Full,
@@ -588,7 +567,7 @@ impl ExtensionsView {
                         .padding_on(Sides::HORIZONTAL, Space::S4)
                         .padding_on(Sides::VERTICAL, Space::S1)
                         .radius(Radius::SM)
-                        .background(solid)
+                        .background(Paint::Raised)
                         .text_style(TextStyle::FOOTNOTE)
                         .text_paint(Paint::Fg)
                         .child(accessibility::label(
@@ -606,7 +585,7 @@ impl ExtensionsView {
                 .children(art.screenshots.iter().enumerate().map(|(at, source)| {
                     let selected = at == index;
                     let id = format!("extension-screenshot-{at}");
-                    Stack::block(&self.style())
+                    collection::artwork_well(Stack::block(&self.style()))
                         .id(SharedString::from(id.clone()))
                         .role(runtime::Role::Button)
                         .accessibility_id(id)
@@ -616,7 +595,6 @@ impl ExtensionsView {
                         .width(thumb_width)
                         .height(thumb_width * 0.625)
                         .radius(Radius::SM)
-                        .background(Paint::Hover)
                         .border_width(Sides::ALL, BorderWidth::Thick)
                         .border_paint(if selected {
                             self.theme.accent

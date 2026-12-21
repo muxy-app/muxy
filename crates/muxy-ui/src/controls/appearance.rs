@@ -199,7 +199,7 @@ impl ButtonColors {
                 }
             }
             ButtonKind::Link => {
-                let label = tint(theme, theme.accent, theme.bg, 4.5);
+                let label = tint(theme, theme.accent, theme.raised(), 4.5);
                 Self {
                     fill: clear,
                     edge: clear,
