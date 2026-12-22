@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::Receiver;
 
 use super::*;
+use muxy_app_core::settings::{CustomCommand, RunIn};
 use muxy_app_core::{Direction, PaneId};
 use muxy_ui::runtime::{Entity, VisualTestContext};
 use serde_json::Map;
@@ -567,14 +568,10 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
-        model
-            .settings
-            .commands
-            .push(muxy_app_core::settings::CustomCommand {
-                id: "deploy".into(),
-                name: "Deploy".into(),
-                command: "make deploy".into(),
-            });
+        model.settings.commands.push(CustomCommand {
+            id: "deploy".into(),
+            ..CustomCommand::new("Deploy".into(), "make deploy".into())
+        });
         let (reply, _replies) = std::sync::mpsc::sync_channel(1);
         let mut call = Call {
             owner: "tester".into(),
@@ -623,6 +620,116 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
             json!({"id": "command.deploy", "command": "make deploy-old"})
         ),
         Err("command command.deploy changed; run it again".into())
+    );
+}
+
+fn typed_input(requests: &Receiver<(u64, crate::boot::Work)>) -> Vec<(u32, Vec<u8>)> {
+    crate::model::tests::drain_work(requests)
+        .into_iter()
+        .filter_map(|work| match work {
+            crate::boot::Work::Input(channel, bytes) => Some((channel.0, bytes)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[muxy_ui::test]
+fn an_approval_to_type_a_command_covers_only_what_the_prompt_described(cx: &mut TestAppContext) {
+    use crate::model::tests::attach_panes;
+    use muxy_app_core::extensions::Gate;
+
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let other = state.window().active_pane.expect("pane");
+    let focused = state.split_pane(other, Direction::Right).expect("split");
+    for (id, pane) in (1..).zip([other, focused]) {
+        state
+            .set_pane_session(pane, muxy_protocol::SessionId::new(id))
+            .expect("session");
+    }
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| attach_panes(model, &[other, focused], cx));
+    cx.run_until_parked();
+    let typed_command = CustomCommand {
+        id: "voice".into(),
+        run_in: RunIn::CurrentTerminal,
+        press_enter: false,
+        ..CustomCommand::new("Voice".into(), "/voice call".into())
+    };
+    let approve = |command: &CustomCommand, cx: &mut VisualTestContext| {
+        view.update(cx, |model, _| {
+            model.settings.commands = vec![command.clone()];
+            let (reply, _replies) = std::sync::mpsc::sync_channel(1);
+            let call = model.bind_custom_command(Call {
+                owner: "tester".into(),
+                epoch: 0,
+                generation: model.servers.local.generation,
+                project: project_id(&model.state),
+                verb: "commands.run".into(),
+                args: json!({
+                    "id": "command.voice",
+                    "runIn": "new_tab",
+                    "pressEnter": true,
+                    "paneID": other.to_string(),
+                }),
+                reply: Reply::Script(1, reply),
+                approved: false,
+            });
+            let request = model.consent_request(&call).expect("valid").expect("asks");
+            (call.args, request)
+        })
+    };
+    let (approved, request) = approve(&typed_command, cx);
+    let pressing_enter = CustomCommand {
+        press_enter: true,
+        ..typed_command.clone()
+    };
+    let (_, enter_request) = approve(&pressing_enter, cx);
+    assert_eq!(request.gate, Gate::PanesSend);
+    assert_eq!(enter_request.gate, Gate::PanesSend);
+    assert_ne!(
+        request.pattern, enter_request.pattern,
+        "remembering the text alone does not allow Enter"
+    );
+    assert!(
+        request
+            .details
+            .iter()
+            .any(|line| line.contains(&focused.to_string())),
+        "the prompt names the focused terminal: {:?}",
+        request.details
+    );
+
+    let new_tab = CustomCommand {
+        run_in: RunIn::NewTab,
+        ..typed_command.clone()
+    };
+    for changed in [pressing_enter, new_tab] {
+        view.update(cx, |model, _| model.settings.commands = vec![changed]);
+        assert_eq!(
+            call(&view, cx, "commands.run", approved.clone()),
+            Err("command command.voice changed; run it again".into())
+        );
+    }
+
+    view.update(cx, |model, cx| {
+        model.settings.commands = vec![typed_command];
+        model.focus_pane(other, cx);
+        assert_eq!(model.active_pane(), Some(other));
+    });
+    let mut closed = approved.clone();
+    closed["paneID"] = json!(PaneId::new().to_string());
+    assert_eq!(
+        call(&view, cx, "commands.run", closed),
+        Err("command command.voice is not available now".into())
+    );
+    assert_eq!(call(&view, cx, "commands.run", approved), Ok(Value::Null));
+    cx.run_until_parked();
+    assert_eq!(
+        typed_input(&requests),
+        [(2, b"/voice call".to_vec())],
+        "only the approved text reaches the terminal the prompt named"
     );
 }
 

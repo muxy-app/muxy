@@ -91,9 +91,13 @@ IDs work across projects. `split` and `zoom` work on panes of the main window.
 commands from **Settings → Commands**:
 `[{ id, kind, title, enabled, shortcut }]`, where `kind` is `app` or `custom`.
 `commands.run(id)` runs one as the command palette would, and fails while it
-isn't available. A custom command asks the user first, like opening a terminal
-that runs a command, and resolves to its new tab's ID. Quitting, hiding or resizing the app's windows, and
-installing the command line tool are not offered.
+isn't available. A custom command asks the user first. One that runs in a new
+tab asks like opening a terminal that runs a command, and resolves to its new
+tab's ID. One that runs in the current terminal asks like typing into a
+terminal, and resolves to `null`. It types into the terminal that was focused
+when you called it, and fails if that terminal isn't live.
+Quitting, hiding or resizing the app's windows, and installing the command line
+tool are not offered.
 
 ```js
 await muxy.commands.run("split_right");

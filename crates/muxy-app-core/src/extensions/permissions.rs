@@ -370,6 +370,21 @@ impl Request {
         )
     }
 
+    pub fn typed_command(name: &str, text: &str, enter: bool, terminal: &str) -> Self {
+        let kind = if enter { "command" } else { "text" };
+        Self::new(
+            Gate::PanesSend,
+            format!("{kind}:{text}"),
+            text.into(),
+            vec![
+                format!("custom command: {name}"),
+                format!("terminal: {terminal}"),
+                format!("text: {text}"),
+                format!("press Enter: {}", if enter { "yes" } else { "no" }),
+            ],
+        )
+    }
+
     pub fn project_delete(name: &str, path: &str) -> Self {
         Self::new(
             Gate::ProjectsDelete,
@@ -401,6 +416,7 @@ impl Request {
 fn scope(pattern: &str) -> String {
     match pattern.split_once(':') {
         Some(("argv", program)) => format!("{program} *"),
+        Some(("text", text)) => format!("{text} (without Enter)"),
         Some((_, value)) => value.into(),
         None => "(any)".into(),
     }

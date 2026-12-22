@@ -5,11 +5,28 @@ use serde::{Deserialize, Serialize};
 
 use super::{Error, Result, Settings};
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RunIn {
+    CurrentTerminal,
+    #[default]
+    #[serde(other)]
+    NewTab,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CustomCommand {
     pub id: String,
     pub name: String,
     pub command: String,
+    #[serde(default)]
+    pub run_in: RunIn,
+    #[serde(default = "press_enter")]
+    pub press_enter: bool,
+}
+
+fn press_enter() -> bool {
+    true
 }
 
 impl CustomCommand {
@@ -18,6 +35,8 @@ impl CustomCommand {
             id: uuid::Uuid::new_v4().to_string(),
             name,
             command,
+            run_in: RunIn::default(),
+            press_enter: press_enter(),
         }
     }
 

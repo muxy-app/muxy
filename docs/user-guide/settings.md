@@ -21,7 +21,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | Composer | Clearing, font, line height and image submission |
 | Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, menu bar item (macOS), tips, worktrees and the agents panel |
 | Keyboard | Record or reset [app shortcuts](keyboard-shortcuts.md) |
-| Commands | Create shell commands that run in new tabs and assign optional shortcuts |
+| Commands | Create [custom commands](#custom-commands) and assign optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, padding, colors, contrast, cursor, selection, scrolling, mouse, Option keys, working directory, recent paths and key bindings |
 | Browser | Enable the [built-in browser](../features/browser.md), open terminal links, choose a search engine and home page, manage profiles and import browser data |
 | Local Server | Connect, restart or stop [this computer’s server](../features/server.md#settings), set the shell and history budget, configure shell integration and [program resume](../features/server.md#program-resume) |
@@ -61,6 +61,40 @@ also opens any of these files in your system editor.
 - Hand edits to `terminal.toml` apply when Muxy or Settings becomes active.
   Keys and values it can't use are ignored. If the file isn't valid TOML,
   Settings shows the error and keeps the last good values.
+
+## Custom commands
+
+**Settings → Commands** saves commands that you run from the command palette or
+with a shortcut. Each one has:
+
+- **Name** and **Command**, a single line.
+- **Shortcut** (optional). It takes effect when you save the command and works
+  while Muxy is focused, but not in a text field, a web page or the Quick
+  Terminal.
+- **Run in**: **New tab** (the default) runs the command in a new tab in the
+  selected project. **Current terminal** types it into the focused terminal, for
+  the shell or the program running there, and opens no tab.
+- **Press Enter** (on by default), for **Current terminal** only. The text
+  arrives as a paste in programs that support it, so AI agents submit it as one
+  prompt. Turn it off to leave the text typed for you to finish.
+
+In `settings.toml`, each command is a `[[commands]]` entry, and its shortcut is
+`"command.<id>"` under `[keymap]`:
+
+```toml
+[[commands]]
+id = "voice"
+name = "Voice call"
+command = "/voice call"
+run_in = "current_terminal"
+press_enter = true
+
+[keymap]
+"command.voice" = "ctrl-alt-v"
+```
+
+Without `run_in`, or with a value Muxy doesn't know, a command runs in a new
+tab. Versions of Muxy without this setting run every command in a new tab.
 
 ## Terminal configuration
 

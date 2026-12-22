@@ -55,7 +55,10 @@ pub(crate) enum Change {
     InsertPathRecents(bool),
     Field(&'static str, String),
     Binding(String, Option<muxy_app_core::settings::KeyChord>),
-    Command(muxy_app_core::settings::CustomCommand),
+    Command(
+        muxy_app_core::settings::CustomCommand,
+        Option<muxy_app_core::settings::KeyChord>,
+    ),
     RemoveCommand(String),
     Unassign(String),
     ShellIntegration(bool),
@@ -617,7 +620,7 @@ impl AppModel {
             change,
             Change::Binding(..)
                 | Change::Unassign(_)
-                | Change::Command(_)
+                | Change::Command(..)
                 | Change::RemoveCommand(_)
         );
         match change {
@@ -844,8 +847,15 @@ impl AppModel {
                 settings.panes.insert_path_recents = value;
                 settings.save_panes(&path)?;
             }
-            Change::Command(command) => {
+            Change::Command(command, chord) => {
                 command.validate()?;
+                let id = command.shortcut_id();
+                if settings.keymap.binding(&id) != chord.as_ref() {
+                    if let Some(chord) = &chord {
+                        self.validate_shortcut(&id, chord)?;
+                    }
+                    settings.keymap = settings.keymap.with_binding(&id, chord)?;
+                }
                 if let Some(existing) = settings
                     .commands
                     .iter_mut()
@@ -867,15 +877,7 @@ impl AppModel {
             }
             Change::Binding(id, chord) => {
                 if let Some(chord) = &chord {
-                    self.validate_quick_conflict(chord)?;
-                    if let Some(conflict) = self.custom_shortcut_conflict(&id, chord) {
-                        return Err(conflict.into());
-                    }
-                    if (id.starts_with("extension.") || id.starts_with("command."))
-                        && let Some(conflict) = self.extension_shortcut_conflict(&id, chord)
-                    {
-                        return Err(conflict.into());
-                    }
+                    self.validate_shortcut(&id, chord)?;
                 }
                 settings.keymap = settings.keymap.with_binding(&id, chord)?;
                 settings.validate_command_shortcuts(&self.terminal)?;
@@ -935,6 +937,19 @@ impl AppModel {
             _ => return Err(tr!("Unknown app setting").to_string().into()),
         }
         self.adopt_settings(settings, theme_changed, bindings_changed, cx);
+        Ok(())
+    }
+
+    fn validate_shortcut(&self, id: &str, chord: &muxy_app_core::settings::KeyChord) -> Result<()> {
+        self.validate_quick_conflict(chord)?;
+        if let Some(conflict) = self.custom_shortcut_conflict(id, chord) {
+            return Err(conflict.into());
+        }
+        if (id.starts_with("extension.") || id.starts_with("command."))
+            && let Some(conflict) = self.extension_shortcut_conflict(id, chord)
+        {
+            return Err(conflict.into());
+        }
         Ok(())
     }
 
@@ -1488,7 +1503,7 @@ impl AppModel {
 
 fn change_id(change: &Change) -> &str {
     match change {
-        Change::Command(_) | Change::RemoveCommand(_) => "commands",
+        Change::Command(..) | Change::RemoveCommand(_) => "commands",
         Change::QuickTerminal(_) => "quick-shortcut",
         Change::Theme(false, _) => "light-theme",
         Change::Theme(true, _) => "dark-theme",

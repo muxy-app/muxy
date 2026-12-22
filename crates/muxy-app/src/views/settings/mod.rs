@@ -161,6 +161,7 @@ pub(crate) struct Snapshot {
 
 struct RecorderFocus {
     chord: FocusHandle,
+    command: FocusHandle,
     recording: Option<FocusHandle>,
     restore: Option<FocusHandle>,
 }
@@ -169,6 +170,7 @@ impl RecorderFocus {
     fn new(cx: &mut Context<SettingsView>) -> Self {
         Self {
             chord: cx.focus_handle(),
+            command: cx.focus_handle(),
             recording: None,
             restore: None,
         }
@@ -211,7 +213,7 @@ pub(crate) struct SettingsView {
     pub(crate) errors: HashMap<String, String>,
     recording: Option<String>,
     recorder_focus: RecorderFocus,
-    command_editor: Option<muxy_app_core::settings::CustomCommand>,
+    command_editor: Option<commands::Editor>,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
     compact: bool,
@@ -531,7 +533,7 @@ impl SettingsView {
         } else {
             self.errors.remove(id);
             match id {
-                "commands" => self.command_editor = None,
+                "commands" => self.close_command_editor(),
                 "file-rules" => self.file_rule_editor = None,
                 "font-codepoint-map" => self.codepoint_editor = None,
                 "terminal-keybindings" => self.binding_editor = None,

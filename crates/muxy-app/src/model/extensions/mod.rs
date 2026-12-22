@@ -28,10 +28,11 @@ pub(crate) use pages::is_page_verb;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 
-use muxy_app_core::ServerId;
 use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
 };
+use muxy_app_core::settings::{CustomCommand, RunIn};
+use muxy_app_core::{PaneContent, ServerId};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
@@ -42,6 +43,14 @@ use serde_json::{Map, Value, json};
 use super::AppModel;
 use crate::l10n::tr;
 use crate::views::webview::{Request as PageRequest, Webview};
+
+fn approved_command(command: &CustomCommand) -> [(&'static str, Value); 3] {
+    [
+        ("command", json!(command.command)),
+        ("runIn", json!(command.run_in)),
+        ("pressEnter", json!(command.press_enter)),
+    ]
+}
 
 pub(crate) struct Runtime {
     pub registry: Registry,
@@ -946,7 +955,15 @@ impl AppModel {
                         .find(|command| command.id == custom)
                         .ok_or_else(|| format!("command not found {id}"))?;
                     let approved = call.args["command"].as_str().unwrap_or(&command.command);
-                    return Ok(Some(Request::custom_command(&command.name, approved)));
+                    return Ok(Some(match command.run_in {
+                        RunIn::NewTab => Request::custom_command(&command.name, approved),
+                        RunIn::CurrentTerminal => Request::typed_command(
+                            &command.name,
+                            approved,
+                            command.press_enter,
+                            &self.typing_target(&call.args, id)?,
+                        ),
+                    }));
                 }
             }
             "projects.delete" => {
@@ -994,11 +1011,27 @@ impl AppModel {
         ))
     }
 
+    fn typing_target(&self, args: &Value, id: &str) -> Result<String, String> {
+        let placed = self
+            .pane_arg(args)
+            .ok()
+            .and_then(|pane| self.state.placed_pane(pane))
+            .filter(|placed| matches!(placed.pane.content, PaneContent::Terminal { .. }))
+            .ok_or_else(|| format!("command {id} is not available now"))?;
+        let project = placed
+            .project
+            .map_or_default(|project| format!(" in {}", project.name));
+        Ok(format!(
+            "{}{project} (pane {})",
+            placed.pane.title, placed.pane.id
+        ))
+    }
+
     fn bind_custom_command(&self, mut call: Call) -> Call {
         if call.verb != "commands.run" {
             return call;
         }
-        let text = call.args["id"]
+        let approved = call.args["id"]
             .as_str()
             .and_then(|id| id.strip_prefix("command."))
             .and_then(|id| {
@@ -1007,11 +1040,15 @@ impl AppModel {
                     .iter()
                     .find(|command| command.id == id)
             })
-            .map(|command| command.command.clone());
+            .map(approved_command);
         if let Some(arguments) = call.args.as_object_mut() {
             arguments.remove("command");
-            if let Some(text) = text {
-                arguments.insert("command".into(), Value::String(text));
+            arguments.remove("paneID");
+            for (key, value) in approved.into_iter().flatten() {
+                arguments.insert(key.into(), value);
+            }
+            if let Some(pane) = self.active_pane() {
+                arguments.insert("paneID".into(), json!(pane.to_string()));
             }
         }
         call

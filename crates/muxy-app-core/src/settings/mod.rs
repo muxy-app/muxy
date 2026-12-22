@@ -29,7 +29,7 @@ pub use appearance::{
 };
 pub use browser::BrowserSettings;
 pub use chord::KeyChord;
-pub use commands::CustomCommand;
+pub use commands::{CustomCommand, RunIn};
 pub use composer::{ComposerPosition, ComposerPresentation, ComposerSettings};
 pub use config::{
     ClipboardSettings, CloseBehavior, CommitChoices, NewPaneDirectory, OpenerSettings,

@@ -128,5 +128,9 @@ terminal keys (see [Terminal](#terminal)). A shortcut you give them in
 - Terminal keys such as clear screen, line editing, and scrolling have built-in
   bindings. Add your own in **Settings → Terminal → Key bindings**; they take
   precedence while a terminal is focused.
-- Commands from **Settings → Commands** and extensions can have shortcuts too.
+- Commands from **Settings → Commands** can have a shortcut too. Record it while
+  you create or edit the command, then save, or record it on the command's row.
+  It can [run the command in a new tab or type it into the current
+  terminal](settings.md#custom-commands).
+- Commands from extensions can have shortcuts too.
 - The Quick Terminal shortcut is set in **Settings → Quick Terminal**.

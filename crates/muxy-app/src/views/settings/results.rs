@@ -482,7 +482,9 @@ impl SettingsView {
             Item::Footer => self
                 .note(
                     &if self.category == Category::Commands {
-                        tr!("Use Save to keep command edits. Shortcut changes apply immediately.")
+                        tr!(
+                            "Use Save to keep command edits. Shortcuts recorded in the list apply immediately."
+                        )
                     } else {
                         tr!("Changes apply immediately. Press Return or leave a field to save text.")
                     },

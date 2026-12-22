@@ -47,7 +47,7 @@ impl AppModel {
             .ok_or_else(|| format!("tab not found {identifier}"))
     }
 
-    fn pane_arg(&self, args: &Value) -> Result<PaneId, String> {
+    pub(super) fn pane_arg(&self, args: &Value) -> Result<PaneId, String> {
         let identifier = args["paneID"].as_str().unwrap_or("");
         identifier
             .parse::<PaneId>()
