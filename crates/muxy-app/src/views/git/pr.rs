@@ -216,7 +216,11 @@ impl AppModel {
             }
             _ => return,
         };
-        let destructive = matches!(&action, GitPullRequestAction::Close { .. });
+        let role = if matches!(&action, GitPullRequestAction::Close { .. }) {
+            muxy_ui::dialog::ConfirmRole::Destructive
+        } else {
+            muxy_ui::dialog::ConfirmRole::Normal
+        };
         self.dismiss_overlay(cx);
         let context = self.git.interaction;
         self.ask_dialog(
@@ -227,7 +231,7 @@ impl AppModel {
                     message: &message,
                     confirm: &label,
                     checkbox: None,
-                    destructive,
+                    role,
                 };
                 muxy_ui::dialog::ask(parent, question, cx)
                     .await

@@ -2,7 +2,7 @@ use std::io;
 
 use gpui::{AnyWindowHandle, AsyncApp};
 
-use super::{DialogOptions, PromptChoices, PromptResponse};
+use super::{ConfirmRole, DialogOptions, PromptChoices, PromptResponse};
 use crate::controls::Style;
 
 #[derive(Clone)]
@@ -32,7 +32,7 @@ pub enum Question<'a> {
         message: &'a str,
         confirm: &'a str,
         checkbox: Option<&'a str>,
-        destructive: bool,
+        role: ConfirmRole,
     },
     Choose {
         title: &'a str,
@@ -74,7 +74,7 @@ pub async fn ask(
                 message,
                 confirm,
                 checkbox,
-                destructive,
+                role,
             } => {
                 let has_checkbox = checkbox.is_some();
                 super::confirm(
@@ -84,7 +84,7 @@ pub async fn ask(
                     message,
                     confirm,
                     checkbox,
-                    destructive,
+                    role,
                     style,
                     move |answer| {
                         let _ = sender.try_send(match answer {
@@ -337,7 +337,7 @@ mod tests {
             message: "A process is running.",
             confirm: "Close",
             checkbox: Some("Don't ask again"),
-            destructive: true,
+            role: ConfirmRole::DestructiveDefault,
         };
         assert_eq!(answer(confirm, "Cancel", cx), None);
         assert_eq!(

@@ -277,7 +277,7 @@ async fn prompt(
         message: &message,
         confirm: &translate(action),
         checkbox: None,
-        destructive: true,
+        role: muxy_ui::dialog::ConfirmRole::Destructive,
     };
     let answer = ask(parent, question, cx)
         .await

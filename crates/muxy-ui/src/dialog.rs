@@ -17,9 +17,9 @@ use crate::tr;
 mod ask;
 #[allow(
     unsafe_code,
-    reason = "Escape needs an AppKit key monitor while an alert without a cancel button is open."
+    reason = "Alert keys that AppKit leaves unhandled need a key monitor while the alert is open."
 )]
-mod escape;
+mod keys;
 mod message;
 #[allow(
     unsafe_code,
@@ -27,8 +27,8 @@ mod message;
 )]
 mod prompt;
 pub use crate::dialog_types::{
-    ADDITIONAL_PROMPT_LIMIT, ConfirmationResponse, ConsentResponse, DialogOptions, PromptCheckbox,
-    PromptChoices, PromptPicker, PromptResponse,
+    ADDITIONAL_PROMPT_LIMIT, ConfirmRole, ConfirmationResponse, ConsentResponse, DialogOptions,
+    PromptCheckbox, PromptChoices, PromptPicker, PromptResponse,
 };
 pub use ask::{Parent, Question, ask, choose};
 #[cfg(any(test, feature = "test-support"))]
@@ -41,7 +41,7 @@ pub struct Confirmation {
     parent: Retained<NSWindow>,
     completed: Rc<Cell<bool>>,
     dismissal: NSModalResponse,
-    _escape: Option<escape::Dismissal>,
+    _keys: Option<keys::Monitor>,
 }
 
 impl Drop for Confirmation {
@@ -122,14 +122,14 @@ pub fn consent(
         parent,
         completed,
         dismissal: NSAlertFirstButtonReturn + 2,
-        _escape: None,
+        _keys: None,
     })
 }
 
 const CONSENT_KEYS: [&str; 4] = ["", "", "\u{1b}", ""];
 
-fn confirm_keys(destructive: bool) -> [&'static str; 2] {
-    [if destructive { "" } else { "\r" }, "\u{1b}"]
+fn confirm_keys(role: ConfirmRole) -> [&'static str; 2] {
+    [if role.is_default() { "\r" } else { "" }, "\u{1b}"]
 }
 
 fn focus(alert: &NSAlert, button: &NSButton) {
@@ -156,7 +156,7 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
-    destructive: bool,
+    role: ConfirmRole,
     _style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
@@ -168,7 +168,7 @@ pub fn confirm(
         message,
         [confirm_label, &cancel],
         suppression_label,
-        destructive,
+        role,
         move |response, dont_ask_again| on_complete(classify(response, dont_ask_again)),
     )
 }
@@ -194,7 +194,7 @@ pub fn confirm_with_checkbox(
         message,
         [confirm_label, decline_label],
         Some(checkbox_label),
-        false,
+        ConfirmRole::Normal,
         move |response, checked| on_complete(checked_if_confirmed(response, checked)),
     )
 }
@@ -210,7 +210,7 @@ fn two_button_alert(
     message: &str,
     [confirm_label, decline_label]: [&str; 2],
     checkbox_label: Option<&str>,
-    destructive: bool,
+    role: ConfirmRole,
     on_complete: impl FnOnce(NSModalResponse, bool) + 'static,
 ) -> io::Result<Confirmation> {
     let main_thread = MainThreadMarker::new()
@@ -220,10 +220,10 @@ fn two_button_alert(
     alert.setMessageText(&NSString::from_str(title));
     message::show(&alert, &parent, message, None, main_thread);
     alert.setAlertStyle(style);
-    let [confirm_key, decline_key] = confirm_keys(destructive);
+    let [confirm_key, decline_key] = confirm_keys(role);
     let confirm = alert.addButtonWithTitle(&NSString::from_str(confirm_label));
     confirm.setKeyEquivalent(&NSString::from_str(confirm_key));
-    confirm.setHasDestructiveAction(destructive);
+    confirm.setHasDestructiveAction(role.is_destructive());
     let decline = alert.addButtonWithTitle(&NSString::from_str(decline_label));
     decline.setKeyEquivalent(&NSString::from_str(decline_key));
     alert.setShowsSuppressionButton(checkbox_label.is_some());
@@ -231,6 +231,10 @@ fn two_button_alert(
     if let (Some(button), Some(label)) = (&checkbox, checkbox_label) {
         button.setTitle(&NSString::from_str(label));
     }
+    let controls: Vec<_> = [confirm.clone(), decline.clone()]
+        .into_iter()
+        .chain(checkbox.clone().filter(|_| checkbox_label.is_some()))
+        .collect();
     let completed = Rc::new(Cell::new(false));
     let finished = Rc::clone(&completed);
     let callback = Cell::new(Some(on_complete));
@@ -244,15 +248,27 @@ fn two_button_alert(
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&handler));
-    if destructive {
-        focus(&alert, &decline);
-    }
+    focus(
+        &alert,
+        if role.is_default() {
+            &confirm
+        } else {
+            &decline
+        },
+    );
+    let keys = keys::Monitor::move_focus(
+        alert.window(),
+        controls,
+        2,
+        role.is_default().then_some(0),
+        main_thread,
+    );
     Ok(Confirmation {
         alert,
         parent,
         completed,
         dismissal: NSAlertSecondButtonReturn,
-        _escape: None,
+        _keys: keys,
     })
 }
 
@@ -466,10 +482,10 @@ pub fn present(
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&handler));
-    let escape = if escapes {
+    let keys = if escapes {
         None
     } else {
-        escape::Dismissal::install(
+        keys::Monitor::dismiss_on_escape(
             alert.window(),
             parent.clone(),
             objc2_app_kit::NSModalResponseAbort,
@@ -481,6 +497,6 @@ pub fn present(
         parent,
         completed,
         dismissal: objc2_app_kit::NSModalResponseAbort,
-        _escape: escape,
+        _keys: keys,
     })
 }

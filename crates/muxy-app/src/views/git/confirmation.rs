@@ -1,5 +1,5 @@
 use crate::l10n::tr;
-use muxy_ui::dialog::{Parent, Question, ask};
+use muxy_ui::dialog::{ConfirmRole, Parent, Question, ask};
 use muxy_ui::runtime::AsyncApp;
 
 pub(super) async fn prompt(
@@ -14,7 +14,7 @@ pub(super) async fn prompt(
         message,
         confirm: action,
         checkbox: has_hooks.then_some(teardown.as_ref()),
-        destructive: true,
+        role: ConfirmRole::Destructive,
     };
     let answer = ask(parent, question, cx).await.ok()??;
     Some(answer.ticked())

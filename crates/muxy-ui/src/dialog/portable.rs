@@ -3,8 +3,8 @@ use std::{cell::RefCell, collections::HashMap, io, rc::Rc};
 use gpui::{App, AppContext, AsyncApp, Global, WeakEntity, Window, WindowId};
 
 pub use crate::dialog_types::{
-    ADDITIONAL_PROMPT_LIMIT, ConfirmationResponse, ConsentResponse, DialogOptions, PromptCheckbox,
-    PromptChoices, PromptPicker, PromptResponse,
+    ADDITIONAL_PROMPT_LIMIT, ConfirmRole, ConfirmationResponse, ConsentResponse, DialogOptions,
+    PromptCheckbox, PromptChoices, PromptPicker, PromptResponse,
 };
 use crate::{
     controls::Style,
@@ -200,7 +200,7 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
-    destructive: bool,
+    role: ConfirmRole,
     style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
@@ -224,8 +224,8 @@ pub fn confirm(
         Request {
             choices,
             cancel: Some(DECLINE),
-            default: Some(if destructive { DECLINE } else { ACCEPT }),
-            danger: destructive.then_some(ACCEPT),
+            default: Some(if role.is_default() { ACCEPT } else { DECLINE }),
+            danger: role.is_destructive().then_some(ACCEPT),
             ..Request::new(style.clone())
         },
         move |answer| {
