@@ -717,18 +717,42 @@ pub(crate) fn state_surface(
     style: &Style,
     button: gpui::Stateful<gpui::Div>,
     radius: Radius,
-    selected: Option<Hsla>,
+    base: Option<Hsla>,
     hover: Hsla,
     pressed: Hsla,
 ) -> gpui::Stateful<gpui::Div> {
-    let theme = &style.theme;
-    let overlay = |color| selected.map_or(color, |fill| fill.blend(color));
+    let overlay = |color| base.map_or(color, |fill| fill.blend(color));
+    interactive_surface(style, button, radius)
+        .when_some(base, Styled::bg)
+        .hover(|surface| surface.bg(overlay(hover)).text_color(style.theme.fg))
+        .active(|active| active.bg(overlay(pressed)))
+}
+
+pub(crate) fn choice_surface(
+    style: &Style,
+    button: gpui::Stateful<gpui::Div>,
+    radius: Radius,
+    selected: bool,
+    hover: Hsla,
+    current: Hsla,
+) -> gpui::Stateful<gpui::Div> {
+    interactive_surface(style, button, radius)
+        .when(selected, |button| button.bg(current))
+        .when(!selected, |button| {
+            button
+                .hover(|button| button.bg(hover))
+                .active(|button| button.bg(current))
+        })
+}
+
+fn interactive_surface(
+    style: &Style,
+    button: gpui::Stateful<gpui::Div>,
+    radius: Radius,
+) -> gpui::Stateful<gpui::Div> {
     button
         .rounded(style.radius(radius))
         .cursor_pointer()
-        .when_some(selected, Styled::bg)
-        .hover(|surface| surface.bg(overlay(hover)).text_color(theme.fg))
-        .active(|active| active.bg(overlay(pressed)))
         .focus_visible(|focus| focus.shadow(focus_ring(style, true)))
 }
 
@@ -1081,20 +1105,21 @@ fn segments(
                 .when(choice.enabled, |element| {
                     element
                         .cursor_pointer()
-                        .hover(|hover| hover.text_color(theme.fg))
-                        .active(|active| {
-                            active.bg(if is_selected {
-                                selected_fill.blend(theme.hover)
-                            } else {
-                                pressed(theme)
-                            })
+                        .when(!is_selected, |element| {
+                            element
+                                .hover(|hover| hover.text_color(theme.fg))
+                                .active(|active| active.bg(selected_fill))
                         })
                         .focus_visible(|focus| {
                             focus
                                 .border_color(focus_color(theme))
                                 .shadow(focus_ring(style, false))
                         })
-                        .button_interaction(move |_, window, cx| handler(&value, window, cx))
+                        .button_interaction(move |_, window, cx| {
+                            if !is_selected {
+                                handler(&value, window, cx);
+                            }
+                        })
                 })
                 .child(SharedString::from(choice.label.clone())),
         );
@@ -1562,6 +1587,59 @@ mod tests {
                 }
             }
         });
+    }
+
+    #[gpui::test]
+    #[cfg(debug_assertions)]
+    #[allow(clippy::expect_used)]
+    fn segments_report_only_changes_from_the_pointer_or_keyboard(cx: &mut TestAppContext) {
+        struct Options {
+            style: Style,
+            selected: SharedString,
+            changes: Vec<SharedString>,
+        }
+
+        impl Render for Options {
+            fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+                segmented(
+                    &self.style,
+                    ControlSize::Medium,
+                    "mode",
+                    "Mode",
+                    &[Choice::new("one", "One"), Choice::new("two", "Two")],
+                    &self.selected,
+                    cx.listener(|view, value: &SharedString, _, cx| {
+                        view.selected = value.clone();
+                        view.changes.push(value.clone());
+                        cx.notify();
+                    }),
+                )
+            }
+        }
+
+        cx.update(|cx| shortcuts::register(shortcuts::defaults(), cx));
+        let (view, cx) = cx.add_window_view(|_, _| Options {
+            style: Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            ),
+            selected: "one".into(),
+            changes: Vec::new(),
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(Window::focus_next);
+            cx.simulate_keystrokes("space");
+            cx.run_until_parked();
+        }
+        for _ in 0..2 {
+            let target = cx
+                .debug_bounds("settings-segment-mode-one")
+                .expect("segment");
+            cx.simulate_click(target.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        view.read_with(cx, |view, _| assert_eq!(view.changes, ["two", "one"]));
     }
 
     #[gpui::test]

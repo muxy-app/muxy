@@ -10,6 +10,7 @@ use crate::theme::Theme;
 pub(crate) enum Fill {
     Clear,
     Surface,
+    Selection,
 }
 
 pub(crate) struct Fills {
@@ -21,24 +22,25 @@ pub(crate) struct Fills {
 impl Fill {
     pub(crate) fn states(self, theme: &Theme, state: State) -> Fills {
         let strengths = Strengths::of(theme);
-        let own = match self {
-            Self::Clear => 0.0,
-            Self::Surface => theme.surface.a,
+        let (own, pressed) = match self {
+            Self::Clear => (0.0, strengths.pressed),
+            Self::Surface => (theme.surface.a, strengths.pressed),
+            Self::Selection => (0.0, strengths.current),
         };
-        let current = if state.current && !state.child_current {
-            strengths.current
-        } else {
-            0.0
-        };
-        let over = |overlay: f32| {
-            let clear = (1.0 - own) * (1.0 - current) * (1.0 - overlay);
-            theme.fg_alpha(1.0 - clear)
-        };
+        let over = |alpha| theme.fg_alpha(1.0 - (1.0 - own) * (1.0 - alpha));
+        if state.current && !state.child_current {
+            let current = over(strengths.current);
+            return Fills {
+                rest: current,
+                hover: current,
+                pressed: current,
+            };
+        }
         let hover = over(strengths.hover);
         Fills {
             rest: if state.open { hover } else { over(0.0) },
             hover,
-            pressed: over(strengths.pressed),
+            pressed: over(pressed),
         }
     }
 }

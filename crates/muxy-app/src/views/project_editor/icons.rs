@@ -16,7 +16,7 @@ use muxy_ui::{
     Length, LiveRegion, Paint, Space, Stack, accessibility,
     components::IconGlyph,
     icon::{Icon, Orbit},
-    navigation::{self, State},
+    navigation,
     text_input::TextInput,
 };
 
@@ -240,18 +240,10 @@ fn icon_button(
     let icon = entry.icon;
     let active = selected.and_then(project_icons::from_value) == Some(icon);
     let id = SharedString::from(format!("project-symbol-{}", entry.name));
-    navigation::tile(
-        style,
-        id,
-        translate(entry.title),
-        model.metrics.control_large(),
-        State::current(active),
-    )
-    .selected(active)
-    .tooltip(translate(entry.title))
-    .child(navigation::choice_glyph(style, icon, active))
-    .on_activate(cx.listener(move |model, _, _, cx| {
-        model.choose_project_icon(Some(icon), cx);
-    }))
-    .into_any_element()
+    navigation::icon_choice(style, id, translate(entry.title), icon, active)
+        .tooltip(translate(entry.title))
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            model.choose_project_icon(Some(icon), cx);
+        }))
+        .into_any_element()
 }

@@ -1,6 +1,8 @@
 use crate::components::{IconGlyph, TooltipCover, covering_tooltip, h_flex, tooltip};
 use crate::composer::input_area;
-use crate::controls::{ControlSize, DISABLED, emphasis, field_surface, state_surface};
+use crate::controls::{
+    ControlSize, DISABLED, choice_surface, emphasis, field_surface, state_surface,
+};
 use crate::fills::{Fills, Strengths};
 use crate::icon::Icon;
 use crate::popover::surface_color;
@@ -367,13 +369,13 @@ pub fn suggestion(
     };
     let theme = &style.theme;
     let strengths = Strengths::of(theme);
-    let row = state_surface(
+    let row = choice_surface(
         style,
         gpui::div().id(id).flex().flex_none(),
         Radius::SM,
-        selected.then(|| surface_color(theme).blend(theme.fg_alpha(strengths.current))),
+        selected,
         theme.fg_alpha(strengths.hover),
-        theme.fg_alpha(strengths.pressed),
+        surface_color(theme).blend(theme.fg_alpha(strengths.current)),
     );
     Stack::from_element(style, row)
         .direction(Direction::Column)
