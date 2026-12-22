@@ -1,0 +1,58 @@
+name: Issue triage
+
+on:
+  issues:
+    types: [opened, reopened, labeled, unlabeled, milestoned]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number }}
+
+jobs:
+  triage-label:
+    if: github.event.action == 'opened' || github.event.action == 'milestoned'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Mark a new issue as undecided
+        if: github.event.action == 'opened' && github.event.issue.milestone == null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue edit "$NUMBER" --add-label needs-triage
+      - name: Clear triage once a milestone is set
+        if: github.event.action == 'milestoned' && contains(github.event.issue.labels.*.name, 'needs-triage')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: gh issue edit "$NUMBER" --remove-label needs-triage
+
+  roadmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
+    steps:
+      - name: Add to roadmap and sync priority
+        if: env.GH_TOKEN != ''
+        env:
+          OWNER: muxy-app
+          PROJECT: "2"
+          URL: ${{ github.event.issue.html_url }}
+          LABELS: ${{ toJSON(github.event.issue.labels.*.name) }}
+        run: |
+          project_id=$(gh project view "$PROJECT" --owner "$OWNER" --format json --jq .id)
+          item_id=$(gh project item-add "$PROJECT" --owner "$OWNER" --url "$URL" --format json --jq .id)
+          field=$(gh project field-list "$PROJECT" --owner "$OWNER" --format json --jq '.fields[] | select(.name == "Priority")')
+          field_id=$(echo "$field" | jq -r .id)
+          priority=$(echo "$LABELS" | jq -r '[.[] | select(test("^P[0-3]$"))] | sort | first // empty')
+          if [ -z "$priority" ]; then
+            gh project item-edit --project-id "$project_id" --id "$item_id" --field-id "$field_id" --clear
+          else
+            option_id=$(echo "$field" | jq -r --arg p "$priority" '.options[] | select(.name == $p) | .id')
+            gh project item-edit --project-id "$project_id" --id "$item_id" --field-id "$field_id" --single-select-option-id "$option_id"
+          fi
