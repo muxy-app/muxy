@@ -47,7 +47,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete data?",
             "Delete",
             None,
-            false,
+            ConfirmRole::Normal,
             &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
@@ -68,7 +68,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete other data?",
             "Delete",
             None,
-            false,
+            ConfirmRole::Normal,
             &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
@@ -85,7 +85,7 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Leave session?",
             "Leave",
             None,
-            false,
+            ConfirmRole::Normal,
             &style(),
             |_| {},
         )
@@ -178,7 +178,7 @@ fn consent_dismissal_never_grants_permission_and_rejects_overlapping_prompts(
                 "Other request",
                 "Allow",
                 None,
-                false,
+                ConfirmRole::Normal,
                 &style(),
                 |_| {}
             )
@@ -242,7 +242,7 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
             "A process is still running.",
             "Close",
             None,
-            false,
+            ConfirmRole::Normal,
             &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
@@ -273,7 +273,7 @@ fn a_focused_cancel_button_overrides_the_default_without_leaving_the_dialog(
             "A process is still running.",
             "Close",
             None,
-            false,
+            ConfirmRole::Normal,
             &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
@@ -386,10 +386,19 @@ fn a_long_dialog_keeps_its_buttons_in_a_short_window(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn return_cancels_a_destructive_question_and_an_extension_request(cx: &mut TestAppContext) {
+fn return_ends_a_running_program_but_cancels_a_deletion_and_an_extension_request(
+    cx: &mut TestAppContext,
+) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
     let answers = Rc::new(RefCell::new(Vec::new()));
-    for destructive in [true, false] {
+    let confirmed = ConfirmationResponse::Confirmed {
+        dont_ask_again: false,
+    };
+    for (role, expected) in [
+        (ConfirmRole::Destructive, ConfirmationResponse::Cancelled),
+        (ConfirmRole::DestructiveDefault, confirmed),
+        (ConfirmRole::Normal, confirmed),
+    ] {
         let prompt = cx.update(|window, cx| {
             let answers = answers.clone();
             confirm(
@@ -399,7 +408,7 @@ fn return_cancels_a_destructive_question_and_an_extension_request(cx: &mut TestA
                 "Unmerged commits may become unreachable.",
                 "Delete Branch",
                 None,
-                destructive,
+                role,
                 &style(),
                 move |answer| answers.borrow_mut().push(answer),
             )
@@ -408,17 +417,9 @@ fn return_cancels_a_destructive_question_and_an_extension_request(cx: &mut TestA
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
+        assert_eq!(answers.take(), [expected]);
         drop(prompt);
     }
-    assert_eq!(
-        *answers.borrow(),
-        [
-            ConfirmationResponse::Cancelled,
-            ConfirmationResponse::Confirmed {
-                dont_ask_again: false
-            }
-        ]
-    );
     let consents = Rc::new(RefCell::new(Vec::new()));
     let prompt = cx.update(|window, cx| {
         let consents = consents.clone();
@@ -436,6 +437,6 @@ fn return_cancels_a_destructive_question_and_an_extension_request(cx: &mut TestA
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    drop(prompt);
     assert_eq!(*consents.borrow(), [ConsentResponse::Cancel]);
+    drop(prompt);
 }

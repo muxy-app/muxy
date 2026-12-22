@@ -365,7 +365,7 @@ fn confirm(
             message: &message,
             confirm: &label,
             checkbox: None,
-            destructive: true,
+            role: muxy_ui::dialog::ConfirmRole::Destructive,
         };
         let answer = muxy_ui::dialog::ask(&parent, question, cx).await;
         let _ = view.update(cx, |_, cx| match answer {
