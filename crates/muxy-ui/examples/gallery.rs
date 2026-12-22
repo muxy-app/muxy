@@ -103,8 +103,7 @@ struct Gallery {
     covers: Covers,
     activations: usize,
     place: usize,
-    expanded: bool,
-    grouped_expanded: bool,
+    expanded: [bool; 2],
     drawing: Box<dyn Fn(&Style) -> Stack>,
 }
 
@@ -193,8 +192,7 @@ impl Gallery {
             covers: Covers::default(),
             activations: 0,
             place: 0,
-            expanded: true,
-            grouped_expanded: true,
+            expanded: [true; 2],
             drawing: Box::new(drawing_demo()),
         }
     }
@@ -618,7 +616,7 @@ impl Gallery {
     }
 
     fn navigation(&self, style: &Style, cx: &Context<Self>) -> Stack {
-        let expanded = self.expanded;
+        let expanded = self.expanded[0];
         let category = |index: usize, name: &'static str| {
             navigation::item(
                 style,
@@ -636,7 +634,7 @@ impl Gallery {
             "sections",
             expanded,
             cx.listener(|gallery, _, _, cx| {
-                gallery.expanded = !gallery.expanded;
+                gallery.expanded[0] = !gallery.expanded[0];
                 cx.notify();
             }),
         );
@@ -673,7 +671,7 @@ impl Gallery {
     }
 
     fn grouped_list(&self, style: &Style, cx: &Context<Self>) -> Stack {
-        let expanded = self.grouped_expanded;
+        let expanded = self.expanded[1];
         let idle = grouped_list::counts(style).child(grouped_list::count(
             style,
             lamp(style, LampSize::Small, Paint::FgDim),
@@ -689,7 +687,7 @@ impl Gallery {
             RowState::default(),
         )
         .on_activate(cx.listener(|gallery, _, _, cx| {
-            gallery.grouped_expanded = !gallery.grouped_expanded;
+            gallery.expanded[1] = !gallery.expanded[1];
             cx.notify();
         }));
         let rows = Stack::new(style)
