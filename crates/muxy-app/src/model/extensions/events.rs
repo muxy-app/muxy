@@ -307,12 +307,11 @@ impl AppModel {
 
     pub(in crate::model) fn flush_extension_events(
         &mut self,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.extensions.events.scheduled = false;
         self.sync_extension_events(cx);
-        self.open_restored_panel(window, cx);
     }
 
     pub(in crate::model) fn sync_extension_events(&mut self, cx: &mut Context<Self>) {

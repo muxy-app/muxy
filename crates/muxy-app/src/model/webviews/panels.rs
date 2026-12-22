@@ -914,7 +914,13 @@ impl AppModel {
                 cx,
             );
             self.webviews.panel_sessions.pending = Some(panel);
-            cx.notify();
+            let window = self.window;
+            let model = cx.weak_entity();
+            cx.defer(move |cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    let _ = model.update(cx, |model, cx| model.open_restored_panel(window, cx));
+                });
+            });
         }
     }
 
@@ -928,11 +934,7 @@ impl AppModel {
         .any(|id| self.panels.placement(&PanelId::new(id)).is_some())
     }
 
-    pub(in crate::model) fn open_restored_panel(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn open_restored_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(panel) = self.webviews.panel_sessions.pending.take() else {
             return;
         };
@@ -1284,6 +1286,62 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
 #[cfg(test)]
 mod tests {
     use super::{PanelScope, panel_id};
+
+    #[muxy_ui::test]
+    fn switching_back_shows_the_panel_before_the_next_toggle(
+        cx: &mut muxy_ui::runtime::TestAppContext,
+    ) {
+        use crate::model::tests::{launch, project_id, state_with_project, stub_boot};
+        use muxy_app_core::ServerId;
+        use muxy_core::capability::{Capability, Feature};
+        use muxy_ui::runtime::VisualTestContext;
+        use serde_json::json;
+
+        let mut state = state_with_project();
+        let first = project_id(&state);
+        let second = state
+            .add_project(ServerId::local(), crate::test_support::directory())
+            .expect("second project");
+        let (boot, _work) = stub_boot(state);
+        let (view, cx) = launch(boot, cx);
+        let id = panel_id("foundation", "right", None);
+        let args = json!({"panelID": "right", "data": {"file": "notes"}});
+        let visible_data = |cx: &VisualTestContext| {
+            view.read_with(cx, |model, cx| {
+                let panel = model.webviews.panels.get(&id)?;
+                let page = panel.surface.view.read(cx);
+                page.native.visible_bounds().map(|_| page.data().clone())
+            })
+        };
+        view.update_in(cx, |model, window, cx| {
+            cx.set_global(muxy_ui::testing::native::NativeFixtures);
+            model
+                .capabilities
+                .set(Feature::ExtensionWebviews, Capability::Supported);
+            model.register_demo_panels();
+            model.select_project(first, cx);
+            model
+                .panel_operation("foundation", "panels.toggle", &args, window, cx)
+                .expect("open");
+        });
+        cx.run_until_parked();
+        assert_eq!(visible_data(cx).as_ref(), Some(&args["data"]));
+
+        view.update(cx, |model, cx| model.select_project(second, cx));
+        cx.run_until_parked();
+        assert!(visible_data(cx).is_none());
+
+        view.update(cx, |model, cx| model.select_project(first, cx));
+        cx.run_until_parked();
+        assert_eq!(visible_data(cx).as_ref(), Some(&args["data"]));
+
+        view.update_in(cx, |model, window, cx| {
+            model
+                .panel_operation("foundation", "panels.toggle", &args, window, cx)
+                .expect("close");
+            assert!(!model.webview_panel_shown(&id));
+        });
+    }
 
     #[muxy_ui::test]
     fn detached_panels_cannot_expand_project_scope_when_there_is_no_project(
