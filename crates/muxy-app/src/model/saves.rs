@@ -106,7 +106,10 @@ impl AppModel {
         self.deferred_save = None;
         self.saves.wanted += 1;
         let revision = self.saves.wanted;
-        self.saves.writer.write(&self.path, revision, &state)?;
+        if let Err(error) = self.saves.writer.write(&self.path, revision, &state) {
+            self.saves.on_disk = None;
+            return Err(error);
+        }
         self.saves.saved = revision;
         self.saves.on_disk = Some(state);
         if self.saves.waiting() && self.saves.task.is_none() {
@@ -143,6 +146,7 @@ impl AppModel {
                 }
                 Ok(false) => {}
                 Err(error) => {
+                    self.saves.on_disk = None;
                     self.save_failed(&error, cx);
                     return self.saves.wanted > revision;
                 }
@@ -173,10 +177,12 @@ impl AppModel {
         }
     }
 
-    pub(super) fn finish_cleanups(&mut self, cx: &mut Context<Self>) {
-        if !self.saves.cleanups.is_empty() && self.save_now(cx) {
+    pub(super) fn finish_cleanups(&mut self, cx: &mut Context<Self>) -> bool {
+        let released = !self.saves.cleanups.is_empty() && self.save_now(cx);
+        if released {
             self.resume_saved(cx);
         }
+        released
     }
 }
 

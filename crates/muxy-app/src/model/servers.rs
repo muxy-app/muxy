@@ -632,8 +632,9 @@ impl AppModel {
     }
 
     pub(super) fn flushed(&mut self, server: ServerId, cx: &mut Context<Self>) -> bool {
-        self.finish_cleanups(cx);
-        let busy = self.pending_on(server)
+        let released = self.finish_cleanups(cx);
+        let busy = released
+            || self.pending_on(server)
             || self
                 .servers
                 .get(server)

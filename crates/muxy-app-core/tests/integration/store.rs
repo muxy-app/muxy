@@ -277,13 +277,15 @@ fn older_files_keep_everything_and_move_server_state_to_the_local_entry() -> Tes
                 project.as_object_mut().ok_or("project")?.remove("home");
             }
             #[cfg(windows)]
-            if let Some(bytes) = project["directory"].as_array() {
-                let bytes: Vec<u8> = bytes
-                    .iter()
-                    .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
-                    .collect::<Option<_>>()
-                    .ok_or("directory bytes")?;
+            if project["directory"].is_array() {
+                let bytes: Vec<u8> = serde_json::from_value(project["directory"].take())?;
                 project["directory"] = json!(String::from_utf8(bytes)?);
+            }
+            if project["logo"].is_array() {
+                let logo: Vec<u8> = serde_json::from_value(project["logo"].take())?;
+                let file = logo_files(&fixture)?.remove(0);
+                assert_eq!(fs::read(&file)?, logo);
+                project["logo_hash"] = json!(file.file_stem().and_then(std::ffi::OsStr::to_str));
             }
         }
         for key in [

@@ -82,6 +82,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
 
         model.restart_terminal(second, true, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
 
         let tab = &first_project(&model.state).tabs[0];
         let restarted = tab.panes[1].id;
@@ -106,6 +107,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
         attach_new(model, restarted, 102, cx);
         model.restart_terminal(restarted, false, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
         let tab = &first_project(&model.state).tabs[0];
         assert!(!tab.panes[1].proxy);
         assert!(!tab.uses_proxy());
@@ -214,6 +216,7 @@ fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppCon
         let _ = requests.try_iter().count();
         model.restart_terminal(pane, true, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
         let tab = &first_project(&model.state).tabs[0];
         assert!(tab.pinned);
         assert_ne!(tab.panes[0].id, pane);

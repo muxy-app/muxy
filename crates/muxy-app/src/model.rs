@@ -2575,10 +2575,16 @@ impl AppModel {
         let project_id = project.id;
         let directory = self.state.prepare_creation(pane, &directory);
         let session = self.state.pane_session(pane).map(|(_, session)| session);
-        if !self
-            .saves
-            .on_disk(|saved| saved.creation_prepared(pane, &directory))
-        {
+        let environment = if session.is_none() {
+            self.creation_environment(pane, server)
+        } else {
+            BTreeMap::new()
+        };
+        let proxy = self.pane_uses_proxy(pane);
+        if !self.saves.on_disk(|saved| {
+            saved.creation_prepared(pane, &directory)
+                && saved.pane(pane).is_some_and(|pane| pane.proxy == proxy)
+        }) {
             self.save(cx);
             if session.is_none() {
                 self.saves.attach_later(pane, size);
@@ -2586,11 +2592,6 @@ impl AppModel {
             }
         }
         self.saves.attach_sent(pane);
-        let environment = if session.is_none() {
-            self.creation_environment(pane, server)
-        } else {
-            BTreeMap::new()
-        };
         let colors = (session.is_none() && self.is_quick_terminal(pane))
             .then(|| self.quick_theme())
             .flatten()
