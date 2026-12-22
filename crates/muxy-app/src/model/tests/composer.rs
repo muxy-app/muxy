@@ -290,6 +290,83 @@ fn a_send_that_fails_after_switching_projects_reports_outside_the_other_draft(
 }
 
 #[muxy_ui::test]
+fn clear_on_close_in_another_project_clears_at_once_while_a_send_runs(cx: &mut TestAppContext) {
+    let (mut state, first, second, first_pane, _) = projects::two_projects();
+    state
+        .set_pane_session(first_pane, SessionId::new(12))
+        .expect("session");
+    state.select_project(first).expect("select");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.settings.composer.clear_on_close = true;
+        attach(model, first_pane, attachment(), cx);
+    });
+    let open = if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-shift-i"
+    };
+    cx.simulate_keystrokes(open);
+    cx.simulate_input("first project prompt");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    });
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    view.update(cx, |model, cx| model.select_project(second, cx));
+    cx.run_until_parked();
+    if view.read_with(cx, |model, _| model.composer.view.is_none()) {
+        cx.simulate_keystrokes(open);
+        cx.run_until_parked();
+    }
+    view.update_in(cx, |model, window, cx| {
+        use runtime::Focusable;
+        let composer = model.composer.view.as_ref().expect("composer");
+        window.focus(&composer.focus_handle(cx), cx);
+    });
+    cx.simulate_input("second project draft");
+    assert_eq!(composer_text(&view, cx), "second project draft");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let stored = |cx: &mut VisualTestContext| view.update(cx, |model, cx| model.composer_text(cx));
+    assert!(view.read_with(cx, |model, _| model.composer.view.is_none()));
+    assert_eq!(stored(cx), "");
+    completion.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| model.select_project(first, cx));
+    cx.run_until_parked();
+    assert_eq!(stored(cx), "");
+}
+
+#[muxy_ui::test]
+fn the_send_label_follows_the_selection_the_plan_will_send(cx: &mut TestAppContext) {
+    let (view, cx, requests) = attached_composer(cx);
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    let forecast = |cx: &mut VisualTestContext| {
+        composer.update(cx, |composer, cx| composer.sends_selection(cx))
+    };
+    cx.simulate_input("Look at [Image 1] please");
+    cx.simulate_keystrokes(&["left"; 10].join(" "));
+    assert!(!forecast(cx));
+    cx.simulate_keystrokes("shift-right");
+    assert!(forecast(cx));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    });
+    cx.run_until_parked();
+    let (bytes, _) = delivery(&requests);
+    assert_eq!(bytes, b"\x15[Image 1]\r");
+}
+
+#[muxy_ui::test]
 fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");

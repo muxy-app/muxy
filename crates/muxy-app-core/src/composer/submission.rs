@@ -46,7 +46,8 @@ impl SubmissionPlan {
 }
 
 pub fn sent_selection(text: &str, selection: Option<Range<usize>>) -> Option<Range<usize>> {
-    let mut range = selection.filter(|range| text.get(range.clone()).is_some())?;
+    let mut range =
+        selection.filter(|range| !range.is_empty() && text.get(range.clone()).is_some())?;
     for placeholder in placeholder_ranges(text) {
         if placeholder.start < range.start && range.start < placeholder.end {
             range.start = placeholder.start;
@@ -191,6 +192,21 @@ mod tests {
                 SubmissionSegment::CopiedImage { number: 1, .. }
             )));
         }
+    }
+
+    #[test]
+    fn a_cursor_inside_an_image_placeholder_sends_the_whole_draft() {
+        let mut value = snapshot("Look at [Image 1] please");
+        value.selection = Some(12..12);
+        value.file_paths = vec!["notes.md".to_owned()];
+        let plan = plan_submission(value);
+        assert_eq!(plan.selection, None);
+        assert!(plan.segments.iter().any(
+            |segment| matches!(segment, SubmissionSegment::Text(text) if text.contains("please"))
+        ));
+        assert!(plan.segments.iter().any(
+            |segment| matches!(segment, SubmissionSegment::LocalPath(path) if path == "notes.md")
+        ));
     }
 
     #[test]

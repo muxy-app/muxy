@@ -77,6 +77,14 @@ pub(crate) struct Composer {
 impl EventEmitter<ComposerEvent> for Composer {}
 
 impl Composer {
+    pub(crate) fn sends_selection(&self, cx: &runtime::App) -> bool {
+        muxy_app_core::composer::submission::sent_selection(
+            &self.draft.text,
+            Some(self.input.read(cx).selected_range()),
+        )
+        .is_some()
+    }
+
     pub(crate) fn new(
         draft: ComposerDraft,
         settings: ComposerSettings,

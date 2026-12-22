@@ -67,7 +67,7 @@ impl Composer {
         let row = |shown: bool, height: f32| m.scaled(if shown { height } else { 0.0 });
         m.scaled(68.0 + 22.0)
             + row(!self.draft.file_attachments.is_empty(), 28.0)
-            + row(self.error.is_some(), 30.0)
+            + row(self.error.is_some(), 30.0 + 3.0 * 16.0)
             + editor
             + preview
     }
@@ -510,7 +510,7 @@ impl Composer {
         let style = &self.style();
         let tool = |id, label, icon| Tool::new(style, id, label, icon, ToolSize::Toolbar);
         let anchor = self.menu_anchor.clone();
-        let selection = !self.input.read(cx).selected_text().trim().is_empty();
+        let selection = self.sends_selection(cx);
         let status = if self.sending {
             Some(tr!("Sending…"))
         } else if selection && !self.draft.file_attachments.is_empty() {

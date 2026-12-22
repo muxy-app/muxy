@@ -56,6 +56,7 @@ pub(crate) struct ComposerRuntime {
     subscription: Option<Subscription>,
     save: Option<Task<()>>,
     submission: Option<Task<()>>,
+    sending: Option<DraftId>,
     clear_after_submission: Option<(DraftId, u64)>,
     pub(super) enhancing: Option<ActiveEnhancement>,
     enhance_serial: u64,
@@ -84,6 +85,7 @@ impl ComposerRuntime {
             subscription: None,
             save: None,
             submission: None,
+            sending: None,
             clear_after_submission: None,
             enhancing: None,
             enhance_serial: 0,
@@ -602,8 +604,8 @@ impl AppModel {
     pub(super) fn dismiss_composer(&mut self, clear: bool, cx: &mut Context<Self>) {
         self.close_composer_menu(cx);
         if clear
-            && self.composer.submission.is_some()
             && let Some(key) = &self.composer.key
+            && self.composer.sending.as_ref() == Some(key)
         {
             let revision = self.composer.store.lock().unpoison().draft_revision(key);
             self.composer.clear_after_submission = Some((key.clone(), revision));
@@ -1235,6 +1237,7 @@ impl AppModel {
         });
         let store = self.composer.store.clone();
         let workers = self.composer_workers(&targets);
+        self.composer.sending = Some(key.clone());
         self.composer.submission = Some(cx.spawn(async move |model, cx| {
             let prepared = cx
                 .background_executor()
@@ -1305,6 +1308,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.composer.submission = None;
+        self.composer.sending = None;
         let clear_on_close = self
             .composer
             .clear_after_submission
