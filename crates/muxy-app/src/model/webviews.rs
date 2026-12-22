@@ -3,6 +3,7 @@ mod panels;
 mod popover;
 mod results;
 mod sidebar;
+pub(in crate::model) mod spare;
 
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -79,6 +80,7 @@ pub(crate) struct Webviews {
     sequence: u64,
     close_sequence: u64,
     restore_focus: Option<runtime::WeakEntity<Webview>>,
+    pub(in crate::model) spare: spare::SpareWebview,
 }
 
 fn page_subscription(
@@ -471,7 +473,9 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Result<Surface, String> {
         self.capabilities.check(Feature::ExtensionWebviews)?;
-        let view = Webview::create(page, &self.theme, self.metrics, window, cx)?;
+        let spare = self.webviews.spare.take();
+        self.schedule_spare_webview(cx);
+        let view = Webview::create(page, spare, &self.theme, self.metrics, window, cx)?;
         let subscription = page_subscription(&view, window, cx);
         cx.observe_release(&view, |model, _, cx| model.forget_expired_calls(cx))
             .detach();
@@ -1143,11 +1147,13 @@ impl AppModel {
                 self.register_extension_panel(extension, panel);
             }
         }
+        self.schedule_spare_webview(cx);
         cx.notify();
     }
 
     pub(super) fn remove_extension_surfaces(&mut self, cx: &mut Context<Self>) {
         self.remove_owner_surfaces(None, cx);
+        self.webviews.spare = spare::SpareWebview::default();
     }
 
     pub(in crate::model) fn remove_owner_surfaces(

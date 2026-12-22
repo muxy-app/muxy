@@ -23,7 +23,6 @@ pub(super) fn take_click(last: &std::cell::Cell<Option<std::time::Instant>>) -> 
 
 const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 const MAX_PENDING_REPLIES: usize = 128;
-const MAX_PENDING_ASSETS: usize = 32;
 
 pub(super) const NOT_MAIN_DOCUMENT: &str = "message is not from the registered main document";
 pub(super) const INVALID_MESSAGE: &str = "invalid JSON message";
@@ -36,16 +35,12 @@ pub(super) fn owns(expected: &str, scheme: &str, host: &str, owner: &str) -> boo
     scheme == expected && host == owner
 }
 
-pub(super) fn may_navigate(expected: &str, scheme: &str, host: &str, owner: &str) -> bool {
-    owns(expected, scheme, host, owner) || scheme == "about"
+pub(super) fn may_navigate(expected: &str, scheme: &str, host: &str, owner: Option<&str>) -> bool {
+    owner.is_some_and(|owner| owns(expected, scheme, host, owner)) || scheme == "about"
 }
 
 pub(super) fn admits_message(bytes: usize, pending: usize) -> bool {
     bytes <= MAX_MESSAGE_BYTES && pending < MAX_PENDING_REPLIES
-}
-
-pub(super) fn admits_asset(pending: usize) -> bool {
-    pending < MAX_PENDING_ASSETS
 }
 
 #[cfg(any(target_os = "linux", test))]
@@ -111,10 +106,13 @@ mod tests {
 
     #[test]
     fn only_the_owners_own_pages_and_blank_documents_are_reachable() {
-        let allowed = |url: &str| {
-            origin(url)
-                .is_some_and(|(scheme, host)| may_navigate("test-ext", scheme, host, "git.tools"))
+        let reaches = |owner: Option<&str>, url: &str| {
+            origin(url).is_some_and(|(scheme, host)| may_navigate("test-ext", scheme, host, owner))
         };
+        let allowed = |url: &str| reaches(Some("git.tools"), url);
+        assert!(reaches(None, "about:blank"));
+        assert!(!reaches(None, "test-ext://git.tools/index.html"));
+        assert!(!reaches(None, "test-ext:///index.html"));
         assert!(allowed("test-ext://git.tools/index.html"));
         assert!(allowed("test-ext://git.tools"));
         assert!(allowed("about:blank"));
@@ -155,11 +153,9 @@ mod tests {
     }
 
     #[test]
-    fn requests_and_assets_are_bounded() {
+    fn requests_are_bounded() {
         assert!(admits_message(MAX_MESSAGE_BYTES, MAX_PENDING_REPLIES - 1));
         assert!(!admits_message(MAX_MESSAGE_BYTES + 1, 0));
         assert!(!admits_message(1, MAX_PENDING_REPLIES));
-        assert!(admits_asset(MAX_PENDING_ASSETS - 1));
-        assert!(!admits_asset(MAX_PENDING_ASSETS));
     }
 }

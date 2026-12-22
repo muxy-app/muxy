@@ -6,6 +6,8 @@ pub mod assets;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
+mod queue;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rules;
 
 use std::path::Path;
@@ -143,6 +145,19 @@ pub fn set_data_directory(directory: &Path) {
 }
 
 #[derive(Debug)]
+pub struct Spare(backend::Spare);
+
+impl Spare {
+    pub fn new() -> Result<Self, ServiceError> {
+        backend::Spare::new().map(Self)
+    }
+
+    pub fn ready(&self) -> bool {
+        self.0.ready()
+    }
+}
+
+#[derive(Debug)]
 pub struct NativeWebview(backend::NativeWebview);
 
 impl NativeWebview {
@@ -150,11 +165,13 @@ impl NativeWebview {
 
     pub fn new(
         window: &Window,
+        spare: Option<Spare>,
         source: Source,
         script: &str,
         background: Rgba,
     ) -> Result<(Self, Receiver<Event>), ServiceError> {
-        backend::NativeWebview::new(window, source, script, background)
+        let spare = spare.filter(Spare::ready).map(|spare| spare.0);
+        backend::NativeWebview::new(window, spare, source, script, background)
             .map(|(view, events)| (Self(view), events))
     }
 
