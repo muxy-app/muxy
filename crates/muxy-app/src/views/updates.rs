@@ -1,5 +1,5 @@
 use muxy_ui::bars::fact;
-use muxy_ui::controls::Button;
+use muxy_ui::controls::{Button, ButtonKind};
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
 use muxy_ui::{Identified, Justify, Paint, Stack, Text, TextStyle};
@@ -146,6 +146,11 @@ fn action_button(
         &translate(label),
     )
     .size(muxy_ui::controls::ControlSize::Small)
+    .kind(if matches!(action, UpdateAction::ReviewApp) {
+        ButtonKind::Primary
+    } else {
+        ButtonKind::Secondary
+    })
     .enabled(model.update_action_enabled(action))
     .test_selector(move || id.into())
     .on_activate(cx.listener(move |model, _, _, cx| model.perform_update_action(action, cx)))

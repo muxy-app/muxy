@@ -192,9 +192,11 @@ phone app, and shortcuts.
 - **Skip Tour** or Escape ends it on any step. Clicking outside does not, and
   quitting partway shows it again from the start on the next launch.
 - It sets things up only when asked. **Add a Project…** and **Add a Server…**
-  open the usual dialogs, and the tour returns when they close. **Install &
-  Enable** installs and enables the ticked extensions, Files and Git by default,
-  after listing what each one asks for. They finish even if the tour closes first.
+  open the usual dialogs, and the tour returns when they close. The extensions
+  step lists what each extension asks for, with Files and Git ticked by default.
+  **Install & Continue** installs and enables the ticked ones and moves on; untick
+  both and the button reads **Continue**. They finish even if the tour closes
+  first, and a failure is reported when the tour closes.
 - **Pair a Phone** turns on **Allow clients** if it is off and shows a
   pairing code in the tour. Leaving the step withdraws the code, and turns access
   back off if the tour turned it on and nothing paired.
@@ -328,8 +330,9 @@ ends.
   file manager or an installed editor. Picking an app from its menu opens the project there
   and makes it the button's default.
 - **Tips.** A tip appears from time to time as a toast in the window's
-  bottom-right corner, and **Show Muxy Tip** in the command palette shows one on
-  demand. Turn tips off from the toast or in Settings → Appearance.
+  bottom-right corner, but not while the window is too small to fit one beside
+  the terminal. **Show Muxy Tip** in the command palette shows one on demand.
+  Turn tips off from the toast or in Settings → Appearance.
 
 ## AI agents
 

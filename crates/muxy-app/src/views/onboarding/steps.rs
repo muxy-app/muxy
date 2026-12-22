@@ -238,19 +238,12 @@ fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .offers
         .iter()
         .any(|offer| matches!(offer.state, OfferState::Unavailable(_)));
-    let all_enabled = model
+    let failed = model
         .onboarding
         .offers
         .iter()
-        .all(|offer| model.extensions.registry.enabled(offer.name).is_some());
-    let to_install = model.offers_to_install();
-    let installing = model.onboarding.installing();
-    let label = if installing {
-        tr!("Installing…")
-    } else {
-        tr!("Install & Enable")
-    };
-    let button = controls::Button::primary(&label).enabled(to_install > 0);
+        .any(|offer| offer.selected && matches!(offer.state, OfferState::Failed(_)));
+    let retry_install = failed && model.offers_to_install() > 0;
     column(model)
         .gap(Space::S7)
         .child(intro(
@@ -278,10 +271,10 @@ fn extensions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
             Stack::new(&model.style())
                 .align(Align::Center)
                 .gap(Space::S4)
-                .when(!all_enabled, |row| {
+                .when(retry_install, |row| {
                     row.child(action(
                         "onboarding-install",
-                        button,
+                        controls::Button::secondary(&tr!("Retry Install")),
                         model,
                         cx.listener(|model, _, _, cx| model.install_offers(cx)),
                     ))

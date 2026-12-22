@@ -87,6 +87,9 @@ pub(crate) struct Offer {
     pub(crate) selected: bool,
     pub(crate) details: Option<ExtensionDetails>,
     pub(crate) state: OfferState,
+    pub(crate) wanted: bool,
+    pub(crate) reported: bool,
+    pub(crate) lookup: u64,
 }
 
 #[derive(Default)]
@@ -113,6 +116,7 @@ pub(crate) struct Onboarding {
     pub(crate) offers: Vec<Offer>,
     pub(super) fetch: Fetch,
     pub(super) download: Download,
+    lookups: u64,
 }
 
 impl Default for Onboarding {
@@ -122,6 +126,7 @@ impl Default for Onboarding {
             offers: Vec::new(),
             fetch: marketplace::detail,
             download: marketplace::download,
+            lookups: 0,
         }
     }
 }
@@ -135,12 +140,16 @@ impl Onboarding {
             )
         })
     }
+
+    fn pending(&self) -> bool {
+        self.installing() || self.offers.iter().any(|offer| offer.wanted)
+    }
 }
 
 impl AppModel {
     pub(crate) fn open_onboarding(&mut self, cx: &mut Context<Self>) {
         if self.onboarding.tour.is_none() {
-            if !self.onboarding.installing() {
+            if !self.onboarding.pending() {
                 self.onboarding.offers.clear();
             }
             let model = cx.weak_entity();
@@ -190,6 +199,24 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn continue_onboarding(&mut self, cx: &mut Context<Self>) {
+        let on_extensions = self
+            .onboarding
+            .tour
+            .as_ref()
+            .is_some_and(|tour| tour.step == Step::Extensions);
+        if on_extensions {
+            let registry = &self.extensions.registry;
+            for offer in &mut self.onboarding.offers {
+                if continue_wants(offer, registry) {
+                    offer.wanted = true;
+                }
+            }
+            self.start_wanted_offers(cx);
+        }
+        self.step_onboarding(true, cx);
+    }
+
     pub(crate) fn show_onboarding_step(&mut self, step: Step, cx: &mut Context<Self>) {
         let Some(tour) = &mut self.onboarding.tour else {
             return;
@@ -220,6 +247,7 @@ impl AppModel {
         }
         if let Some(tour) = tour {
             self.leave_onboarding_pairing(tour.pair.turned_on, cx);
+            self.report_offer_failures(cx);
         }
         if !self.appearance.onboarding_completed {
             self.appearance.onboarding_completed = true;
@@ -324,6 +352,9 @@ impl AppModel {
                     selected: true,
                     details: None,
                     state: OfferState::Unavailable(String::new()),
+                    wanted: false,
+                    reported: false,
+                    lookup: 0,
                 })
                 .collect();
         }
@@ -339,13 +370,9 @@ impl AppModel {
                 continue;
             }
             offer.state = OfferState::Loading;
-            let name = offer.name;
-            then(
-                cx,
-                async move { io::network(move || fetch(name)).await },
-                move |model, result, cx| model.receive_offer(name, result, cx),
-            )
-            .detach();
+            self.onboarding.lookups += 1;
+            offer.lookup = self.onboarding.lookups;
+            fetch_offer(fetch, offer.name, offer.lookup, cx);
         }
         cx.notify();
     }
@@ -353,26 +380,31 @@ impl AppModel {
     fn receive_offer(
         &mut self,
         name: &str,
+        lookup: u64,
         result: Result<ExtensionDetails, String>,
         cx: &mut Context<Self>,
     ) {
         let Some(offer) = self
             .offer_mut(name)
-            .filter(|offer| offer.state == OfferState::Loading)
+            .filter(|offer| offer.state == OfferState::Loading && offer.lookup == lookup)
         else {
             return;
         };
-        match result {
+        let error = match result {
             Ok(details) if details.name == name => {
                 offer.details = Some(details);
                 offer.state = OfferState::Ready;
+                None
             }
-            Ok(_) => {
-                offer.state = OfferState::Unavailable(
-                    tr!("The marketplace answered with a different extension.").to_string(),
-                );
+            Ok(_) => Some(tr!("The marketplace answered with a different extension.").to_string()),
+            Err(error) => Some(error),
+        };
+        match error {
+            Some(error) if std::mem::take(&mut offer.wanted) => {
+                self.settle_offer(name, Err(error), cx);
             }
-            Err(error) => offer.state = OfferState::Unavailable(error),
+            Some(error) => offer.state = OfferState::Unavailable(error),
+            None => self.start_wanted_offers(cx),
         }
         cx.notify();
     }
@@ -410,14 +442,59 @@ impl AppModel {
             .count()
     }
 
+    pub(crate) fn continue_installs_offers(&self) -> bool {
+        self.onboarding
+            .offers
+            .iter()
+            .any(|offer| continue_wants(offer, &self.extensions.registry))
+    }
+
+    pub(super) fn start_wanted_offers(&mut self, cx: &mut Context<Self>) {
+        if !self.extensions_loaded() {
+            return;
+        }
+        self.mark_enabled_offers_done();
+        let registry = &self.extensions.registry;
+        let mut queued = false;
+        for offer in &mut self.onboarding.offers {
+            if !offer.wanted {
+                continue;
+            }
+            if registry.enabled(offer.name).is_some() {
+                offer.wanted = false;
+            } else if matches!(offer.state, OfferState::Ready | OfferState::Done) {
+                offer.wanted = false;
+                offer.reported = false;
+                offer.state = OfferState::Queued;
+                queued = true;
+            }
+        }
+        if queued {
+            self.advance_offers(cx);
+        } else {
+            self.report_offer_failures(cx);
+        }
+        cx.notify();
+    }
+
     pub(crate) fn install_offers(&mut self, cx: &mut Context<Self>) {
         if self.offers_to_install() == 0 {
             return;
         }
+        let fetch = self.onboarding.fetch;
         let registry = &self.extensions.registry;
         for offer in &mut self.onboarding.offers {
             if offer.selected && offer.state.can_start() && registry.enabled(offer.name).is_none() {
-                offer.state = OfferState::Queued;
+                offer.reported = false;
+                if offer.details.is_some() {
+                    offer.state = OfferState::Queued;
+                } else {
+                    offer.wanted = true;
+                    offer.state = OfferState::Loading;
+                    self.onboarding.lookups += 1;
+                    offer.lookup = self.onboarding.lookups;
+                    fetch_offer(fetch, offer.name, offer.lookup, cx);
+                }
             }
         }
         self.advance_offers(cx);
@@ -529,27 +606,62 @@ impl AppModel {
     }
 
     fn settle_offer(&mut self, name: &str, result: Result<(), String>, cx: &mut Context<Self>) {
-        let failure = result.as_ref().err().cloned();
+        let succeeded = result.is_ok();
         if let Some(offer) = self.offer_mut(name) {
             offer.state = match result {
                 Ok(()) => OfferState::Done,
                 Err(error) => OfferState::Failed(error),
             };
         }
-        if self.onboarding.tour.is_none() {
-            if let Some(error) = failure {
-                self.fail(tr!("Could not set up %@: %@", name, error).to_string(), cx);
-            } else if !self.onboarding.installing()
-                && !self
-                    .onboarding
-                    .offers
-                    .iter()
-                    .any(|offer| matches!(offer.state, OfferState::Failed(_)))
-            {
-                self.show_notice(tr!("Your extensions are ready.").to_string(), cx);
-            }
+        if !self.report_offer_failures(cx)
+            && succeeded
+            && self.onboarding.tour.is_none()
+            && !self.onboarding.pending()
+            && !self
+                .onboarding
+                .offers
+                .iter()
+                .any(|offer| matches!(offer.state, OfferState::Failed(_)))
+        {
+            self.show_notice(tr!("Your extensions are ready.").to_string(), cx);
         }
         cx.notify();
+    }
+
+    fn mark_enabled_offers_done(&mut self) {
+        let registry = &self.extensions.registry;
+        for offer in &mut self.onboarding.offers {
+            if matches!(offer.state, OfferState::Failed(_))
+                && registry.enabled(offer.name).is_some()
+            {
+                offer.state = OfferState::Done;
+            }
+        }
+    }
+
+    fn report_offer_failures(&mut self, cx: &mut Context<Self>) -> bool {
+        self.mark_enabled_offers_done();
+        if self.onboarding.tour.is_some() || self.onboarding.pending() {
+            return false;
+        }
+        let failures = self
+            .onboarding
+            .offers
+            .iter_mut()
+            .filter(|offer| offer.selected && !offer.reported)
+            .filter_map(|offer| match &offer.state {
+                OfferState::Failed(error) => {
+                    offer.reported = true;
+                    Some(tr!("Could not set up %@: %@", offer.name, error).to_string())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        if failures.is_empty() {
+            return false;
+        }
+        self.fail(failures.join("\n"), cx);
+        true
     }
 
     pub(crate) fn pair_phone_in_onboarding(&mut self, cx: &mut Context<Self>) {
@@ -669,4 +781,22 @@ impl AppModel {
             self.settle_restored_access(cx);
         }
     }
+}
+
+fn continue_wants(offer: &Offer, registry: &muxy_app_core::extensions::Registry) -> bool {
+    offer.selected
+        && registry.enabled(offer.name).is_none()
+        && matches!(
+            offer.state,
+            OfferState::Loading | OfferState::Ready | OfferState::Done
+        )
+}
+
+fn fetch_offer(fetch: Fetch, name: &'static str, lookup: u64, cx: &mut Context<AppModel>) {
+    then(
+        cx,
+        async move { io::network(move || fetch(name)).await },
+        move |model, result, cx| model.receive_offer(name, lookup, result, cx),
+    )
+    .detach();
 }

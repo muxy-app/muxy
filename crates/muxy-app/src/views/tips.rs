@@ -1,4 +1,4 @@
-use muxy_ui::controls::{Button, ButtonKind};
+use muxy_ui::controls::Button;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, MouseButton, Window, px};
 use muxy_ui::{Justify, Length, LiveRegion, Space, Stack, Style, Text};
 
@@ -19,7 +19,7 @@ pub(super) fn toast(
         px(0.0)
     };
     let text = model.tips.current();
-    let title = tr!("MUXY TIP");
+    let title = tr!("Tip");
     let card = muxy_ui::toast::tip(
         style,
         title.clone(),
@@ -32,7 +32,7 @@ pub(super) fn toast(
     .test_selector(|| "tip-toast".into())
     .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
     .on_hover(cx.listener(|model, hovered: &bool, _, cx| model.hover_tip(*hovered, cx)))
-    .width(Length::scaled(300.0))
+    .width(Length::scaled(crate::model::tips::TIP_WIDTH))
     .max_width((window.viewport_size().width - style.space(Space::S7)).max(px(0.0)))
     .child(actions(style, cx));
     Some(
@@ -58,7 +58,6 @@ fn actions(style: &Style, cx: &mut Context<AppModel>) -> Stack {
     .on_activate(cx.listener(|model, _, _, cx| model.turn_off_tips(cx)));
     let got_it = Button::new(style, "settings-button-tip-got-it", &tr!("Got It"))
         .size(muxy_ui::controls::ControlSize::Small)
-        .kind(ButtonKind::Primary)
         .preserve_focus()
         .test_selector(|| "tip-got-it".into())
         .on_activate(cx.listener(|model, _, _, cx| model.hide_tip(cx)));
