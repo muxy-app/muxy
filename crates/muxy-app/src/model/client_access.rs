@@ -28,6 +28,7 @@ pub(crate) struct ClientAccess {
     show_code: bool,
     commit_port: bool,
     switch_to: Option<bool>,
+    held: Vec<(DeviceChange, u64)>,
     stale: bool,
     cancel: bool,
     copy_link: bool,
@@ -35,6 +36,12 @@ pub(crate) struct ClientAccess {
     pub(crate) error: Option<String>,
     pub(crate) port_error: Option<String>,
     expiry: Option<Task<()>>,
+}
+
+#[derive(Clone, Copy)]
+enum DeviceChange {
+    Revoke(DeviceId),
+    ResetPush(DeviceId),
 }
 
 impl ClientAccess {
@@ -228,19 +235,7 @@ impl AppModel {
                 crate::views::confirm::prompt_reset_push(parent, &name, cx).await
             },
             move |model, response, cx| match response {
-                Ok(true)
-                    if generation == model.servers.local.generation
-                        && model.push_notifications_available() =>
-                {
-                    if model.client_access.busy {
-                        model.client_access.error = Some(
-                            tr!("Wait for the current client access change to finish").to_string(),
-                        );
-                    } else {
-                        model.client_access.busy =
-                            model.send(ServerId::local(), Work::ResetPush(device), cx);
-                    }
-                }
+                Ok(true) => model.change_device(DeviceChange::ResetPush(device), generation, cx),
                 Err(error) => model.client_access.error = Some(error),
                 Ok(_) => {}
             },
@@ -457,6 +452,34 @@ impl AppModel {
         }
     }
 
+    fn change_device(&mut self, change: DeviceChange, generation: u64, cx: &mut Context<Self>) {
+        let (device, allowed, work) = match change {
+            DeviceChange::Revoke(device) => (
+                device,
+                self.client_access_available(),
+                Work::RevokeDevice(device),
+            ),
+            DeviceChange::ResetPush(device) => (
+                device,
+                self.push_notifications_available(),
+                Work::ResetPush(device),
+            ),
+        };
+        let paired = self
+            .client_access
+            .state
+            .as_ref()
+            .is_some_and(|state| state.devices.iter().any(|paired| paired.id == device));
+        if generation != self.servers.local.generation || !allowed || !paired {
+            return;
+        }
+        if self.client_access.busy {
+            self.client_access.held.push((change, generation));
+        } else {
+            self.client_access.busy = self.send(ServerId::local(), work, cx);
+        }
+    }
+
     pub(crate) fn confirm_revoke(
         &mut self,
         device: DeviceId,
@@ -478,19 +501,7 @@ impl AppModel {
             window,
             async move |parent, cx| crate::views::confirm::prompt_revoke(parent, &name, cx).await,
             move |model, response, cx| match response {
-                Ok(true)
-                    if generation == model.servers.local.generation
-                        && model.client_access_available() =>
-                {
-                    if model.client_access.busy {
-                        model.client_access.error = Some(
-                            tr!("Wait for the current client access change to finish").to_string(),
-                        );
-                    } else {
-                        model.client_access.busy =
-                            model.send(ServerId::local(), Work::RevokeDevice(device), cx);
-                    }
-                }
+                Ok(true) => model.change_device(DeviceChange::Revoke(device), generation, cx),
                 Err(error) => model.client_access.error = Some(error),
                 Ok(_) => {}
             },
@@ -577,6 +588,10 @@ impl AppModel {
             && let Some(enabled) = self.client_access.switch_to.take()
         {
             self.switch_client_access(enabled, cx);
+        }
+        while !self.client_access.busy && !self.client_access.held.is_empty() {
+            let (change, generation) = self.client_access.held.remove(0);
+            self.change_device(change, generation, cx);
         }
         if !self.client_access.busy && std::mem::take(&mut self.client_access.show_code) {
             let listening = self

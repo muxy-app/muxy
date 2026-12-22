@@ -852,3 +852,53 @@ fn a_port_typed_in_a_detached_settings_window_is_saved_on_leaving_the_field(
         Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
     )));
 }
+
+#[muxy_ui::test]
+fn a_revoke_confirmed_during_a_refresh_is_sent_once_the_refresh_ends(cx: &mut TestAppContext) {
+    let device = |id: u128| PairedDevice {
+        id: muxy_protocol::DeviceId::from_u128(id),
+        name: format!("Phone {id}"),
+        paired_at: 1,
+        last_seen: None,
+        connected: false,
+        kind: muxy_protocol::DeviceKind::Phone,
+        push: None,
+    };
+    let paired = || access(true, None, vec![device(5), device(6)]);
+    let (view, cx, requests) = servers_tab(cx, paired());
+    let revoke = |view: &Entity<AppModel>, cx: &mut VisualTestContext, id: u128| {
+        view.update(cx, |model, cx| {
+            model.read_remote_access(cx);
+            assert!(model.client_access().busy);
+            model.confirm_revoke(device(id).id, model.window, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_prompt_answer("Revoke");
+        cx.run_until_parked();
+    };
+    let revoked = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests)
+            .into_iter()
+            .filter_map(|work| match work {
+                Work::RevokeDevice(device) => Some(device),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+
+    revoke(&view, cx, 5);
+    assert_eq!(revoked(&requests), []);
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(paired()), cx);
+    });
+    assert_eq!(revoked(&requests), [device(5).id]);
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(paired()), cx);
+    });
+
+    revoke(&view, cx, 6);
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, vec![device(5)])), cx);
+    });
+    assert_eq!(revoked(&requests), []);
+}
