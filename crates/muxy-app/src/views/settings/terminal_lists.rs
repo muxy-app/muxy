@@ -448,6 +448,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
                 .on_activate(cx.listener(|pane, _, window, cx| {
                     pane.begin_recording(BINDING_CHORD, window, cx);
                 }))
+                .track_focus(&pane.recorder_focus.chord)
                 .into_any_element(),
                 pane.compact,
             ),
@@ -570,6 +571,7 @@ impl SettingsView {
             .is_some_and(|editor| editor.chord.is_none())
         {
             self.begin_recording(BINDING_CHORD, window, cx);
+            self.recorder_focus.recording = Some(self.recorder_focus.chord.clone());
         } else {
             self.results.dirty = true;
             cx.notify();

@@ -159,10 +159,20 @@ pub(crate) struct Snapshot {
     pub(crate) browser_sources: Vec<(String, bool)>,
 }
 
-#[derive(Default)]
 struct RecorderFocus {
+    chord: FocusHandle,
     recording: Option<FocusHandle>,
     restore: Option<FocusHandle>,
+}
+
+impl RecorderFocus {
+    fn new(cx: &mut Context<SettingsView>) -> Self {
+        Self {
+            chord: cx.focus_handle(),
+            recording: None,
+            restore: None,
+        }
+    }
 }
 
 pub(crate) struct SettingsView {
@@ -320,7 +330,7 @@ impl SettingsView {
             dirty: HashSet::new(),
             errors: HashMap::new(),
             recording: None,
-            recorder_focus: RecorderFocus::default(),
+            recorder_focus: RecorderFocus::new(cx),
             command_editor: None,
             file_rule_editor: None,
             focus_initialized: false,
@@ -1034,5 +1044,34 @@ mod tests {
                 }
             });
         }
+    }
+
+    #[muxy_ui::test]
+    fn cancelling_a_new_bindings_first_key_leaves_the_keyboard_on_its_recorder(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = settings(cx);
+        crate::model::tests::click(cx, "settings-search");
+        cx.simulate_input("keys the terminal handles");
+        let focused = |cx: &mut VisualTestContext| {
+            muxy_ui::testing::accessibility_tree(cx)
+                .into_iter()
+                .find(|node| node["focused"] == true)
+                .map(|node| node["label"].clone())
+        };
+        let reached = (0..40).any(|_| {
+            cx.simulate_keystrokes("tab");
+            focused(cx).is_some_and(|label| label == "Add Binding")
+        });
+        assert!(reached, "Tab cannot reach Add Binding");
+        cx.simulate_keystrokes("enter");
+        assert!(view.read_with(cx, |view, _| view.recording.is_some()));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+        assert_eq!(
+            focused(cx).expect("nothing has the keyboard"),
+            "Key: Record Key"
+        );
     }
 }
