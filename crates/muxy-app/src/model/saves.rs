@@ -14,6 +14,7 @@ pub(super) struct Saves {
     writer: Arc<Writer>,
     wanted: u64,
     saved: u64,
+    failed: u64,
     on_disk: Option<AppState>,
     task: Option<Task<()>>,
     attaches: BTreeMap<PaneId, Size>,
@@ -108,6 +109,7 @@ impl AppModel {
         let revision = self.saves.wanted;
         if let Err(error) = self.saves.writer.write(&self.path, revision, &state) {
             self.saves.on_disk = None;
+            self.saves.failed = revision;
             return Err(error);
         }
         self.saves.saved = revision;
@@ -142,7 +144,7 @@ impl AppModel {
             match result {
                 Ok(true) => {
                     self.saves.saved = revision;
-                    self.saves.on_disk = Some(state);
+                    self.saves.on_disk = (revision >= self.saves.failed).then_some(state);
                 }
                 Ok(false) => {}
                 Err(error) => {
