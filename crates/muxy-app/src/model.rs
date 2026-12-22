@@ -4415,6 +4415,7 @@ pub(crate) mod tests {
             assert_eq!(model.servers.local.connection, ConnectionState::Ready);
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(first_project(&model.state).tabs[0].panes[0].id, renewed);
+            model.finish_saves(cx);
             renewed
         });
         let attaches: Vec<_> = requests
@@ -4892,6 +4893,7 @@ pub(crate) mod tests {
             let tab = model.active_tab().expect("tab");
             let pane = model.active_pane().expect("pane");
             model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+            model.finish_saves(cx);
             model.close_tab(tab, cx);
             assert_eq!(first_project(&model.state).tabs, []);
             let session = SessionId::new(42).expect("ID");
