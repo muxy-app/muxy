@@ -514,6 +514,7 @@ impl Screens<'_> {
                     state: OfferState::Ready,
                     wanted: false,
                     reported: false,
+                    lookup: 0,
                 })
                 .into();
         });

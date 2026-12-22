@@ -404,6 +404,115 @@ fn retry_install_fetches_an_offer_whose_fetch_failed(cx: &mut TestAppContext) {
     pump_until(cx, |cx| enabled(&view, "files", cx));
 }
 
+static RELEASE_SPLIT_FILES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static RELEASE_SPLIT_GIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn split_details(name: &str) -> Result<ExtensionDetails, String> {
+    let gate = if name == "files" {
+        &RELEASE_SPLIT_FILES
+    } else {
+        &RELEASE_SPLIT_GIT
+    };
+    while !gate.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if name == "git" {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn a_failure_is_reported_when_the_last_wanted_offer_turns_out_enabled(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, split_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    RELEASE_SPLIT_GIT.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        matches!(offer_state(&view, "git", cx), OfferState::Failed(_))
+    });
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+    let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
+    write_package(&directory.join("files"), "files");
+    view.update(cx, AppModel::refresh_installed_extensions);
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.contains_key("files")
+        })
+    });
+    let enabling = view.update(cx, |model, cx| {
+        model.set_extension_enabled("files", true, cx)
+    });
+    enabling.detach();
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+    RELEASE_SPLIT_FILES.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        offer_state(&view, "files", cx) != OfferState::Loading
+    });
+    view.read_with(cx, |model, _| {
+        assert!(
+            model
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("git")),
+            "{:?}",
+            model.error
+        );
+    });
+}
+
+static STALE_FILES_LOOKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RELEASE_STALE_FIRST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static RELEASE_STALE_SECOND: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn stale_details(name: &str) -> Result<ExtensionDetails, String> {
+    if name != "files" {
+        return details(name);
+    }
+    let first = STALE_FILES_LOOKUPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+    let gate = if first {
+        &RELEASE_STALE_FIRST
+    } else {
+        &RELEASE_STALE_SECOND
+    };
+    while !gate.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if first {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn a_lookup_from_a_closed_tour_does_not_settle_the_reopened_one(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, stale_details);
+    pump_until(cx, |_| {
+        STALE_FILES_LOOKUPS.load(std::sync::atomic::Ordering::SeqCst) == 1
+    });
+    view.update(cx, |model, cx| {
+        model.finish_onboarding(cx);
+        model.open_onboarding(cx);
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    pump_until(cx, |_| {
+        STALE_FILES_LOOKUPS.load(std::sync::atomic::Ordering::SeqCst) == 2
+    });
+    view.update(cx, AppModel::continue_onboarding);
+    RELEASE_STALE_FIRST.store(true, std::sync::atomic::Ordering::SeqCst);
+    cx.run_until_parked();
+    std::thread::sleep(Duration::from_millis(50));
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    RELEASE_STALE_SECOND.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+}
+
 #[muxy_ui::test]
 fn an_unticked_failure_neither_blocks_continue_nor_is_reported(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);

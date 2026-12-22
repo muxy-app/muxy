@@ -89,6 +89,7 @@ pub(crate) struct Offer {
     pub(crate) state: OfferState,
     pub(crate) wanted: bool,
     pub(crate) reported: bool,
+    pub(crate) lookup: u64,
 }
 
 #[derive(Default)]
@@ -115,6 +116,7 @@ pub(crate) struct Onboarding {
     pub(crate) offers: Vec<Offer>,
     pub(super) fetch: Fetch,
     pub(super) download: Download,
+    lookups: u64,
 }
 
 impl Default for Onboarding {
@@ -124,6 +126,7 @@ impl Default for Onboarding {
             offers: Vec::new(),
             fetch: marketplace::detail,
             download: marketplace::download,
+            lookups: 0,
         }
     }
 }
@@ -351,6 +354,7 @@ impl AppModel {
                     state: OfferState::Unavailable(String::new()),
                     wanted: false,
                     reported: false,
+                    lookup: 0,
                 })
                 .collect();
         }
@@ -366,7 +370,9 @@ impl AppModel {
                 continue;
             }
             offer.state = OfferState::Loading;
-            fetch_offer(fetch, offer.name, cx);
+            self.onboarding.lookups += 1;
+            offer.lookup = self.onboarding.lookups;
+            fetch_offer(fetch, offer.name, offer.lookup, cx);
         }
         cx.notify();
     }
@@ -374,12 +380,13 @@ impl AppModel {
     fn receive_offer(
         &mut self,
         name: &str,
+        lookup: u64,
         result: Result<ExtensionDetails, String>,
         cx: &mut Context<Self>,
     ) {
         let Some(offer) = self
             .offer_mut(name)
-            .filter(|offer| offer.state == OfferState::Loading)
+            .filter(|offer| offer.state == OfferState::Loading && offer.lookup == lookup)
         else {
             return;
         };
@@ -463,8 +470,10 @@ impl AppModel {
         }
         if queued {
             self.advance_offers(cx);
-            cx.notify();
+        } else {
+            self.report_offer_failures(cx);
         }
+        cx.notify();
     }
 
     pub(crate) fn install_offers(&mut self, cx: &mut Context<Self>) {
@@ -481,7 +490,9 @@ impl AppModel {
                 } else {
                     offer.wanted = true;
                     offer.state = OfferState::Loading;
-                    fetch_offer(fetch, offer.name, cx);
+                    self.onboarding.lookups += 1;
+                    offer.lookup = self.onboarding.lookups;
+                    fetch_offer(fetch, offer.name, offer.lookup, cx);
                 }
             }
         }
@@ -768,11 +779,11 @@ fn continue_wants(offer: &Offer, registry: &muxy_app_core::extensions::Registry)
         )
 }
 
-fn fetch_offer(fetch: Fetch, name: &'static str, cx: &mut Context<AppModel>) {
+fn fetch_offer(fetch: Fetch, name: &'static str, lookup: u64, cx: &mut Context<AppModel>) {
     then(
         cx,
         async move { io::network(move || fetch(name)).await },
-        move |model, result, cx| model.receive_offer(name, result, cx),
+        move |model, result, cx| model.receive_offer(name, lookup, result, cx),
     )
     .detach();
 }
