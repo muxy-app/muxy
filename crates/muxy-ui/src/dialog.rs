@@ -6,7 +6,7 @@ use block2::RcBlock;
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
 use objc2_app_kit::{
-    NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle,
+    NSAlert, NSAlertFirstButtonReturn, NSAlertSecondButtonReturn, NSAlertStyle, NSButton,
     NSControlStateValueOn, NSModalResponse, NSWindow,
 };
 use objc2_foundation::NSString;
@@ -75,16 +75,20 @@ pub fn consent(
     alert.setMessageText(&NSString::from_str(title));
     message::show(&alert, &parent, message, None, main_thread);
     alert.setAlertStyle(NSAlertStyle::Warning);
-    for (label, key) in [
-        (tr!("Allow & Remember"), "\r"),
-        (tr!("Allow"), ""),
-        (tr!("Cancel"), "\u{1b}"),
-        (tr!("Deny & Remember"), ""),
-    ] {
-        alert
-            .addButtonWithTitle(&NSString::from_str(&label))
-            .setKeyEquivalent(&NSString::from_str(key));
-    }
+    let buttons: Vec<_> = [
+        tr!("Allow & Remember"),
+        tr!("Allow"),
+        tr!("Cancel"),
+        tr!("Deny & Remember"),
+    ]
+    .into_iter()
+    .zip(CONSENT_KEYS)
+    .map(|(label, key)| {
+        let button = alert.addButtonWithTitle(&NSString::from_str(&label));
+        button.setKeyEquivalent(&NSString::from_str(key));
+        button
+    })
+    .collect();
     let trust = alert.addButtonWithTitle(&NSString::from_str(&tr!("Always Allow This Extension…")));
     trust.setKeyEquivalent(&NSString::from_str(""));
     trust.setHasDestructiveAction(true);
@@ -106,12 +110,23 @@ pub fn consent(
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&handler));
+    focus(&alert, &buttons[2]);
     Ok(Confirmation {
         alert,
         parent,
         completed,
         dismissal: NSAlertFirstButtonReturn + 2,
     })
+}
+
+const CONSENT_KEYS: [&str; 4] = ["", "", "\u{1b}", ""];
+
+fn confirm_keys(destructive: bool) -> [&'static str; 2] {
+    [if destructive { "" } else { "\r" }, "\u{1b}"]
+}
+
+fn focus(alert: &NSAlert, button: &NSButton) {
+    alert.window().makeFirstResponder(Some(button));
 }
 
 fn parent_window(window: &gpui::Window) -> io::Result<Retained<NSWindow>> {
@@ -134,6 +149,7 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
+    destructive: bool,
     _style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
@@ -145,6 +161,7 @@ pub fn confirm(
         message,
         [confirm_label, &cancel],
         suppression_label,
+        destructive,
         move |response, dont_ask_again| on_complete(classify(response, dont_ask_again)),
     )
 }
@@ -170,10 +187,15 @@ pub fn confirm_with_checkbox(
         message,
         [confirm_label, decline_label],
         Some(checkbox_label),
+        false,
         move |response, checked| on_complete(checked_if_confirmed(response, checked)),
     )
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Native alert fields and completion"
+)]
 fn two_button_alert(
     window: &gpui::Window,
     style: NSAlertStyle,
@@ -181,6 +203,7 @@ fn two_button_alert(
     message: &str,
     [confirm_label, decline_label]: [&str; 2],
     checkbox_label: Option<&str>,
+    destructive: bool,
     on_complete: impl FnOnce(NSModalResponse, bool) + 'static,
 ) -> io::Result<Confirmation> {
     let main_thread = MainThreadMarker::new()
@@ -190,12 +213,12 @@ fn two_button_alert(
     alert.setMessageText(&NSString::from_str(title));
     message::show(&alert, &parent, message, None, main_thread);
     alert.setAlertStyle(style);
-    alert
-        .addButtonWithTitle(&NSString::from_str(confirm_label))
-        .setKeyEquivalent(&NSString::from_str("\r"));
-    alert
-        .addButtonWithTitle(&NSString::from_str(decline_label))
-        .setKeyEquivalent(&NSString::from_str("\u{1b}"));
+    let [confirm_key, decline_key] = confirm_keys(destructive);
+    let confirm = alert.addButtonWithTitle(&NSString::from_str(confirm_label));
+    confirm.setKeyEquivalent(&NSString::from_str(confirm_key));
+    confirm.setHasDestructiveAction(destructive);
+    let decline = alert.addButtonWithTitle(&NSString::from_str(decline_label));
+    decline.setKeyEquivalent(&NSString::from_str(decline_key));
     alert.setShowsSuppressionButton(checkbox_label.is_some());
     let checkbox = alert.suppressionButton();
     if let (Some(button), Some(label)) = (&checkbox, checkbox_label) {
@@ -214,6 +237,9 @@ fn two_button_alert(
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&handler));
+    if destructive {
+        focus(&alert, &decline);
+    }
     Ok(Confirmation {
         alert,
         parent,

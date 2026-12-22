@@ -1301,6 +1301,7 @@ async fn create_prompt(
         message: &message,
         confirm: &tr!("Create & Add"),
         checkbox: None,
+        destructive: false,
     };
     let answer = muxy_ui::dialog::ask(parent, question, cx)
         .await

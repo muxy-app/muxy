@@ -182,7 +182,11 @@ impl AppModel {
                 action: muxy_protocol::WorktreeAction::Remove { expected },
                 options: Some(WorktreeOptions { name: None, hooks }),
             }),
-            message,
+            [
+                tr!("Remove Worktree “%@”?", &name).to_string(),
+                tr!("Remove Worktree").to_string(),
+                message,
+            ],
             cx,
         ))
     }

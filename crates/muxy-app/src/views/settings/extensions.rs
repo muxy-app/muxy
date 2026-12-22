@@ -571,8 +571,32 @@ impl ExtensionsView {
         self.change_extension(name, Some(enabled), cx);
     }
 
-    fn remove(&mut self, name: &str, cx: &mut Context<Self>) {
-        self.change_extension(name, None, cx);
+    fn remove(&mut self, name: &str, unpacked: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy(cx) {
+            return;
+        }
+        let name = name.to_owned();
+        let parent = muxy_ui::dialog::Parent::new(window.window_handle(), self.style());
+        cx.spawn(async move |view, cx| {
+            let answer =
+                crate::views::confirm::prompt_remove_extension(&parent, &name, unpacked, cx).await;
+            let _ = view.update(cx, |view, cx| match answer {
+                Ok(true) if view.busy(cx) => {
+                    view.error = Some(
+                        tr!("Wait for the current extension action to finish, then try again.")
+                            .to_string(),
+                    );
+                    cx.notify();
+                }
+                Ok(true) => view.change_extension(&name, None, cx),
+                Ok(false) => {}
+                Err(error) => {
+                    view.error = Some(error);
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     fn change_extension(&mut self, name: &str, enabled: Option<bool>, cx: &mut Context<Self>) {

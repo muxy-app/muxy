@@ -173,7 +173,7 @@ impl menu::Host<Command> for AppModel {
             Command::RenameWorkspace(id) => {
                 return self.open_workspace_editor(id, position, window, cx);
             }
-            Command::DeleteWorkspace(id) => self.confirm_delete_workspace(id, cx),
+            Command::DeleteWorkspace(id) => self.delete_workspace(id, cx),
             Command::ToggleWorkspaceMember(workspace, project) => {
                 let member = self
                     .state

@@ -304,6 +304,9 @@ fn closing_tab_checks_every_hidden_pane_and_cancel_keeps_all(cx: &mut TestAppCon
         model.receive_close_checked(model.pending_close.expect("close check"), SessionId::new(100).expect("session"), Ok(None), cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::CheckClose { session, .. } if Some(session) == SessionId::new(101))));
         model.receive_close_checked(model.pending_close.expect("close check"), SessionId::new(101).expect("session"), Ok(Some(muxy_protocol::ForegroundProcess { name: "vim".into(), is_shell: false })), cx);
+        assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::CheckClose { session, .. } if Some(session) == SessionId::new(102))));
+        model.receive_close_checked(model.pending_close.expect("close check"), SessionId::new(102).expect("session"), Ok(None), cx);
+        assert!(model.pending_close.is_none());
     });
     cx.run_until_parked();
     assert!(cx.has_pending_prompt());

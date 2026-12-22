@@ -1043,7 +1043,7 @@ fn filter_items(model: &AppModel) -> Vec<Item> {
             Command::RenameWorkspace(id),
         ));
         items.push(Item::action(
-            tr!("Delete Workspace…"),
+            tr!("Delete Workspace"),
             Command::DeleteWorkspace(id),
         ));
     }

@@ -100,7 +100,7 @@ window inside Muxy.
   every tab and pane close a detach.
 - Quitting the app or closing its window never ends a terminal. **End All
   Sessions and Quit** in the app menu ends every terminal on this computer,
-  without asking first.
+  after asking first.
 
 ## Find
 

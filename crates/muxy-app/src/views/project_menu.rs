@@ -17,7 +17,7 @@ pub(crate) fn items(
     let removable = !state.server_requires_project(id);
     if project.status() != ProjectStatus::Available {
         return removable
-            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)))
+            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive())
             .into_iter()
             .collect();
     }
@@ -42,7 +42,9 @@ pub(crate) fn items(
     items.extend(path_items(project));
     if removable {
         items.push(
-            Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).separated_if(true),
+            Item::action(tr!("Remove Project…"), Command::RemoveProject(id))
+                .destructive()
+                .separated_if(true),
         );
     }
     items
@@ -139,6 +141,7 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
                 tr!("Remove Worktree and Files…"),
                 Command::RemoveWorktree(id),
             )
+            .destructive()
             .separated_if(true),
         );
     }
@@ -212,7 +215,11 @@ impl AppModel {
                 tr_key!("Remove Project?")
             },
             message,
-            tr_key!("Remove"),
+            if gone {
+                tr_key!("Remove Worktree")
+            } else {
+                tr_key!("Remove Project")
+            },
             cx,
             move |model, cx| {
                 if gone {
@@ -223,28 +230,9 @@ impl AppModel {
         );
     }
 
-    pub(crate) fn confirm_delete_workspace(
-        &mut self,
-        workspace: WorkspaceId,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(record) = self.state.workspace(workspace) else {
-            return;
-        };
-        let message = tr!(
-            "Delete “%@”? Its projects will not be removed.",
-            &record.name
-        )
-        .to_string();
-        self.confirm(
-            tr_key!("Delete Workspace?"),
-            message,
-            tr_key!("Delete"),
-            cx,
-            move |model, cx| {
-                model.edit_workspaces(|state| state.delete_workspace(workspace), cx);
-            },
-        );
+    pub(crate) fn delete_workspace(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
+        self.dismiss_overlay(cx);
+        self.edit_workspaces(|state| state.delete_workspace(workspace), cx);
     }
 
     pub(crate) fn confirm(
@@ -289,6 +277,7 @@ async fn prompt(
         message: &message,
         confirm: &translate(action),
         checkbox: None,
+        destructive: true,
     };
     let answer = ask(parent, question, cx)
         .await

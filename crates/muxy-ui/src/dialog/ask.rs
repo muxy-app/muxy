@@ -32,6 +32,7 @@ pub enum Question<'a> {
         message: &'a str,
         confirm: &'a str,
         checkbox: Option<&'a str>,
+        destructive: bool,
     },
     Choose {
         title: &'a str,
@@ -73,6 +74,7 @@ pub async fn ask(
                 message,
                 confirm,
                 checkbox,
+                destructive,
             } => {
                 let has_checkbox = checkbox.is_some();
                 super::confirm(
@@ -82,6 +84,7 @@ pub async fn ask(
                     message,
                     confirm,
                     checkbox,
+                    destructive,
                     style,
                     move |answer| {
                         let _ = sender.try_send(match answer {
@@ -225,6 +228,7 @@ async fn simulated(
             message,
             confirm,
             checkbox,
+            ..
         } => (title, message, confirm, cancel.as_ref(), checkbox, None),
         Question::Choose {
             title,
@@ -333,6 +337,7 @@ mod tests {
             message: "A process is running.",
             confirm: "Close",
             checkbox: Some("Don't ask again"),
+            destructive: true,
         };
         assert_eq!(answer(confirm, "Cancel", cx), None);
         assert_eq!(

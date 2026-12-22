@@ -864,3 +864,38 @@ fn a_marketplace_error_preserves_a_pending_jump_to_logs() {
     });
     app.quit();
 }
+
+#[muxy_ui::test]
+fn uninstalling_asks_first_and_never_drops_a_confirmed_answer_silently(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    let view = open_view(&model, cx);
+    let installed = |cx: &mut VisualTestContext| {
+        model.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.contains_key("reader")
+        })
+    };
+    let remove = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.remove("reader", false, window, cx));
+        });
+        cx.run_until_parked();
+    };
+    remove(cx);
+    assert_eq!(
+        cx.pending_prompt().map(|(title, _)| title),
+        Some("Uninstall “reader”?".to_owned())
+    );
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(installed(cx));
+    remove(cx);
+    view.update(cx, |view, _| view.mutation = Some(Mutation::Enable));
+    cx.simulate_prompt_answer("Uninstall");
+    cx.run_until_parked();
+    assert!(installed(cx));
+    assert!(view.read_with(cx, |view, _| view.error.is_some()));
+    view.update(cx, |view, _| view.mutation = None);
+    remove(cx);
+    cx.simulate_prompt_answer("Uninstall");
+    pump_until(cx, |cx| !installed(cx));
+}

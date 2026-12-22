@@ -325,3 +325,31 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
         assert!(!model.pane_uses_proxy(restarted));
     });
 }
+
+#[muxy_ui::test]
+fn removing_the_proxy_asks_first_and_cancel_keeps_the_form_open(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.set_proxy(Some(proxy(false)), cx).expect("saved");
+    });
+    view.update_in(cx, AppModel::open_proxy_popover);
+    click(cx, "proxy-remove");
+    assert_eq!(
+        cx.pending_prompt().map(|(title, _)| title),
+        Some("Remove the Proxy?".to_owned())
+    );
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(model.proxy.settings.is_some());
+        assert!(matches!(model.overlay, Some(Overlay::Proxy(_))));
+    });
+    click(cx, "proxy-remove");
+    cx.simulate_prompt_answer("Remove Proxy");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(model.proxy.settings.is_none());
+        assert!(model.overlay.is_none());
+    });
+}

@@ -166,7 +166,12 @@ pub(crate) fn single_server_items(
     let mut items = Vec::with_capacity(actions.len() + 3);
     for (action, label) in actions {
         let separated = matches!(action, Action::Connect | Action::Reconnect | Action::Remove);
-        items.push(item(label, servers, action).separated_if(separated));
+        let entry = item(label, servers, action).separated_if(separated);
+        items.push(if matches!(action, Action::Remove) {
+            entry.destructive()
+        } else {
+            entry
+        });
         if matches!(action, Action::Edit) {
             items.push(Item::submenu(
                 tr!("Move to Group"),
@@ -179,7 +184,11 @@ pub(crate) fn single_server_items(
                         item(tr!("Restart Server…"), servers, Action::Restart).separated_if(true),
                     );
                 }
-                items.push(item(tr!("Stop Server…"), servers, Action::Stop).separated_if(paired));
+                items.push(
+                    item(tr!("Stop Server…"), servers, Action::Stop)
+                        .destructive()
+                        .separated_if(paired),
+                );
             }
         }
     }
@@ -272,7 +281,9 @@ impl AppModel {
                     move_items(&groups, servers, several),
                 ));
                 items.push(
-                    item(remove_label(several.len()), servers, Action::Remove).separated_if(true),
+                    item(remove_label(several.len()), servers, Action::Remove)
+                        .destructive()
+                        .separated_if(true),
                 );
                 items
             }
@@ -320,7 +331,11 @@ impl AppModel {
                     .enabled(control)
                     .separated_if(true),
             );
-            items.push(item(tr!("Stop Server…"), servers, Action::Stop).enabled(control));
+            items.push(
+                item(tr!("Stop Server…"), servers, Action::Stop)
+                    .destructive()
+                    .enabled(control),
+            );
         }
         items
     }
@@ -357,9 +372,13 @@ impl AppModel {
         let mut items = connection_items(self, servers, &members);
         if named {
             items.push(item(tr!("Rename Group…"), servers, Action::RenameGroup).separated_if(true));
-            items.push(item(tr!("Delete Group…"), servers, Action::DeleteGroup));
+            items.push(item(tr!("Delete Group"), servers, Action::DeleteGroup));
         }
-        items.push(item(remove_label(members.len()), servers, Action::Remove).separated_if(true));
+        items.push(
+            item(remove_label(members.len()), servers, Action::Remove)
+                .destructive()
+                .separated_if(true),
+        );
         self.open_server_items(items, position, window, cx);
     }
 
@@ -445,8 +464,8 @@ impl AppModel {
                 }
             }
             Action::DeleteGroup => {
-                if let Some(group) = group {
-                    self.confirm_delete_server_group(ids, &group, cx);
+                if group.is_some() {
+                    self.delete_server_group(&ids, cx);
                 }
             }
             Action::Restart | Action::Stop => {

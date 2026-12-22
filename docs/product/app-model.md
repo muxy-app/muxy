@@ -236,7 +236,7 @@ A setup failure keeps the new worktree; a teardown failure stops removal.
 | A terminal ends | Its panes close in every app, including hidden tabs. |
 | The server stops, or the computer restarts | Tabs and splits stay, each showing its last screen. Once the server is back, every terminal pane starts a new shell in the folder it was last in, and [program resume](../features/server.md#program-resume) starts allowed programs again. |
 | You quit or detach | Terminals keep running. On macOS, only while Muxy is on under Background App Activity; otherwise macOS ends them and the next launch shows how to turn it on. |
-| **End All Sessions and Quit** | Every terminal on this computer ends and its panes close. Other panes stay. |
+| **End All Sessions and Quit** | After you confirm, every terminal on this computer ends and its panes close. Other panes stay. |
 
 The status bar shows the current project's server. Its popover connects,
 restarts, or stops it.

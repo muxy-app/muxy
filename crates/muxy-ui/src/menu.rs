@@ -43,6 +43,7 @@ pub struct Item<C, const NESTED: bool = true> {
     swatch: Option<Hsla>,
     icon: Option<MenuIcon>,
     separator_before: bool,
+    destructive: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,6 +116,7 @@ impl<C: Copy, const NESTED: bool> Item<C, NESTED> {
             swatch: None,
             icon: None,
             separator_before: false,
+            destructive: false,
         }
     }
 
@@ -130,6 +132,11 @@ impl<C: Copy, const NESTED: bool> Item<C, NESTED> {
 
     pub fn separated_if(mut self, separate: bool) -> Self {
         self.separator_before = separate;
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
         self
     }
 

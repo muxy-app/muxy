@@ -133,6 +133,7 @@ pub(crate) enum SettingsEvent {
     Connect,
     OpenConfiguration(&'static str),
     DismissProblem,
+    Fail(String),
     ShowWelcomeTour,
     AskAgent,
 }
@@ -626,6 +627,27 @@ impl SettingsView {
 
     fn style(&self) -> Style {
         Style::new(self.theme.clone(), self.metrics)
+    }
+
+    pub(super) fn confirm_removal(
+        &mut self,
+        [title, message, label]: [String; 3],
+        change: Change,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.recording = None;
+        let parent = muxy_ui::dialog::Parent::new(window.window_handle(), self.style());
+        cx.spawn(async move |pane, cx| {
+            let answer =
+                crate::views::confirm::prompt_delete(&parent, &title, &message, &label, cx).await;
+            let _ = pane.update(cx, |_, cx| match answer {
+                Ok(true) => cx.emit(SettingsEvent::Change(change)),
+                Ok(false) => {}
+                Err(error) => cx.emit(SettingsEvent::Fail(error)),
+            });
+        })
+        .detach();
     }
 
     fn layout_style(&self) -> Style {

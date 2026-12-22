@@ -215,6 +215,24 @@ pub(super) fn fallbacks(
     )
 }
 
+fn delete_button(
+    pane: &SettingsView,
+    id: &str,
+    button: controls::Button<'_>,
+    question: [String; 3],
+    change: Change,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let selector = format!("settings-{id}");
+    button
+        .target(&pane.layout_style(), format!("settings-button-{id}"))
+        .test_selector(move || selector)
+        .on_activate(cx.listener(move |pane, _, window, cx| {
+            pane.confirm_removal(question.clone(), change.clone(), window, cx);
+        }))
+        .into_any_element()
+}
+
 pub(super) fn codepoint_maps(
     pane: &SettingsView,
     _: &str,
@@ -247,13 +265,18 @@ pub(super) fn codepoint_maps(
                         pane.edit_codepoint_map(Some(edit.clone()), window, cx);
                     }))
                     .into_any_element(),
-                    change_button(
+                    delete_button(
                         pane,
                         &format!("codepoint-delete-{index}"),
                         controls::Button::danger(&tr!("Delete"))
                             .named(&tr!("Delete %@", &row))
                             .enabled(!editing)
                             .size(controls::ControlSize::Small),
+                        [
+                            tr!("Delete the Font Map for %@?", &range_text(map)).to_string(),
+                            tr!("These characters use the other fonts again. To get the map back, you have to add it again.").to_string(),
+                            tr!("Delete Map").to_string(),
+                        ],
                         Change::TerminalEdit(TerminalEdit::CodepointMap {
                             previous: Some(map.clone()),
                             map: None,
@@ -345,13 +368,18 @@ pub(super) fn bindings(
                         pane.edit_binding(Some(edit.clone()), window, cx);
                     }))
                     .into_any_element(),
-                    change_button(
+                    delete_button(
                         pane,
                         &format!("keybind-delete-{index}"),
                         controls::Button::danger(&tr!("Delete"))
                             .named(&tr!("Delete %@", &row))
                             .enabled(!editing)
                             .size(controls::ControlSize::Small),
+                        [
+                            tr!("Delete the Binding for %@?", chord.as_str()).to_string(),
+                            tr!("The key does what it did before you added the binding. To get the binding back, you have to add it again.").to_string(),
+                            tr!("Delete Binding").to_string(),
+                        ],
                         Change::TerminalEdit(TerminalEdit::Binding {
                             previous: Some(chord.clone()),
                             binding: None,

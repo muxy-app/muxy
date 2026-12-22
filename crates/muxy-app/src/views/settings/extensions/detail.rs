@@ -456,7 +456,7 @@ impl ExtensionsView {
             },
             Icon::Trash,
             true,
-            move |view, _, cx| view.remove(&name, cx),
+            move |view, window, cx| view.remove(&name, unpacked, window, cx),
             cx,
         ));
         actions
