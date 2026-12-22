@@ -9,8 +9,8 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton, Role,
-    SharedString, StatefulInteractiveElement, Styled,
+    AnyElement, ElementId, FontWeight, InteractiveElement, IntoElement, MouseButton, ParentElement,
+    Role, SharedString, StatefulInteractiveElement, Styled,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -80,22 +80,34 @@ pub fn heading(
     } else {
         theme.fg_muted
     };
-    let chevron = if state.highlighted {
-        theme.fg
-    } else {
-        gpui::transparent_black()
-    };
     let icon = if expanded {
         Icon::ChevronDown
     } else {
         Icon::ChevronRight
     };
+    let gap = Space::S2;
+    let room = style.metrics.icon_xs() + style.space(gap);
+    let chevron = h_flex()
+        .id("chevron")
+        .flex_none()
+        .justify_end()
+        .overflow_hidden()
+        .map(|chevron| {
+            if state.highlighted {
+                chevron.w(room)
+            } else {
+                chevron
+                    .w(gpui::px(0.0))
+                    .group_hover(id.clone(), move |chevron| chevron.w(room))
+            }
+        })
+        .child(IconGlyph::new(icon, style.metrics.icon_xs(), theme.fg));
     row(style, id.clone(), state)
-        .group(id.clone())
+        .group(id)
         .label(label.clone())
         .expanded(expanded)
         .height(ControlSize::Small.height())
-        .gap(Space::S2)
+        .gap(Space::ZERO)
         .padding_on(Sides::LEFT, Space::S4)
         .padding_on(Sides::RIGHT, Space::S2)
         .text_style(TextStyle::FOOTNOTE)
@@ -108,8 +120,13 @@ pub fn heading(
                 .truncate()
                 .child(label),
         )
-        .children(counts)
-        .child(IconGlyph::new(icon, style.metrics.icon_xs(), chevron).hover_in_group(id, theme.fg))
+        .children(counts.map(|counts| {
+            Stack::block(style)
+                .fixed()
+                .padding_on(Sides::LEFT, gap)
+                .child(counts)
+        }))
+        .child(chevron)
 }
 
 pub fn section(style: &Style, id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stack {
@@ -134,7 +151,7 @@ pub fn counts(style: &Style) -> Stack {
     Stack::new(style)
         .align(Align::Center)
         .fixed()
-        .gap(Space::S2)
+        .gap(Space::S3)
 }
 
 pub fn count(style: &Style, mark: impl IntoElement, count: usize, tone: impl Into<Paint>) -> Stack {
@@ -146,7 +163,7 @@ pub fn count(style: &Style, mark: impl IntoElement, count: usize, tone: impl Int
     );
     Stack::new(style)
         .align(Align::Center)
-        .gap(Space::S1)
+        .gap(Space::S2)
         .text_style(TextStyle::FOOTNOTE)
         .text_paint(tone)
         .child(mark)
