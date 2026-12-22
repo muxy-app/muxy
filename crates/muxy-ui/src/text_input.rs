@@ -291,6 +291,7 @@ pub struct InputStyle {
     pub cursor: Hsla,
     pub selection: Hsla,
     pub scrollbar: Hsla,
+    pub scrollbar_scale: f32,
     pub font_size: Pixels,
     pub line_height: Pixels,
 }
@@ -304,6 +305,7 @@ impl InputStyle {
             cursor: theme.accent,
             selection: theme.accent_soft,
             scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_emphasis(),
             line_height: metrics.line_height_field(),
         }
@@ -317,6 +319,7 @@ impl InputStyle {
             cursor: theme.accent,
             selection: theme.accent_soft,
             scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_body(),
             line_height: metrics.line_height_compact(),
         }
@@ -1963,7 +1966,12 @@ impl Element for TextElement {
                     ),
                     size(px(WIDTH), px(geometry.length as f32)),
                 );
-                thumb_quad(slot, 1.0, false, input_style.scrollbar)
+                thumb_quad(
+                    slot,
+                    input_style.scrollbar_scale,
+                    false,
+                    input_style.scrollbar,
+                )
             });
 
         PrepaintState {

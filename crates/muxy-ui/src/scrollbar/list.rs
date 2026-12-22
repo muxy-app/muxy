@@ -45,6 +45,7 @@ impl ListScrollbar {
 
     pub fn element(&self, list: &ListState, style: &Style) -> AnyElement {
         let [rest, dragged] = [false, true].map(|dragged| thumb_color(&style.theme, dragged));
+        let scale = style.metrics.multiplier();
         let list = list.clone();
         let press_list = list.clone();
         let state = self.state.clone();
@@ -109,7 +110,7 @@ impl ListScrollbar {
                         if let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
                             let dragging = scrollbar.drag.read(|_| ()).is_some();
                             let color = if dragging { dragged } else { rest };
-                            window.paint_quad(thumb_quad(thumb, 1.0, dragging, color));
+                            window.paint_quad(thumb_quad(thumb, scale, dragging, color));
                         }
                     },
                 )

@@ -912,13 +912,13 @@ impl Gallery {
                         .action(style, id, name, icon, false)
                         .size(Length::CONTROL_SMALL)
                         .tooltip(name)
-                        .on_click(cx.listener(Self::count))
+                        .on_activate(cx.listener(Self::count))
                 }),
             )
             .child(
                 header
                     .shortcut(style, "gallery-shortcut", "⌃`")
-                    .on_click(cx.listener(Self::count)),
+                    .on_activate(cx.listener(Self::count)),
             );
         let card = Stack::new(style)
             .direction(Direction::Column)
