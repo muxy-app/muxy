@@ -5,6 +5,7 @@ use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Space, Stack, Te
 pub(crate) mod automation;
 mod glyph;
 pub(crate) mod modal;
+mod opening;
 pub(crate) mod panel;
 pub(crate) mod popover;
 mod regions;
@@ -24,11 +25,12 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::task::{after, each};
 #[cfg(test)]
-pub(crate) use muxy_ui::testing::native::NativeWebview;
+pub(crate) use muxy_ui::testing::native::{NativeWebview, Spare};
 use muxy_ui::theme::{Metrics, Theme};
-#[cfg(not(test))]
-pub(crate) use muxy_ui::webview::NativeWebview;
 use muxy_ui::webview::{Event, OptionMenu, assets::Source};
+#[cfg(not(test))]
+pub(crate) use muxy_ui::webview::{NativeWebview, Spare};
+use opening::Phase;
 use serde_json::{Value, json};
 
 #[derive(Clone)]
@@ -133,6 +135,7 @@ pub(crate) struct Webview {
     closes: CloseRequests,
     close_results: HashMap<u64, async_channel::Sender<bool>>,
     loaded: bool,
+    opening: opening::Opening,
     automation: automation::Automation,
     _events: Task<()>,
 }
@@ -142,6 +145,7 @@ impl EventEmitter<SurfaceEvent> for Webview {}
 impl Webview {
     pub(crate) fn create(
         page: Page,
+        spare: Option<Spare>,
         theme: &Rc<Theme>,
         metrics: Metrics,
         window: &Window,
@@ -155,6 +159,7 @@ impl Webview {
             panel_instance,
             transparent,
         } = page;
+        let mut opening = opening::Opening::new(&source.owner, &instance, kind, spare.is_some());
         let theme_values = theme_snapshot(theme, metrics);
         let theme = theme.clone();
         let script = bridge_script(
@@ -170,11 +175,13 @@ impl Webview {
             #[cfg(test)]
             cx,
             window,
+            spare,
             source.clone(),
             &script,
             background.into(),
         )
         .map_err(|error| service_error(Feature::ExtensionWebviews, error))?;
+        opening.reached(Phase::Created);
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
                 .detach();
@@ -206,6 +213,7 @@ impl Webview {
                 closes: CloseRequests::default(),
                 close_results: HashMap::new(),
                 loaded: false,
+                opening,
                 automation: automation::Automation::default(),
                 _events: events,
             }
@@ -270,6 +278,7 @@ impl Webview {
             Some(_)
                 if request.body["requestID"].is_string() && request.body["args"].is_object() =>
             {
+                self.opening.reached(Phase::Request);
                 cx.emit(SurfaceEvent::Request(request));
             }
             _ => self.reply(&request, Err("invalid webview message".into())),
@@ -277,6 +286,7 @@ impl Webview {
     }
 
     fn failed(&mut self, error: String) {
+        self.opening.reached(Phase::Failed);
         self.fail_closes();
         self.automation.fail_captures(&error);
         self.automation.fail_scripts(&error);
@@ -286,13 +296,17 @@ impl Webview {
 
     fn handle(&mut self, event: Event, cx: &mut Context<Self>) {
         match event {
-            Event::Asset { id, result } => self.native.complete_asset(id, result),
+            Event::Asset { id, result } => {
+                self.opening.reached(Phase::Asset);
+                self.native.complete_asset(id, result);
+            }
             Event::Message {
                 id,
                 generation,
                 json,
             } => self.handle_message(id, generation, &json, cx),
             Event::Navigated => {
+                self.opening.reached(Phase::Navigated);
                 self.fail_closes();
                 self.loaded = false;
                 self.automation
@@ -302,6 +316,7 @@ impl Webview {
                 cx.emit(SurfaceEvent::Navigated);
             }
             Event::Loaded => {
+                self.opening.reached(Phase::Loaded);
                 self.loaded = true;
                 self.push_state();
                 if self.presentation.native_visible(false) {
@@ -508,6 +523,9 @@ impl Webview {
             self.presentation.visible = visible;
             self.presentation.blocked = blocked;
             self.native.set_visible(shown);
+            if shown {
+                self.opening.reached(Phase::Shown);
+            }
             if shown && appeared {
                 self.native.snapshot();
             }
@@ -603,6 +621,7 @@ pub(crate) fn unpremultiply(pixels: &mut [u8]) {
 
 impl Drop for Webview {
     fn drop(&mut self) {
+        self.opening.reached(Phase::Closed);
         self.fail_closes();
         self.native.set_visible(false);
     }

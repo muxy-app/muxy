@@ -19,7 +19,9 @@ use super::ffi::{
 use super::{Events, Job, Shared, post};
 use crate::tr;
 use crate::webview::{
-    AssetResult, Event, Failure, MenuOption, OptionMenu, Pointer, Snapshot, assets, assets::Source,
+    AssetResult, Event, Failure, MenuOption, OptionMenu, Pointer, Snapshot, assets,
+    assets::Source,
+    queue::{AssetQueue, MAX_READS},
     rules,
 };
 use crate::worker::WorkerPool;
@@ -178,7 +180,7 @@ impl Runtime {
     pub(super) fn open(self: &Rc<Self>, setup: Setup) {
         let g = self.g;
         let worker = if setup.source.is_some() {
-            let Ok(worker) = WorkerPool::new("webview-assets", 2, 32) else {
+            let Ok(worker) = WorkerPool::new("webview-assets", 2, MAX_READS) else {
                 let _ = setup.events.try_send(Event::Failed(unloadable()));
                 return;
             };
@@ -259,9 +261,9 @@ impl Runtime {
         };
         let g = self.g;
         page.retire(g);
-        let assets = page.assets.take();
+        let assets = page.assets.borrow_mut().drain();
         unsafe {
-            for request in assets.into_values() {
+            for request in assets {
                 fail_asset(g, request);
                 g.g_object_unref(request);
             }
@@ -288,13 +290,15 @@ impl Runtime {
     }
 
     fn finish_asset(&self, page: u64, id: u64, result: AssetResult) {
-        let Some(request) = self
-            .page(page)
-            .and_then(|page| page.assets.borrow_mut().remove(&id))
-        else {
+        let Some(page) = self.page(page) else {
             return;
         };
         let g = self.g;
+        let request = page.assets.borrow_mut().finish(id);
+        page.read_assets(g);
+        let Some(request) = request else {
+            return;
+        };
         unsafe {
             match result {
                 Ok((bytes, kind)) => {
@@ -602,7 +606,7 @@ pub(super) struct Page {
     manager: gpointer,
     sequence: Cell<u64>,
     replies: RefCell<HashMap<u64, Reply>>,
-    assets: RefCell<HashMap<u64, gpointer>>,
+    assets: RefCell<AssetQueue<gpointer>>,
     menu: Cell<gpointer>,
     committed: Cell<bool>,
     failed: Cell<bool>,
@@ -695,6 +699,36 @@ impl Page {
         let id = self.sequence.get() + 1;
         self.sequence.set(id);
         id
+    }
+
+    fn read_assets(&self, g: &Api) {
+        let (Some(source), Some(worker)) = (&self.source, &self.worker) else {
+            return;
+        };
+        loop {
+            let Some((id, path)) = self.assets.borrow_mut().start_next() else {
+                return;
+            };
+            let root = source.directory.clone();
+            let owner = self.id;
+            let spawned = worker.try_spawn(move || {
+                let result = assets::read(&root, &path).map_err(|error| error.to_string());
+                post(move |runtime| {
+                    if let Ok(runtime) = runtime {
+                        runtime.finish_asset(owner, id, result);
+                    }
+                });
+            });
+            if spawned.is_err() {
+                let request = self.assets.borrow_mut().finish(id);
+                if let Some(request) = request {
+                    unsafe {
+                        fail_asset(g, request);
+                        g.g_object_unref(request);
+                    }
+                }
+            }
+        }
     }
 
     fn generation(&self) -> u64 {
@@ -1395,32 +1429,21 @@ unsafe extern "C" fn on_asset(request: gpointer, _data: gpointer) {
                             .as_ref()
                             .map_or("", |source| source.owner.as_str()),
                     )
-                }) && rules::admits_asset(page.assets.borrow().len())
+                })
             })
             .zip(rules::path(&url));
         let Some((page, relative)) = admitted else {
             fail_asset(g, request);
             return;
         };
-        let id = page.next();
-        page.assets.borrow_mut().insert(id, g.g_object_ref(request));
-        let (Some(source), Some(worker)) = (&page.source, &page.worker) else {
-            return;
-        };
-        let root = source.directory.clone();
-        let owner = page.id;
-        let spawned = worker.try_spawn(move || {
-            let result = assets::read(&root, &relative).map_err(|error| error.to_string());
-            post(move |runtime| {
-                if let Ok(runtime) = runtime {
-                    runtime.finish_asset(owner, id, result);
-                }
-            });
-        });
-        if spawned.is_err() {
-            page.assets.borrow_mut().remove(&id);
-            fail_asset(g, request);
-            g.g_object_unref(request);
+        let held = g.g_object_ref(request);
+        let pushed = page.assets.borrow_mut().push(page.next(), held, relative);
+        match pushed {
+            Ok(()) => page.read_assets(g),
+            Err(request) => {
+                fail_asset(g, request);
+                g.g_object_unref(request);
+            }
         }
     }
 }
@@ -1533,9 +1556,7 @@ unsafe extern "C" fn on_policy(
                             rules::scheme(),
                             scheme,
                             host,
-                            page.source
-                                .as_ref()
-                                .map_or("", |source| source.owner.as_str()),
+                            page.source.as_ref().map(|source| source.owner.as_str()),
                         )
                     })
             }),
