@@ -391,10 +391,13 @@ fn return_ends_a_running_program_but_cancels_a_deletion_and_an_extension_request
 ) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
     let answers = Rc::new(RefCell::new(Vec::new()));
-    for role in [
-        ConfirmRole::Destructive,
-        ConfirmRole::DestructiveDefault,
-        ConfirmRole::Normal,
+    let confirmed = ConfirmationResponse::Confirmed {
+        dont_ask_again: false,
+    };
+    for (role, expected) in [
+        (ConfirmRole::Destructive, ConfirmationResponse::Cancelled),
+        (ConfirmRole::DestructiveDefault, confirmed),
+        (ConfirmRole::Normal, confirmed),
     ] {
         let prompt = cx.update(|window, cx| {
             let answers = answers.clone();
@@ -414,20 +417,9 @@ fn return_ends_a_running_program_but_cancels_a_deletion_and_an_extension_request
         cx.run_until_parked();
         cx.simulate_keystrokes("enter");
         cx.run_until_parked();
+        assert_eq!(answers.take(), [expected]);
         drop(prompt);
     }
-    assert_eq!(
-        *answers.borrow(),
-        [
-            ConfirmationResponse::Cancelled,
-            ConfirmationResponse::Confirmed {
-                dont_ask_again: false
-            },
-            ConfirmationResponse::Confirmed {
-                dont_ask_again: false
-            }
-        ]
-    );
     let consents = Rc::new(RefCell::new(Vec::new()));
     let prompt = cx.update(|window, cx| {
         let consents = consents.clone();
@@ -445,6 +437,6 @@ fn return_ends_a_running_program_but_cancels_a_deletion_and_an_extension_request
     cx.run_until_parked();
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    drop(prompt);
     assert_eq!(*consents.borrow(), [ConsentResponse::Cancel]);
+    drop(prompt);
 }

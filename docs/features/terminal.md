@@ -90,8 +90,9 @@ window inside Muxy.
 
 - Closing a pane ends its terminal, unless another pane in any app still shows
   it.
-- Muxy asks first when a program other than the shell is running. Return closes,
-  Escape cancels, and Tab moves between the buttons.
+- Muxy asks first when a program other than the shell is running. The close
+  button is the default: Return presses it unless Tab has moved to another
+  button. Escape cancels.
 - **Detach Terminal** in the pane's right-click menu removes the pane but keeps
   the terminal running.
 - **Existing Terminals** (`Cmd+Opt+T`, or the project menu) lists the project's
