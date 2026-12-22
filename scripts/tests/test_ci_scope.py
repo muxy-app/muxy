@@ -246,6 +246,18 @@ class WorkflowTests(unittest.TestCase):
             line for line in (WORKFLOW + RELEASE_WORKFLOW).splitlines() if "runs-on:" in line or "runner:" in line)))
         self.assertEqual(labels, {"macos-15"})
 
+    def test_every_macos_release_job_builds_with_the_xcode_of_both_kinds_of_machine(self):
+        xcode = "/Applications/Xcode_16.4.app/Contents/Developer"
+        expected = {"build": f"${{{{ matrix.platform == 'macos' && '{xcode}' || '' }}}}", "mobile-sdk": xcode}
+        jobs = re.split(r"^  (?=[\w-]+:\n)", RELEASE_WORKFLOW.split("\njobs:\n", 1)[1], flags=re.MULTILINE)
+        macos = {job.split(":", 1)[0]: job for job in jobs if "macos-15" in job}
+        self.assertEqual(set(macos), set(expected))
+        for name, job in macos.items():
+            env = re.search(r"^    env:\n((?:      .*\n)+)", job, re.MULTILINE)
+            self.assertIsNotNone(env, name)
+            developer_dir = re.findall(r"^      DEVELOPER_DIR: (.+)$", env.group(1), re.MULTILINE)
+            self.assertEqual(developer_dir, [expected[name]], name)
+
     def test_release_builds_do_not_read_or_spend_the_shared_rust_caches(self):
         self.assertNotIn("rust-cache", RELEASE_WORKFLOW)
 
