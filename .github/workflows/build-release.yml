@@ -16,6 +16,11 @@ on:
         required: false
         type: string
         default: ''
+      macos_runner:
+        description: github for GitHub's macos-15 machines, vm for copies of the release VM template
+        required: false
+        type: string
+        default: github
 
 permissions:
   contents: read
@@ -32,7 +37,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -62,6 +67,7 @@ jobs:
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ARCH: ${{ matrix.arch }}
+      DEVELOPER_DIR: ${{ matrix.platform == 'macos' && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/${{ matrix.directory }}
     steps:
       - uses: actions/checkout@v4
@@ -330,11 +336,12 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-mobile-sdk
       cancel-in-progress: false
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/mobile-sdk
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
