@@ -185,14 +185,14 @@ fields! {
         }
         tr_key!("Prompt Enhancer") => {
             "prompt-provider", tr_key!("Prompt provider"),
-                tr_key!("AI CLI that rewrites the Rich Input draft. Auto uses the first installed CLI.")
+                tr_key!("AI CLI that rewrites the Composer draft. Auto uses the first installed CLI.")
                 => DescribedPicker(PickerKind::PromptProvider,
                     |s| ai::provider_label(s, crate::prompt::PROMPT_PROVIDER));
             crate::prompt::PROMPT_MODEL, tr_key!("Prompt model"),
                 tr_key!("Model id for that CLI. Leave empty to use its default. Xal has no confirmed model flag: clear this to use its default.")
                 => Text(|s| s.settings.ai.prompts.get(crate::prompt::PROMPT_MODEL).cloned().unwrap_or_default());
             crate::prompt::PROMPT_INSTRUCTIONS, tr_key!("Prompt instructions"),
-                tr_key!("Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.")
+                tr_key!("Instructions for rewriting the Composer draft. An empty prompt uses the default. Do not include secrets.")
                 => Prompt(None);
         }
     }

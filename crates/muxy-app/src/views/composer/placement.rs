@@ -1,4 +1,5 @@
 use super::PANEL;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use muxy_app_core::settings::ComposerPresentation;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPosition};
@@ -16,8 +17,19 @@ impl AppModel {
             return content;
         };
         let menu_open = self.composer_menu_open();
+        let target_label = if self.settings.composer.broadcast {
+            tr!("All split panes").to_string()
+        } else {
+            self.active_pane()
+                .and_then(|id| self.composer_pane_title(id, cx))
+                .map_or_else(
+                    || tr!("Active pane").to_string(),
+                    |title| tr!("Active pane: %@", title).to_string(),
+                )
+        };
         view.update(cx, |view, _| {
             view.menu_open = menu_open;
+            view.target_label = target_label;
             view.workspace_inset = self.sidebar_width();
             view.context_label = self
                 .state

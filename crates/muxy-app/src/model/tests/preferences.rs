@@ -1410,9 +1410,11 @@ fn prompt_provider_picker_filters_and_enhance_flushes_dirty_model(cx: &mut TestA
             .expect("draft");
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
+        let composer = model.composer.view.as_ref().expect("composer").read(cx);
         assert!(
-            model
-                .visible_error()
+            composer
+                .error
+                .as_deref()
                 .is_some_and(|error| error.contains("no confirmed model flag"))
         );
         let saved = muxy_app_core::settings::Settings::load(&path).expect("load");

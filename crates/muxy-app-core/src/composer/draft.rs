@@ -312,6 +312,31 @@ impl ComposerStore {
         Ok(true)
     }
 
+    pub fn clear_sent_if_revision(
+        &mut self,
+        id: &DraftId,
+        revision: u64,
+        selection: Option<Range<usize>>,
+    ) -> std::io::Result<bool> {
+        let Some(selection) = selection else {
+            return self.clear_if_revision(id, revision);
+        };
+        if self.draft_revision(id) != revision {
+            return Ok(false);
+        }
+        let Some(draft) = self.drafts.get(id).map(|state| &state.draft) else {
+            return Ok(false);
+        };
+        if draft.text.get(selection.clone()).is_none() {
+            return Err(invalid_draft("the sent selection is outside the draft"));
+        }
+        let mut text = draft.text.clone();
+        text.replace_range(selection, "");
+        let file_attachments = draft.file_attachments.clone();
+        self.edit_content(id.clone(), text, file_attachments)?;
+        Ok(true)
+    }
+
     pub fn attach_image(
         &mut self,
         id: DraftId,
@@ -755,6 +780,45 @@ mod tests {
         assert_eq!(store.draft(&id()).unwrap().text, "next message");
         assert_eq!(store.draft_revision(&other), other_revision);
         assert!(store.clear_if_revision(&other, other_revision).unwrap());
+    }
+
+    #[test]
+    fn clearing_a_sent_selection_keeps_the_unsent_text_files_and_images() {
+        let profile = tempfile::tempdir().unwrap();
+        let mut store = ComposerStore::load_from(profile.path());
+        store
+            .edit_content(id(), "keep  ".into(), vec!["/tmp/notes.md".into()])
+            .unwrap();
+        store.attach_image(id(), &png(), 0).unwrap();
+        let (_, revision) = store.attach_image(id(), &png(), 15).unwrap();
+        let draft = store.draft(&id()).unwrap().clone();
+        assert_eq!(draft.text, "[Image 1]keep  [Image 2]");
+        let sent = draft.text.find("[Image 2]").unwrap()..draft.text.len();
+
+        assert!(
+            !store
+                .clear_sent_if_revision(&id(), revision - 1, Some(sent.clone()))
+                .unwrap()
+        );
+        assert!(
+            store
+                .clear_sent_if_revision(&id(), revision, Some(sent))
+                .unwrap()
+        );
+        let kept = store.draft(&id()).unwrap();
+        assert_eq!(kept.text, "[Image 1]keep  ");
+        assert_eq!(kept.file_attachments, ["/tmp/notes.md"]);
+        assert_eq!(
+            kept.image_attachments
+                .iter()
+                .map(|image| image.number)
+                .collect::<Vec<_>>(),
+            [1]
+        );
+
+        let revision = store.draft_revision(&id());
+        assert!(store.clear_sent_if_revision(&id(), revision, None).unwrap());
+        assert!(store.draft(&id()).is_none());
     }
 
     #[test]

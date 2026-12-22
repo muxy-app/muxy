@@ -10,7 +10,7 @@ and `$E g $VM wait 'dev@'`. Tests continue from each other in order.
 
 1. Press composer `$E press $VM composer`. Wait: `sleep 1`.
 2. `$E type $VM 'echo composed-$((6*6))'`.
-3. **Shot** `t10-1-draft`. Check: a "Rich Input" panel on the right holds the
+3. **Shot** `t10-1-draft`. Check: a "Composer" panel on the right holds the
    text `echo composed-$((6*6))`; the terminal on the left doesn't show it yet.
 4. Press send `$E press $VM composer-send`.
 5. Run `$E g $VM wait 'composed-36'`.

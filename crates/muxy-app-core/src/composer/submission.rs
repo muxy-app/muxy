@@ -1,5 +1,6 @@
 use super::ImageAttachment;
 use std::collections::{BTreeMap, HashSet};
+use std::ops::Range;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -20,7 +21,7 @@ pub enum SubmissionSegment {
 pub struct SubmissionSnapshot {
     pub text: String,
     pub revision: u64,
-    pub selected_text: Option<String>,
+    pub selection: Option<Range<usize>>,
     pub file_paths: Vec<String>,
     pub image_attachments: Vec<ImageAttachment>,
     pub append_return: bool,
@@ -31,6 +32,7 @@ pub struct SubmissionSnapshot {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct SubmissionPlan {
     pub revision: u64,
+    pub selection: Option<Range<usize>>,
     pub segments: Vec<SubmissionSegment>,
     pub append_return: bool,
     pub image_strategy: ImageSubmissionStrategy,
@@ -43,11 +45,40 @@ impl SubmissionPlan {
     }
 }
 
+pub fn sent_selection(text: &str, selection: Option<Range<usize>>) -> Option<Range<usize>> {
+    let mut range = selection.filter(|range| text.get(range.clone()).is_some())?;
+    for placeholder in placeholder_ranges(text) {
+        if placeholder.start < range.start && range.start < placeholder.end {
+            range.start = placeholder.start;
+        }
+        if placeholder.start < range.end && range.end < placeholder.end {
+            range.end = placeholder.end;
+        }
+    }
+    (!text[range.clone()].trim().is_empty()).then_some(range)
+}
+
+fn placeholder_ranges(text: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut cursor = 0;
+    while let Some(relative) = text[cursor..].find("[Image ") {
+        let start = cursor + relative;
+        let number = start + "[Image ".len();
+        let Some(relative_end) = text[number..].find(']') else {
+            break;
+        };
+        let end = number + relative_end;
+        if text[number..end].parse::<u64>().is_ok() {
+            ranges.push(start..end + 1);
+        }
+        cursor = end + 1;
+    }
+    ranges
+}
+
 pub fn plan_submission(snapshot: SubmissionSnapshot) -> SubmissionPlan {
-    let selected = snapshot
-        .selected_text
-        .as_deref()
-        .filter(|selected| !selected.trim().is_empty());
+    let selection = sent_selection(&snapshot.text, snapshot.selection.clone());
+    let selected = selection.clone().map(|range| &snapshot.text[range]);
     let body = selected.unwrap_or(&snapshot.text);
     let body_is_blank = body.trim().is_empty();
     let mut segments = Vec::new();
@@ -76,6 +107,7 @@ pub fn plan_submission(snapshot: SubmissionSnapshot) -> SubmissionPlan {
     }
     SubmissionPlan {
         revision: snapshot.revision,
+        selection,
         segments,
         append_return: snapshot.append_return,
         image_strategy: snapshot.image_strategy,
@@ -132,12 +164,32 @@ mod tests {
         SubmissionSnapshot {
             text: text.to_owned(),
             revision: 7,
-            selected_text: None,
+            selection: None,
             file_paths: Vec::new(),
             image_attachments: Vec::new(),
             append_return: true,
             image_strategy: ImageSubmissionStrategy::Clipboard,
             target_pane_ids: vec!["pane-a".to_owned()],
+        }
+    }
+
+    #[test]
+    fn a_selection_that_cuts_an_image_placeholder_sends_the_whole_image() {
+        let text = "Look at [Image 1] please";
+        let image = ImageAttachment {
+            number: 1,
+            filename: "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE.png".to_owned(),
+        };
+        for (selected, sent) in [(0..16, 0..17), (10..24, 8..24), (12..14, 8..17)] {
+            let mut value = snapshot(text);
+            value.selection = Some(selected);
+            value.image_attachments = vec![image.clone()];
+            let plan = plan_submission(value);
+            assert_eq!(plan.selection, Some(sent));
+            assert!(plan.segments.iter().any(|segment| matches!(
+                segment,
+                SubmissionSegment::CopiedImage { number: 1, .. }
+            )));
         }
     }
 

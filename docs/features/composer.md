@@ -14,9 +14,13 @@ the project. Handy for AI agents.
 | Send without Return | `Cmd+Shift+Return` |
 | Close | `Esc` |
 
+- The line above the text names the project and where the prompt goes: the
+  active pane or all split panes.
 - Sending first clears the terminal's prompt with `Ctrl+U`, in programs that
   support it.
-- With text selected, only the selection is sent.
+- With text selected, only the selection is sent, with any images in it but
+  without attached files, and the composer says so beside **Send**. **Clear
+  After Sending** then removes only the sent text.
 - **Send to All Split Panes** in the **…** menu sends to every pane you can see
   in the project. If one of them isn't a live terminal, such as an extension
   tab, nothing is sent.
@@ -29,7 +33,8 @@ the project. Handy for AI agents.
   installed CLI, an empty model uses that CLI's default, and **Prompt
   instructions** starts with a built-in default you can edit or reset with
   **Restore Default**. If the draft changes while the rewrite is running, Muxy
-  keeps what you wrote. An empty draft is left alone.
+  keeps what you wrote. An empty draft is left alone. The **×** beside
+  *Rewriting prompt…* cancels the rewrite.
 
 ## Files and images
 
@@ -45,6 +50,7 @@ Attach with **Attach File**, drag and drop, or paste.
 ## Layout
 
 The composer opens as a panel on the right or bottom, or as a floating box
-that closes after sending. Switch from its **…** menu, which also has
-**Clear After Sending**, **Clear on Close**, and **Reset Composer Size**.
-`Cmd+=` and `Cmd+-` change its font size.
+that closes once the prompt is delivered. If sending fails, it stays open with
+the reason. Switch from its **…** menu, which also has **Clear After Sending**,
+**Clear on Close**, and **Reset Composer Size**. `Cmd+=` and `Cmd+-` change its
+font size.

@@ -8,8 +8,8 @@ use muxy_app_core::{
     settings::{ComposerPosition, ComposerSettings},
 };
 use muxy_ui::runtime::{
-    self, AppContext, Color, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    Render, Subscription, Window, px,
+    self, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
+    Subscription, Window,
 };
 use muxy_ui::{
     panel::{
@@ -34,12 +34,14 @@ pub(crate) enum ComposerEvent {
     Close,
     Menu,
     Enhance,
+    CancelEnhancement,
     AcceptEnhancement { key: DraftId, append: bool },
     DismissEnhancement(DraftId),
     Preferences(ComposerSettings),
 }
 
 const SMALLEST_PANEL: f32 = 120.0;
+const NARROWEST_PANEL: f32 = 172.0;
 const PANEL_HEADER: f32 = 33.0;
 
 pub(crate) struct Composer {
@@ -57,6 +59,7 @@ pub(crate) struct Composer {
     _input_subscription: Subscription,
     pub(crate) workspace_inset: f32,
     pub(crate) context_label: String,
+    pub(crate) target_label: String,
     floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
     preview_height: Option<f32>,
@@ -86,7 +89,7 @@ impl Composer {
             TextInput::new(InputStyle::field(&theme, &metrics), cx)
                 .multiline()
                 .with_text(draft.text.clone())
-                .with_placeholder_key(tr_key!("Type or speak…"))
+                .with_placeholder_key(tr_key!("Write a prompt…"))
                 .with_accessible_label(tr_key!("Composer"))
                 .with_placeholder_font(".SystemUIFont")
                 .with_paste_delegate(move |_, cx| {
@@ -135,6 +138,7 @@ impl Composer {
             _input_subscription: subscription,
             workspace_inset: 0.0,
             context_label: String::new(),
+            target_label: String::new(),
             floating_resize: None,
             floating_dimensions: None,
             size_motion: None,
@@ -169,7 +173,12 @@ impl Composer {
                 f32::from(self.needed_height(true)) / scale + PANEL_HEADER,
             )
         };
-        let minimum = minimum.min(maximum.max(SMALLEST_PANEL));
+        let floor = if placement.position == PanelPosition::Right {
+            NARROWEST_PANEL
+        } else {
+            SMALLEST_PANEL
+        };
+        let minimum = minimum.min(maximum.max(floor));
         let maximum = maximum
             .max(minimum)
             .min(if placement.position == PanelPosition::Right {
@@ -214,7 +223,7 @@ impl Composer {
 
     pub(crate) fn refresh_style(&mut self, cx: &mut Context<Self>) {
         let mut style = InputStyle::field(&self.theme, &self.metrics);
-        style.font_size = px(self.settings.font_size);
+        style.font_size = self.metrics.scaled(self.settings.font_size);
         let family = muxy_ui::font::installed_or_monospace(&self.settings.font_family, cx);
         style.line_height = muxy_ui::font::line_height(
             family.clone(),
@@ -223,10 +232,7 @@ impl Composer {
             cx,
         );
         style.cursor = self.theme.fg;
-        style.placeholder = Color {
-            a: self.theme.fg_muted.a * 0.55,
-            ..self.theme.fg_muted
-        };
+        style.placeholder = muxy_ui::composer::muted_text(&self.theme);
         self.input_style = style;
         self.input.update(cx, |input, cx| {
             input.set_style(style, cx);
