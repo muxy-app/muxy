@@ -1,11 +1,12 @@
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 
 use gpui::{
-    AnyElement, Bounds, Hsla, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
-    ParentElement, Pixels, Size, Styled, canvas, div, fill, point, px, size,
+    AnyElement, Bounds, InteractiveElement, IntoElement, ListOffset, ListState, MouseButton,
+    ParentElement, Pixels, Size, Styled, canvas, div, point, px, size,
 };
 
-use super::{MINIMUM_THUMB_LENGTH, ThumbGeometry};
+use super::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_quad};
+use crate::Style;
 use crate::drag::GrabState;
 
 #[derive(Clone, Debug, Default)]
@@ -42,7 +43,9 @@ impl ListScrollbar {
         state.viewport = Size::default();
     }
 
-    pub fn element(&self, list: &ListState, color: Hsla) -> AnyElement {
+    pub fn element(&self, list: &ListState, style: &Style) -> AnyElement {
+        let [rest, dragged] = [false, true].map(|dragged| thumb_color(&style.theme, dragged));
+        let scale = style.metrics.multiplier();
         let list = list.clone();
         let press_list = list.clone();
         let state = self.state.clone();
@@ -105,7 +108,9 @@ impl ListScrollbar {
                         });
                         scrollbar.refresh(&list);
                         if let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
-                            window.paint_quad(fill(thumb, color).corner_radii(px(3.0)));
+                            let dragging = scrollbar.drag.read(|_| ()).is_some();
+                            let color = if dragging { dragged } else { rest };
+                            window.paint_quad(thumb_quad(thumb, scale, dragging, color));
                         }
                     },
                 )

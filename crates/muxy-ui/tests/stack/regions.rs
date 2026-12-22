@@ -1770,7 +1770,7 @@ fn list_scrollbar_stops_dragging_on_a_new_press_and_on_button_loss(cx: &mut Test
                 .width(px(100.0))
                 .height(Length::FULL),
             )
-            .child(rows.scrollbar(&scrollbar, style.theme.fg_dim))
+            .child(rows.scrollbar(&scrollbar, style))
     });
     let bounds = state.viewport_bounds();
     let top = point(bounds.right() + px(5.0), bounds.top() + px(5.0));

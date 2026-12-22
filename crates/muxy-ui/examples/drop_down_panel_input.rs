@@ -82,6 +82,7 @@ mod probe {
                                 cursor: color,
                                 selection: color,
                                 scrollbar: color,
+                                scrollbar_scale: 1.0,
                                 font_size: px(14.0),
                                 line_height: px(20.0),
                             },

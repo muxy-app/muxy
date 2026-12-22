@@ -417,7 +417,7 @@ impl SettingsView {
                     .child(
                         self.results
                             .state
-                            .scrollbar(&self.scrollbar, self.theme.fg_alpha(0.18)),
+                            .scrollbar(&self.scrollbar, &self.layout_style()),
                     ),
             )
             .into_any_element()

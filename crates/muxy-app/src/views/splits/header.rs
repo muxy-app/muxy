@@ -2,12 +2,13 @@ use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
+use muxy_ui::panel::PaneHeader;
 use muxy_ui::runtime::{
-    AnyElement, App, Color, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Role,
-    SharedString, Window, px,
+    AnyElement, App, Color, Context, FluentBuilder, IntoElement, MouseButton, SharedString, Window,
+    px,
 };
 use muxy_ui::{
-    Align, ClickInfo, Cursor, Justify, Length, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+    Align, ClickInfo, Justify, Length, PressInfo, Radius, Sides, Space, Stack, TextStyle,
 };
 
 use crate::l10n::tr;
@@ -41,11 +42,15 @@ struct Action {
     perform: Perform,
 }
 
-pub(super) fn colors(pane: PaneId, model: &AppModel, cx: &App) -> (Color, Color) {
-    model.terminal(&pane).map_or_else(
+pub(super) fn surface(pane: PaneId, model: &AppModel, cx: &App) -> PaneHeader {
+    let (background, foreground) = model.terminal(&pane).map_or_else(
         || (model.theme.bg, model.theme.fg),
         |terminal| terminal.view.read(cx).header_colors(),
-    )
+    );
+    PaneHeader {
+        background,
+        foreground,
+    }
 }
 
 pub(super) fn header(
@@ -57,7 +62,7 @@ pub(super) fn header(
 ) -> AnyElement {
     let id = pane.id;
     let m = model.metrics;
-    let (background, foreground) = colors(id, model, cx);
+    let surface = surface(id, model, cx);
     let active = model.active_pane() == Some(id);
     let bell = model
         .terminal(&id)
@@ -96,7 +101,7 @@ pub(super) fn header(
         .group_hover(group.clone(), move |style| {
             style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
         })
-        .background(background)
+        .background(surface.background)
         .when(zoomed, |header| {
             header.radius_on(
                 Sides::TOP,
@@ -104,7 +109,7 @@ pub(super) fn header(
             )
         })
         .text_style(TextStyle::EMPHASIS)
-        .text_paint(foreground)
+        .text_paint(surface.foreground)
         .on_press(MouseButton::Left, press_header(id, edges, cx))
         .on_press(MouseButton::Right, open_menu(id, cx))
         .when(edges.carries.is_some(), |header| {
@@ -114,7 +119,7 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(handle(pane, tab, bell, foreground, model, cx))
+        .child(handle(pane, tab, bell, surface, model, cx))
         .child(
             Stack::new(&model.style())
                 .test_selector(move || format!("pane-header-actions-{id}"))
@@ -133,7 +138,7 @@ pub(super) fn header(
                     actions
                         .into_iter()
                         .rev()
-                        .map(|action| button(id, action, foreground, model, cx)),
+                        .map(|action| button(id, action, surface, model, cx)),
                 ),
         )
         .into_any_element()
@@ -189,41 +194,34 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
-    foreground: Color,
+    surface: PaneHeader,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
     let id = pane.id;
     let m = model.metrics;
+    let foreground = surface.foreground;
     let movable = tab.zoomed.is_none();
     let group = SharedString::from(format!("pane-handle-{id}"));
     let size = m.scaled(13.0);
-    let hover = foreground.opacity(0.08);
     let title = title(pane, model, cx);
     let directory = directory(pane, &title, model, cx);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(group.clone())
+    surface
+        .handle(&model.style(), group.clone(), movable)
         .test_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
         .shrink(1.)
         .gap(Space::S3)
         .min_width(Length::ZERO)
         .clip(true)
-        .height(m.control_medium())
         .margin(Sides::LEFT, -m.spacing3())
-        .padding_on(Sides::HORIZONTAL, Space::S3)
-        .radius(Radius::MD)
         .when(movable, |handle| {
-            handle
-                .cursor(CursorStyle::OpenHand)
-                .hover(move |style| style.background(hover))
-                .on_press(
-                    MouseButton::Left,
-                    cx.listener(move |model, event, window, cx| {
-                        model.begin_pane_handle_drag(id, event, window, cx);
-                    }),
-                )
+            handle.on_press(
+                MouseButton::Left,
+                cx.listener(move |model, event, window, cx| {
+                    model.begin_pane_handle_drag(id, event, window, cx);
+                }),
+            )
         })
         .child(
             Stack::new(&model.style())
@@ -427,40 +425,26 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
 fn button(
     id: PaneId,
     action: Action,
-    foreground: Color,
+    surface: PaneHeader,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let tooltip = action.shortcut.map_or_else(
         || action.label.clone(),
         |shortcut| model.tooltip(action.label.clone(), shortcut),
     );
     let name = action.name;
     let perform = action.perform;
-    let hover = foreground.opacity(0.12);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(SharedString::from(format!("pane-{name}-{id}")))
+    let element = SharedString::from(format!("pane-{name}-{id}"));
+    surface
+        .action(&model.style(), element, action.label, action.icon, false)
         .test_selector(move || format!("pane-{name}-{id}"))
-        .role(Role::Button)
-        .label(action.label)
-        .fixed()
-        .justify(Justify::Center)
-        .size(m.control_small())
-        .radius(Radius::SM)
-        .cursor(Cursor::PointingHand)
-        .hover(move |style| style.background(hover))
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .size(Length::CONTROL_SMALL)
         .on_click(cx.listener(move |model, _, window: &mut Window, cx| {
             cx.stop_propagation();
             perform.run(model, id, cx);
             model.focus_active(window, cx);
         }))
-        .child(
-            muxy_ui::Image::icon(&model.style(), action.icon, foreground.opacity(0.55))
-                .size(m.icon_md()),
-        )
         .tooltip(tooltip)
         .into_any_element()
 }

@@ -17,11 +17,24 @@ pub(super) fn probe() -> Support<Failure> {
 pub(super) fn set_data_directory(_directory: &Path) {}
 
 #[derive(Debug)]
+pub(super) enum Spare {}
+
+impl Spare {
+    pub(super) fn new() -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
+    }
+    pub(super) fn ready(&self) -> bool {
+        match *self {}
+    }
+}
+
+#[derive(Debug)]
 pub(super) enum NativeWebview {}
 
 impl NativeWebview {
     pub(super) fn new(
         _window: &Window,
+        _spare: Option<Spare>,
         _source: Source,
         _script: &str,
         _background: Rgba,

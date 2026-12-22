@@ -102,6 +102,18 @@ pub(super) struct Shared {
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug)]
+pub(super) enum Spare {}
+
+impl Spare {
+    pub(super) fn new() -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
+    }
+    pub(super) fn ready(&self) -> bool {
+        match *self {}
+    }
+}
+
+#[derive(Debug)]
 pub(super) struct NativeWebview {
     id: u64,
     events: Events,
@@ -119,6 +131,7 @@ pub(super) struct NativeWebview {
 impl NativeWebview {
     pub(super) fn new(
         window: &Window,
+        _spare: Option<Spare>,
         source: Source,
         script: &str,
         background: Rgba,

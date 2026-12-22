@@ -58,7 +58,7 @@ pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                         .agent_sessions
                         .list
                         .state
-                        .scrollbar(&model.agent_sessions.list.scrollbar, model.theme.fg_dim),
+                        .scrollbar(&model.agent_sessions.list.scrollbar, &model.style()),
                 ),
         )
         .into_any_element()

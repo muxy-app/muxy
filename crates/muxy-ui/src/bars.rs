@@ -1,8 +1,9 @@
 use crate::components::{IconGlyph, h_flex};
-use crate::controls::{ControlSize, DISABLED, IconButton, emphasis, focus_ring, state_surface};
+use crate::controls::{ControlSize, DISABLED, emphasis, focus_ring, state_surface};
 use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::popover::PopoverAnchor;
+use crate::theme::Theme;
 use crate::{
     Align, BorderWidth, ClickInfo, Cursor, Identified, Justify, Length, Measure, Paint, PressInfo,
     Radius, Sides, Space, Stack, Style, TextStyle,
@@ -20,6 +21,7 @@ pub enum BarState {
     Rest,
     Open,
     Current,
+    Disabled,
 }
 
 pub fn bar_button<I: IntoElement>(
@@ -29,13 +31,68 @@ pub fn bar_button<I: IntoElement>(
     state: BarState,
     icon: impl FnOnce(Pixels, Hsla) -> I,
 ) -> Stack<Identified> {
-    let fills = Fills::new(&style.theme);
+    let name = name.into();
+    bar_surface(style, &style.theme, id, name.clone(), state, |theme| {
+        icon(style.metrics.icon_md(), theme.fg)
+    })
+    .margin(Sides::RIGHT, Space::S2)
+    .tooltip(name)
+}
+
+pub(crate) fn bar_surface<I: IntoElement>(
+    style: &Style,
+    theme: &Theme,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    state: BarState,
+    icon: impl FnOnce(&Theme) -> I,
+) -> Stack<Identified> {
+    let group = id.into();
+    let (id, group) = (group.clone(), SharedString::from(group.to_string()));
+    let glyph = div()
+        .flex_none()
+        .opacity(match state {
+            BarState::Rest | BarState::Disabled => theme.fg_muted.a,
+            BarState::Open | BarState::Current => 1.0,
+        })
+        .when(state != BarState::Disabled, |glyph| {
+            glyph.group_hover(group.clone(), |hover| hover.opacity(1.0))
+        })
+        .child(icon(theme));
+    bar_face(style, theme, id, name, state)
+        .group(group)
+        .child(glyph)
+}
+
+pub(crate) fn bar_face(
+    style: &Style,
+    theme: &Theme,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    state: BarState,
+) -> Stack<Identified> {
+    let fills = Fills::new(theme);
+    let size = ControlSize::Small;
     let fill = match state {
-        BarState::Rest => None,
+        BarState::Rest | BarState::Disabled => None,
         BarState::Open => Some(fills.hover),
         BarState::Current => Some(fills.current),
     };
-    IconButton::toolbar_state(style, id, name, fill, icon)
+    let face = h_flex().id(id);
+    let face = if state == BarState::Disabled {
+        face.opacity(DISABLED)
+    } else {
+        state_surface(style, face, size.radius(), fill, fills.hover, fills.pressed)
+    };
+    Stack::from_element(style, face)
+        .role(Role::Button)
+        .label(name)
+        .when(state == BarState::Disabled, |button| button.disabled(true))
+        .relative()
+        .fixed()
+        .justify(Justify::Center)
+        .size(size.height())
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 fn slot(style: &Style) -> Stack {

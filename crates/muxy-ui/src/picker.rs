@@ -3,7 +3,7 @@ use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
 use crate::controls::{self, ControlSize, Style, emphasis, pressed};
 use crate::icon::Icon;
 use crate::popover;
-use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry};
+use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_width};
 use crate::text_input::{self, InputEvent, InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::tr;
@@ -1957,13 +1957,10 @@ impl Picker {
                         .absolute()
                         .right(self.metrics.spacing1())
                         .top(geometry.thumb_origin)
-                        .w(self.metrics.scaled(if dragging { 5.0 } else { 4.0 }))
+                        .w(thumb_width(dragging) * self.metrics.multiplier())
                         .h(geometry.thumb_length)
-                        .rounded(self.metrics.radius_sm())
-                        .bg(self
-                            .theme
-                            .fg_muted
-                            .opacity(if dragging { 0.72 } else { 0.46 })),
+                        .rounded_full()
+                        .bg(thumb_color(&self.theme, dragging)),
                 )
                 .into_any_element(),
         )

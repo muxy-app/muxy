@@ -1,13 +1,17 @@
+use crate::bars::{BarState, bar_face, bar_surface};
 use crate::components::{IconGlyph, h_flex, v_flex};
+use crate::controls::state_surface;
 use crate::drag::{Pointer, capture_drag};
+use crate::fills::{Fills, Strengths};
 use crate::icon::Icon;
-use crate::theme::{Metrics, Theme};
-use crate::tr;
+use crate::popover::edge_color;
+use crate::theme::{Elevation, Metrics, Theme};
+use crate::{Align, Identified, Length, Radius, Sides, Space, Stack, Style, TextStyle, tr};
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, InteractiveElement,
-    IntoElement, MouseButton, MouseDownEvent, ParentElement, Point, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, CursorStyle, ElementId, FocusHandle, FontWeight, Hsla, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, Role,
+    SharedString, Styled, Window, div, px,
 };
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -287,6 +291,7 @@ type PanelActionHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 enum PanelActionContent {
     Icon(Icon),
+    Glyph(AnyElement),
     Element(AnyElement),
 }
 
@@ -341,15 +346,29 @@ impl PanelAction {
         focus_handle: FocusHandle,
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
-        Self {
-            id: id.into(),
-            label: label.into(),
-            shortcut: None,
-            content: PanelActionContent::Icon(icon),
-            focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
-            selected: false,
-        }
+        Self::new(
+            id.into(),
+            label.into(),
+            PanelActionContent::Icon(icon),
+            focus_handle,
+            Rc::new(handler),
+        )
+    }
+
+    pub fn glyph(
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        glyph: impl IntoElement,
+        focus_handle: FocusHandle,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+    ) -> Self {
+        Self::new(
+            id.into(),
+            label.into(),
+            PanelActionContent::Glyph(glyph.into_any_element()),
+            focus_handle,
+            Rc::new(handler),
+        )
     }
 
     pub fn element(
@@ -359,13 +378,29 @@ impl PanelAction {
         focus_handle: FocusHandle,
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
+        Self::new(
+            id.into(),
+            label.into(),
+            PanelActionContent::Element(element.into_any_element()),
+            focus_handle,
+            Rc::new(handler),
+        )
+    }
+
+    fn new(
+        id: ElementId,
+        label: SharedString,
+        content: PanelActionContent,
+        focus_handle: FocusHandle,
+        handler: PanelActionHandler,
+    ) -> Self {
         Self {
-            id: id.into(),
-            label: label.into(),
+            id,
+            label,
             shortcut: None,
-            content: PanelActionContent::Element(element.into_any_element()),
+            content,
             focus_handle: focus_handle.tab_stop(true),
-            handler: Rc::new(handler),
+            handler,
             selected: false,
         }
     }
@@ -431,7 +466,7 @@ impl PanelChrome {
         self
     }
 
-    pub fn cover_tooltips(mut self, cover: impl Fn(gpui::Bounds<gpui::Pixels>) + 'static) -> Self {
+    pub fn cover_tooltips(mut self, cover: impl Fn(gpui::Bounds<Pixels>) + 'static) -> Self {
         self.tooltip_cover = Some(Rc::new(cover));
         self
     }
@@ -458,8 +493,16 @@ impl PanelChrome {
 }
 
 impl RenderOnce for PanelChrome {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let cover = self.tooltip_cover.clone();
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+        let style = Style::new(self.theme.clone(), self.metrics);
+        let actions = self
+            .trailing_actions
+            .into_iter()
+            .chain(self.move_action)
+            .chain(self.mode_action)
+            .chain(self.detach_action)
+            .chain(self.close_action)
+            .map(|action| panel_action(action, &style, self.tooltip_cover.as_ref()));
         let mut title = h_flex()
             .flex_row()
             .gap(self.metrics.spacing2())
@@ -488,30 +531,14 @@ impl RenderOnce for PanelChrome {
             .border_color(self.theme.border)
             .track_focus(&self.focus_handle)
             .child(title)
-            .children(self.trailing_actions.into_iter().map(|action| {
-                panel_action(action, &self.theme, self.metrics, cover.as_ref(), window)
-            }))
-            .children(self.move_action.map(|action| {
-                panel_action(action, &self.theme, self.metrics, cover.as_ref(), window)
-            }))
-            .children(self.mode_action.map(|action| {
-                panel_action(action, &self.theme, self.metrics, cover.as_ref(), window)
-            }))
-            .children(self.detach_action.map(|action| {
-                panel_action(action, &self.theme, self.metrics, cover.as_ref(), window)
-            }))
-            .children(self.close_action.map(|action| {
-                panel_action(action, &self.theme, self.metrics, cover.as_ref(), window)
-            }))
+            .children(actions)
     }
 }
 
 fn panel_action(
     action: PanelAction,
-    theme: &Theme,
-    metrics: Metrics,
+    style: &Style,
     cover: Option<&crate::components::TooltipCover>,
-    window: &Window,
 ) -> AnyElement {
     let PanelAction {
         id,
@@ -522,70 +549,123 @@ fn panel_action(
         handler,
         selected,
     } = action;
+    let theme = &style.theme;
     let selector = SharedString::from(id.to_string());
-    let accessibility_id = selector.clone();
-    let group = SharedString::from(format!("panel-action-{id}"));
-    let color = if selected {
-        theme.accent
-    } else {
-        theme.fg_muted
-    };
-    let glyph = match content {
-        PanelActionContent::Icon(icon) => IconGlyph::new(icon, metrics.font_emphasis(), color)
-            .when(!selected, |glyph| {
-                glyph.hover_in_group(group.clone(), theme.fg)
-            })
-            .into_any_element(),
-        PanelActionContent::Element(element) => element,
-    };
     let tooltip = shortcut.map_or_else(
         || label.clone(),
         |key| crate::shortcuts::with_key(&label, &key),
     );
-    let click_handler = handler.clone();
-    let key_handler = handler;
-    let focus_for_mouse = focus_handle.clone();
-    let focused = focus_handle.is_focused(window);
-    h_flex()
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(accessibility_id)
-        .aria_label(label.clone())
-        .when(selected, |button| button.aria_selected(true))
-        .group(group)
-        .debug_selector(move || selector.to_string())
-        .flex_none()
-        .justify_center()
-        .size(metrics.control_medium())
-        .rounded(metrics.radius_xl())
-        .cursor_pointer()
+    let state = if selected {
+        BarState::Current
+    } else {
+        BarState::Rest
+    };
+    let button = match content {
+        PanelActionContent::Icon(icon) => bar_surface(style, theme, id, label, state, |theme| {
+            IconGlyph::new(icon, style.metrics.font_emphasis(), theme.fg)
+        }),
+        PanelActionContent::Glyph(glyph) => bar_surface(style, theme, id, label, state, |_| glyph),
+        PanelActionContent::Element(element) => {
+            bar_face(style, theme, id, label, state).child(element)
+        }
+    };
+    button
+        .accessibility_id(selector.clone())
+        .test_selector(move || selector.to_string())
+        .when(selected, |button| button.selected(true))
         .track_focus(&focus_handle)
-        .text_size(metrics.font_emphasis())
-        .text_color(color)
-        .when(!selected, |button| {
-            button.hover(|style| style.text_color(theme.fg))
-        })
-        .when(focused, |style| style.bg(theme.accent_soft))
-        .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-            window.focus(&focus_for_mouse, cx);
-            cx.stop_propagation();
-        })
-        .on_click(move |_, window, cx| click_handler(window, cx))
-        .key_context(crate::components::BUTTON_CONTEXT)
-        .on_action(move |_: &crate::components::ActivateButton, window, cx| {
-            key_handler(window, cx);
-            cx.stop_propagation();
-        })
+        .on_press(MouseButton::Left, |_, window, _| window.prevent_default())
+        .on_activate(move |_, window, cx| handler(window, cx))
         .map(|button| match cover {
-            Some(cover) => button.tooltip(crate::components::covering_tooltip(
+            Some(cover) => button.tooltip_view(crate::components::covering_tooltip(
                 tooltip,
                 theme,
                 cover.clone(),
             )),
-            None => button.tooltip(crate::components::tooltip(tooltip, theme)),
+            None => button.tooltip(tooltip),
         })
-        .child(glyph)
         .into_any_element()
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PaneHeader {
+    pub background: Hsla,
+    pub foreground: Hsla,
+}
+
+impl PaneHeader {
+    fn theme(self, theme: &Theme) -> Theme {
+        Theme {
+            bg: self.background,
+            fg: self.foreground,
+            fg_muted: self.foreground.opacity(theme.fg_muted.a),
+            ..theme.clone()
+        }
+    }
+
+    pub fn action(
+        self,
+        style: &Style,
+        id: impl Into<ElementId>,
+        name: impl Into<SharedString>,
+        icon: Icon,
+        selected: bool,
+    ) -> Stack<Identified> {
+        let state = if selected {
+            BarState::Current
+        } else {
+            BarState::Rest
+        };
+        bar_surface(style, &self.theme(&style.theme), id, name, state, |theme| {
+            IconGlyph::new(icon, style.metrics.icon_md(), theme.fg)
+        })
+    }
+
+    pub fn handle(
+        self,
+        style: &Style,
+        id: impl Into<ElementId>,
+        movable: bool,
+    ) -> Stack<Identified> {
+        let hover = Fills::new(&self.theme(&style.theme)).hover;
+        Stack::new(style)
+            .align(Align::Center)
+            .id(id)
+            .height(Length::CONTROL_MEDIUM)
+            .padding_on(Sides::HORIZONTAL, Space::S3)
+            .radius(Radius::MD)
+            .when(movable, |handle| {
+                handle
+                    .cursor(CursorStyle::OpenHand)
+                    .hover(|handle| handle.background(hover))
+            })
+    }
+
+    pub fn shortcut(
+        self,
+        style: &Style,
+        id: impl Into<ElementId>,
+        key: impl Into<SharedString>,
+    ) -> Stack<Identified> {
+        let theme = self.theme(&style.theme);
+        let fills = Fills::new(&theme);
+        let face = state_surface(
+            style,
+            h_flex().id(id).bg(fills.hover),
+            Radius::SM,
+            None,
+            theme.fg_alpha(Strengths::of(&theme).current),
+            fills.pressed,
+        );
+        Stack::from_element(style, face)
+            .role(Role::Button)
+            .fixed()
+            .height(Length::CONTROL_SMALL)
+            .padding_on(Sides::HORIZONTAL, Space::S4)
+            .text_style(TextStyle::CAPTION.weight(FontWeight::MEDIUM))
+            .text_paint(theme.fg_muted)
+            .child(key.into())
+    }
 }
 
 type PanelResizeHandler = Rc<dyn Fn(f32, &mut Window, &mut App)>;
@@ -674,7 +754,13 @@ impl RenderOnce for PanelFrame {
         let down_resize_state = resize_state.clone();
         let id = SharedString::from(format!("panel-resize-{}", self.placement.id.as_str()));
         let selector = id.clone();
-        let separator = div().absolute().bg(self.theme.border);
+        let floating = self.placement.mode == PanelMode::Floating;
+        let edge = if floating {
+            edge_color(&self.theme)
+        } else {
+            self.theme.border
+        };
+        let separator = div().absolute().bg(edge);
         let resize_handle = div()
             .id(id)
             .debug_selector(move || selector.to_string())
@@ -712,10 +798,11 @@ impl RenderOnce for PanelFrame {
             .cursor(position.resize_cursor())
             .children(self.grip);
         let style = PanelStyle::new(self.theme.clone(), self.metrics);
-        let resize_handle = crate::Stack::<crate::Identified>::from_element(&style, resize_handle)
-            .gesture(move |_, _, window| {
+        let resize_handle = Stack::<Identified>::from_element(&style, resize_handle).gesture(
+            move |_, _, window| {
                 track_resize(window, position, resize_state, self.on_resize);
-            });
+            },
+        );
 
         let frame = v_flex()
             .id(SharedString::from(format!(
@@ -731,7 +818,10 @@ impl RenderOnce for PanelFrame {
             .min_w(px(0.0))
             .min_h(px(0.0))
             .bg(self.theme.bg)
-            .border_color(self.theme.border)
+            .border_color(edge)
+            .when(floating, |frame| {
+                frame.shadow(Elevation::Modal.shadow(self.theme.bg))
+            })
             .child(self.chrome)
             .child(
                 v_flex()

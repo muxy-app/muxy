@@ -865,6 +865,11 @@ impl<S: StackState> Stack<S> {
         self
     }
 
+    pub fn floating_card(mut self) -> Self {
+        self.element = crate::floating::frame(self.element, &self.style.theme, self.style.metrics);
+        self
+    }
+
     pub fn large_shadow(mut self) -> Self {
         self.element = self.element.shadow_lg();
         self
@@ -1138,6 +1143,20 @@ impl Measure {
                 .child(gpui::canvas(report, |_, (), _, _| ()).size_full()),
             options: Options::default(),
         }
+    }
+
+    #[track_caller]
+    pub fn height_changes(
+        style: &Style,
+        known: Option<Pixels>,
+        report: impl FnOnce(Pixels, &mut App) + 'static,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, _, cx| {
+            let height = bounds.size.height;
+            if known.is_none_or(|known| (known - height).abs() > gpui::px(0.5)) {
+                cx.defer(move |cx| report(height, cx));
+            }
+        })
     }
 
     #[track_caller]

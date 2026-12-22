@@ -11,12 +11,16 @@ use muxy_ui::controls::{
     SliderDrag, Switch, TextField, collection,
 };
 use muxy_ui::field::PickerAnchor;
+use muxy_ui::floating;
 use muxy_ui::form::Form;
 use muxy_ui::grouped_list::{self, ActionState, RowState};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
 use muxy_ui::navigation::State;
+use muxy_ui::panel::{
+    PaneHeader, PanelAction, PanelChrome, PanelControl, PanelMode, PanelPosition,
+};
 use muxy_ui::picker::{
     DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerTab,
 };
@@ -32,8 +36,8 @@ use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::toast::{Banner, ToastKind};
 use muxy_ui::webview::{Covers, Grips, SurfaceRegions};
 use muxy_ui::{
-    Align, Direction, Drawing, Grid, Length, Measure, Paint, Scroll, ScrollState, Sides, Space,
-    Spacer, Stack, Style, TextStyle, empty_state, navigation, setup, shortcuts,
+    Align, Direction, Drawing, Grid, Length, Measure, Paint, Scroll, ScrollAxis, ScrollState,
+    Sides, Space, Spacer, Stack, Style, TextStyle, empty_state, navigation, setup, shortcuts,
 };
 use std::cell::Cell;
 use std::io::Write;
@@ -95,6 +99,7 @@ struct Gallery {
     picker: Option<GalleryPicker>,
     return_focus: Option<FocusHandle>,
     dialog: Option<FocusHandle>,
+    panel_focus: [FocusHandle; 4],
     step: usize,
     drag: SliderDrag,
     level: f32,
@@ -184,6 +189,7 @@ impl Gallery {
             picker: None,
             return_focus: None,
             dialog: None,
+            panel_focus: std::array::from_fn(|_| cx.focus_handle()),
             step: 1,
             drag: SliderDrag::default(),
             level: 0.4,
@@ -885,7 +891,9 @@ impl Gallery {
         let glyph = |color| {
             IconGlyph::new(Icon::Terminal, style.metrics.icon_md(), color).into_any_element()
         };
-        let strip = Stack::new(style)
+        let strip = Scroll::new(style, "gallery-tabs")
+            .axis(ScrollAxis::Horizontal)
+            .width(Length::FULL)
             .height(Length::px(32.0))
             .children(tab_states(theme).map(|(name, state)| {
                 let id = format!("gallery-tab-{name}");
@@ -940,6 +948,70 @@ impl Gallery {
                 None,
                 220.0,
             ))
+    }
+
+    fn panels(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let view = cx.weak_entity();
+        let control = |index: usize, control| {
+            let view = view.clone();
+            PanelAction::control(
+                runtime::SharedString::from(format!("gallery-panel-{index}")),
+                control,
+                self.panel_focus[index].clone(),
+                move |_, cx| {
+                    let _ = view.update(cx, |gallery, cx| {
+                        gallery.activations += 1;
+                        cx.notify();
+                    });
+                },
+            )
+        };
+        let chrome = PanelChrome::new(
+            "Panel",
+            None,
+            self.panel_focus[0].clone(),
+            control(1, PanelControl::Move(PanelPosition::Right)),
+            control(2, PanelControl::Mode(PanelMode::Pinned)).selected(true),
+            control(3, PanelControl::Close),
+            style.clone(),
+        );
+        let header = PaneHeader {
+            background: style.theme.bg,
+            foreground: style.theme.fg,
+        };
+        let pane = row(style)
+            .child(header.handle(style, "gallery-pane", true).child("sh"))
+            .children(
+                [
+                    ("gallery-split", "Split right", Icon::Columns),
+                    ("gallery-close", "Close pane", Icon::X),
+                ]
+                .map(|(id, name, icon)| {
+                    header
+                        .action(style, id, name, icon, false)
+                        .size(Length::CONTROL_SMALL)
+                        .tooltip(name)
+                        .on_activate(cx.listener(Self::count))
+                }),
+            )
+            .child(
+                header
+                    .shortcut(style, "gallery-shortcut", "⌃`")
+                    .on_activate(cx.listener(Self::count)),
+            );
+        let card = Stack::new(style)
+            .direction(Direction::Column)
+            .width(Length::scaled(320.0))
+            .height(Length::scaled(120.0))
+            .floating_card()
+            .child(chrome);
+        let pill = floating::minimized(style, "gallery-minimized")
+            .width(Length::scaled(176.0))
+            .height(Length::scaled(32.0))
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .on_activate(cx.listener(Self::count))
+            .child("Minimized terminal");
+        column(style).child(pane).child(card).child(pill)
     }
 
     fn composer(&self, style: &Style, cx: &Context<Self>) -> Stack {
@@ -1600,6 +1672,12 @@ impl Render for Gallery {
                             .child("Tabs and title bars"),
                     )
                     .child(Self::tabs(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Panels"),
+                    )
+                    .child(self.panels(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

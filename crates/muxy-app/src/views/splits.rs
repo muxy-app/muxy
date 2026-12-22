@@ -536,7 +536,11 @@ fn pane_element(
                     .test_selector(move || format!("pane-dim-{id}"))
                     .absolute()
                     .inset(Sides::ALL, Length::ZERO)
-                    .background(header::colors(id, model, cx).0.opacity(UNFOCUSED_DIM)),
+                    .background(
+                        header::surface(id, model, cx)
+                            .background
+                            .opacity(UNFOCUSED_DIM),
+                    ),
             )
         })
         .into_any_element()
