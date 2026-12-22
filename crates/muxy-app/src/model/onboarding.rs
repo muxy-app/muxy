@@ -453,6 +453,7 @@ impl AppModel {
         if !self.extensions_loaded() {
             return;
         }
+        self.mark_enabled_offers_done();
         let registry = &self.extensions.registry;
         let mut queued = false;
         for offer in &mut self.onboarding.offers {
@@ -627,7 +628,19 @@ impl AppModel {
         cx.notify();
     }
 
+    fn mark_enabled_offers_done(&mut self) {
+        let registry = &self.extensions.registry;
+        for offer in &mut self.onboarding.offers {
+            if matches!(offer.state, OfferState::Failed(_))
+                && registry.enabled(offer.name).is_some()
+            {
+                offer.state = OfferState::Done;
+            }
+        }
+    }
+
     fn report_offer_failures(&mut self, cx: &mut Context<Self>) -> bool {
+        self.mark_enabled_offers_done();
         if self.onboarding.tour.is_some() || self.onboarding.pending() {
             return false;
         }
