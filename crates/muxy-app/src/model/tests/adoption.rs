@@ -247,8 +247,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
                 .contains(&session)
         );
         assert!(
-            store::load(&model.path)
-                .expect("saved state")
+            saved_state(model, cx)
                 .dismissed_sessions(ServerId::local())
                 .contains(&session),
             "it survives a restart"

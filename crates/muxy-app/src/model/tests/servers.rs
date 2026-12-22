@@ -124,6 +124,7 @@ fn attach_local_and_remote(
     model.sync_visible(cx);
     for (server, pane) in [(ServerId::local(), local_pane), (remote, remote_pane)] {
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         let attached = Update::Attached {
             pane,
             session,

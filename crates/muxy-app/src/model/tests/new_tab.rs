@@ -236,6 +236,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
             Size { cols: 80, rows: 24 },
             cx,
         );
+        model.finish_saves(cx);
         home
     });
     assert!(requests.try_iter().any(|(_, work)| matches!(
@@ -254,7 +255,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
         assert_eq!(current.tabs.len(), 1);
         assert_eq!(home_project(&model.state).tabs.len(), 1);
         assert_eq!(model.state.projects().len(), 2);
-        assert_eq!(store::load(&model.path).expect("saved state"), model.state);
+        assert_eq!(saved_state(model, cx), model.state);
         assert!(model.overlay.is_none());
         acknowledge_catalog(model, cx);
         model.start_attach(
@@ -262,6 +263,7 @@ fn unmatched_folders_open_home_terminals_or_add_projects_with_secondary_confirma
             Size { cols: 80, rows: 24 },
             cx,
         );
+        model.finish_saves(cx);
         model.state.current_project_id().expect("project")
     });
     assert!(requests.try_iter().any(|(_, work)| matches!(
@@ -391,6 +393,7 @@ fn typed_paths_keep_home_and_persist_each_terminal_directory_before_connecting(
         for (pane, _) in &expected {
             model.start_attach(*pane, Size { cols: 80, rows: 24 }, cx);
         }
+        model.finish_saves(cx);
     });
     let attached: Vec<_> = requests
         .try_iter()
@@ -944,7 +947,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
         assert_eq!(first_project(&model.state).tabs, []);
         assert!(model.overlay.is_none());
         let pane = model.active_pane().expect("remote home pane");
-        let mut saved = store::load(&model.path).expect("saved state");
+        let mut saved = saved_state(model, cx);
         assert_eq!(
             saved
                 .prepare_creation(pane, std::path::Path::new("/wrong"))
@@ -954,6 +957,7 @@ fn remote_paths_use_server_checks_and_only_adding_can_create_projects(cx: &mut T
         let operation = model.state.project_intents(server)[0].operation;
         model.receive_project_mutation(server, operation, Ok(2), cx);
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         home
     });
     assert!(remotes.borrow()[&server].try_iter().any(|(_, work)| matches!(work,
@@ -1193,6 +1197,7 @@ fn a_new_tab_starts_its_shell_before_its_first_layout(cx: &mut TestAppContext) {
     drain_work(&requests);
     view.update(cx, |model, cx| {
         model.new_tab(cx);
+        model.finish_saves(cx);
         let opened = model.state.window().active_pane.expect("new pane");
         let attached: Vec<_> = drain_work(&requests)
             .into_iter()

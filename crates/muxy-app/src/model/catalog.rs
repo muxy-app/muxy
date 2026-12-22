@@ -1,5 +1,3 @@
-use std::convert::Infallible;
-
 use super::{AppModel, ConnectionState, Overlay, Work};
 use crate::l10n::tr;
 use muxy_app_core::browser::api;
@@ -331,7 +329,7 @@ impl AppModel {
                 return false;
             }
         };
-        if !self.finish_save(muxy_app_core::store::save(&self.path, &next), cx) {
+        if !self.save_state_now(next.clone(), cx) {
             return false;
         }
         if let Some(alias) = alias {
@@ -408,13 +406,8 @@ impl AppModel {
         }
         match result {
             Ok(()) => {
-                let _ = self.transact(
-                    |state| {
-                        state.complete_cancellation(server, operation);
-                        Ok::<_, Infallible>(())
-                    },
-                    cx,
-                );
+                self.state.complete_cancellation(server, operation);
+                self.save(cx);
                 self.settle_cleanup(server, cx);
             }
             Err(error) => self.report_cleanup_failure(
@@ -471,13 +464,8 @@ impl AppModel {
         }
         match result {
             Ok(()) => {
-                let _ = self.transact(
-                    |state| {
-                        state.complete_discard(server, session);
-                        Ok::<_, Infallible>(())
-                    },
-                    cx,
-                );
+                self.state.complete_discard(server, session);
+                self.save(cx);
                 self.settle_cleanup(server, cx);
             }
             Err(ClientError::Disconnected) => self.disconnect(server, cx),

@@ -157,6 +157,10 @@ impl AppState {
                 project.server_required = existing.server_required;
                 project.kind = existing.kind;
                 project.parent_id = existing.parent_id;
+                if project.logo_missing() {
+                    project.logo.clone_from(&existing.logo);
+                    project.logo_hash.clone_from(&existing.logo_hash);
+                }
             }
             let mut tabs = BTreeMap::new();
             for tab in &mut project.tabs {

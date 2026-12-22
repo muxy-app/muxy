@@ -733,7 +733,7 @@ impl AppModel {
         let previous = self.state.clone();
         self.state.settle_session_move(server, session);
         let Some(origin) = origin else {
-            if !self.save(cx) {
+            if !self.save_now(cx) {
                 self.state = previous;
             }
             return;
@@ -746,7 +746,7 @@ impl AppModel {
                 .move_pane_to_new_tab(pane, TabPlace::end(origin))
                 .is_ok();
         }
-        if !reverted || !self.save(cx) {
+        if !reverted || !self.save_now(cx) {
             self.state = previous;
         }
         self.refresh_open_contexts(cx);
@@ -836,7 +836,7 @@ impl AppModel {
             return None;
         }
         self.state.record_session_moves(&moves);
-        if !self.save(cx) {
+        if !self.save_now(cx) {
             self.state = previous;
             return None;
         }

@@ -273,7 +273,7 @@ impl AppModel {
             .ensure_home_project(ServerId::local())
             .map_err(|error| error.to_string())?;
         if created {
-            self.save(cx);
+            self.save_now(cx);
             self.replay_projects(cx);
         }
         let opened = self.open_terminal(

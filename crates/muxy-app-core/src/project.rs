@@ -77,6 +77,8 @@ pub struct Project {
     pub icon: Option<String>,
     #[serde(default)]
     pub logo: Option<std::sync::Arc<[u8]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) logo_hash: Option<String>,
     pub color: Color,
     pub server_id: ServerId,
     #[serde(with = "crate::catalog::directory")]
@@ -99,6 +101,8 @@ pub struct RemovedProject {
     pub icon: Option<String>,
     #[serde(default)]
     pub logo: Option<std::sync::Arc<[u8]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) logo_hash: Option<String>,
     pub color: Color,
 }
 
@@ -110,6 +114,7 @@ impl From<&Project> for RemovedProject {
             name: project.name.clone(),
             icon: project.icon.clone(),
             logo: project.logo.clone(),
+            logo_hash: project.logo_hash.clone(),
             color: project.color.clone(),
         }
     }
@@ -144,6 +149,10 @@ impl Project {
 
     pub fn status(&self) -> ProjectStatus {
         self.status
+    }
+
+    pub(crate) fn logo_missing(&self) -> bool {
+        self.logo.is_none() && self.logo_hash.is_some()
     }
 
     pub(crate) fn refresh_status(&mut self) {

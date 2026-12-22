@@ -37,6 +37,7 @@ fn configured_close_detaches_a_whole_split_tab_or_only_the_shortcut_pane(cx: &mu
                 "ctrl-shift-w"
             });
         }
+        cx.run_until_parked();
         view.read_with(cx, |model, _| {
             assert_eq!(first_project(&model.state).tabs.is_empty(), whole_tab);
             if !whole_tab {

@@ -771,3 +771,51 @@ fn automatic_one_x_import_leaves_used_imported_and_staged_profiles_alone() {
         "staged by the user"
     );
 }
+
+#[test]
+fn exports_and_recovery_copies_carry_logos_without_their_files() {
+    let source = profile();
+    let target = profile();
+    let folder = tempfile::tempdir().unwrap();
+    let logo: std::sync::Arc<[u8]> =
+        include_bytes!("../../../muxy-protocol/tests/fixtures/project-logo.png")
+            .as_slice()
+            .into();
+    let mut state = AppState::bootstrap().unwrap();
+    let id = state
+        .add_project(ServerId::local(), folder.path().into())
+        .unwrap();
+    state.set_project_logo(id, Some(logo.clone())).unwrap();
+    let path = |profile: &tempfile::TempDir| profile.path().join("desktop-state.json");
+    let kept = |profile: &tempfile::TempDir| {
+        let state = muxy_app_core::store::load(path(profile)).unwrap();
+        state.project(id).unwrap().logo.clone()
+    };
+    muxy_app_core::store::save(path(&source), &state).unwrap();
+    let saved = muxy_app_core::store::load(path(&source)).unwrap();
+
+    let archive = source.path().join("backup.muxy");
+    export(source.path(), &archive, &saved).unwrap();
+    stage(target.path(), &prepare(target.path(), &archive).unwrap()).unwrap();
+    assert!(apply_pending(target.path()).unwrap().is_none());
+    assert_eq!(kept(&target), Some(logo.clone()));
+
+    stage(source.path(), &prepare(source.path(), &archive).unwrap()).unwrap();
+    assert!(apply_pending(source.path()).unwrap().is_none());
+    let recovery = fs::read_dir(source.path().join("Backups"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    fs::remove_dir_all(source.path().join("project-logos")).unwrap();
+    let raw = fs::read(recovery.join("desktop-state.json")).unwrap();
+    let raw: AppState = serde_json::from_slice(&raw).unwrap();
+    assert_eq!(raw.project(id).unwrap().logo, Some(logo.clone()));
+
+    let last = profile();
+    let import = prepare(last.path(), &recovery.join("recovery.muxy")).unwrap();
+    stage(last.path(), &import).unwrap();
+    assert!(apply_pending(last.path()).unwrap().is_none());
+    assert_eq!(kept(&last), Some(logo));
+}

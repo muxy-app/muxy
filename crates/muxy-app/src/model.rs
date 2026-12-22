@@ -38,6 +38,7 @@ mod reconnect;
 pub(crate) mod remote_files;
 mod remote_servers;
 mod remote_updates;
+mod saves;
 pub(crate) use remote_servers::{
     ConnectionTest, Install, PendingRemote, RemoteIntent, RemoteServer, ServerFields, by_group,
     join_destination, released_version, split_destination,
@@ -68,7 +69,7 @@ use std::rc::Rc;
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
-    WindowBounds, restore, store,
+    WindowBounds, restore,
 };
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
@@ -225,6 +226,7 @@ pub(crate) struct AppModel {
     path: PathBuf,
     terminal_areas: HashMap<Option<muxy_app_core::TabWindowId>, Size>,
     deferred_save: Option<Task<()>>,
+    saves: saves::Saves,
     webview_shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     pub(crate) spinners: crate::views::tab_activity::Spinners,
     pending: HashMap<PaneId, ServerId>,
@@ -658,7 +660,7 @@ impl AppModel {
             crate::ai::terminate_all();
             model.menu_bar.remove();
             model.split_resize.end();
-            model.save(cx);
+            model.save_now(cx);
             model.flush_composer(cx)
         });
         let theme_directory = boot.state_path.with_file_name("themes");
@@ -825,6 +827,7 @@ impl AppModel {
             path: boot.state_path,
             terminal_areas: HashMap::new(),
             deferred_save: None,
+            saves: saves::Saves::default(),
             webview_shortcuts: None,
             spinners: crate::views::tab_activity::Spinners::default(),
             pending: HashMap::new(),
@@ -1312,7 +1315,7 @@ impl AppModel {
             &merged,
         ))?;
         let previous = std::mem::replace(&mut self.state, merged);
-        if let Err(error) = store::save(&self.path, &self.state) {
+        if let Err(error) = self.write_now(self.state.clone(), cx) {
             self.state = previous;
             return Err(error.to_string());
         }
@@ -1885,7 +1888,7 @@ impl AppModel {
                 self.state.queue_discard(server, session);
             }
         }
-        if result.is_err() || !self.save(cx) {
+        if result.is_err() || !self.save_now(cx) {
             self.state = previous;
             return;
         }
@@ -1967,7 +1970,15 @@ impl AppModel {
         if !self.ready(server) || !self.confirmed(server) {
             return;
         }
+        let mut unsaved = false;
         for operation in self.state.pending_cancellations(server).to_vec() {
+            if !self
+                .saves
+                .on_disk(|saved| saved.pending_cancellations(server).contains(&operation))
+            {
+                unsaved = true;
+                continue;
+            }
             let cancelling = self
                 .servers
                 .get_mut(server)
@@ -1981,13 +1992,17 @@ impl AppModel {
         }
         self.sync_references(cx);
         self.state.prepare_closes(server);
-        if !self.state.pending_discards(server).is_empty() && !self.save(cx) {
-            return;
-        }
         for session in self.state.pending_discards(server).to_vec() {
             let Some(operation) = self.state.close_operation(server, session) else {
                 continue;
             };
+            if !self
+                .saves
+                .on_disk(|saved| saved.close_operation(server, session) == Some(operation))
+            {
+                unsaved = true;
+                continue;
+            }
             let discarding = self
                 .servers
                 .get_mut(server)
@@ -1999,24 +2014,26 @@ impl AppModel {
                 break;
             }
         }
+        if unsaved {
+            self.saves.clean_up_later(server);
+            self.save(cx);
+        }
     }
 
     fn discard_created(&mut self, server: ServerId, session: SessionId, cx: &mut Context<Self>) {
         self.state.queue_discard(server, session);
-        if self.save(cx) {
-            self.discard_pending(server, cx);
-        }
+        self.save(cx);
+        self.discard_pending(server, cx);
     }
 
-    fn changed(&mut self, cx: &mut Context<Self>) -> bool {
+    fn changed(&mut self, cx: &mut Context<Self>) {
         self.state.reveal_current_project();
         self.sync_extension_events(cx);
         self.split_resize.end();
         self.record_location();
-        let saved = self.save(cx);
+        self.save(cx);
         self.sync_visible(cx);
         cx.notify();
-        saved
     }
 
     pub(crate) fn save_split_resize(&mut self, cx: &mut Context<Self>) {
@@ -2037,34 +2054,12 @@ impl AppModel {
                 return Err(error);
             }
         };
-        if self.save(cx) {
+        if self.save_now(cx) {
             self.sync_session_names(cx);
             Ok(Some(value))
         } else {
             self.state = previous;
             Ok(None)
-        }
-    }
-
-    fn save(&mut self, cx: &mut Context<Self>) -> bool {
-        self.finish_save(store::save(&self.path, &self.state), cx)
-    }
-
-    fn finish_save(
-        &mut self,
-        result: Result<(), muxy_app_core::AppError>,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        self.deferred_save = None;
-        match result {
-            Ok(()) => true,
-            Err(error) => {
-                self.fail(
-                    tr!("Could not save tabs: %@", error.to_string()).to_string(),
-                    cx,
-                );
-                false
-            }
         }
     }
 
@@ -2580,6 +2575,17 @@ impl AppModel {
         let project_id = project.id;
         let directory = self.state.prepare_creation(pane, &directory);
         let session = self.state.pane_session(pane).map(|(_, session)| session);
+        if !self
+            .saves
+            .on_disk(|saved| saved.creation_prepared(pane, &directory))
+        {
+            self.save(cx);
+            if session.is_none() {
+                self.saves.attach_later(pane, size);
+                return;
+            }
+        }
+        self.saves.attach_sent(pane);
         let environment = if session.is_none() {
             self.creation_environment(pane, server)
         } else {
@@ -2589,9 +2595,6 @@ impl AppModel {
             .then(|| self.quick_theme())
             .flatten()
             .map(|(_, palette)| palette.terminal_colors());
-        if !self.save(cx) {
-            return;
-        }
         let directory = PathBuf::from(directory);
         if self.pending.insert(pane, server).is_some() {
             return;
@@ -2984,7 +2987,7 @@ impl AppModel {
             Update::EndedAll(result) if local => self.finish_end_all(result, cx),
             Update::Flushed if self.quitting == Quitting::Preserve => {
                 if self.flushed(server, cx) {
-                    if self.save(cx) {
+                    if self.save_now(cx) {
                         cx.quit();
                     } else {
                         self.quitting = Quitting::Idle;
@@ -3055,7 +3058,12 @@ impl AppModel {
             self.refresh_quick_terminal(cx);
         }
         let command = self.state.take_startup_command(pane);
-        let saved = self.save(cx);
+        let saved = if command.is_some() {
+            self.save_now(cx)
+        } else {
+            self.save(cx);
+            false
+        };
         self.sync_references(cx);
         if let Some(command) = command
             && (!saved
@@ -3589,7 +3597,7 @@ impl AppModel {
 
 impl Drop for AppModel {
     fn drop(&mut self) {
-        let _ = store::save(&self.path, &self.state);
+        self.saves.write_last(&self.path, &self.state);
         self.stop_workers();
     }
 }
@@ -3640,6 +3648,7 @@ pub(crate) mod tests {
     mod quick_terminal;
     #[cfg(unix)]
     mod remote_parity;
+    mod saves;
     #[cfg(target_os = "macos")]
     mod screenshots;
     mod servers;
@@ -3663,6 +3672,7 @@ pub(crate) mod tests {
     use std::io;
     use std::time::Duration;
 
+    use muxy_app_core::store;
     use muxy_ui::runtime::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
@@ -3818,7 +3828,7 @@ pub(crate) mod tests {
                 cx,
             );
             assert_eq!(first_project(&model.state).tabs, []);
-            let restored = store::load(&model.path).expect("saved state");
+            let restored = saved_state(model, cx);
             assert_eq!(first_project(&restored).tabs, []);
             assert_eq!(
                 restore::plan(&restored, ServerId::local(), &[]),
@@ -3858,7 +3868,7 @@ pub(crate) mod tests {
                     .try_iter()
                     .any(|(_, work)| matches!(work, Work::Discard(_, _)))
             );
-            store::load(&model.path).expect("persisted close")
+            saved_state(model, cx)
         });
         let (boot, requests) = stub_boot(saved);
         let (view, cx) = launch(boot, cx);
@@ -3895,9 +3905,7 @@ pub(crate) mod tests {
                 cx,
             );
             assert_eq!(
-                store::load(&model.path)
-                    .expect("cleanup acknowledged")
-                    .pending_discards(ServerId::local()),
+                saved_state(model, cx).pending_discards(ServerId::local()),
                 []
             );
         });
@@ -4382,7 +4390,7 @@ pub(crate) mod tests {
             assert!(model.state.pane_tab(pane).is_none());
             assert_eq!(model.active_pane(), Some(renewed));
             assert_eq!(
-                first_project(&store::load(&model.path).expect("saved state")).tabs[0].panes[0].id,
+                first_project(&saved_state(model, cx)).tabs[0].panes[0].id,
                 renewed
             );
             model.receive(
@@ -4695,9 +4703,7 @@ pub(crate) mod tests {
                 vec![live]
             );
             assert_eq!(
-                store::load(&model.path)
-                    .expect("saved state")
-                    .session_references(ServerId::local()),
+                saved_state(model, cx).session_references(ServerId::local()),
                 vec![live]
             );
             model.receive(
@@ -4902,6 +4908,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
+            model.finish_saves(cx);
             assert!(
                 requests
                     .try_iter()

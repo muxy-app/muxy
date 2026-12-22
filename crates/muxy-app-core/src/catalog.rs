@@ -41,6 +41,7 @@ impl Project {
             created_at: Some(std::time::SystemTime::now()),
             icon: None,
             logo: None,
+            logo_hash: None,
             color: crate::Color::default(),
             server_id: server,
             directory: PathBuf::new(),
@@ -60,6 +61,7 @@ impl Project {
         self.name.clone_from(&descriptor.name);
         self.icon.clone_from(&descriptor.icon);
         self.logo.clone_from(&descriptor.logo);
+        self.logo_hash = None;
         self.color = descriptor.color.parse()?;
         self.directory = descriptor.directory.to_path_buf().map_err(|_| {
             AppError::InvalidState(format!(
@@ -226,6 +228,10 @@ impl AppState {
         if let Some(proxy) = proxy {
             self.starting_proxies.insert(pane, proxy);
         }
+    }
+
+    pub fn creation_prepared(&self, pane: PaneId, directory: &ServerPath) -> bool {
+        self.starting_directories.get(&pane) == Some(directory)
     }
 
     pub fn starting_proxy(&self, pane: PaneId) -> Option<bool> {

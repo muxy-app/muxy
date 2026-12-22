@@ -17,6 +17,11 @@ pub(crate) fn launch(
     (model, cx)
 }
 
+pub(in crate::model) fn saved_state(model: &mut AppModel, cx: &mut Context<AppModel>) -> AppState {
+    model.finish_saves(cx);
+    store::load(&model.path).expect("saved state")
+}
+
 pub(in crate::model) fn state_with_project() -> AppState {
     let mut state = AppState::bootstrap().expect("state");
     state

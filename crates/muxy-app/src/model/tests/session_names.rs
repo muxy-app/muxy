@@ -111,7 +111,7 @@ fn renaming_a_tab_names_its_sessions_and_clears_only_what_the_server_took(cx: &m
         );
         assert!(model.edit_tab(|state| state.set_tab_title(tab, None), cx));
         assert_eq!(named(&requests), [], "nothing is sent while disconnected");
-        let saved = store::load(&model.path).expect("saved state");
+        let saved = saved_state(model, cx);
         assert_eq!(
             saved.given_session_names(ServerId::local()),
             BTreeMap::from([(renamed, "API server".to_owned())]),

@@ -16,6 +16,12 @@ pub(crate) struct SetAsideView {
     workspaces: Vec<(WorkspaceId, ProjectId)>,
 }
 
+impl SetAsideView {
+    pub(crate) fn projects_mut(&mut self) -> std::slice::IterMut<'_, Project> {
+        self.projects.iter_mut()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum LocalCatalog {
     Applied,
