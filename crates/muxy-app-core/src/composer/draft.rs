@@ -786,8 +786,13 @@ mod tests {
     fn clearing_a_sent_selection_keeps_the_unsent_text_files_and_images() {
         let profile = tempfile::tempdir().unwrap();
         let mut store = ComposerStore::load_from(profile.path());
+        let notes = profile
+            .path()
+            .join("notes.md")
+            .to_string_lossy()
+            .into_owned();
         store
-            .edit_content(id(), "keep  ".into(), vec!["/tmp/notes.md".into()])
+            .edit_content(id(), "keep  ".into(), vec![notes.clone()])
             .unwrap();
         store.attach_image(id(), &png(), 0).unwrap();
         let (_, revision) = store.attach_image(id(), &png(), 15).unwrap();
@@ -807,7 +812,7 @@ mod tests {
         );
         let kept = store.draft(&id()).unwrap();
         assert_eq!(kept.text, "[Image 1]keep  ");
-        assert_eq!(kept.file_attachments, ["/tmp/notes.md"]);
+        assert_eq!(kept.file_attachments, [notes]);
         assert_eq!(
             kept.image_attachments
                 .iter()
