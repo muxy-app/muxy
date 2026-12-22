@@ -20,7 +20,7 @@
 - Extensions
 - Mobile companion apps (iOS & Android)
 - AI coding agent integrations
-- 41 themes tuned for readable contrast
+- 82 themes tuned for readable contrast
 - TUI
 
 ## Install
