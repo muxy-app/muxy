@@ -55,15 +55,18 @@ pub enum PickerFooterStyle {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PickerLayout {
+    dense: bool,
     inline_tabs: bool,
-    header_height: f32,
+    search_height: f32,
+    search_gap: f32,
+    search_radius: f32,
     row_height: f32,
     section_height: f32,
     tab_height: f32,
+    swatch_size: f32,
     row_radius: f32,
-    horizontal_inset: f32,
-    outer_item_inset: f32,
-    item_inset: f32,
+    row_inset: f32,
+    row_margin: f32,
     item_gap: f32,
     list_vertical_inset: f32,
     status_height: f32,
@@ -75,54 +78,90 @@ struct PickerLayout {
 
 impl PickerLayout {
     fn resolve(presentation: PickerPresentation, compact: bool) -> Self {
+        let popover = presentation == PickerPresentation::Popover;
         let mut layout = Self {
-            inline_tabs: presentation == PickerPresentation::Popover,
-            header_height: 32.0,
-            row_height: 32.0,
+            dense: popover || compact,
+            inline_tabs: popover,
+            search_height: 30.0,
+            search_gap: 6.0,
+            search_radius: 8.0,
+            row_height: 28.0,
             section_height: 22.0,
             tab_height: 24.0,
-            row_radius: 4.0,
-            horizontal_inset: 8.0,
-            outer_item_inset: 4.0,
-            item_inset: 4.0,
-            item_gap: 6.0,
+            swatch_size: 16.0,
+            row_radius: 6.0,
+            row_inset: 8.0,
+            row_margin: 4.0,
+            item_gap: 8.0,
             list_vertical_inset: 4.0,
             status_height: 48.0,
-            shell_padding: if presentation == PickerPresentation::Popover {
-                popover::PADDING
-            } else {
-                0.0
-            },
-            shell_gap: if presentation == PickerPresentation::Popover {
-                popover::ROW_GAP
-            } else {
-                0.0
-            },
+            shell_padding: 0.0,
+            shell_gap: 0.0,
             row_gap: 0.0,
             footer_height: 37.0,
         };
-        if presentation == PickerPresentation::Popover {
-            layout.item_inset = popover::ROW_PADDING;
-            layout.horizontal_inset = popover::ROW_PADDING;
-            layout.outer_item_inset = 0.0;
+        if layout.dense {
+            layout.search_height = 28.0;
+            layout.search_radius = 6.0;
+            layout.row_height = popover::ROW_HEIGHT;
+            layout.section_height = 20.0;
+            layout.swatch_size = 12.0;
+            layout.row_radius = 4.0;
+            layout.item_gap = 6.0;
+            layout.status_height = 40.0;
+        }
+        if popover {
+            layout.tab_height = 20.0;
+            layout.row_inset = popover::ROW_PADDING;
+            layout.row_margin = 0.0;
+            layout.search_gap = 5.0;
             layout.list_vertical_inset = 0.0;
+            layout.shell_padding = popover::PADDING;
+            layout.shell_gap = popover::ROW_GAP;
             layout.row_gap = popover::ROW_GAP;
             layout.footer_height = popover::ROW_HEIGHT + 5.0;
-        }
-        if compact {
-            layout.header_height = 28.0;
-            layout.row_height = 24.0;
-            layout.section_height = 20.0;
-            layout.status_height = 40.0;
         }
         layout
     }
 
-    fn row_height(self, row: &PickerRow) -> f32 {
-        if self.inline_tabs && row.detail.is_none() && row.swatches.is_empty() {
-            popover::ROW_HEIGHT
+    fn content_inset(self) -> f32 {
+        self.row_margin + self.row_inset
+    }
+
+    fn search_extent(self) -> f32 {
+        self.row_margin + self.search_height + self.search_gap
+    }
+
+    fn search_style(self, theme: &Rc<Theme>, metrics: Metrics) -> InputStyle {
+        let size = if self.dense {
+            ControlSize::Small
         } else {
-            self.row_height
+            ControlSize::Medium
+        };
+        size.input_style(&Style::new(theme.clone(), metrics))
+    }
+
+    fn title_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_emphasis()
+        } else {
+            metrics.font_headline()
+        }
+    }
+
+    fn detail_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_body()
+        } else {
+            metrics.font_emphasis()
+        }
+    }
+
+    fn section_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_footnote()
+        } else {
+            metrics.font_body()
         }
     }
 
@@ -133,7 +172,7 @@ impl PickerLayout {
     fn item_height(self, item: &PickerItem) -> f32 {
         match item {
             PickerItem::Section(_) => self.section_height,
-            PickerItem::Row(row) => self.row_height(row),
+            PickerItem::Row(_) => self.row_height,
         }
     }
 }
@@ -150,7 +189,7 @@ fn content_height(
     has_footer: bool,
 ) -> f32 {
     let tabs = if tab_count > 1 && !layout.inline_tabs {
-        layout.tab_height + 12.0
+        layout.tab_height + 8.0
     } else {
         0.0
     };
@@ -171,7 +210,7 @@ fn content_height(
     };
     let gaps = 1 + usize::from(tabs > 0.0) + usize::from(has_footer);
     let border = 2.0;
-    tabs + layout.header_height
+    tabs + layout.search_extent()
         + body
         + footer
         + border
@@ -745,15 +784,6 @@ impl Focusable for Picker {
 }
 
 impl Picker {
-    fn query_style(config: &PickerConfig, theme: &Theme, metrics: Metrics) -> InputStyle {
-        let mut style = InputStyle::field(theme, &metrics);
-        if config.presentation == PickerPresentation::Modal && !config.compact {
-            style.font_size = metrics.font_headline();
-        }
-        style.selection = theme.accent.opacity(0.23);
-        style
-    }
-
     pub fn new(
         config: PickerConfig,
         theme: Rc<Theme>,
@@ -761,7 +791,8 @@ impl Picker {
         cx: &mut Context<Self>,
     ) -> Self {
         assert!(!config.tabs.is_empty());
-        let style = Self::query_style(&config, &theme, metrics);
+        let layout = PickerLayout::resolve(config.presentation, config.compact);
+        let style = layout.search_style(&theme, metrics);
         let input = cx.new(|cx| {
             TextInput::new(style, cx)
                 .with_key_context(text_input::BARE_CONTEXT)
@@ -783,13 +814,12 @@ impl Picker {
             },
         );
         let state = PickerState::new(config.tabs.iter().map(|tab| tab.id.clone()));
-        let row_height = PickerLayout::resolve(config.presentation, config.compact).row_height;
         Self {
             config,
             state,
             input,
             focus_handle: cx.focus_handle(),
-            scroll: ListState::new(0, ListAlignment::Top, metrics.scaled(row_height)),
+            scroll: ListState::new(0, ListAlignment::Top, metrics.scaled(layout.row_height)),
             theme,
             metrics,
             focused: false,
@@ -916,7 +946,8 @@ impl Picker {
     }
 
     pub fn set_appearance(&mut self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
-        let style = Self::query_style(&self.config, &theme, metrics);
+        let style = PickerLayout::resolve(self.config.presentation, self.config.compact)
+            .search_style(&theme, metrics);
         self.theme = theme;
         self.metrics = metrics;
         self.input
@@ -1089,7 +1120,7 @@ impl Picker {
                 .min((f32::from(viewport.width) - metrics.viewport_margin * 2.0).max(0.0));
         }
         if self.config.compact {
-            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(260.0)));
+            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(268.0)));
         }
         geometry.height = self
             .fitted_height(layout, self.state.items())
@@ -1175,28 +1206,21 @@ impl Picker {
         clippy::too_many_lines,
         reason = "The declarative row tree keeps its layout and event handlers together."
     )]
-    fn render_item(
-        &mut self,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(item) = self.state.items().get(index).cloned() else {
             return div().into_any_element();
         };
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let metrics = Metrics::of_window(window);
+        let metrics = self.metrics;
         match item {
             PickerItem::Section(label) => popover::header(&self.theme, metrics)
                 .items_end()
-                .px(metrics.scaled(layout.horizontal_inset + layout.outer_item_inset))
+                .px(metrics.scaled(layout.content_inset()))
                 .pb(metrics.spacing1())
+                .text_size(layout.section_size(metrics))
                 .w_full()
                 .h(self.metrics.scaled(layout.section_height))
                 .truncate()
-                .when(!layout.inline_tabs, |section| {
-                    section.text_size(metrics.font_body())
-                })
                 .child(crate::accessibility::label(
                     SharedString::from(format!("picker-section-{index}")),
                     label,
@@ -1204,23 +1228,16 @@ impl Picker {
                 .into_any_element(),
             PickerItem::Row(row) => {
                 let highlighted = self.state.selected_row_id() == Some(row.id.as_ref());
-                let row_height = layout.row_height(&row);
-                let modal = self.config.presentation == PickerPresentation::Modal;
-                let dense = !modal || self.config.compact;
                 let saved = row.selected || row.current;
                 let marked = saved && row.selection_style == PickerSelectionStyle::Highlight;
-                let row_inset = metrics.scaled(if modal {
-                    layout.horizontal_inset
-                } else {
-                    layout.item_inset
-                });
+                let row_inset = metrics.scaled(layout.row_inset);
                 let surface = popover::surface_color(&self.theme);
                 let mut fill = surface;
                 if marked {
                     fill = fill.blend(self.theme.accent_soft);
                 }
                 if highlighted {
-                    fill = fill.blend(self.theme.fg_alpha(if dense { 0.09 } else { 0.12 }));
+                    fill = fill.blend(self.theme.fg_alpha(if layout.dense { 0.09 } else { 0.12 }));
                 }
                 let accent = emphasis(&self.theme, self.theme.accent, fill);
                 let secondary = self.theme.fg_alpha(0.75);
@@ -1232,16 +1249,8 @@ impl Picker {
                 let content =
                     popover::menu_row(&self.theme, metrics, element_id, !row.disabled, false)
                         .px(row_inset)
-                        .gap(if dense {
-                            metrics.scaled(layout.item_gap)
-                        } else {
-                            metrics.spacing4()
-                        })
-                        .rounded(if dense {
-                            metrics.scaled(layout.row_radius)
-                        } else {
-                            metrics.radius_md()
-                        })
+                        .gap(metrics.scaled(layout.item_gap))
+                        .rounded(metrics.scaled(layout.row_radius))
                         .when(marked || highlighted, |row| row.bg(fill))
                         .when(!row.disabled, |row| {
                             row.active(|active| active.bg(fill.blend(pressed(&self.theme))))
@@ -1275,7 +1284,7 @@ impl Picker {
                     .group(group.clone())
                     .relative()
                     .w_full()
-                    .h(self.metrics.scaled(row_height))
+                    .h(self.metrics.scaled(layout.row_height))
                     .when(!row.disabled, |element| {
                         element
                             .on_hover(cx.listener(move |popover, hovered: &bool, _, cx| {
@@ -1338,11 +1347,7 @@ impl Picker {
                                 .min_w(px(0.0))
                                 .when(row.detail.is_some(), |element| element.max_w(relative(0.6)))
                                 .truncate()
-                                .text_size(if dense {
-                                    metrics.font_emphasis()
-                                } else {
-                                    metrics.font_headline()
-                                })
+                                .text_size(layout.title_size(metrics))
                                 .font_weight(if saved {
                                     FontWeight::MEDIUM
                                 } else {
@@ -1360,11 +1365,7 @@ impl Picker {
                                     .min_w(px(0.0))
                                     .flex_1()
                                     .truncate()
-                                    .text_size(if dense {
-                                        metrics.font_body()
-                                    } else {
-                                        metrics.font_emphasis()
-                                    })
+                                    .text_size(layout.detail_size(metrics))
                                     .text_color(secondary)
                                     .child(detail),
                             )
@@ -1372,7 +1373,7 @@ impl Picker {
                 );
                 let swatches = row.swatches;
                 if !swatches.is_empty() {
-                    let diameter = metrics.scaled(if self.config.compact { 12.0 } else { 20.0 });
+                    let diameter = metrics.scaled(layout.swatch_size);
                     let step = diameter / 2.0;
                     let width = swatches
                         .iter()
@@ -1406,7 +1407,7 @@ impl Picker {
                             .flex_none()
                             .max_w(relative(0.4))
                             .truncate()
-                            .text_size(metrics.font_body())
+                            .text_size(layout.detail_size(metrics))
                             .text_color(secondary)
                             .child(trailing),
                     );
@@ -1479,7 +1480,7 @@ impl Picker {
                             secondary
                         };
                         let icon_only = action.icon.is_some();
-                        let size = if dense {
+                        let size = if layout.dense {
                             ControlSize::ExtraSmall
                         } else {
                             ControlSize::Small
@@ -1520,7 +1521,7 @@ impl Picker {
                                 })
                                 .when(!icon_only, |element| {
                                     element
-                                        .text_size(metrics.font_body())
+                                        .text_size(layout.detail_size(metrics))
                                         .font_weight(FontWeight::MEDIUM)
                                         .text_color(color)
                                         .child(action.label.clone())
@@ -1531,8 +1532,8 @@ impl Picker {
                 }
                 div()
                     .w_full()
-                    .h(self.metrics.scaled(row_height))
-                    .px(self.metrics.scaled(layout.outer_item_inset))
+                    .h(self.metrics.scaled(layout.row_height))
+                    .px(self.metrics.scaled(layout.row_margin))
                     .child(content)
                     .into_any_element()
             }
@@ -1568,11 +1569,7 @@ impl Picker {
                     .h(self.metrics.scaled(layout.tab_height))
                     .rounded(self.metrics.radius_sm())
                     .cursor_pointer()
-                    .text_size(if inline {
-                        self.metrics.font_emphasis()
-                    } else {
-                        self.metrics.font_headline()
-                    })
+                    .text_size(layout.detail_size(self.metrics))
                     .text_color(if selected {
                         self.theme.fg
                     } else {
@@ -1616,50 +1613,30 @@ impl Picker {
             }))
     }
 
-    fn render_header(
-        &self,
-        layout: PickerLayout,
-        metrics: Metrics,
-        cx: &Context<Self>,
-    ) -> gpui::Div {
+    fn render_header(&self, layout: PickerLayout, cx: &Context<Self>) -> gpui::Div {
+        let metrics = self.metrics;
         let style = Style::new(self.theme.clone(), metrics);
-        let modal = self.config.presentation == PickerPresentation::Modal;
         let tabs = layout.inline_tabs && self.config.tabs.len() > 1;
-        let shell = self.metrics.scaled(layout.shell_padding);
-        let (inset, gap, icon) = if modal {
-            (metrics.spacing6(), metrics.spacing4(), metrics.icon_lg())
-        } else {
-            (
-                shell + metrics.scaled(layout.item_inset),
-                metrics.scaled(layout.item_gap),
-                metrics.icon_md(),
-            )
-        };
         let input = self.input.focus_handle(cx);
-        let mut header = h_flex()
-            .debug_selector(|| "picker-header".into())
-            .flex_none()
-            .h(self.metrics.scaled(layout.header_height))
-            .mt(-shell)
-            .mx(-shell)
-            .mb(shell)
-            .px(inset)
-            .when(tabs, |header| header.pr(shell))
-            .gap(gap)
-            .border_b_1()
-            .border_color(popover::divider_color(&self.theme))
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
-                window.focus(&input, cx);
-                window.prevent_default();
-            });
+        let mut field = h_flex()
+            .h_full()
+            .flex_grow(1.)
+            .min_w(px(0.0))
+            .px(metrics.scaled(layout.row_inset))
+            .gap(metrics.scaled(layout.item_gap))
+            .rounded(metrics.scaled(layout.search_radius))
+            .bg(self.theme.bg)
+            .cursor_text();
         if self.can_navigate_back {
+            let size = metrics.control_small();
             let back = h_flex()
                 .id("picker-back")
                 .debug_selector(|| "picker-back".into())
                 .role(Role::Button)
                 .accessibility_id("picker-back")
                 .aria_label(tr!("Back"))
-                .size(style.length(ControlSize::ExtraSmall.height()))
+                .size(size)
+                .mx((metrics.icon_md() - size) / 2.0)
                 .flex_none()
                 .justify_center()
                 .on_press(cx.listener(|picker, _, window, cx| {
@@ -1670,37 +1647,55 @@ impl Picker {
                     metrics.icon_md(),
                     self.theme.fg,
                 ));
-            header = header.child(controls::ghost_surface(
+            field = field.child(controls::ghost_surface(
                 &style,
                 back,
                 crate::Radius::SM,
                 None,
             ));
         } else {
-            header = header.child(IconGlyph::new(Icon::Search, icon, self.theme.fg_muted));
+            field = field.child(IconGlyph::new(
+                Icon::Search,
+                metrics.icon_md(),
+                self.theme.fg_muted,
+            ));
         }
-        header
-            .when_some(self.scope.as_ref(), |header, scope| {
-                header.child(
+        let field = field
+            .when_some(self.scope.as_ref(), |field, scope| {
+                field.child(
                     h_flex()
                         .flex_none()
                         .max_w(relative(0.45))
-                        .h(style.length(ControlSize::Small.height()))
+                        .h(style.length(ControlSize::ExtraSmall.height()))
                         .px(metrics.spacing3())
                         .rounded(metrics.radius_sm())
                         .bg(self.theme.surface)
-                        .text_size(metrics.font_emphasis())
+                        .text_size(layout.title_size(metrics))
                         .font_weight(FontWeight::MEDIUM)
                         .child(div().min_w(px(0.0)).truncate().child(scope.clone())),
                 )
             })
-            .child(text_input::growing_input(&self.input))
+            .child(text_input::growing_input(&self.input));
+        h_flex()
+            .debug_selector(|| "picker-header".into())
+            .flex_none()
+            .h(metrics.scaled(layout.search_height))
+            .mt(metrics.scaled(layout.row_margin))
+            .mx(metrics.scaled(layout.row_margin))
+            .mb(metrics.scaled(layout.search_gap))
+            .gap(metrics.scaled(layout.item_gap))
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                window.focus(&input, cx);
+                window.prevent_default();
+            })
+            .child(field)
             .when(tabs, |header| {
                 header.child(self.render_tab_strip(layout, cx))
             })
     }
 
-    fn status_message(&self, status: &PickerStatus, metrics: Metrics) -> gpui::Div {
+    fn status_message(&self, layout: PickerLayout, status: &PickerStatus) -> gpui::Div {
+        let metrics = self.metrics;
         let (message, icon) = match status {
             PickerStatus::Ready => (tr!("No matches"), None),
             PickerStatus::Empty(message) => (message.clone(), None),
@@ -1719,10 +1714,10 @@ impl Picker {
         h_flex()
             .flex_grow(1.)
             .min_h(px(0.0))
-            .px(metrics.spacing4())
-            .gap(metrics.spacing3())
-            .text_size(metrics.font_emphasis())
-            .line_height(metrics.line_height_field())
+            .px(metrics.scaled(layout.content_inset()))
+            .gap(metrics.scaled(layout.item_gap))
+            .text_size(layout.title_size(metrics))
+            .line_height(relative(1.4))
             .text_color(color)
             .when_some(icon, |row, icon| {
                 row.child(IconGlyph::new(icon, metrics.icon_md(), color))
@@ -1730,7 +1725,7 @@ impl Picker {
             .child(div().min_w(px(0.)).line_clamp(2).child(message))
     }
 
-    fn render_footer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_footer(&self, layout: PickerLayout, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.config.footer_actions.is_empty() {
             return None;
         }
@@ -1740,7 +1735,7 @@ impl Picker {
                     self.config.presentation == PickerPresentation::Modal,
                     |footer| {
                         footer
-                            .px(self.metrics.spacing4())
+                            .px(self.metrics.scaled(layout.content_inset()))
                             .py(self.metrics.spacing3())
                     },
                 )
@@ -1757,13 +1752,18 @@ impl Picker {
                     self.config
                         .footer_actions
                         .iter()
-                        .map(|action| self.render_footer_action(action, cx)),
+                        .map(|action| self.render_footer_action(layout, action, cx)),
                 )
                 .into_any_element(),
         )
     }
 
-    fn render_footer_action(&self, action: &PickerAction, cx: &mut Context<Self>) -> AnyElement {
+    fn render_footer_action(
+        &self,
+        layout: PickerLayout,
+        action: &PickerAction,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
         let label = if action.icon_only || action.shortcut.is_some() {
@@ -1792,6 +1792,11 @@ impl Picker {
             }),
         )
         .debug_selector(move || id.clone())
+        .text_size(if self.config.footer_style == PickerFooterStyle::Compact {
+            self.metrics.font_body()
+        } else {
+            layout.detail_size(self.metrics)
+        })
         .gap(self.metrics.spacing2())
         .when(
             self.config.footer_style == PickerFooterStyle::Compact && !action.icon_only,
@@ -2040,29 +2045,15 @@ impl Render for Picker {
         if self.config.tabs.len() > 1 && !layout.inline_tabs {
             panel = panel.child(
                 h_flex()
-                    .px(self.metrics.spacing5())
+                    .px(self.metrics.scaled(layout.row_margin))
                     .pt(self.metrics.spacing4())
-                    .pb(self.metrics.spacing2())
                     .child(self.render_tab_strip(layout, cx)),
             );
         }
-        let metrics = Metrics::of_window(window);
-        if self.config.presentation == PickerPresentation::Popover {
-            let size = if self.config.compact {
-                ControlSize::Small
-            } else {
-                ControlSize::Medium
-            };
-            let style = size.input_style(&Style::new(self.theme.clone(), metrics));
-            if self.input.read(cx).style() != style {
-                self.input
-                    .update(cx, |input, cx| input.set_style(style, cx));
-            }
-        }
-        panel = panel.child(self.render_header(layout, metrics, cx));
+        panel = panel.child(self.render_header(layout, cx));
         let list = gpui::list(
             self.scroll.clone(),
-            cx.processor(|popover, index: usize, window, cx| {
+            cx.processor(|popover, index: usize, _, cx| {
                 if popover.config.presentation == PickerPresentation::Popover {
                     let layout =
                         PickerLayout::resolve(popover.config.presentation, popover.config.compact);
@@ -2072,10 +2063,10 @@ impl Render for Picker {
                     div()
                         .w_full()
                         .h(popover.metrics.scaled(height))
-                        .child(popover.render_item(index, window, cx))
+                        .child(popover.render_item(index, cx))
                         .into_any_element()
                 } else {
-                    popover.render_item(index, window, cx)
+                    popover.render_item(index, cx)
                 }
             }),
         )
@@ -2093,9 +2084,9 @@ impl Render for Picker {
             });
         panel = match self.state.status() {
             PickerStatus::Ready if self.state.item_count() > 0 => panel.child(list),
-            status => panel.child(self.status_message(status, metrics)),
+            status => panel.child(self.status_message(layout, status)),
         };
-        if let Some(footer) = self.render_footer(cx) {
+        if let Some(footer) = self.render_footer(layout, cx) {
             panel = panel.child(footer);
         }
         match self.config.presentation {
