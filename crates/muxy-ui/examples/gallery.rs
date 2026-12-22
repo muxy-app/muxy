@@ -1524,6 +1524,11 @@ impl Render for Gallery {
         self.compose.update(cx, |input, cx| {
             input.set_style(ControlSize::Medium.input_style(style), cx);
         });
+        for input in [&self.address, &self.find] {
+            input.update(cx, |input, cx| {
+                input.set_style(find::input_style(&style.theme, &style.metrics), cx);
+            });
+        }
         let content = Scroll::new(style, "gallery")
             .contain_focus(&self.focus)
             .fill()

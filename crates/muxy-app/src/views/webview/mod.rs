@@ -1,6 +1,6 @@
 #[cfg(all(test, target_os = "macos"))]
 mod fixture;
-use muxy_ui::{Length, Radius, Stack, empty_state};
+use muxy_ui::{Length, Paint, Radius, Stack, empty_state};
 
 pub(crate) mod automation;
 mod glyph;
@@ -667,7 +667,8 @@ impl Render for Webview {
                 let message = empty_state::failure(style, title, error, vec![]);
                 empty_state::pane(style, "webview-error", message)
                     .absolute()
-                    .background(background)
+                    .background(Paint::Bg)
+                    .radius(Radius::px(f32::from(corners)))
             }))
             .child(pointer.surface(
                 style,
