@@ -72,6 +72,10 @@ pub(crate) trait OverlayView {
         Dismissal::Close
     }
 
+    fn holds_typed_text(&self, _model: &AppModel, _cx: &App) -> bool {
+        false
+    }
+
     fn on_close(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
 }
 
@@ -213,7 +217,9 @@ impl AppModel {
 
     pub(crate) fn dismiss_overlay(&mut self, cx: &mut Context<Self>) {
         let Some(overlay) = self.overlay.take() else {
-            self.overlay_closed(None, cx);
+            self.project_logo_task = None;
+            self.focus_owner.return_to_pane();
+            cx.notify();
             return;
         };
         let view = overlay.view();
@@ -232,6 +238,17 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn press_outside_overlay(&mut self, cx: &mut Context<Self>) {
+        if self
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.view().holds_typed_text(self, cx))
+        {
+            return;
+        }
+        self.dismiss_overlay(cx);
+    }
+
     pub(crate) fn window_can_move(&self) -> bool {
         if !self.coverage().modal() {
             return true;
@@ -244,18 +261,22 @@ impl AppModel {
     }
 
     pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
-        let returns_to = self.overlay.take().and_then(|overlay| {
-            let view = overlay.view();
-            let returns_to = view.returns_focus_to(self, cx);
-            view.on_close(self, cx);
-            returns_to
-        });
+        let Some(overlay) = self.overlay.take() else {
+            self.project_logo_task = None;
+            self.focus_owner.return_to_pane();
+            cx.notify();
+            return;
+        };
+        let view = overlay.view();
+        let returns_to = view.returns_focus_to(self, cx);
+        view.on_close(self, cx);
         self.overlay_closed(returns_to.as_ref(), cx);
     }
 
     fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>, cx: &mut Context<Self>) {
         self.project_logo_task = None;
-        self.focus_owner.overlay_closed(returns_to);
+        let in_main = self.tab_windows.overlay == crate::model::tab_windows::Surface::Main;
+        self.focus_owner.overlay_closed(returns_to, in_main);
         cx.notify();
     }
 
@@ -313,6 +334,18 @@ pub(crate) fn place(
     }
 }
 
+pub(crate) fn close_button(
+    style: &muxy_ui::Style,
+    id: &'static str,
+    cx: &mut Context<AppModel>,
+) -> Stack<muxy_ui::Identified> {
+    let close = crate::l10n::tr!("Close");
+    muxy_ui::controls::IconButton::new(style, id, close.clone(), muxy_ui::icon::Icon::X)
+        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
+        .test_selector(move || id.into())
+        .tooltip(close)
+}
+
 pub(crate) fn backdrop(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     Stack::block(&model.style())
         .absolute()
@@ -323,14 +356,14 @@ pub(crate) fn backdrop(model: &AppModel, cx: &mut Context<AppModel>) -> AnyEleme
         .on_press(
             MouseButton::Left,
             cx.listener(|model, _, _, cx| {
-                model.dismiss_overlay(cx);
+                model.press_outside_overlay(cx);
                 cx.stop_propagation();
             }),
         )
         .on_press(
             MouseButton::Right,
             cx.listener(|model, _, _, cx| {
-                model.dismiss_overlay(cx);
+                model.press_outside_overlay(cx);
                 cx.stop_propagation();
             }),
         )

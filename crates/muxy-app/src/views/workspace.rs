@@ -401,6 +401,9 @@ impl AppModel {
                 cx.notify();
             }
         }
+        if !overlay {
+            self.focus_owner.note_origin(window, cx);
+        }
         match self.focus_owner.take(overlay) {
             Some(Next::Element(focus)) => focus.focus(window, cx),
             Some(Next::ActivePane) => self.focus_active(window, cx),

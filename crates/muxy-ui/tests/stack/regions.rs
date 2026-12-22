@@ -1909,3 +1909,66 @@ fn profiling_brackets_each_child_phase_and_preserves_view_caching(cx: &mut TestA
     cx.run_until_parked();
     assert!(rendered.get() > initial);
 }
+
+#[gpui::test]
+fn a_control_that_takes_the_keyboard_below_the_fold_scrolls_into_view(cx: &mut TestAppContext) {
+    let cx = show(cx, |style| {
+        Scroll::new(style, "fields")
+            .width(px(120.0))
+            .height(px(80.0))
+            .test_selector(|| "fields".into())
+            .child(Stack::new(style).height(px(300.0)).shrink(0.0))
+            .child(
+                Stack::new(style)
+                    .id("field")
+                    .height(px(20.0))
+                    .shrink(0.0)
+                    .tab_stop(true)
+                    .test_selector(|| "field".into()),
+            )
+    });
+    let region = cx.debug_bounds("fields").expect("region");
+    let hidden = cx.debug_bounds("field").expect("field");
+    assert!(hidden.top() >= region.bottom());
+    cx.update(gpui::Window::focus_next);
+    redraw(cx);
+    redraw(cx);
+    let shown = cx.debug_bounds("field").expect("field");
+    assert!(
+        shown.top() >= region.top() && shown.bottom() <= region.bottom(),
+        "{shown:?} is outside {region:?}"
+    );
+}
+
+#[gpui::test]
+fn a_control_outside_a_scrolled_region_takes_the_keyboard_without_moving_it(
+    cx: &mut TestAppContext,
+) {
+    let state = ScrollState::new();
+    let region = state.clone();
+    let cx = show(cx, move |style| {
+        Stack::new(style)
+            .direction(Direction::Column)
+            .child(
+                Stack::new(style)
+                    .id("search")
+                    .height(px(20.0))
+                    .shrink(0.0)
+                    .tab_stop(true),
+            )
+            .child(
+                Scroll::with_state(style, "list", &region)
+                    .width(px(120.0))
+                    .height(px(80.0))
+                    .child(Stack::new(style).height(px(300.0)).shrink(0.0)),
+            )
+    });
+    state.set_offset(point(px(0.0), px(-120.0)));
+    redraw(cx);
+    let scrolled = state.offset();
+    assert_eq!(scrolled, point(px(0.0), px(-120.0)));
+    cx.update(gpui::Window::focus_next);
+    redraw(cx);
+    redraw(cx);
+    assert_eq!(state.offset(), scrolled);
+}

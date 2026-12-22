@@ -15,6 +15,11 @@ use crate::controls::Style;
 use crate::tr;
 
 mod ask;
+#[allow(
+    unsafe_code,
+    reason = "Escape needs an AppKit key monitor while an alert without a cancel button is open."
+)]
+mod escape;
 mod message;
 #[allow(
     unsafe_code,
@@ -36,6 +41,7 @@ pub struct Confirmation {
     parent: Retained<NSWindow>,
     completed: Rc<Cell<bool>>,
     dismissal: NSModalResponse,
+    _escape: Option<escape::Dismissal>,
 }
 
 impl Drop for Confirmation {
@@ -116,6 +122,7 @@ pub fn consent(
         parent,
         completed,
         dismissal: NSAlertFirstButtonReturn + 2,
+        _escape: None,
     })
 }
 
@@ -245,6 +252,7 @@ fn two_button_alert(
         parent,
         completed,
         dismissal: NSAlertSecondButtonReturn,
+        _escape: None,
     })
 }
 
@@ -401,6 +409,7 @@ pub fn present(
         "critical" => NSAlertStyle::Critical,
         _ => NSAlertStyle::Informational,
     });
+    let mut escapes = false;
     for (index, label) in options.buttons.iter().enumerate() {
         let button = alert.addButtonWithTitle(&NSString::from_str(label));
         let key = if options.default_button.as_ref() == Some(label)
@@ -408,6 +417,7 @@ pub fn present(
         {
             "\r"
         } else if options.cancel_button.as_ref() == Some(label) {
+            escapes = true;
             "\u{1b}"
         } else {
             ""
@@ -456,10 +466,21 @@ pub fn present(
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&handler));
+    let escape = if escapes {
+        None
+    } else {
+        escape::Dismissal::install(
+            alert.window(),
+            parent.clone(),
+            objc2_app_kit::NSModalResponseAbort,
+            main_thread,
+        )
+    };
     Ok(Confirmation {
         alert,
         parent,
         completed,
         dismissal: objc2_app_kit::NSModalResponseAbort,
+        _escape: escape,
     })
 }

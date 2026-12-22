@@ -3,11 +3,13 @@ use muxy_ui::runtime::{self, FocusHandle, WeakFocusHandle, Window};
 #[derive(Default)]
 pub(crate) struct FocusOwner {
     next: Option<Target>,
+    origin: Option<WeakFocusHandle>,
 }
 
 enum Target {
     ActivePane,
     Return(WeakFocusHandle),
+    Origin(WeakFocusHandle),
     Element(WeakFocusHandle),
 }
 
@@ -18,7 +20,7 @@ pub(crate) enum Next {
 
 impl FocusOwner {
     pub(crate) fn request_active_pane(&mut self) {
-        if self.next.is_none() {
+        if matches!(self.next, None | Some(Target::Origin(_))) {
             self.next = Some(Target::ActivePane);
         }
     }
@@ -45,17 +47,31 @@ impl FocusOwner {
         self.next = None;
     }
 
-    pub(crate) fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>) {
-        self.next = Some(match returns_to {
-            Some(focus) => Target::Return(focus.downgrade()),
-            None => Target::ActivePane,
+    pub(crate) fn note_origin(&mut self, window: &Window, cx: &runtime::App) {
+        self.origin = window
+            .last_input_was_keyboard()
+            .then(|| window.focused(cx))
+            .flatten()
+            .map(|focus| focus.downgrade());
+    }
+
+    pub(crate) fn return_to_pane(&mut self) {
+        self.next = Some(Target::ActivePane);
+    }
+
+    pub(crate) fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>, in_main: bool) {
+        let origin = self.origin.as_ref().filter(|_| in_main);
+        self.next = Some(match (returns_to, &self.next, origin) {
+            (Some(focus), ..) => Target::Return(focus.downgrade()),
+            (None, Some(Target::ActivePane), _) | (None, _, None) => Target::ActivePane,
+            (None, _, Some(origin)) => Target::Origin(origin.clone()),
         });
     }
 
     pub(crate) fn forget(&mut self, focus: &FocusHandle) {
         if matches!(
             &self.next,
-            Some(Target::Return(other) | Target::Element(other)) if other == focus
+            Some(Target::Return(other) | Target::Origin(other) | Target::Element(other)) if other == focus
         ) {
             self.next = Some(Target::ActivePane);
         }
@@ -67,7 +83,7 @@ impl FocusOwner {
             self.next = Some(next);
             return None;
         }
-        if let Target::Return(focus) | Target::Element(focus) = next
+        if let Target::Return(focus) | Target::Origin(focus) | Target::Element(focus) = next
             && let Some(focus) = focus.upgrade()
         {
             return Some(Next::Element(focus));

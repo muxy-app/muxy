@@ -8,8 +8,8 @@ use muxy_ui::runtime::{
     point, px,
 };
 use muxy_ui::{
-    Align, BorderWidth, Justify, Length, LiveRegion, Paint, ScrollInfo, Sides, Space, Stack,
-    TextStyle, navigation,
+    Align, BorderWidth, Length, LiveRegion, Paint, ScrollInfo, Sides, Space, Stack, TextStyle,
+    navigation,
 };
 use std::{
     collections::HashMap,
@@ -385,27 +385,78 @@ fn render(
     let m = model.metrics;
     let theme = &model.theme;
     let width = m
-        .scaled(300.0)
+        .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(1.0)));
-    let side = m
-        .scaled(240.0)
-        .min((width - m.spacing8() * 2.0).max(px(1.0)))
-        .min((window.viewport_size().height - m.scaled(180.0)).max(px(1.0)));
+    let side = (width - m.spacing8() * 2.0)
+        .min((window.viewport_size().height - m.scaled(240.0)).max(m.scaled(96.0)))
+        .max(px(1.0));
     let style = &model.style();
     let popover = muxy_ui::popover::Popover::new(style);
+    let surface = muxy_ui::popover::surface_color(theme);
+    let body = popover
+        .modal_body("project-logo-body")
+        .child(popover.modal_title(tr!("Crop Logo")))
+        .child(
+            Stack::new(style)
+                .fixed()
+                .child(crop_surface(cropper, side, model, cx)),
+        )
+        .child(
+            Stack::new(style)
+                .align(Align::Center)
+                .gap(Space::S4)
+                .child(preview(
+                    style,
+                    cropper,
+                    m.icon_xxl(),
+                    m.radius_md(),
+                    surface,
+                    cx,
+                ))
+                .child(
+                    Stack::block(style)
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .text_style(TextStyle::CAPTION)
+                        .text_paint(Paint::FgMuted)
+                        .child(tr!("Drag to reposition, scroll to zoom")),
+                )
+                .child(
+                    muxy_ui::controls::Button::new(style, "settings-button-logo-zoom-out", "−")
+                        .named(&tr!("Zoom Out"))
+                        .enabled(cropper.crop.zoom > 1.0)
+                        .on_activate(cx.listener(|model, _, _, cx| {
+                            model.zoom_project_logo(1.0 / 1.2, cx);
+                        })),
+                )
+                .child(
+                    muxy_ui::controls::Button::new(style, "settings-button-logo-zoom-in", "+")
+                        .named(&tr!("Zoom In"))
+                        .enabled(cropper.crop.zoom < 5.0)
+                        .on_activate(
+                            cx.listener(|model, _, _, cx| model.zoom_project_logo(1.2, cx)),
+                        ),
+                ),
+        )
+        .children(cropper.error.as_ref().map(|error| {
+            Stack::block(style)
+                .id("project-logo-error")
+                .text_paint(Paint::Danger)
+                .label(error.clone())
+                .live_region(LiveRegion::Assertive)
+                .child(error.clone())
+        }));
     popover
         .backdrop(
             popover
-                .modal(
+                .modal_frame(
                     window.viewport_size(),
                     "project-logo-dialog",
                     tr!("Project Logo"),
                     width,
                 )
                 .test_selector(|| "project-logo-cropper".into())
-                .padding_on(Sides::TOP, Space::S6)
-                .gap(Space::S6)
-                .track_focus(&model.overlay_focus)
+                .contain_focus(&model.overlay_focus)
                 .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
                     match event.keystroke.key.as_str() {
                         "escape" => model.dismiss_overlay(cx),
@@ -413,68 +464,7 @@ fn render(
                         _ => {}
                     }
                 }))
-                .child(popover.modal_title(tr!("Crop Logo")))
-                .child(
-                    Stack::new(style)
-                        .fixed()
-                        .justify(Justify::Center)
-                        .child(crop_surface(cropper, side, model, cx)),
-                )
-                .child(
-                    Stack::new(style)
-                        .align(Align::Center)
-                        .gap(Space::S4)
-                        .child(preview(
-                            style,
-                            cropper,
-                            m.icon_xxl(),
-                            m.radius_md(),
-                            theme.raised(),
-                            cx,
-                        ))
-                        .child(
-                            Stack::block(style)
-                                .flexible()
-                                .min_width(Length::ZERO)
-                                .text_style(TextStyle::CAPTION)
-                                .text_paint(Paint::FgMuted)
-                                .child(tr!("Drag to reposition, scroll to zoom")),
-                        )
-                        .child(
-                            muxy_ui::controls::Button::new(
-                                style,
-                                "settings-button-logo-zoom-out",
-                                "−",
-                            )
-                            .named(&tr!("Zoom Out"))
-                            .enabled(cropper.crop.zoom > 1.0)
-                            .on_activate(cx.listener(
-                                |model, _, _, cx| {
-                                    model.zoom_project_logo(1.0 / 1.2, cx);
-                                },
-                            )),
-                        )
-                        .child(
-                            muxy_ui::controls::Button::new(
-                                style,
-                                "settings-button-logo-zoom-in",
-                                "+",
-                            )
-                            .named(&tr!("Zoom In"))
-                            .enabled(cropper.crop.zoom < 5.0)
-                            .on_activate(
-                                cx.listener(|model, _, _, cx| model.zoom_project_logo(1.2, cx)),
-                            ),
-                        ),
-                )
-                .children(cropper.error.as_ref().map(|error| {
-                    Stack::block(style)
-                        .id("project-logo-error")
-                        .text_paint(Paint::Danger)
-                        .label(error.clone())
-                        .live_region(LiveRegion::Assertive)
-                        .child(error.clone())
-                }))
+                .child(body)
                 .child(footer(model, cx)),
         )
         .into_any_element()
@@ -491,48 +481,54 @@ fn crop_surface(
         .style()
         .radius(navigation::mark_radius(&model.style(), side));
     let owner = cx.weak_entity();
-    preview(&model.style(), cropper, side, radius, theme.raised(), cx)
-        .child(
-            Stack::block(&model.style())
-                .absolute()
-                .inset(Sides::ALL, Length::ZERO)
-                .radius(navigation::mark_radius(&model.style(), side))
-                .border_width(Sides::ALL, BorderWidth::Hairline)
-                .border_paint(Paint::Border),
-        )
-        .id("project-logo-crop")
-        .background(Paint::Bg)
-        .cursor(muxy_ui::Cursor::PointingHand)
-        .pan(
-            &cropper.drag,
-            move |cx| {
-                let owner = owner.upgrade()?;
-                let Some(Overlay::ProjectLogo(cropper)) = &owner.read(cx).overlay else {
-                    return None;
-                };
-                Some(cropper.crop.offset)
-            },
-            side,
-            cx.listener(|model, offset: &Point<f32>, _, cx| {
-                if let Some(Overlay::ProjectLogo(cropper)) = &mut model.overlay {
-                    cropper.crop.offset = *offset;
-                    cropper.crop.clamp();
-                    cx.notify();
-                }
-            }),
-        )
-        .on_scroll(cx.listener(|model, event: &ScrollInfo, _, cx| {
-            let delta = f32::from(event.delta.pixel_delta(px(20.0)).y);
-            model.zoom_project_logo((1.0 + delta * 0.01).clamp(0.5, 2.0), cx);
-            cx.stop_propagation();
-        }))
+    preview(
+        &model.style(),
+        cropper,
+        side,
+        radius,
+        muxy_ui::popover::surface_color(theme),
+        cx,
+    )
+    .child(
+        Stack::block(&model.style())
+            .absolute()
+            .inset(Sides::ALL, Length::ZERO)
+            .radius(navigation::mark_radius(&model.style(), side))
+            .border_width(Sides::ALL, BorderWidth::Hairline)
+            .border_paint(Paint::Border),
+    )
+    .id("project-logo-crop")
+    .background(Paint::Bg)
+    .cursor(muxy_ui::Cursor::PointingHand)
+    .pan(
+        &cropper.drag,
+        move |cx| {
+            let owner = owner.upgrade()?;
+            let Some(Overlay::ProjectLogo(cropper)) = &owner.read(cx).overlay else {
+                return None;
+            };
+            Some(cropper.crop.offset)
+        },
+        side,
+        cx.listener(|model, offset: &Point<f32>, _, cx| {
+            if let Some(Overlay::ProjectLogo(cropper)) = &mut model.overlay {
+                cropper.crop.offset = *offset;
+                cropper.crop.clamp();
+                cx.notify();
+            }
+        }),
+    )
+    .on_scroll(cx.listener(|model, event: &ScrollInfo, _, cx| {
+        let delta = f32::from(event.delta.pixel_delta(px(20.0)).y);
+        model.zoom_project_logo((1.0 + delta * 0.01).clamp(0.5, 2.0), cx);
+        cx.stop_propagation();
+    }))
 }
 
 fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let style = &model.style();
     muxy_ui::popover::Popover::new(style)
-        .modal_footer()
-        .justify(Justify::SpaceBetween)
+        .pinned_footer()
         .child(
             muxy_ui::controls::Button::new(style, "settings-button-logo-cancel", &tr!("Cancel"))
                 .kind(muxy_ui::controls::ButtonKind::Ghost)

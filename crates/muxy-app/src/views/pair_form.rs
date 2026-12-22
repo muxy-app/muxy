@@ -128,6 +128,10 @@ impl OverlayView for PairForm {
     fn placement(&self, _: &AppModel) -> Placement {
         Placement::Modal
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(&[&self.link, &self.name, &self.group], cx)
+    }
 }
 
 fn render(
@@ -166,15 +170,16 @@ fn render(
     } else {
         tr!("Pair with Another Computer")
     };
-    let card = form::modal(model, window, "pair-form", heading);
-    form::traversal(card, model, cx)
+    let body = form::body(model, "pair-form", heading.clone())
         .child(Form::new(style).labeled(&tr!("Pairing Link"), text("pair-link", &form.link)))
         .child(Form::new(style).labeled(&tr!("Name"), text("pair-name", &form.name)))
         .child(Form::new(style).labeled(&tr!("Group"), text("pair-group", &form.group)))
-        .child(Form::new(style).message("pair-form-status", status, color, form.error.is_some()))
+        .child(Form::new(style).message("pair-form-status", status, color, form.error.is_some()));
+    form::traversal(form::frame(model, window, "pair-form", heading), model, cx)
+        .child(body)
         .child(
             muxy_ui::popover::Popover::new(style)
-                .modal_footer()
+                .pinned_footer()
                 .child(Spacer::new(style))
                 .child(
                     controls::Button::new(style, "settings-button-pair-cancel", &tr!("Cancel"))

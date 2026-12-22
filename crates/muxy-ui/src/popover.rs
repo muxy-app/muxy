@@ -50,6 +50,11 @@ impl<'a> Popover<'a> {
         Scroll::region(self.style, id.into(), panel, self.state.clone())
     }
 
+    pub fn scroll_body(&self, id: impl Into<ElementId>) -> Scroll {
+        let body = v_flex().flex_shrink(1.0).min_h(px(0.0));
+        Scroll::region(self.style, id.into(), body, self.state.clone()).indicator()
+    }
+
     pub fn modal(
         &self,
         viewport: Size<Pixels>,
@@ -57,16 +62,54 @@ impl<'a> Popover<'a> {
         label: impl Into<gpui::SharedString>,
         width: impl Into<Length>,
     ) -> Scroll {
-        let width = match self.style.length(width) {
-            gpui::Length::Definite(value) => {
-                value.to_pixels(viewport.width.into(), self.style.metrics.rem_size())
-            }
-            gpui::Length::Auto => viewport.width,
-        };
+        let width = self.modal_width(viewport, width);
         let panel = modal_surface(&self.style.theme, self.style.metrics, viewport, width);
         Scroll::region(self.style, id.into(), panel, self.state.clone())
             .role(gpui::Role::Dialog)
             .label(label)
+    }
+
+    pub fn modal_frame(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Stack<crate::Identified> {
+        let width = self.modal_width(viewport, width);
+        Stack::from_element(
+            self.style,
+            frame_surface(&self.style.theme, self.style.metrics, viewport, width),
+        )
+        .id(id)
+        .role(gpui::Role::Dialog)
+        .label(label)
+        .clip(true)
+    }
+
+    pub fn modal_body(&self, id: impl Into<ElementId>) -> Scroll {
+        let metrics = self.style.metrics;
+        let body = v_flex()
+            .flex_shrink(1.0)
+            .min_h(px(0.0))
+            .px(metrics.spacing8())
+            .pt(metrics.scaled(15.0))
+            .pb(metrics.scaled(14.0))
+            .gap(metrics.scaled(14.0));
+        Scroll::region(self.style, id.into(), body, self.state.clone()).indicator()
+    }
+
+    pub fn pinned_footer(&self) -> Stack {
+        Stack::from_element(self.style, dialog_footer(self.style))
+    }
+
+    fn modal_width(&self, viewport: Size<Pixels>, width: impl Into<Length>) -> Pixels {
+        match self.style.length(width) {
+            gpui::Length::Definite(value) => {
+                value.to_pixels(viewport.width.into(), self.style.metrics.rem_size())
+            }
+            gpui::Length::Auto => viewport.width,
+        }
     }
 
     pub fn modal_title(&self, title: impl Into<gpui::SharedString>) -> Stack {
@@ -126,6 +169,21 @@ impl<'a> Popover<'a> {
         Stack::from_element(self.style, header(&self.style.theme, self.style.metrics))
     }
 
+    pub fn title(&self) -> Stack {
+        let Style { theme, metrics } = self.style;
+        let title = h_flex()
+            .flex_none()
+            .justify_between()
+            .min_h(metrics.control_small())
+            .px(metrics.scaled(ROW_PADDING))
+            .pb(metrics.spacing2())
+            .gap(metrics.spacing3())
+            .text_size(metrics.font_emphasis())
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.fg);
+        Stack::from_element(self.style, title)
+    }
+
     pub fn body(&self) -> Stack {
         Stack::new(self.style)
             .direction(crate::Direction::Column)
@@ -144,7 +202,7 @@ impl<'a> Popover<'a> {
     }
 }
 
-pub(crate) fn surface_color(theme: &Theme) -> gpui::Hsla {
+pub fn surface_color(theme: &Theme) -> gpui::Hsla {
     if theme.bg.l >= 0.5 {
         theme.bg.blend(theme.fg_alpha(0.04))
     } else {
@@ -152,7 +210,7 @@ pub(crate) fn surface_color(theme: &Theme) -> gpui::Hsla {
     }
 }
 
-pub(crate) fn edge_color(theme: &Theme) -> gpui::Hsla {
+pub fn edge_color(theme: &Theme) -> gpui::Hsla {
     theme.border_solid().blend(theme.fg_alpha(0.1))
 }
 
@@ -175,7 +233,7 @@ const DIALOG_RADIUS: f32 = 12.0;
 
 pub fn modal_backdrop(theme: &Theme) -> gpui::Hsla {
     gpui::Hsla {
-        a: if theme.bg.l >= 0.5 { 0.26 } else { 0.5 },
+        a: if theme.bg.l >= 0.5 { 0.3 } else { 0.5 },
         ..theme.backdrop
     }
 }
@@ -208,9 +266,21 @@ pub(crate) fn dialog_footer(style: &Style) -> gpui::Div {
         .px(metrics.spacing8())
         .py(metrics.spacing5())
         .border_t_1()
-        .border_color(theme.border)
+        .border_color(divider_color(theme))
         .rounded_b(metrics.scaled(DIALOG_RADIUS))
         .bg(surface_color(theme).blend(theme.backdrop.opacity(0.14)))
+}
+
+fn frame_surface(
+    theme: &Theme,
+    metrics: Metrics,
+    window: Size<Pixels>,
+    width: Pixels,
+) -> gpui::Div {
+    dialog_frame(theme, metrics)
+        .w(width.min((window.width - px(16.0)).max(px(0.0))))
+        .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
 fn modal_surface(
@@ -275,7 +345,7 @@ pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .text_color(theme.fg_alpha(0.75))
 }
 
-pub(crate) fn divider_color(theme: &Theme) -> gpui::Hsla {
+pub fn divider_color(theme: &Theme) -> gpui::Hsla {
     theme.border_solid().blend(theme.hover)
 }
 

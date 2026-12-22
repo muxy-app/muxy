@@ -6,10 +6,11 @@ use muxy_ui::icon::Icon;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
     AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, Role, SharedString, Window,
+    px,
 };
 use muxy_ui::theme::Theme;
 use muxy_ui::{
-    Align, Direction, FontFamily, Identified, Length, Paint, Space, Stack, TextStyle, accessibility,
+    Align, Direction, FontFamily, Length, Paint, Scroll, Space, Stack, TextStyle, accessibility,
 };
 
 use crate::l10n::{tr, tr_key, translate};
@@ -434,7 +435,7 @@ fn header(
                 .child(
                     Stack::block(style)
                         .line_clamp(2)
-                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                        .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
                         .child(accessibility::label("pr-title", title)),
                 )
                 .child(
@@ -461,6 +462,11 @@ fn header(
                 model.refresh_pull_request(project, cx);
             })),
         )
+        .child(crate::views::overlays::close_button(
+            style,
+            "close-pull-request",
+            cx,
+        ))
         .into_any_element()
 }
 
@@ -512,10 +518,10 @@ impl OverlayView for PullRequestPopover {
         &self,
         _: Option<Mark>,
         model: &AppModel,
-        _: &Window,
+        window: &Window,
         cx: &mut Context<AppModel>,
     ) -> AnyElement {
-        render_pr(self, model, cx)
+        render_pr(self, model, window, cx)
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
@@ -531,20 +537,21 @@ impl OverlayView for PullRequestPopover {
     }
 }
 
-fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+fn surface(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> Scroll {
+    let height = window.viewport_size().height - model.metrics.status_bar_height() - px(16.0);
     Popover::new(&model.style())
-        .surface()
-        .id("pull-request-popover")
+        .scroll("pull-request-popover")
+        .max_height(height.max(px(0.0)))
         .role(Role::Group)
         .accessibility_id("pull-request-popover")
         .key_context(muxy_ui::menu::KEY_CONTEXT)
-        .track_focus(&model.overlay_focus)
+        .contain_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &crate::views::menu::DismissMenu, _, cx| {
                 model.dismiss_overlay(cx);
             }),
         )
-        .width(Length::scaled(280.0))
+        .width(Length::scaled(320.0))
 }
 
 #[allow(
@@ -554,6 +561,7 @@ fn surface(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
 fn render_pr(
     popover: &PullRequestPopover,
     model: &AppModel,
+    window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let style = &model.style();
@@ -562,7 +570,7 @@ fn render_pr(
         .and_then(|repo| repo.pull_request.as_ref())
         .filter(|pr| pr.number == popover.number);
     let Some(pr) = pr else {
-        return surface(model, cx)
+        return surface(model, window, cx)
             .label(tr!("Pull Request"))
             .child(Popover::new(style).body().child(accessibility::label(
                 "pr-changed",
@@ -578,9 +586,9 @@ fn render_pr(
     let has_local_changes = repository
         .and_then(|repo| repo.summary.as_ref())
         .is_some_and(|summary| summary.changed > summary.untracked);
-    surface(model, cx)
+    surface(model, window, cx)
         .label(tr!("Pull Request #%lld", pr.number))
-        .padding(Space::S6)
+        .padding(Space::S5)
         .gap(Space::S5)
         .text_style(TextStyle::default().line_height(Length::relative(1.2)))
         .child(header(pr, project, busy, style, cx))

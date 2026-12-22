@@ -127,13 +127,15 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .child(accessibility::label("server-popover-update", note))
         }));
     let panel = Popover::new(&model.style())
-        .scroll("server-popover")
+        .surface()
+        .id("server-popover")
+        .clip(true)
         .role(Role::Dialog)
         .accessibility_id("server-popover")
         .label(tr!("Server"))
         .test_selector(|| "server-popover".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
-        .track_focus(&model.overlay_focus)
+        .contain_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )
@@ -142,20 +144,19 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .max_height((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
         .child(
             Popover::new(&model.style())
-                .header()
-                .justify(Justify::SpaceBetween)
+                .title()
                 .child(tr!("Server"))
-                .child(
-                    controls::Button::new(
-                        &model.style(),
-                        "settings-button-close-server-status",
-                        &tr!("Close"),
-                    )
-                    .size(controls::ControlSize::Small)
-                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
-                ),
+                .child(super::overlays::close_button(
+                    &model.style(),
+                    "close-server-status",
+                    cx,
+                )),
         )
-        .child(content);
+        .child(
+            Popover::new(&model.style())
+                .scroll_body("server-popover-body")
+                .child(content),
+        );
     panel.child(actions(model, cx)).into_any_element()
 }
 

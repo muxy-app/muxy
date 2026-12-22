@@ -1,8 +1,10 @@
 use muxy_ui::controls::ControlSize;
 use muxy_ui::popover::Popover;
-use muxy_ui::runtime::{self, AppContext, Context, Entity, SharedString, Subscription, Window};
+use muxy_ui::runtime::{
+    self, App, AppContext, Context, Entity, SharedString, Subscription, Window,
+};
 use muxy_ui::text_input::{InputEvent, TextInput};
-use muxy_ui::{Length, Scroll};
+use muxy_ui::{Identified, Length, Scroll, Stack};
 
 use crate::model::AppModel;
 
@@ -42,6 +44,10 @@ fn sized_input(
     })
 }
 
+pub(super) fn typed(inputs: &[&Entity<TextInput>], cx: &App) -> bool {
+    inputs.iter().any(|input| input.read(cx).edited())
+}
+
 pub(super) fn bind(
     input: &Entity<TextInput>,
     submit: fn(&mut AppModel, &mut Context<AppModel>),
@@ -62,7 +68,11 @@ pub(super) fn menu_context() -> runtime::KeyContext {
     context
 }
 
-pub(super) fn traversal(element: Scroll, model: &AppModel, cx: &mut Context<AppModel>) -> Scroll {
+pub(super) fn traversal(
+    element: Stack<Identified>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Stack<Identified> {
     element
         .contain_focus(&model.overlay_focus)
         .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
@@ -73,21 +83,21 @@ pub(super) fn traversal(element: Scroll, model: &AppModel, cx: &mut Context<AppM
         }))
 }
 
-pub(super) fn modal(
+pub(super) fn frame(
     model: &AppModel,
     window: &Window,
     id: &'static str,
     title: SharedString,
-) -> Scroll {
+) -> Stack<Identified> {
+    Popover::new(&model.style())
+        .modal_frame(window.viewport_size(), id, title, Length::scaled(460.0))
+        .test_selector(|| id.into())
+}
+
+pub(super) fn body(model: &AppModel, id: &'static str, title: SharedString) -> Scroll {
     let style = &model.style();
     let popover = Popover::new(style);
     popover
-        .modal(
-            window.viewport_size(),
-            id,
-            title.clone(),
-            Length::scaled(460.0),
-        )
-        .test_selector(|| id.into())
+        .modal_body(SharedString::from(format!("{id}-body")))
         .child(popover.modal_title(title))
 }

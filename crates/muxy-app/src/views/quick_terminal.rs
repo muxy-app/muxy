@@ -557,25 +557,29 @@ fn confirmation_dialog(
         .background(muxy_ui::popover::modal_backdrop(&style.theme))
         .child(
             popover
-                .modal(
+                .modal_frame(
                     window.viewport_size(),
                     "quick-terminal-confirmation",
                     title.clone(),
                     Length::scaled(420.0),
                 )
-                .child(popover.modal_title(title))
                 .child(
-                    Stack::block(style)
-                        .text_style(TextStyle::HEADLINE)
-                        .text_paint(Paint::FgMuted)
-                        .child(accessibility::label(
-                            "quick-terminal-confirm-message",
-                            message,
-                        )),
+                    popover
+                        .modal_body("quick-terminal-confirmation-body")
+                        .child(popover.modal_title(title))
+                        .child(
+                            Stack::block(style)
+                                .text_style(TextStyle::HEADLINE)
+                                .text_paint(Paint::FgMuted)
+                                .child(accessibility::label(
+                                    "quick-terminal-confirm-message",
+                                    message,
+                                )),
+                        ),
                 )
                 .child(
                     popover
-                        .modal_footer()
+                        .pinned_footer()
                         .child(
                             muxy_ui::controls::Button::new(
                                 style,

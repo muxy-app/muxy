@@ -432,11 +432,23 @@ impl OverlayView for RemotePopover {
 fn popover(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     list(model, window, cx)
         .key_context(muxy_ui::menu::KEY_CONTEXT)
-        .track_focus(&model.overlay_focus)
+        .contain_focus(&model.overlay_focus)
         .on_action(cx.listener(|model, _: &super::menu::DismissMenu, _, cx| {
             model.dismiss_overlay(cx);
         }))
         .into_any_element()
+}
+
+fn list_title(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let style = &model.style();
+    Popover::new(style)
+        .title()
+        .child(tr!("Servers"))
+        .child(super::overlays::close_button(
+            style,
+            "close-remote-servers",
+            cx,
+        ))
 }
 
 pub(crate) fn list(
@@ -448,7 +460,7 @@ pub(crate) fn list(
     let theme = &model.theme;
     let servers = model.remote_servers();
     let width = m
-        .scaled(300.0)
+        .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let groups = crate::model::by_group(&servers, |server| &server.entry);
     let headed = groups.iter().any(|(group, _)| group.is_some());
@@ -483,7 +495,7 @@ pub(crate) fn list(
         .width(width)
         .max_height((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
         .into_element()
-        .child(Popover::new(&model.style()).header().child(tr!("Servers")))
+        .child(list_title(model, cx))
         .when(servers.is_empty(), |list| {
             list.child(
                 Stack::block(&model.style())
@@ -1175,6 +1187,22 @@ impl OverlayView for ServerForm {
         model.clear_server_probe();
         Dismissal::Close
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(
+            &[
+                &self.name,
+                &self.group,
+                &self.host,
+                &self.command,
+                &self.user,
+                &self.port,
+                &self.identity,
+                &self.password,
+            ],
+            cx,
+        )
+    }
 }
 
 pub(crate) fn render_form(
@@ -1212,39 +1240,43 @@ pub(crate) fn render_form(
     } else {
         tr!("Add Remote Server")
     };
-    let card = form::modal(model, window, "server-form", heading);
-    form::traversal(card, model, cx)
-        .child(Form::new(style).labeled(&tr!("Name"), text("server-name", &form.name)))
-        .child(Form::new(style).labeled(&tr!("Group"), text("server-group", &form.group)))
-        .child(connection_fields(form, model, cx))
-        .child(Form::new(style).message("server-form-probe", status, color, is_problem(probe)))
-        .children(
-            form.error.clone().map(|error| {
+    let body =
+        form::body(model, "server-form", heading.clone())
+            .child(Form::new(style).labeled(&tr!("Name"), text("server-name", &form.name)))
+            .child(Form::new(style).labeled(&tr!("Group"), text("server-group", &form.group)))
+            .child(connection_fields(form, model, cx))
+            .child(Form::new(style).message("server-form-probe", status, color, is_problem(probe)))
+            .children(form.error.clone().map(|error| {
                 Form::new(style).message("server-form-error", error, theme.danger, true)
-            }),
-        )
-        .when(installable, |form| form.child(install_offer(model, cx)))
-        .when(
-            matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
-            |form| {
-                form.child(
-                    controls::Button::new(
-                        style,
-                        "settings-button-server-trust",
-                        &tr!("Trust & Test"),
+            }))
+            .when(installable, |form| form.child(install_offer(model, cx)))
+            .when(
+                matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
+                |form| {
+                    form.child(
+                        controls::Button::new(
+                            style,
+                            "settings-button-server-trust",
+                            &tr!("Trust & Test"),
+                        )
+                        .on_activate(cx.listener(|model, _, _, cx| model.trust_server_form(cx)))
+                        .test_selector(|| "server-trust".into()),
                     )
-                    .on_activate(cx.listener(|model, _, _, cx| model.trust_server_form(cx)))
-                    .test_selector(|| "server-trust".into()),
-                )
-            },
-        )
-        .child(form_actions(
-            has_destination && !testing && form.identity_task.is_none(),
-            has_destination && !installing && form.identity_task.is_none(),
-            model,
-            cx,
-        ))
-        .into_any_element()
+                },
+            );
+    form::traversal(
+        form::frame(model, window, "server-form", heading),
+        model,
+        cx,
+    )
+    .child(body)
+    .child(form_actions(
+        has_destination && !testing && form.identity_task.is_none(),
+        has_destination && !installing && form.identity_task.is_none(),
+        model,
+        cx,
+    ))
+    .into_any_element()
 }
 
 fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
@@ -1354,7 +1386,7 @@ fn form_actions(
 ) -> AnyElement {
     let style = &model.style();
     Popover::new(style)
-        .modal_footer()
+        .pinned_footer()
         .child(
             controls::Button::new(
                 style,
@@ -1400,6 +1432,10 @@ impl OverlayView for PasswordPrompt {
         model.pending_remote = None;
         Dismissal::Close
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(&[&self.input], cx)
+    }
 }
 
 pub(crate) fn render_password(
@@ -1421,7 +1457,7 @@ pub(crate) fn render_password(
         .and_then(|server| server.error)
         .filter(|_| model.server_failed_login(prompt.server));
     let heading = tr!("Password for %@", &name);
-    form::modal(model, window, "server-password", heading)
+    let body = form::body(model, "server-password", heading.clone())
         .child(
             Stack::block(style)
                 .text_style(TextStyle::FOOTNOTE)
@@ -1439,29 +1475,35 @@ pub(crate) fn render_password(
         ))
         .children(error.map(|error| {
             Form::new(style).message("server-password-error", error, theme.danger, true)
-        }))
-        .child(
-            Popover::new(style)
-                .modal_footer()
-                .child(
-                    controls::Button::new(
-                        style,
-                        "settings-button-server-password-cancel",
-                        &tr!("Cancel"),
-                    )
-                    .kind(controls::ButtonKind::Ghost)
-                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+        }));
+    form::traversal(
+        form::frame(model, window, "server-password", heading),
+        model,
+        cx,
+    )
+    .child(body)
+    .child(
+        Popover::new(style)
+            .pinned_footer()
+            .child(
+                controls::Button::new(
+                    style,
+                    "settings-button-server-password-cancel",
+                    &tr!("Cancel"),
                 )
-                .child(
-                    controls::Button::new(
-                        style,
-                        "settings-button-server-password-connect",
-                        &tr!("Connect"),
-                    )
-                    .kind(controls::ButtonKind::Primary)
-                    .on_activate(cx.listener(|model, _, _, cx| model.submit_password(cx)))
-                    .test_selector(|| "server-password-connect".into()),
-                ),
-        )
-        .into_any_element()
+                .kind(controls::ButtonKind::Ghost)
+                .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+            )
+            .child(
+                controls::Button::new(
+                    style,
+                    "settings-button-server-password-connect",
+                    &tr!("Connect"),
+                )
+                .kind(controls::ButtonKind::Primary)
+                .on_activate(cx.listener(|model, _, _, cx| model.submit_password(cx)))
+                .test_selector(|| "server-password-connect".into()),
+            ),
+    )
+    .into_any_element()
 }
