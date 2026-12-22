@@ -153,7 +153,7 @@ command first if it's missing.
 
 ## Themes
 
-Muxy ships 41 themes, 26 dark and 15 light. Their colors are tuned for
+Muxy ships 82 themes, 58 dark and 24 light. Their colors are tuned for
 contrast against their background: text at least 7:1, accent colors at least
 4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Pick the
 app's light and dark themes in **Settings → Appearance**, or press
