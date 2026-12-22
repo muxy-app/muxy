@@ -5,13 +5,14 @@ use gpui::{
     ParentElement, Pixels, Size, Styled, canvas, div, point, px, size,
 };
 
-use super::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_quad};
+use super::{MINIMUM_THUMB_LENGTH, ScrollReveal, ThumbGeometry, thumb_color, thumb_quad};
 use crate::Style;
 use crate::drag::GrabState;
 
 #[derive(Clone, Debug, Default)]
 pub struct ListScrollbar {
     state: Rc<RefCell<ScrollbarState>>,
+    reveal: Option<ScrollReveal>,
 }
 
 #[derive(Debug, Default)]
@@ -36,6 +37,25 @@ struct Extent {
 }
 
 impl ListScrollbar {
+    pub fn while_scrolling() -> Self {
+        Self {
+            reveal: Some(ScrollReveal::default()),
+            ..Self::default()
+        }
+    }
+
+    pub fn expect_scroll(&self) {
+        if let Some(reveal) = &self.reveal {
+            reveal.expect_scroll();
+        }
+    }
+
+    pub fn expect_wheel(&self, scroll: &crate::ScrollInfo) {
+        if let Some(reveal) = &self.reveal {
+            reveal.expect_wheel(scroll);
+        }
+    }
+
     pub fn reset(&self) {
         let mut state = self.state.borrow_mut();
         state.drag.set(None);
@@ -52,10 +72,18 @@ impl ListScrollbar {
         let press_state = state.clone();
         let track = Rc::new(Cell::new(None));
         let press_track = track.clone();
+        let reveal = self.reveal.clone();
+        let press_reveal = reveal.clone();
         div()
             .w(px(10.0))
             .h_full()
             .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                if press_reveal
+                    .as_ref()
+                    .is_some_and(|reveal| !reveal.shown(cx))
+                {
+                    return;
+                }
                 let Some(bounds) = press_track.get() else {
                     return;
                 };
@@ -66,6 +94,9 @@ impl ListScrollbar {
                 let Some(thumb) = extent.thumb_bounds(bounds, offset) else {
                     return;
                 };
+                if let Some(reveal) = &press_reveal {
+                    reveal.grab(window, cx);
+                }
                 let grab = if thumb.contains(&event.position) {
                     event.position.y - thumb.top()
                 } else {
@@ -87,7 +118,7 @@ impl ListScrollbar {
                         track.set(Some(bounds));
                         bounds
                     },
-                    move |_, bounds, window, _| {
+                    move |_, bounds, window, cx| {
                         let mut scrollbar = state.borrow_mut();
                         let id = gpui::ElementId::named_usize(
                             "list-scrollbar",
@@ -107,7 +138,11 @@ impl ListScrollbar {
                             );
                         });
                         scrollbar.refresh(&list);
-                        if let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
+                        let shown = reveal.as_ref().is_none_or(|reveal| {
+                            let top = list.logical_scroll_top();
+                            reveal.paint((top.item_ix, top.offset_in_item), bounds, window, cx)
+                        });
+                        if shown && let Some(thumb) = scrollbar.thumb_bounds(&list, bounds) {
                             let dragging = scrollbar.drag.read(|_| ()).is_some();
                             let color = if dragging { dragged } else { rest };
                             window.paint_quad(thumb_quad(thumb, scale, dragging, color));

@@ -1,8 +1,9 @@
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::activity::{LampSize, lamp};
-use muxy_ui::components::IconGlyph;
+use muxy_ui::grouped_list::{self, ActionState, RowState};
 use muxy_ui::icon::Icon;
+use muxy_ui::navigation::{self, State};
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
 use muxy_ui::runtime::{
@@ -11,8 +12,8 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::theme::contrasting_foreground;
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, PressInfo, Radius,
-    Sides, Space, Stack, TextStyle, accessibility,
+    Align, BorderWidth, Direction, Identified, Justify, Length, Paint, PressInfo, Radius, Sides,
+    Space, Stack, TextStyle, accessibility,
 };
 
 use crate::l10n::tr;
@@ -220,36 +221,32 @@ fn status_counts(
     counts: &[usize; 4],
     model: &AppModel,
 ) -> AnyElement {
-    let m = model.metrics;
+    let style = &model.style();
     let owner = model.agents_panel.owner.entity_id();
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .fixed()
-        .gap(Space::S2)
+    grouped_list::counts(style)
         .children(
             AgentStatus::ALL
                 .into_iter()
                 .zip(counts)
                 .filter(|(_, count)| **count > 0)
                 .map(|(status, count)| {
-                    let color = status_color(status, model);
-                    Stack::new(&model.style())
-                        .align(Align::Center)
-                        .gap(Space::S1)
-                        .text_style(TextStyle::FOOTNOTE)
-                        .text_paint(color)
-                        .child(if status == AgentStatus::Working {
-                            super::tab_activity::status_glyph_in(
-                                format!("agents-panel-count-{key}"),
-                                hidden_status(status),
-                                m.icon_xs(),
-                                Some(owner),
-                                model,
-                            )
-                        } else {
-                            lamp(&model.style(), LampSize::Small, color).into_any_element()
-                        })
-                        .child(count.to_string())
+                    let mark = if status == AgentStatus::Working {
+                        super::tab_activity::status_glyph_in(
+                            format!("agents-panel-count-{key}"),
+                            hidden_status(status),
+                            model.metrics.icon_xs(),
+                            Some(owner),
+                            model,
+                        )
+                    } else {
+                        lamp(style, LampSize::Small, status_color(status, model)).into_any_element()
+                    };
+                    let tone = if status == AgentStatus::Idle {
+                        model.theme.fg_muted
+                    } else {
+                        status_color(status, model)
+                    };
+                    grouped_list::count(style, mark, *count, tone)
                 }),
         )
         .into_any_element()
@@ -336,85 +333,57 @@ fn leading(entry: &Entry, model: &AppModel) -> Option<AnyElement> {
 }
 
 fn row_text(entry: &Entry, title: String, background: bool, model: &AppModel) -> Stack {
-    let theme = &model.theme;
+    let style = &model.style();
     let key = entry.key();
     let details = (!compact(model))
         .then(|| details(entry, &title, background, model))
         .flatten();
-    let title = Stack::block(&model.style())
+    let title = grouped_list::title(style)
         .test_selector(move || format!("agents-panel-title-{key}"))
-        .when(details.is_none(), |title| {
-            title.flexible().min_width(Length::ZERO)
-        })
-        .truncate()
-        .text_style(TextStyle::BODY)
-        .text_paint(if background { theme.fg_muted } else { theme.fg })
         .child(title);
     let Some(details) = details else {
-        return title;
+        return title.flexible().min_width(Length::ZERO);
     };
-    Stack::new(&model.style())
-        .direction(Direction::Column)
-        .flexible()
-        .min_width(Length::ZERO)
-        .child(title)
-        .child(
-            Stack::block(&model.style())
-                .test_selector(move || format!("agents-panel-details-{key}"))
-                .truncate()
-                .text_style(TextStyle::FOOTNOTE)
-                .text_paint(Paint::FgMuted)
-                .child(details),
-        )
+    grouped_list::labels(
+        style,
+        title,
+        grouped_list::detail(style)
+            .test_selector(move || format!("agents-panel-details-{key}"))
+            .child(details),
+    )
 }
 
 fn entry_row(
     entry: &Entry,
-    active: bool,
-    selected: bool,
+    state: RowState,
     background: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
     let key = entry.key();
-    let compact = compact(model);
     let title = match entry {
         Entry::Agent(agent) => model.agent_title(agent),
         Entry::Worktree { project, .. } | Entry::Group { project, .. } => {
             model.agents_location(*project)
         }
     };
-    let trailing = trailing(entry, model.agents_panel.owner.entity_id(), model);
-    let leading = leading(entry, model);
-    let stripe = project_stripe(entry, model);
-    let label = title.clone();
-    let text = row_text(entry, title, background, model);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(SharedString::from(format!("agents-panel-row-{key}")))
-        .role(Role::TreeItem)
-        .label(label)
+    let id = SharedString::from(format!("agents-panel-row-{key}"));
+    grouped_list::row(&model.style(), id, state)
+        .label(title.clone())
         .description(entry_description(entry, model))
-        .selected(active)
+        .selected(state.current)
         .test_selector(move || format!("agents-panel-row-{key}"))
-        .relative()
-        .fixed()
-        .width(Length::FULL)
-        .min_width(Length::ZERO)
-        .gap(Space::S3)
         .padding_on(Sides::LEFT, Space::S4)
         .padding_on(Sides::RIGHT, Space::S2)
-        .radius(Radius::MD)
-        .height(if compact {
+        .height(if compact(model) {
             m.control_medium()
         } else {
             m.control_large() + m.spacing2()
         })
-        .cursor(Cursor::PointingHand)
-        .when(active, |row| row.background(Paint::Surface))
-        .when(selected, |row| row.background(Paint::Hover))
-        .hover(|style| style.background(Paint::Hover))
+        .when(background && !state.current && !state.highlighted, |row| {
+            row.text_paint(Paint::FgMuted)
+        })
         .on_press(
             MouseButton::Left,
             cx.listener(move |model, _, _, cx| {
@@ -425,10 +394,10 @@ fn entry_row(
         .on_accessible_click(cx.listener(move |model, _, window, cx| {
             model.open_agents_entry(key, window, cx);
         }))
-        .children(stripe)
-        .children(leading)
-        .child(text)
-        .child(trailing)
+        .children(project_stripe(entry, model))
+        .children(leading(entry, model))
+        .child(row_text(entry, title, background, model))
+        .child(trailing(entry, model.agents_panel.owner.entity_id(), model))
         .into_any_element()
 }
 
@@ -441,10 +410,16 @@ fn rows(
 ) -> AnyElement {
     let focused = model.agents_panel.focus.contains_focused(window, cx);
     let active = model.active_agents_entry(entries);
-    let selected = if focused {
-        model.selected_agents_entry(entries)
-    } else {
-        None
+    let selected = focused
+        .then(|| model.selected_agents_entry(entries))
+        .flatten();
+    let state = |entry: &Entry| {
+        let highlighted = selected == Some(entry.key());
+        RowState {
+            current: active == Some(entry.key()),
+            highlighted,
+            focused: highlighted && window.last_input_was_keyboard(),
+        }
     };
     let mut list = muxy_ui::Scroll::with_state(
         &model.style(),
@@ -480,48 +455,38 @@ fn rows(
             && headings
             && starts_project_group(entries, index)
         {
-            list = list.child(group_heading(agent.project, None, false, false, model, cx));
+            let state = RowState::default();
+            list = list.child(group_heading(agent.project, None, state, model, cx));
         }
         if let Entry::Group { project, counts } = entry {
-            let is_active = active == Some(entry.key());
-            let is_selected = selected == Some(entry.key());
             list = list.child(group_heading(
                 *project,
                 Some(counts),
-                is_active,
-                is_selected,
+                state(entry),
                 model,
                 cx,
             ));
             continue;
         }
-        let is_active = active == Some(entry.key());
-        let is_selected = selected == Some(entry.key());
         let background = matches!(entry, Entry::Agent(agent)
             if in_background(agent, switching.as_ref()));
-        list = list.child(entry_row(
-            entry,
-            is_active,
-            is_selected,
-            background,
-            model,
-            cx,
-        ));
+        list = list.child(entry_row(entry, state(entry), background, model, cx));
     }
+    let scroll_reveal = model.agents_panel.scroll_reveal.clone();
     Stack::new(&model.style())
         .direction(Direction::Column)
         .relative()
         .flexible()
         .min_height(Length::ZERO)
+        .on_scroll(move |scroll, _, _| scroll_reveal.expect_wheel(scroll))
         .child(list)
         .child(scrollbar(model, cx))
         .into_any_element()
 }
 
 fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) -> [AnyElement; 3] {
-    let theme = &model.theme;
     let button = |id: &'static str, icon: Icon, tooltip: SharedString| {
-        muxy_ui::controls::IconButton::compact(&model.style(), id, tooltip, icon, theme.fg_muted)
+        grouped_list::action(&model.style(), id, tooltip, icon, ActionState::default())
     };
     let right = model.appearance.agents_panel_dock == AgentsPanelDock::Right;
     let move_dock = button(
@@ -873,6 +838,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> 
         "agents-panel-scrollbar",
         &model.agents_panel.scroll,
     )
+    .while_scrolling(&model.agents_panel.scroll_reveal)
     .on_grab(cx.listener(|model, grab: &ScrollGrab, _, cx| {
         model.begin_agents_panel_scroll_drag(grab.pointer, grab.ratio, cx);
     }))
@@ -884,63 +850,56 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> 
 }
 
 pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
+    const ID: &str = "agents-panel-button";
     let open = matches!(model.overlay, Some(super::overlays::Overlay::Agents));
     if model.agents_panel_placement() != Placement::Popup
         || !(open || model.appearance.agents_panel_visible)
     {
         return None;
     }
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
+    let state = State::open(open);
     let urgent = model
         .running_agents()
         .first()
         .map(|agent| agent.status)
         .filter(|status| *status != AgentStatus::Idle);
     Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .id("agents-panel-button")
-            .role(Role::Button)
-            .accessibility_id("agents-panel-button")
-            .label(tr!("Agents"))
-            .expanded(open)
-            .test_selector(|| "agents-panel-button".into())
-            .group("agents-panel-button")
-            .relative()
-            .fixed()
-            .justify(Justify::Center)
-            .margin(Sides::HORIZONTAL, Length::auto())
-            .margin(Sides::BOTTOM, Space::S2)
-            .size(super::sidebar::collapsed_item_size(model))
-            .radius(Radius::XL)
-            .when(open, |button| button.background(Paint::Hover))
-            .cursor(Cursor::PointingHand)
-            .hover(|style| style.background(Paint::Hover))
-            .tooltip(model.tooltip(tr!("Agents"), ShortcutId::ToggleAgentsPanel))
-            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(cx.listener(|model, _, window, cx| {
-                if matches!(model.overlay, Some(super::overlays::Overlay::Agents)) {
-                    model.close_agents_popup(window, cx);
-                } else {
-                    model.toggle_agents_panel(window, cx);
-                }
-            }))
-            .child(
-                IconGlyph::new(
-                    Icon::TerminalStack,
-                    m.font_body(),
-                    if open { theme.fg } else { theme.fg_muted },
-                )
-                .hover_in_group("agents-panel-button", theme.fg),
-            )
-            .children(urgent.map(|status| {
-                lamp(&model.style(), LampSize::Small, status_color(status, model))
-                    .absolute()
-                    .top(Length::scaled(5.0))
-                    .right(Length::scaled(5.0))
-            }))
-            .into_any_element(),
+        navigation::tile(
+            style,
+            ID,
+            tr!("Agents"),
+            super::sidebar::collapsed_item_size(model),
+            state,
+        )
+        .expanded(open)
+        .margin(Sides::HORIZONTAL, Length::auto())
+        .margin(Sides::BOTTOM, Space::S2)
+        .when(!open, |button| {
+            button.tooltip(model.tooltip(tr!("Agents"), ShortcutId::ToggleAgentsPanel))
+        })
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_accessible_click(cx.listener(|model, _, window, cx| {
+            if matches!(model.overlay, Some(super::overlays::Overlay::Agents)) {
+                model.close_agents_popup(window, cx);
+            } else {
+                model.toggle_agents_panel(window, cx);
+            }
+        }))
+        .child(navigation::tile_glyph(
+            style,
+            ID,
+            Icon::TerminalStack,
+            model.metrics.font_body(),
+            state,
+        ))
+        .children(urgent.map(|status| {
+            lamp(style, LampSize::Small, status_color(status, model))
+                .absolute()
+                .top(Length::scaled(5.0))
+                .right(Length::scaled(5.0))
+        }))
+        .into_any_element(),
     )
 }
 
@@ -1080,67 +1039,27 @@ pub(crate) fn floating(
 fn group_heading(
     project: muxy_app_core::ProjectId,
     collapsed: Option<&[usize; 4]>,
-    active: bool,
-    selected: bool,
+    state: RowState,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
     let key = crate::model::agents_panel::EntryKey::Group(project);
-    let location = model.agents_location(project);
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .id(SharedString::from(format!(
-            "agents-panel-heading-{project}"
-        )))
-        .role(Role::TreeItem)
-        .label(location.clone())
-        .when_some(collapsed.map(counts_description), |row, description| {
-            row.description(description)
-        })
-        .expanded(collapsed.is_none())
-        .selected(active)
-        .fixed()
-        .width(Length::FULL)
-        .min_width(Length::ZERO)
-        .height(m.control_medium())
-        .gap(Space::S2)
-        .padding_on(Sides::LEFT, Space::S4)
-        .padding_on(Sides::RIGHT, Space::S2)
-        .radius(Radius::MD)
-        .cursor(Cursor::PointingHand)
-        .when(active, |row| row.background(Paint::Surface))
-        .when(selected, |row| row.background(Paint::Hover))
-        .hover(|style| style.background(Paint::Hover))
-        .on_accessible_click(cx.listener(move |model, _, window, cx| {
-            model.press_agents_group(project, window, cx);
-        }))
-        .child(
-            group_label(location, model)
-                .test_selector(move || format!("agents-panel-heading-{project}")),
-        )
-        .children(collapsed.map(|counts| status_counts(key, counts, model)))
-        .child(IconGlyph::new(
-            if collapsed.is_some() {
-                Icon::ChevronRight
-            } else {
-                Icon::ChevronDown
-            },
-            m.icon_xs(),
-            theme.fg_muted,
-        ))
-        .into_any_element()
-}
-
-fn group_label(text: impl Into<SharedString>, model: &AppModel) -> Stack {
-    Stack::block(&model.style())
-        .flexible()
-        .min_width(Length::ZERO)
-        .truncate()
-        .text_style(TextStyle::FOOTNOTE)
-        .text_paint(Paint::FgMuted)
-        .child(text.into())
+    grouped_list::heading(
+        &model.style(),
+        format!("agents-panel-heading-{project}"),
+        model.agents_location(project),
+        collapsed.map(|counts| status_counts(key, counts, model)),
+        collapsed.is_none(),
+        state,
+    )
+    .when_some(collapsed.map(counts_description), |row, description| {
+        row.description(description)
+    })
+    .selected(state.current)
+    .on_accessible_click(cx.listener(move |model, _, window, cx| {
+        model.press_agents_group(project, window, cx);
+    }))
+    .into_any_element()
 }
 
 #[cfg(test)]

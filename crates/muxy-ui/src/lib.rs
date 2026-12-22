@@ -32,6 +32,7 @@ pub mod find;
 pub mod floating;
 pub mod font;
 pub mod form;
+pub mod grouped_list;
 #[cfg(target_os = "linux")]
 mod hex;
 pub mod icon;

@@ -1,12 +1,15 @@
 mod list;
+mod reveal;
 
 use crate::theme::Theme;
-use crate::{Drawing, Identified, ScrollState, Stack, Style};
+use crate::{Identified, ScrollState, Stack, Style};
 use gpui::{
-    App, Bounds, ElementId, Hsla, MouseButton, PaintQuad, Pixels, Window, fill, point, px, size,
+    App, Bounds, ElementId, Hsla, MouseButton, PaintQuad, Pixels, Styled, Window, canvas, fill,
+    point, px, size,
 };
 
 pub use list::ListScrollbar;
+pub use reveal::ScrollReveal;
 
 use std::time::Duration;
 
@@ -111,9 +114,10 @@ pub struct ScrollGrab {
 #[derive(Debug)]
 #[must_use]
 pub struct Scrollbar {
-    track: Stack<Identified>,
+    style: Style,
+    id: ElementId,
     state: ScrollState,
-    bounds: std::rc::Rc<std::cell::Cell<Bounds<Pixels>>>,
+    reveal: Option<ScrollReveal>,
 }
 
 #[allow(
@@ -135,47 +139,70 @@ fn thumb(state: &ScrollState, height: Pixels) -> Option<(f32, f32)> {
 
 impl Scrollbar {
     pub fn new(style: &Style, id: impl Into<ElementId>, state: &ScrollState) -> Self {
-        let handle = state.clone();
-        let width = style.metrics.scaled(WIDTH);
-        let color = thumb_color(&style.theme, false);
-        let scale = style.metrics.multiplier();
-        let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
-        let painted = bounds.clone();
-        let track = Stack::block(style).id(id).width(width).child(
-            Drawing::new(style, move |bounds, drawing| {
-                painted.set(bounds);
-                let Some((origin, length)) = thumb(&handle, bounds.size.height) else {
-                    return;
-                };
-                let slot = Bounds::new(
-                    point(bounds.left(), bounds.top() + px(origin)),
-                    size(bounds.size.width, px(length)),
-                );
-                drawing
-                    .window
-                    .paint_quad(thumb_quad(slot, scale, false, color));
-            })
-            .fill(),
-        );
         Self {
-            track,
+            style: style.clone(),
+            id: id.into(),
             state: state.clone(),
-            bounds,
+            reveal: None,
         }
+    }
+
+    pub fn while_scrolling(mut self, reveal: &ScrollReveal) -> Self {
+        self.reveal = Some(reveal.clone());
+        self
     }
 
     pub fn on_grab(
         self,
         start: impl Fn(&ScrollGrab, &mut Window, &mut App) + 'static,
     ) -> Stack<Identified> {
-        let state = self.state;
-        self.track
+        let Self {
+            style,
+            id,
+            state,
+            reveal,
+        } = self;
+        let track = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
+        let color = thumb_color(&style.theme, false);
+        let scale = style.metrics.multiplier();
+        let painted = track.clone();
+        let (painted_state, painted_reveal) = (state.clone(), reveal.clone());
+        let thumb_layer = canvas(
+            |_, _, _| (),
+            move |bounds, (), window, cx| {
+                painted.set(bounds);
+                let shown = painted_reveal.as_ref().is_none_or(|reveal| {
+                    reveal.paint((0, painted_state.offset().y), bounds, window, cx)
+                });
+                let Some((origin, length)) = thumb(&painted_state, bounds.size.height) else {
+                    return;
+                };
+                if shown {
+                    let slot = Bounds::new(
+                        point(bounds.left(), bounds.top() + px(origin)),
+                        size(bounds.size.width, px(length)),
+                    );
+                    window.paint_quad(thumb_quad(slot, scale, false, color));
+                }
+            },
+        )
+        .size_full();
+        Stack::block(&style)
+            .id(id)
+            .width(style.metrics.scaled(WIDTH))
+            .child(thumb_layer)
             .on_press(MouseButton::Left, move |event, window, cx| {
-                let track = self.bounds.get();
+                if reveal.as_ref().is_some_and(|reveal| !reveal.shown(cx)) {
+                    return;
+                }
+                let track = track.get();
                 let Some((origin, length)) = thumb(&state, track.size.height) else {
                     return;
                 };
                 cx.stop_propagation();
+                if let Some(reveal) = &reveal {
+                    reveal.grab(window, cx);
+                }
                 let travel = (f32::from(track.size.height) - length).max(1.0);
                 let max = f32::from(state.max_offset().y);
                 let ratio = max / travel;
