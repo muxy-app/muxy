@@ -6,6 +6,23 @@ impl BrowserView {
         self.address.focus_handle(cx).is_focused(window)
     }
 
+    pub(crate) fn suggesting(&self) -> bool {
+        self.suggestions.open
+    }
+
+    pub(crate) fn address_url(&self) -> &str {
+        &self.page.url
+    }
+
+    pub(super) fn fixture_navigate(&mut self, url: &str, cx: &mut Context<Self>) -> bool {
+        let simulated = self.native.simulated();
+        if simulated {
+            url.clone_into(&mut self.page.url);
+            cx.notify();
+        }
+        simulated
+    }
+
     pub(crate) fn open_menu(&self) -> Option<Menu> {
         self.open_menu
     }

@@ -376,6 +376,10 @@ impl BrowserView {
 
     pub(crate) fn load(&mut self, url: &str, cx: &mut Context<Self>) {
         self.page.error = None;
+        #[cfg(all(test, target_os = "macos"))]
+        if self.fixture_navigate(url, cx) {
+            return;
+        }
         if let Err(error) = self.native.browser().load_url(url) {
             self.page.error = Some(LoadError {
                 url: url.to_owned(),

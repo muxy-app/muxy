@@ -117,3 +117,54 @@ fn the_whole_address_area_edits_and_a_menu_marks_its_button_until_it_closes(
     cx.run_until_parked();
     assert_eq!(open(cx), None);
 }
+
+#[cfg(target_os = "macos")]
+#[muxy_ui::test]
+fn suggestions_open_by_key_or_press_and_escape_leaves_the_page_alone(cx: &mut TestAppContext) {
+    use muxy_ui::runtime::{point, px};
+
+    cx.update(|cx| cx.set_global(muxy_ui::testing::native::NativeFixtures));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, AppModel::new_browser_tab);
+    cx.run_until_parked();
+    let browser = view.read_with(cx, |model, _| model.active_browser().expect("browser"));
+    let suggest = |cx: &mut VisualTestContext| {
+        browser.update_in(cx, |browser, window, cx| {
+            browser.fixture_suggestions(window, cx);
+        });
+        cx.run_until_parked();
+        browser.update_in(cx, |browser, window, cx| {
+            browser.fixture_suggestions(window, cx);
+        });
+        cx.run_until_parked();
+    };
+    let state = |cx: &mut VisualTestContext| {
+        browser.update_in(cx, |browser, window, cx| {
+            (
+                browser.address_url().to_owned(),
+                browser.suggesting(),
+                browser.address_focused_in(window, cx),
+            )
+        })
+    };
+
+    suggest(cx);
+    cx.simulate_keystrokes("down enter");
+    cx.run_until_parked();
+    let settings = "https://docs.example.org/settings".to_owned();
+    assert_eq!(state(cx), (settings.clone(), false, false));
+
+    suggest(cx);
+    let list = cx.debug_bounds("browser-suggestions").expect("suggestions");
+    let first = list.origin + point(px(40.0), px(16.0));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(state(cx), (settings, false, true));
+
+    suggest(cx);
+    cx.simulate_click(first, Modifiers::none());
+    cx.run_until_parked();
+    let guide = "https://docs.example.org/guide".to_owned();
+    assert_eq!(state(cx), (guide, false, false));
+}
