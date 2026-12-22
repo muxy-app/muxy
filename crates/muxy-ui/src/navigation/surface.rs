@@ -11,6 +11,7 @@ pub(crate) enum Fill {
     Clear,
     Surface,
     Selection,
+    Bare,
 }
 
 pub(crate) struct Fills {
@@ -23,6 +24,14 @@ impl Fill {
     pub(crate) fn states(self, theme: &Theme, state: State) -> Fills {
         let strengths = Strengths::of(theme);
         let (own, pressed) = match self {
+            Self::Bare => {
+                let none = theme.fg_alpha(0.0);
+                return Fills {
+                    rest: none,
+                    hover: none,
+                    pressed: none,
+                };
+            }
             Self::Clear => (0.0, strengths.pressed),
             Self::Surface => (theme.surface.a, strengths.pressed),
             Self::Selection => (0.0, strengths.current),
