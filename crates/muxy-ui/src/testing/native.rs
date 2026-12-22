@@ -91,7 +91,7 @@ macro_rules! surface {
                 set_mouse_passthrough(enabled: bool);
                 set_grips(grips: &[(Bounds<Pixels>, CursorStyle)]);
                 occlude(covers: &[webview::Cover], window: &mut Window);
-                occlude_also(area: Bounds<Pixels>);
+                occlude_also(cover: impl Into<webview::Cover>);
                 pointer(event: webview::Pointer);
             }
         }

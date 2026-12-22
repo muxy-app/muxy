@@ -63,7 +63,7 @@ impl NativeWebview {
         match *self {}
     }
     pub(super) fn order_front(_views: &[&Self]) {}
-    pub(super) fn occlude_also(&self, _bounds: Bounds<Pixels>) {
+    pub(super) fn occlude_also(&self, _cover: super::Cover) {
         match *self {}
     }
     pub(super) fn generation(&self) -> u64 {

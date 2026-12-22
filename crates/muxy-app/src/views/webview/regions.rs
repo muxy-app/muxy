@@ -1,7 +1,7 @@
 use crate::model::AppModel;
 use muxy_ui::runtime::{AnyElement, App, CursorStyle, EntityId, IntoElement};
-use muxy_ui::webview::{Cover, NativeSurface, SurfaceRegions};
-use muxy_ui::{Length, Measure, Sides};
+use muxy_ui::webview::{Cover, Cutout, NativeSurface, SurfaceRegions};
+use muxy_ui::{Length, Measure, Sides, Stack, StackState};
 
 impl AppModel {
     pub(crate) fn webview_occlusion(&self) -> AnyElement {
@@ -17,6 +17,26 @@ impl AppModel {
         .inset(Sides::RIGHT | Sides::BOTTOM, Length::auto())
         .fill()
         .into_any_element()
+    }
+
+    pub(crate) fn cut_from_webviews<S: StackState>(
+        &self,
+        mut card: Stack<S>,
+        opacity: f32,
+    ) -> Stack<S> {
+        let cutout = card.cutout().opacity(opacity);
+        card.child(cutout.inside(&self.style(), self.report_cover()))
+    }
+
+    pub(crate) fn webview_cutout_around(&self, cutout: Cutout) -> AnyElement {
+        cutout
+            .around(&self.style(), self.report_cover())
+            .into_any_element()
+    }
+
+    fn report_cover(&self) -> impl FnOnce(Cover) + 'static {
+        let covers = self.webviews.occlusions.clone();
+        move |cover| covers.borrow_mut().push((None, cover))
     }
 
     pub(crate) fn webview_layer(&self, owner: EntityId) -> AnyElement {

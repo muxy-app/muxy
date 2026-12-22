@@ -148,7 +148,7 @@ fn render(
             }
         }))
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(mark.map(|mark| mark.of(model)))
+        .when_some(mark, |card, mark| mark.cut(card, model))
         .child(Popover::new(&model.style()).header().child(tr!("Icon")))
         .child(
             Popover::new(&model.style())

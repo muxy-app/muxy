@@ -8,7 +8,8 @@ use muxy_ui::controls;
 use muxy_ui::form::Form;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    self, AnyElement, Context, Entity, Focusable, IntoElement, Pixels, Point, Window, px, size,
+    self, AnyElement, Context, Entity, FluentBuilder, Focusable, IntoElement, Pixels, Point,
+    Window, px, size,
 };
 use muxy_ui::text_input::TextInput;
 
@@ -261,7 +262,7 @@ fn render(
                 .min((window.viewport_size().width - px(16.0)).max(px(0.0))),
         )
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(mark.map(|mark| mark.of(model)))
+        .when_some(mark, |card, mark| mark.cut(card, model))
         .child(Popover::new(style).header().child(heading))
         .child(
             Popover::new(style)

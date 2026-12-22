@@ -161,7 +161,11 @@ impl AppModel {
                 continue;
             }
             let command_drag = window.modifiers().platform && self.pane_drag_available(*id);
+            let open_menu = [Menu::External, Menu::Profile]
+                .into_iter()
+                .find(|menu| self.menu_opened_from(&menu_source(*id, *menu)));
             surface.view.update(cx, |view, cx| {
+                view.set_open_menu(open_menu, cx);
                 view.native.set_shortcuts(drag, shortcuts.clone());
                 view.native.set_mouse_passthrough(resizing || command_drag);
                 view.engine = engine;
@@ -632,7 +636,7 @@ impl AppModel {
                 items
             }
         };
-        self.open_menu(items, position, window, cx);
+        self.open_menu_from(&menu_source(pane, menu), items, position, window, cx);
     }
 
     pub(crate) fn open_browser_page_in(
@@ -738,4 +742,8 @@ fn browser_subscription(
     cx.subscribe_in(view, window, move |model, _, event, window, cx| {
         model.browser_event(pane, event, window, cx);
     })
+}
+
+fn menu_source(pane: PaneId, menu: Menu) -> runtime::SharedString {
+    format!("browser-{menu:?}-{pane}").into()
 }

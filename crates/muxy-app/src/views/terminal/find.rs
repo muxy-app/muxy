@@ -5,16 +5,16 @@ use std::time::Duration;
 use muxy_app_core::terminal::SearchRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
-use muxy_ui::controls::{Glyph, IconButton};
+use muxy_ui::find::{self, ToolbarButton};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window, px,
+    self, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window,
 };
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::{Align, BorderWidth, Cursor, Sides, Space, Stack, Style, TextStyle};
+use muxy_ui::{Stack, Style};
 
 use super::pane::{PaneEvent, PaneState, TerminalPane};
 use crate::l10n::{tr, tr_key};
@@ -140,6 +140,11 @@ impl Results {
         }
     }
 
+    fn missing(&self) -> bool {
+        self.error.is_some()
+            || !self.query.is_empty() && self.pending.is_none() && self.matches.is_empty()
+    }
+
     pub(crate) fn highlights(&self, grid: &RunGrid, index: usize) -> Vec<(SearchMatch, bool)> {
         if grid.history_total != self.total_rows {
             return Vec::new();
@@ -215,7 +220,7 @@ impl TerminalPane {
             return;
         }
         let input = cx.new(|cx| {
-            TextInput::new(InputStyle::compact(theme, &metrics), cx)
+            TextInput::new(find::input_style(theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Find in terminal…"))
                 .with_accessible_label(tr_key!("Find in terminal…"))
                 .with_key_context(crate::shortcuts::TERMINAL_SEARCH_INPUT)
@@ -267,7 +272,7 @@ impl TerminalPane {
             find.theme = Rc::clone(theme);
             find.metrics = metrics;
             find.input.update(cx, |input, cx| {
-                input.set_style(InputStyle::compact(theme, &metrics), cx);
+                input.set_style(find::input_style(theme, &metrics), cx);
             });
         }
     }
@@ -419,114 +424,71 @@ pub(crate) fn bar(
     cx: &mut Context<TerminalPane>,
 ) -> Option<runtime::AnyElement> {
     let find = pane.find.as_ref()?;
-    let theme = &find.theme;
-    let metrics = find.metrics;
-    let style = &Style::new(theme.clone(), metrics);
-    let button = |id: &'static str, icon, tooltip: runtime::SharedString, shortcut| {
-        IconButton::glyph(
-            style,
-            id,
-            tooltip,
-            Glyph::new(icon, metrics.icon_md()).colors(theme.fg_muted, theme.fg),
-            metrics.control_medium(),
-            shortcut,
-        )
+    let style = &Style::new(find.theme.clone(), find.metrics);
+    let button = |id, icon, name: runtime::SharedString, shortcut| {
+        ToolbarButton::new(style, id, name, icon).shortcut(shortcut)
     };
-    Some(
-        Stack::new(style)
-            .align(Align::Center)
-            .id("terminal-find")
-            .role(runtime::Role::Group)
-            .accessibility_id("terminal-find")
-            .label(tr!("Find in Terminal"))
-            .test_selector(|| "terminal-find".into())
-            .fixed()
-            .gap(Space::S2)
-            .padding(Space::S2)
-            .background(theme.surface)
-            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-            .border_paint(theme.border)
-            .stop_mouse_buttons()
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .child(
-                Stack::block(style)
-                    .flexible()
-                    .min_width(px(0.0))
-                    .padding_on(Sides::HORIZONTAL, Space::S2)
-                    .child(find.input.clone()),
-            )
-            .child(
-                Stack::block(style)
-                    .max_width(metrics.scaled(140.0))
-                    .truncate()
-                    .text_style(TextStyle::CAPTION)
-                    .text_paint(theme.fg_muted)
-                    .child(muxy_ui::accessibility::label(
-                        "find-counter",
-                        find.results.counter(),
-                    )),
-            )
-            .child(
-                button(
-                    "find-previous",
-                    Icon::ChevronUp,
-                    tr!("Previous match"),
-                    key_for(&FindPrevious, cx),
-                )
-                .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
-            )
-            .child(
-                button(
-                    "find-next",
-                    Icon::ChevronDown,
-                    tr!("Next match"),
-                    key_for(&FindNext, cx),
-                )
-                .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
-            )
-            .child(ignore_case_switch(find, cx))
-            .child(
-                button(
-                    "find-close",
-                    Icon::X,
-                    tr!("Close search"),
-                    key_for(&super::pane::CloseFind, cx),
-                )
-                .on_accessible_click(
-                    cx.listener(|pane, _, window, cx| pane.close_find(window, cx)),
-                ),
-            )
-            .into_any_element(),
-    )
-}
-
-fn ignore_case_switch(find: &Find, cx: &mut Context<TerminalPane>) -> impl IntoElement {
-    let theme = &find.theme;
-    let style = &Style::new(theme.clone(), find.metrics);
-    Stack::block(style)
-        .id("find-ignore-case")
+    let ignores_case = find.results.ignore_case;
+    let case = ToolbarButton::lettered(style, "find-ignore-case", tr!("Ignore Case"), "Aa")
+        .engaged(ignores_case)
+        .into_element()
         .role(runtime::Role::Switch)
-        .accessibility_id("find-ignore-case")
-        .label(tr!("Ignore Case"))
-        .toggled(if find.results.ignore_case {
+        .toggled(if ignores_case {
             runtime::Toggled::True
         } else {
             runtime::Toggled::False
         })
-        .test_selector(|| "find-ignore-case".into())
-        .cursor(Cursor::PointingHand)
-        .padding_on(Sides::HORIZONTAL, Space::S2)
-        .text_style(TextStyle::BODY)
-        .text_paint(if find.results.ignore_case {
-            theme.accent
-        } else {
-            theme.fg_muted
-        })
-        .on_click(cx.listener(|pane, _, _, cx| {
+        .on_accessible_click(cx.listener(|pane, _, _, cx| {
             if let Some(find) = &mut pane.find {
                 find.results.ignore_case = !find.results.ignore_case;
             }
             pane.find_query_changed(cx);
-        }))
-        .child("Aa")
+        }));
+    let strip = find::strip(
+        style,
+        "terminal-find",
+        tr!("Find in Terminal"),
+        &find.input,
+        Some(find::result(
+            style,
+            muxy_ui::accessibility::label("find-counter", find.results.counter()),
+            find.results.missing(),
+        )),
+        [
+            button(
+                "find-previous",
+                Icon::ChevronUp,
+                tr!("Previous match"),
+                key_for(&FindPrevious, cx),
+            )
+            .into_element()
+            .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
+            button(
+                "find-next",
+                Icon::ChevronDown,
+                tr!("Next match"),
+                key_for(&FindNext, cx),
+            )
+            .into_element()
+            .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
+            case,
+            button(
+                "find-close",
+                Icon::X,
+                tr!("Close search"),
+                key_for(&super::pane::CloseFind, cx),
+            )
+            .into_element()
+            .on_accessible_click(cx.listener(|pane, _, window, cx| pane.close_find(window, cx))),
+        ],
+    );
+    Some(
+        Stack::block(style)
+            .id("terminal-find-area")
+            .fixed()
+            .stop_mouse_buttons()
+            .on_scroll(|_, _, cx| cx.stop_propagation())
+            .child(strip)
+            .into_any_element(),
+    )
 }

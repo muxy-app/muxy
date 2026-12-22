@@ -40,7 +40,7 @@ impl Choice {
     }
 }
 
-fn field_surface(
+pub(crate) fn field_surface(
     element: gpui::Stateful<gpui::Div>,
     style: &Style,
     size: ControlSize,

@@ -70,34 +70,32 @@ fn placed(
     } else {
         "workspace-notice-toast"
     };
+    let card = Banner::new(style, id, toast.kind, &toast.message, toast.body.as_deref())
+        .into_element()
+        .accessibility_id(id)
+        .min_width(Length::ZERO)
+        .when(close.is_none(), |notice| {
+            notice.cursor(Cursor::PointingHand).on_press(
+                MouseButton::Left,
+                cx.listener(|model, _, _, cx| {
+                    model.dismiss_notice(cx);
+                    cx.stop_propagation();
+                }),
+            )
+        })
+        .children(close)
+        .child(
+            Measure::new(style, move |bounds| {
+                covers.borrow_mut().push((owner, bounds));
+            })
+            .into_element()
+            .inset(Sides::RIGHT | Sides::BOTTOM, Length::auto())
+            .fill(),
+        );
     Stack::new(style)
         .justify(Justify::Center)
         .max_width(Length::FULL)
         .margin(Sides::TOP, -style.space(Space::S6) * (1.0 - progress))
         .opacity(progress)
-        .child(
-            Banner::new(style, id, toast.kind, &toast.message, toast.body.as_deref())
-                .into_element()
-                .accessibility_id(id)
-                .min_width(Length::ZERO)
-                .when(close.is_none(), |notice| {
-                    notice.cursor(Cursor::PointingHand).on_press(
-                        MouseButton::Left,
-                        cx.listener(|model, _, _, cx| {
-                            model.dismiss_notice(cx);
-                            cx.stop_propagation();
-                        }),
-                    )
-                })
-                .children(close)
-                .child(model.webview_occlusion())
-                .child(
-                    Measure::new(style, move |bounds| {
-                        covers.borrow_mut().push((owner, bounds));
-                    })
-                    .into_element()
-                    .inset(Sides::RIGHT | Sides::BOTTOM, Length::auto())
-                    .fill(),
-                ),
-        )
+        .child(model.cut_from_webviews(card, progress))
 }

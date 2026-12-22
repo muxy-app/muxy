@@ -34,15 +34,14 @@ pub(super) fn toast(
     .on_hover(cx.listener(|model, hovered: &bool, _, cx| model.hover_tip(*hovered, cx)))
     .width(Length::scaled(300.0))
     .max_width((window.viewport_size().width - style.space(Space::S7)).max(px(0.0)))
-    .child(actions(style, cx))
-    .child(model.webview_occlusion());
+    .child(actions(style, cx));
     Some(
         Stack::block(style)
             .absolute()
             .right(Space::S6)
             .bottom(status_bar + style.space(Space::S6) - style.space(Space::S4) * (1.0 - progress))
             .opacity(progress)
-            .child(card)
+            .child(model.cut_from_webviews(card, progress))
             .into_any_element(),
     )
 }
