@@ -17,6 +17,6 @@ palette = 15=#fefefe
 background = #101010
 foreground = #fafafa
 cursor-color = #f32882
-cursor-text = #fafafa
+cursor-text = #101010
 selection-background = #005be7
 selection-foreground = #fafafa

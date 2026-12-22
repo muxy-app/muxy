@@ -19,4 +19,4 @@ foreground = #a6accd
 cursor-color = #ffffff
 cursor-text = #1a1e29
 selection-background = #a6accd
-selection-foreground = #ffffff
+selection-foreground = #1a1e28
