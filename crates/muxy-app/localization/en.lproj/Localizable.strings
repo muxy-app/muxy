@@ -523,6 +523,7 @@
 "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac." = "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac.";
 "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first." = "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first.";
 "Click an element to copy its HTML and text. Press Escape to cancel" = "Click an element to copy its HTML and text. Press Escape to cancel";
+"Client access wasn't switched off because the server disconnected. Check Allow clients and try again." = "Client access wasn't switched off because the server disconnected. Check Allow clients and try again.";
 "Clients" = "Clients";
 "Clients allow pairing paired mobile phones computers port qr code push notifications revoke" = "Clients allow pairing paired mobile phones computers port qr code push notifications revoke";
 "Clipboard" = "Clipboard";
@@ -1497,7 +1498,6 @@
 "Notifications paused" = "Notifications paused";
 "Notifications pending" = "Notifications pending";
 "Notifications refused" = "Notifications refused";
-"Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again." = "Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again.";
 "OK" = "OK";
 "Octagon X" = "Octagon X";
 "Off" = "Off";
@@ -2183,7 +2183,6 @@
 "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser." = "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser.";
 "The bundled client and server do not match the release" = "The bundled client and server do not match the release";
 "The client disconnects now and must be paired again to reconnect." = "The client disconnects now and must be paired again to reconnect.";
-"The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again." = "The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again.";
 "The command path changed during installation; try again." = "The command path changed during installation; try again.";
 "The composer is empty. Write a prompt, then try again." = "The composer is empty. Write a prompt, then try again.";
 "The composer open over two terminals, with a prompt being written." = "The composer open over two terminals, with a prompt being written.";

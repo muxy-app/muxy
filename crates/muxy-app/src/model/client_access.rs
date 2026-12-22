@@ -27,9 +27,8 @@ pub(crate) struct ClientAccess {
     starting: bool,
     show_code: bool,
     commit_port: bool,
-    port_read: bool,
+    port_read: Option<u16>,
     switch_to: Option<bool>,
-    held: Vec<(DeviceChange, u64)>,
     stale: bool,
     cancel: bool,
     copy_link: bool,
@@ -37,12 +36,6 @@ pub(crate) struct ClientAccess {
     pub(crate) error: Option<String>,
     pub(crate) port_error: Option<String>,
     expiry: Option<Task<()>>,
-}
-
-#[derive(Clone, Copy)]
-enum DeviceChange {
-    Revoke(DeviceId),
-    ResetPush(DeviceId),
 }
 
 impl ClientAccess {
@@ -236,7 +229,19 @@ impl AppModel {
                 crate::views::confirm::prompt_reset_push(parent, &name, cx).await
             },
             move |model, response, cx| match response {
-                Ok(true) => model.change_device(DeviceChange::ResetPush(device), generation, cx),
+                Ok(true)
+                    if generation == model.servers.local.generation
+                        && model.push_notifications_available() =>
+                {
+                    if model.client_access.busy {
+                        model.client_access.error = Some(
+                            tr!("Wait for the current client access change to finish").to_string(),
+                        );
+                    } else {
+                        model.client_access.busy =
+                            model.send(ServerId::local(), Work::ResetPush(device), cx);
+                    }
+                }
                 Err(error) => model.client_access.error = Some(error),
                 Ok(_) => {}
             },
@@ -278,18 +283,20 @@ impl AppModel {
             self.client_access.commit_port = true;
             return;
         }
-        if !matches!(self.typed_port(cx), Ok(Some(port)) if Some(port) != self.saved_client_port())
-        {
-            self.save_typed_port(cx);
-            return;
-        }
+        let port = match self.typed_port(cx) {
+            Ok(Some(port)) if Some(port) != self.saved_client_port() => port,
+            _ => {
+                self.save_typed_port(cx);
+                return;
+            }
+        };
         if !self.client_access_available() {
             let error = tr!("Connect to the server before changing client access").to_string();
             self.finish_port_change(Err(error), cx);
             return;
         }
         self.read_remote_access(cx);
-        self.client_access.port_read = self.client_access.busy;
+        self.client_access.port_read = self.client_access.busy.then_some(port);
         if !self.client_access.busy {
             let error = tr!("Could not send the change to the server").to_string();
             self.finish_port_change(Err(error), cx);
@@ -301,6 +308,15 @@ impl AppModel {
             .state
             .as_ref()
             .map(|state| state.settings.port)
+    }
+
+    fn save_committed_port(&mut self, port: u16, cx: &mut Context<Self>) {
+        let result = if Some(port) == self.saved_client_port() {
+            Ok(())
+        } else {
+            self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
+        };
+        self.finish_port_change(result, cx);
     }
 
     fn save_typed_port(&mut self, cx: &mut Context<Self>) {
@@ -324,6 +340,9 @@ impl AppModel {
             return;
         }
         if !enabled {
+            if self.typed_port(cx).is_err() {
+                self.revert_client_port(cx);
+            }
             let result = self.write_remote_access(
                 |settings| RemoteAccessSettings {
                     enabled: false,
@@ -359,6 +378,7 @@ impl AppModel {
     pub(crate) fn revert_client_port(&mut self, cx: &mut Context<Self>) {
         self.servers_page.port_edited = false;
         self.client_access.commit_port = false;
+        self.client_access.port_read = None;
         self.client_access.port_error = None;
         self.show_client_port(cx);
         cx.notify();
@@ -486,52 +506,15 @@ impl AppModel {
         }
     }
 
-    fn change_device(&mut self, change: DeviceChange, generation: u64, cx: &mut Context<Self>) {
-        let (device, allowed, work) = match change {
-            DeviceChange::Revoke(device) => (
-                device,
-                self.client_access_available(),
-                Work::RevokeDevice(device),
-            ),
-            DeviceChange::ResetPush(device) => (
-                device,
-                self.push_notifications_available(),
-                Work::ResetPush(device),
-            ),
-        };
-        let paired = self
-            .client_access
-            .state
-            .as_ref()
-            .is_some_and(|state| state.devices.iter().any(|paired| paired.id == device));
-        if generation != self.servers.local.generation || !allowed || !paired {
-            self.report_unsent(change, cx);
-            return;
-        }
-        if self.client_access.busy {
-            self.client_access.held.push((change, generation));
-        } else {
-            self.client_access.busy = self.send(ServerId::local(), work, cx);
-        }
-    }
-
-    fn report_unsent(&mut self, change: DeviceChange, cx: &mut Context<Self>) {
-        let message = match change {
-            DeviceChange::Revoke(_) => tr!(
-                "The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again."
-            ),
-            DeviceChange::ResetPush(_) => tr!(
-                "Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again."
-            ),
-        };
-        self.fail(message.to_string(), cx);
-    }
-
     pub(super) fn reset_client_access(&mut self, cx: &mut Context<Self>) {
-        let held = std::mem::take(&mut self.client_access.held);
+        let switching_off = self.client_access.switch_to == Some(false);
         self.client_access = self.client_access.after_disconnect();
-        for (change, _) in held {
-            self.report_unsent(change, cx);
+        if switching_off {
+            self.fail(
+                tr!("Client access wasn't switched off because the server disconnected. Check Allow clients and try again.")
+                    .to_string(),
+                cx,
+            );
         }
     }
 
@@ -556,7 +539,19 @@ impl AppModel {
             window,
             async move |parent, cx| crate::views::confirm::prompt_revoke(parent, &name, cx).await,
             move |model, response, cx| match response {
-                Ok(true) => model.change_device(DeviceChange::Revoke(device), generation, cx),
+                Ok(true)
+                    if generation == model.servers.local.generation
+                        && model.client_access_available() =>
+                {
+                    if model.client_access.busy {
+                        model.client_access.error = Some(
+                            tr!("Wait for the current client access change to finish").to_string(),
+                        );
+                    } else {
+                        model.client_access.busy =
+                            model.send(ServerId::local(), Work::RevokeDevice(device), cx);
+                    }
+                }
                 Err(error) => model.client_access.error = Some(error),
                 Ok(_) => {}
             },
@@ -585,7 +580,7 @@ impl AppModel {
                 }
             }
             Err(error) => {
-                self.client_access.port_read = false;
+                self.client_access.port_read = None;
                 self.client_access.error = Some(error.to_string());
             }
         }
@@ -644,15 +639,13 @@ impl AppModel {
         {
             self.switch_client_access(enabled, cx);
         }
-        if !self.client_access.busy && std::mem::take(&mut self.client_access.port_read) {
-            self.save_typed_port(cx);
+        if !self.client_access.busy
+            && let Some(port) = self.client_access.port_read.take()
+        {
+            self.save_committed_port(port, cx);
         }
         if !self.client_access.busy && std::mem::take(&mut self.client_access.commit_port) {
             self.commit_client_port(cx);
-        }
-        while !self.client_access.busy && !self.client_access.held.is_empty() {
-            let (change, generation) = self.client_access.held.remove(0);
-            self.change_device(change, generation, cx);
         }
         if !self.client_access.busy && std::mem::take(&mut self.client_access.show_code) {
             let listening = self

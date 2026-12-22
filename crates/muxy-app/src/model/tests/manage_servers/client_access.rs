@@ -874,56 +874,6 @@ fn a_port_typed_in_a_detached_settings_window_is_saved_on_leaving_the_field(
 }
 
 #[muxy_ui::test]
-fn a_revoke_confirmed_during_a_refresh_is_sent_once_the_refresh_ends(cx: &mut TestAppContext) {
-    let device = |id: u128| PairedDevice {
-        id: muxy_protocol::DeviceId::from_u128(id),
-        name: format!("Phone {id}"),
-        paired_at: 1,
-        last_seen: None,
-        connected: false,
-        kind: muxy_protocol::DeviceKind::Phone,
-        push: None,
-    };
-    let paired = || access(true, None, vec![device(5), device(6)]);
-    let (view, cx, requests) = servers_tab(cx, paired());
-    let revoke = |view: &Entity<AppModel>, cx: &mut VisualTestContext, id: u128| {
-        view.update(cx, |model, cx| {
-            model.read_remote_access(cx);
-            assert!(model.client_access().busy);
-            model.confirm_revoke(device(id).id, model.window, cx);
-        });
-        cx.run_until_parked();
-        cx.simulate_prompt_answer("Revoke");
-        cx.run_until_parked();
-    };
-    let revoked = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
-        drain_work(requests)
-            .into_iter()
-            .filter_map(|work| match work {
-                Work::RevokeDevice(device) => Some(device),
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-
-    revoke(&view, cx, 5);
-    assert_eq!(revoked(&requests), []);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(paired()), cx);
-    });
-    assert_eq!(revoked(&requests), [device(5).id]);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(paired()), cx);
-    });
-
-    revoke(&view, cx, 6);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, None, vec![device(5)])), cx);
-    });
-    assert_eq!(revoked(&requests), []);
-}
-
-#[muxy_ui::test]
 fn saving_only_the_port_keeps_access_off_when_it_was_switched_off_elsewhere(
     cx: &mut TestAppContext,
 ) {
@@ -989,7 +939,7 @@ fn switching_clients_off_ignores_a_port_draft_even_when_it_waited(cx: &mut TestA
 }
 
 #[muxy_ui::test]
-fn a_held_revoke_the_server_never_got_says_so(cx: &mut TestAppContext) {
+fn revoke_waits_for_a_client_access_request_to_finish(cx: &mut TestAppContext) {
     let phone = PairedDevice {
         id: muxy_protocol::DeviceId::from_u128(5),
         name: "Phone".into(),
@@ -999,15 +949,35 @@ fn a_held_revoke_the_server_never_got_says_so(cx: &mut TestAppContext) {
         kind: muxy_protocol::DeviceKind::Phone,
         push: None,
     };
-    let (view, cx, requests) = servers_tab(cx, access(true, None, vec![phone.clone()]));
+    let paired = || access(true, None, vec![phone.clone()]);
+    let (view, cx, _requests) = servers_tab(cx, paired());
+    let row: &'static str = Box::leak(format!("clients-paired-{}", phone.id).into_boxed_str());
+    let selector: &'static str =
+        Box::leak(format!("settings-button-clients-revoke-{}", phone.id).into_boxed_str());
+    let press = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        let row = cx.debug_bounds(row).expect("client row");
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        redraw(cx);
+        let bounds = cx.debug_bounds(selector).expect("revoke button");
+        cx.simulate_click(bounds.center(), Modifiers::none());
+        cx.run_until_parked();
+        cx.has_pending_prompt()
+    };
+    view.update(cx, AppModel::read_remote_access);
+    assert!(!press(cx), "a refresh is running");
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(paired()), cx);
+    });
+    assert!(press(cx));
+}
+
+#[muxy_ui::test]
+fn a_waiting_switch_off_lost_to_a_disconnect_says_so(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
         model.read_remote_access(cx);
-        model.confirm_revoke(phone.id, model.window, cx);
-    });
-    cx.run_until_parked();
-    cx.simulate_prompt_answer("Revoke");
-    cx.run_until_parked();
-    view.update(cx, |model, cx| {
+        model.switch_client_access(false, cx);
         assert_eq!(model.visible_error(), None);
         model.disconnect(ServerId::local(), cx);
         assert!(model.visible_error().is_some());
@@ -1015,6 +985,58 @@ fn a_held_revoke_the_server_never_got_says_so(cx: &mut TestAppContext) {
     assert!(
         !drain_work(&requests)
             .iter()
-            .any(|work| matches!(work, Work::RevokeDevice(_)))
+            .any(|work| matches!(work, Work::WriteRemoteAccess(_)))
     );
+}
+
+#[muxy_ui::test]
+fn switching_off_drops_an_invalid_port_so_clients_can_be_switched_on_again(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "80");
+    view.update(cx, |model, cx| {
+        model.switch_client_access(false, cx);
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+    });
+    drain_work(&requests);
+    view.update(cx, |model, cx| model.switch_client_access(true, cx));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7419
+        })
+    )));
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.client_access().port_error, None);
+    });
+}
+
+#[muxy_ui::test]
+fn a_port_save_writes_the_committed_port_and_a_revert_cancels_it(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let writes = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests)
+            .into_iter()
+            .filter_map(|work| match work {
+                Work::WriteRemoteAccess(settings) => Some(settings.port),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    type_port(&view, cx, "9000");
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert_eq!(writes(&requests), [7420]);
+    let mut saved = access(true, None, Vec::new());
+    saved.settings.port = 7420;
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(saved.clone()), cx);
+        model.commit_client_port(cx);
+        model.revert_client_port(cx);
+    });
+    answer_read(&view, cx, &requests, saved);
+    assert_eq!(writes(&requests), [0_u16; 0]);
 }

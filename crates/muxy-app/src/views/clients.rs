@@ -339,6 +339,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
             .into_any_element();
     }
     let now = now();
+    let busy = model.client_access().busy;
     Stack::new(&style(model))
         .direction(Direction::Column)
         .min_width(Length::ZERO)
@@ -388,6 +389,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                     )
                                     .kind(ButtonKind::Ghost)
                                     .named(&tr!("Reset notifications for %@", device.name.as_str()))
+                                    .enabled(!busy)
                                     .on_activate(cx.listener(move |model, _, window, cx| {
                                         model.confirm_reset_push(id, window.window_handle(), cx);
                                     })),
@@ -402,6 +404,8 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                             )
                             .kind(ButtonKind::Danger)
                             .named(&tr!("Revoke %@", device.name.as_str()))
+                            .test_selector(move || format!("settings-button-clients-revoke-{id}"))
+                            .enabled(!busy)
                             .on_activate(cx.listener(
                                 move |model, _, window, cx| {
                                     model.confirm_revoke(id, window.window_handle(), cx);
