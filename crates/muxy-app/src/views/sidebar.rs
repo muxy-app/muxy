@@ -1277,9 +1277,9 @@ fn project_row(
     };
     let state = State {
         current: active,
-        child_current: active && worktrees::listed(project, model),
         open: model.menu_opened_from(&group),
         disabled: missing,
+        ..State::default()
     };
     let source = group.clone();
     let row = if wide {

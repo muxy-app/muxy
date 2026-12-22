@@ -178,11 +178,57 @@ pub fn tree_row(style: &Style, id: impl Into<ElementId>, state: State) -> Stack<
     Stack::from_element(style, interactive(style, element, state, Fill::Selection))
 }
 
+pub fn tree_child_row(style: &Style, id: impl Into<ElementId>, state: State) -> Stack<Identified> {
+    let theme = &style.theme;
+    let element = row_surface(style, id)
+        .role(Role::TreeItem)
+        .aria_selected(state.current)
+        .text_color(if state.current || state.open {
+            theme.fg
+        } else {
+            theme.fg_muted
+        });
+    Stack::from_element(style, interactive(style, element, state, Fill::Bare)).when(
+        state.current,
+        |row| {
+            row.child(
+                Stack::block(style)
+                    .absolute()
+                    .left(Length::ZERO)
+                    .top(Length::scaled(7.0))
+                    .width(Length::scaled(2.0))
+                    .height(Length::scaled(14.0))
+                    .radius(Radius::scaled(1.0))
+                    .background(Paint::Color(emphasis(theme, theme.accent, theme.bg))),
+            )
+        },
+    )
+}
+
 pub fn action_row(
     style: &Style,
     id: impl Into<ElementId>,
     name: impl Into<SharedString>,
     state: State,
+) -> Stack<Identified> {
+    filled_action_row(style, id, name, state, Fill::Clear)
+}
+
+pub fn action_child_row(
+    style: &Style,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    state: State,
+) -> Stack<Identified> {
+    filled_action_row(style, id, name, state, Fill::Bare)
+}
+
+fn filled_action_row(
+    style: &Style,
+    id: impl Into<ElementId>,
+    name: impl Into<SharedString>,
+    state: State,
+    fill: Fill,
 ) -> Stack<Identified> {
     let element = row_surface(style, id)
         .role(Role::Button)
@@ -192,7 +238,7 @@ pub fn action_row(
         } else {
             style.theme.fg_muted
         });
-    Stack::from_element(style, interactive(style, element, state, Fill::Clear))
+    Stack::from_element(style, interactive(style, element, state, fill))
 }
 
 fn row_surface(style: &Style, id: impl Into<ElementId>) -> Stateful<Div> {

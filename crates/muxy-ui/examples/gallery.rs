@@ -682,7 +682,8 @@ impl Gallery {
                     .align(Align::Start)
                     .gap(Space::S8)
                     .child(tree)
-                    .child(project_rows(style)),
+                    .child(project_rows(style))
+                    .child(worktree_rows(style)),
             )
             .child(project_tiles(style, cx))
     }
@@ -1583,17 +1584,10 @@ fn tab_states(theme: &Theme) -> [(&'static str, TabState); 7] {
     ]
 }
 
-fn navigation_states() -> [(&'static str, State); 5] {
+fn navigation_states() -> [(&'static str, State); 4] {
     [
         ("Project", State::default()),
         ("Current project", State::current(true)),
-        (
-            "Parent of the current row",
-            State {
-                child_current: true,
-                ..State::current(true)
-            },
-        ),
         ("Open menu", State::open(true)),
         (
             "Missing folder",
@@ -1663,6 +1657,34 @@ fn project_rows(style: &Style) -> Stack {
                 .child(project_mark(style, style.metrics.control_small()))
                 .child(name)
         }))
+}
+
+fn worktree_rows(style: &Style) -> Stack {
+    let disabled = State {
+        disabled: true,
+        ..State::default()
+    };
+    Stack::new(style)
+        .direction(Direction::Column)
+        .flexible()
+        .gap(Space::S1)
+        .children(
+            [
+                ("Worktree", State::default()),
+                ("Current worktree", State::current(true)),
+                ("Worktree menu", State::open(true)),
+                ("Missing worktree", disabled),
+            ]
+            .map(|(name, state)| {
+                navigation::tree_child_row(style, name, state)
+                    .label(name)
+                    .child(name)
+            }),
+        )
+        .child(
+            navigation::action_child_row(style, "new-worktree", "New Worktree", State::default())
+                .child("New Worktree"),
+        )
 }
 
 fn project_tiles(style: &Style, cx: &Context<Gallery>) -> Stack {

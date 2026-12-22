@@ -208,7 +208,7 @@ fn row(
         disabled: unavailable,
         ..State::default()
     };
-    navigation::tree_row(&model.style(), source.clone(), state)
+    navigation::tree_child_row(&model.style(), source.clone(), state)
         .accessibility_id(format!("worktree-row-{}", project.name))
         .label(project.name.clone())
         .level(2)
@@ -367,7 +367,7 @@ pub(crate) fn new_worktree(
     let group = SharedString::from(format!("new-worktree-{id}"));
     let name = model.state.project(id).map_or("", |project| &project.name);
     let state = State::default();
-    navigation::action_row(style, group.clone(), tr!("New Worktree"), state)
+    navigation::action_child_row(style, group.clone(), tr!("New Worktree"), state)
         .accessibility_id(format!("new-worktree-{name}"))
         .test_selector(move || format!("new-worktree-{id}"))
         .group(group.clone())
