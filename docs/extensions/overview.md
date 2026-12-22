@@ -54,8 +54,9 @@ Installed extensions live in the `extensions/<name>/` folder of Muxy's
 **Settings → Extensions**. There, **Installed** lists them with their
 permissions, settings, and logs; **Browse** installs from the marketplace.
 Extensions start disabled after installing or loading. The one exception is
-**Install & Enable** in the [welcome tour](../product/app-model.md#welcome-tour),
-which offers Files and Git with their permissions listed.
+**Install & Continue** in the [welcome tour](../product/app-model.md#welcome-tour),
+which installs and enables the ticked extensions, Files and Git by default, with
+their permissions listed.
 
 Muxy checks installed marketplace extensions for updates at startup, every six
 hours while it stays open, and when you open **Settings → Extensions**. A dot on

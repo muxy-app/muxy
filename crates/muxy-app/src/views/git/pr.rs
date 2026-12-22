@@ -416,6 +416,10 @@ fn header(
         ("MERGED", _) => (Icon::CheckCircle, tr!("Merged"), theme.accent),
         _ => (Icon::XCircle, tr!("Closed"), theme.danger),
     };
+    let title: SharedString = match pr.title.trim() {
+        "" => tr!("Pull Request #%lld", pr.number),
+        title => title.to_owned().into(),
+    };
     Stack::new(style)
         .align(Align::Center)
         .fixed()
@@ -429,18 +433,19 @@ fn header(
                 .gap(Space::S1)
                 .child(
                     Stack::block(style)
-                        .truncate()
+                        .line_clamp(2)
                         .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
-                        .child(accessibility::label(
-                            "pr-title",
-                            tr!("Pull Request #%lld", pr.number),
-                        )),
+                        .child(accessibility::label("pr-title", title)),
                 )
                 .child(
                     Stack::block(style)
+                        .truncate()
                         .text_style(TextStyle::CAPTION)
                         .text_paint(Paint::FgMuted)
-                        .child(accessibility::label("pr-state", state)),
+                        .child(accessibility::label(
+                            "pr-state",
+                            tr!("Pull Request #%lld · %@", pr.number, &state),
+                        )),
                 ),
         )
         .child(

@@ -86,6 +86,72 @@ fn stale_git_mutations_and_inspections_do_not_change_a_new_form(cx: &mut TestApp
     });
 }
 
+#[muxy_ui::test]
+fn unavailable_pull_request_status_explains_its_own_failure(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let info = GitAction::PullRequest(muxy_protocol::GitPullRequestAction::Info);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        let summary = muxy_protocol::GitSummary {
+            branch: Some("feature".into()),
+            head: Some("abc".into()),
+            ..muxy_protocol::GitSummary::default()
+        };
+        model.receive_git(
+            &GitRequest {
+                project,
+                action: GitAction::Summary,
+            },
+            Ok(GitReply::Summary(Some(summary))),
+            cx,
+        );
+        model.receive_git(
+            &GitRequest {
+                project,
+                action: GitAction::DeleteBranch("old".into()),
+            },
+            Err(muxy_client::ClientError::Protocol(
+                "branch is checked out".into(),
+            )),
+            cx,
+        );
+        let mut pending = vec![GitRequest {
+            project,
+            action: info.clone(),
+        }];
+        while let Some(request) = pending.pop() {
+            model.receive_git(
+                &request,
+                Err(muxy_client::ClientError::Protocol(
+                    "gh is not signed in".into(),
+                )),
+                cx,
+            );
+            pending.extend(requests.try_iter().filter_map(|(_, work)| match work {
+                Work::Git(request) if request.action == info => Some(request),
+                _ => None,
+            }));
+        }
+    });
+    cx.simulate_accessibility_activation();
+    let tree = accessibility_tree(cx);
+    let id = accessibility_id("git-pr-unavailable".into());
+    let chip = tree["nodes"]
+        .as_object()
+        .expect("nodes")
+        .values()
+        .find(|node| node["element_id"] == id)
+        .expect("unavailable chip");
+    let description = chip["aria"]["description"].as_str().unwrap_or_default();
+    assert!(description.contains("gh is not signed in"), "{description}");
+    assert!(
+        !description.contains("branch is checked out"),
+        "{description}"
+    );
+}
+
 fn click_form(cx: &mut VisualTestContext, selector: &'static str) {
     redraw(cx);
     let bounds = cx.debug_bounds(selector).expect("control");

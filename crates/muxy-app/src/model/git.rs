@@ -93,6 +93,10 @@ impl Repository {
             .or(self.queued.as_ref().map(|(action, _)| action))
     }
 
+    pub(crate) fn pull_request_error(&self) -> Option<&str> {
+        self.read_errors[PULL_REQUEST_SLOT].as_deref()
+    }
+
     pub(crate) fn pull_request_presence(&self) -> Presence {
         if !self.read_loaded[PULL_REQUEST_SLOT] {
             Presence::Loading

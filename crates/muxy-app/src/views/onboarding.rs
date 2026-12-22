@@ -17,7 +17,7 @@ use super::menu::{CloseSubmenu, ConfirmHighlighted, DismissMenu, OpenSubmenu};
 use super::overlays::{Dismissal, Mark, OverlayView, Placement};
 use crate::l10n::tr;
 use crate::model::AppModel;
-use crate::model::onboarding::{OfferState, Step};
+use crate::model::onboarding::Step;
 
 const CARD_WIDTH: f32 = 900.0;
 const CARD_HEIGHT: f32 = 580.0;
@@ -116,7 +116,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             }
         }))
         .on_action(
-            cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.step_onboarding(true, cx)),
+            cx.listener(|model, _: &ConfirmHighlighted, _, cx| model.continue_onboarding(cx)),
         )
         .direction(Direction::Row)
         .padding(Space::ZERO)
@@ -251,12 +251,8 @@ fn footer(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let next_label = match step {
         Step::Welcome => tr!("Start Tour"),
         Step::Shortcuts => tr!("Get Started"),
+        Step::Extensions if model.continue_installs_offers() => tr!("Install & Continue"),
         _ => tr!("Continue"),
-    };
-    let next = if install_is_the_next_move(step, model) {
-        controls::ButtonKind::Secondary
-    } else {
-        controls::ButtonKind::Primary
     };
     Stack::new(style)
         .align(Align::Center)
@@ -296,23 +292,13 @@ fn footer(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                                 "settings-button-onboarding-next",
                                 &next_label,
                             )
-                            .kind(next)
+                            .kind(controls::ButtonKind::Primary)
                             .on_activate(
-                                cx.listener(|model, _, _, cx| model.step_onboarding(true, cx)),
+                                cx.listener(|model, _, _, cx| model.continue_onboarding(cx)),
                             ),
                         ),
                 ),
         )
-}
-
-fn install_is_the_next_move(step: Step, model: &AppModel) -> bool {
-    step == Step::Extensions
-        && model.offers_to_install() > 0
-        && !model
-            .onboarding
-            .offers
-            .iter()
-            .any(|offer| matches!(offer.state, OfferState::Failed(_)))
 }
 
 fn dots(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {

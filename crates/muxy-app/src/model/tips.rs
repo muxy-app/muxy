@@ -13,6 +13,8 @@ pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_mins(10);
 pub(crate) const TIP_INTERVAL: Duration = Duration::from_hours(2);
 pub(crate) const TIP_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const TIP_DURATION: Duration = Duration::from_secs(30);
+pub(crate) const TIP_WIDTH: f32 = 300.0;
+const ROOM_FOR_TIP: (f32, f32) = (TIP_WIDTH * 2.5, 600.0);
 
 pub(crate) const TIPS: &[&str] = &[
     tr_key!(
@@ -114,7 +116,10 @@ impl AppModel {
         if !self.appearance.tips_visible {
             return TIP_INTERVAL;
         }
+        let viewport = window.viewport_size();
         if !window.is_window_active()
+            || viewport.width < self.metrics.scaled(ROOM_FOR_TIP.0)
+            || viewport.height < self.metrics.scaled(ROOM_FOR_TIP.1)
             || self.dialogs.is_open()
             || self.overlay.is_some()
             || self.problem_toast.is_some()

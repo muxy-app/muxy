@@ -373,6 +373,7 @@ impl AppModel {
             .retain_installed(&self.extensions.registry);
         if first_load {
             self.start_extension_update_checks(cx);
+            self.start_wanted_offers(cx);
         }
         self.probe_extension_runtimes(cx);
         self.extensions.grants = snapshot.grants;

@@ -1,6 +1,6 @@
 use std::fmt::Write as _;
 
-use muxy_app_core::settings::{DEFAULT_WORKTREE_FOLDER, WorktreeLocation};
+use muxy_app_core::settings::WorktreeLocation;
 use muxy_protocol::{
     GitAction, ProjectId, WorktreeHook, WorktreeIntent, WorktreeOptions, WorktreeRemoval,
 };
@@ -224,6 +224,16 @@ impl AppModel {
     }
 }
 
+fn location_hint(form: &Form) -> Option<runtime::SharedString> {
+    match form.location_mode {
+        "template" => Some(tr!(
+            "Templates must include {branch}. Relative paths start from the project folder."
+        )),
+        "folder" => Some(tr!("Relative paths start from the project folder.")),
+        _ => None,
+    }
+}
+
 pub(super) fn location(
     form: &Form,
     directory: Result<std::path::PathBuf, String>,
@@ -290,17 +300,17 @@ pub(super) fn location(
         _ => {
             let default = &model.settings.worktrees.default_location;
             let description = if !default.path_template.is_empty() {
-                tr!("Global template: %@", &default.path_template)
+                Some(tr!("Global template: %@", &default.path_template))
             } else if !default.parent_path.is_empty() {
-                tr!("Global folder: %@", &default.parent_path)
+                Some(tr!("Global folder: %@", &default.parent_path))
             } else {
-                DEFAULT_WORKTREE_FOLDER.into()
+                None
             };
-            content = content.child(
+            content = content.children(description.map(|description| {
                 Stack::block(style)
                     .text_style(TextStyle::FOOTNOTE)
-                    .child(accessibility::label("git-location-default", description)),
-            );
+                    .child(accessibility::label("git-location-default", description))
+            }));
         }
     }
     let preview = match directory {
@@ -316,17 +326,14 @@ pub(super) fn location(
             .message("git-location-error", error, model.theme.danger, true)
             .into_any_element(),
     };
-    content = content.child(preview).child(
-        Stack::block(style)
-            .text_style(TextStyle::FOOTNOTE)
-            .text_paint(Paint::FgMuted)
-            .child(accessibility::label(
-                "git-location-hint",
-                tr!(
-                    "Templates must include {branch}. Relative paths start from the project folder."
-                ),
-            )),
-    );
+    content = content
+        .child(preview)
+        .children(location_hint(form).map(|hint| {
+            Stack::block(style)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
+                .child(accessibility::label("git-location-hint", hint))
+        }));
     FormLayout::new(style)
         .labeled(&tr!("Location"), content.into_any_element())
         .into_any_element()

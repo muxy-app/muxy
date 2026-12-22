@@ -258,7 +258,8 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
         }
         Presence::Unavailable => {
             controls.push(separator(model));
-            controls.push(pull_request_unavailable(model, cx));
+            let reason = repository.and_then(crate::model::git::Repository::pull_request_error);
+            controls.push(pull_request_unavailable(reason, model, cx));
         }
         Presence::None => {
             if let Some(chip) = ai_action_chip(AiAction::CreatePullRequest, model, cx) {
@@ -418,19 +419,28 @@ fn pull_request_chip(
     .into_any_element()
 }
 
-fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+fn pull_request_unavailable(
+    reason: Option<&str>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
     let Some(project) = model.state.current_project_id() else {
         return muxy_ui::empty();
     };
     let help = tr!(
         "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."
     );
+    let help: SharedString = match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("{help}\n\n{reason}").into(),
+        None => help,
+    };
     StatusItem::new(
         &model.style(),
         "git-pr-unavailable",
         tr!("Retry Pull Request Status"),
     )
     .icon(Icon::Branch)
+    .label(tr!("PR unavailable"))
     .description(help.clone())
     .tooltip(help)
     .on_activate(cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)))

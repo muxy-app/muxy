@@ -248,6 +248,120 @@ fn nothing_installs_until_asked(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn continue_installs_and_enables_the_ticked_offers(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage, &[]);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    pump_until(cx, |cx| settled(&view, cx));
+    assert!(enabled(&view, "files", cx));
+    assert!(!enabled(&view, "git", cx));
+}
+
+#[muxy_ui::test]
+fn the_right_arrow_moves_on_without_installing(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage, &[]);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
+    assert_eq!(offer_state(&view, "git", cx), OfferState::Ready);
+}
+
+static RELEASE_FETCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn held_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn continue_installs_an_offer_that_was_still_loading(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.onboarding.fetch = held_details;
+        model.onboarding.download = stage;
+        model.refresh_installed_extensions(cx);
+    });
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| model.extensions_loaded())
+    });
+    view.update(cx, |model, cx| {
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    click(cx, "onboarding-next");
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    RELEASE_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        enabled(&view, "files", cx) && enabled(&view, "git", cx)
+    });
+}
+
+#[muxy_ui::test]
+fn an_unticked_failure_neither_blocks_continue_nor_is_reported(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
+    view.update(cx, |model, cx| {
+        model.toggle_offer("git", cx);
+        model.install_offers(cx);
+    });
+    pump_until(cx, |cx| settled(&view, cx));
+    assert!(matches!(
+        offer_state(&view, "files", cx),
+        OfferState::Failed(_)
+    ));
+    view.update(cx, |model, cx| {
+        model.toggle_offer("files", cx);
+        model.toggle_offer("git", cx);
+    });
+    click(cx, "onboarding-next");
+    pump_until(cx, |cx| settled(&view, cx));
+    assert!(enabled(&view, "git", cx));
+    click(cx, "onboarding-skip");
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+}
+
+#[muxy_ui::test]
+fn a_failure_after_leaving_the_step_is_reported_when_the_tour_closes(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    pump_until(cx, |cx| settled(&view, cx));
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+    click(cx, "onboarding-skip");
+    view.read_with(cx, |model, _| {
+        assert!(
+            model
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("no network"))
+        );
+    });
+}
+
+fn no_download(_: &ExtensionDetails, _: &Path) -> Result<tempfile::TempDir, String> {
+    Err("no network".to_owned())
+}
+
+#[muxy_ui::test]
+fn every_failure_is_reported_together(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, no_download, &[]);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    pump_until(cx, |cx| settled(&view, cx));
+    view.read_with(cx, |model, _| {
+        let error = model.error.as_deref().expect("reported");
+        assert!(error.contains("files") && error.contains("git"), "{error}");
+    });
+}
+
+#[muxy_ui::test]
 fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {

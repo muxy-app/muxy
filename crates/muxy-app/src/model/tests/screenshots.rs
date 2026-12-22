@@ -512,6 +512,8 @@ impl Screens<'_> {
                     selected: true,
                     details: None,
                     state: OfferState::Ready,
+                    wanted: false,
+                    reported: false,
                 })
                 .into();
         });
