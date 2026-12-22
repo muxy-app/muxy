@@ -1,8 +1,8 @@
-name: Rerun CI without runners
+name: Rerun jobs without runners
 
 on:
   workflow_run:
-    workflows: [ci]
+    workflows: [ci, "Release (Beta)"]
     types: [completed]
     branches: [main]
 
@@ -15,7 +15,7 @@ jobs:
   rerun:
     if: >-
       github.repository == 'muxy-app/muxy'
-      && github.event.workflow_run.event == 'push'
+      && contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event)
       && github.event.workflow_run.conclusion == 'failure'
       && github.event.workflow_run.run_attempt == 1
     runs-on: ubuntu-latest

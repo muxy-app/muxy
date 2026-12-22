@@ -1,6 +1,7 @@
 import contextlib
 import io
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -13,10 +14,11 @@ PASSED = {"id": 1, "conclusion": "success", "runner_id": 11}
 NO_RUNNER = {"id": 2, "conclusion": "cancelled", "runner_id": 0}
 CANCELLED_BY_HAND = {"id": 3, "conclusion": "cancelled", "runner_id": 0}
 FAILED_TEST = {"id": 4, "conclusion": "failure", "runner_id": 14}
+RUN = 7
 
 
 class RerunUnacquiredTests(unittest.TestCase):
-    def reruns(self, *attempts):
+    def reruns(self, *attempts, event="push", newest=RUN):
         """Return how many reruns happen when each attempt in turn ends with the given jobs."""
         reruns = []
 
@@ -30,9 +32,11 @@ class RerunUnacquiredTests(unittest.TestCase):
                 return [{"message": "The job was not acquired by Runner of type hosted" if missing else "Cancelled"}]
             if "/attempts/" in path:
                 return {"jobs": attempts[int(path.split("/attempts/")[1].split("/")[0]) - 1]}
-            return {"run_attempt": len(reruns) + 1, "status": "completed"}
+            if "/workflows/5/runs?" in path:
+                return {"workflow_runs": [{"id": newest}]}
+            return {"id": RUN, "run_attempt": len(reruns) + 1, "status": "completed", "event": event, "workflow_id": 5}
 
-        with (patch.object(RERUN, "api", api), patch.object(sys, "argv", ["rerun", "owner/name", "7"]),
+        with (patch.object(RERUN, "api", api), patch.object(sys, "argv", ["rerun", "owner/name", str(RUN)]),
               contextlib.redirect_stdout(io.StringIO())):
             try:
                 RERUN.main()
@@ -48,6 +52,17 @@ class RerunUnacquiredTests(unittest.TestCase):
         self.assertEqual(self.reruns([NO_RUNNER, FAILED_TEST]), 0)
         self.assertEqual(self.reruns([NO_RUNNER, CANCELLED_BY_HAND]), 0)
         self.assertEqual(self.reruns([NO_RUNNER], [FAILED_TEST]), 1)
+
+    def test_a_release_is_not_rerun_once_a_newer_one_was_started(self):
+        self.assertEqual(self.reruns([NO_RUNNER], [PASSED], event="workflow_dispatch"), 1)
+        self.assertEqual(self.reruns([NO_RUNNER], [PASSED], event="workflow_dispatch", newest=RUN + 1), 0)
+        self.assertEqual(self.reruns([NO_RUNNER], [PASSED], event="push", newest=RUN + 1), 1)
+
+    def test_the_workflow_watches_workflows_that_exist(self):
+        workflows = ROOT / ".github/workflows"
+        names = {re.match(r"name: (.+)", path.read_text())[1] for path in workflows.glob("*.yml")}
+        watched = re.search(r"workflows: \[(.+)\]", (workflows / "rerun-ci.yml").read_text())[1]
+        self.assertLessEqual({name.strip().strip('"') for name in watched.split(",")}, names)
 
     def test_reruns_stop_when_no_runner_ever_comes(self):
         with self.assertRaises(SystemExit):

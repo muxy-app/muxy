@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Rerun a CI run whose only failed jobs are ones GitHub never gave a runner.
+"""Rerun a workflow run whose only failed jobs are ones GitHub never gave a runner.
 
 GitHub cancels a job after 15 minutes when it has no free hosted runner. A run
-with any other failure is left alone, so this never hides a failing test.
+with any other failure is left alone, so this never hides a failing test. So is a
+release that someone has already started again.
 """
 
 import argparse
@@ -39,8 +40,15 @@ def finished_attempt(repository, run, after):
     while True:
         state = api(f"repos/{repository}/actions/runs/{run}")
         if state["run_attempt"] > after and state["status"] == "completed":
-            return state["run_attempt"]
+            return state
         time.sleep(POLL_SECONDS)
+
+
+def superseded(repository, state):
+    if state["event"] != "workflow_dispatch":
+        return False
+    runs = f"repos/{repository}/actions/workflows/{state['workflow_id']}/runs?event=workflow_dispatch&per_page=1"
+    return api(runs)["workflow_runs"][0]["id"] != state["id"]
 
 
 def main():
@@ -49,8 +57,11 @@ def main():
     parser.add_argument("run", type=int)
     parser.add_argument("--dry-run", action="store_true", help="only report whether the run would be rerun")
     args = parser.parse_args()
-    attempt = finished_attempt(args.repository, args.run, 0)
-    while only_lacked_runners(args.repository, args.run, attempt):
+    state = finished_attempt(args.repository, args.run, 0)
+    while only_lacked_runners(args.repository, args.run, attempt := state["run_attempt"]):
+        if superseded(args.repository, state):
+            print(f"Attempt {attempt} only lacked runners, but a newer run was started; leaving it")
+            return
         if args.dry_run:
             print(f"Attempt {attempt} only lacked runners; it would be rerun")
             return
@@ -58,7 +69,7 @@ def main():
             sys.exit(f"GitHub had no runner in any of {attempt} attempts")
         print(f"Attempt {attempt} only lacked runners; rerunning its failed jobs", flush=True)
         api(f"repos/{args.repository}/actions/runs/{args.run}/rerun-failed-jobs", "--method", "POST")
-        attempt = finished_attempt(args.repository, args.run, attempt)
+        state = finished_attempt(args.repository, args.run, attempt)
     print(f"Attempt {attempt} did not fail for lack of runners alone; nothing to rerun")
 
 

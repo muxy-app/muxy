@@ -8,8 +8,7 @@ fi
 export VERSION="$1" ARCH="$2"
 PACKAGES="$(cd "$3" && pwd)"
 docker run --rm --cap-add SYS_PTRACE -v "$ROOT:/src:ro" -v "$PACKAGES:/packages:ro" -e VERSION -e ARCH ubuntu:24.04 bash -euc '
-    apt-get update
-    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    DEBIAN_FRONTEND=noninteractive bash /src/scripts/apt-install.sh --no-install-recommends \
       python3 ca-certificates mesa-vulkan-drivers xvfb xauth dbus-x11
     useradd --create-home package-check
     DEB_ARCH="$ARCH"
