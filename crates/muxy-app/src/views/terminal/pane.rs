@@ -1712,6 +1712,21 @@ impl TerminalPane {
         true
     }
 
+    pub(crate) fn accepts_input(&self) -> bool {
+        self.state == PaneState::Live && self.channel().is_some()
+    }
+
+    pub(crate) fn type_command(&mut self, text: &str, enter: bool, cx: &mut Context<Self>) {
+        if enter {
+            let modes = self.grid.as_ref().map_or_default(|grid| grid.modes);
+            let mut bytes = muxy_client::input::paste(text, modes);
+            bytes.push(b'\r');
+            self.send_paste(&bytes, cx);
+        } else {
+            self.send_paste(text.as_bytes(), cx);
+        }
+    }
+
     fn prepare_input(&mut self, cx: &mut Context<Self>) -> Option<ChannelId> {
         if self.state != PaneState::Live {
             return None;

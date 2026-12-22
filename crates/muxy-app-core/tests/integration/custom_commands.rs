@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use muxy_app_core::settings::{CustomCommand, Settings};
+use muxy_app_core::settings::{CustomCommand, RunIn, Settings};
 
 fn command() -> CustomCommand {
     CustomCommand::new("Tests".into(), "cargo test && echo 'done'".into())
@@ -42,4 +42,49 @@ fn custom_commands_reject_invalid_definitions_without_writing() {
         ..Settings::default()
     };
     assert!(settings.validate().is_err());
+}
+
+#[test]
+fn commands_from_other_versions_are_kept_and_run_in_a_new_tab() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("settings.toml");
+    std::fs::write(
+        &path,
+        r#"
+[[commands]]
+id = "older"
+name = "Older"
+command = "cargo test"
+
+[[commands]]
+id = "newer"
+name = "Newer"
+command = "cargo test"
+run_in = "somewhere_else"
+
+[[commands]]
+id = "typed"
+name = "Typed"
+command = "/voice call"
+run_in = "current_terminal"
+press_enter = false
+"#,
+    )
+    .unwrap();
+    let settings = Settings::load(&path).unwrap();
+    let targets: Vec<_> = settings
+        .commands
+        .iter()
+        .map(|command| (command.id.as_str(), command.run_in, command.press_enter))
+        .collect();
+    assert_eq!(
+        targets,
+        [
+            ("older", RunIn::NewTab, true),
+            ("newer", RunIn::NewTab, true),
+            ("typed", RunIn::CurrentTerminal, false),
+        ]
+    );
+    settings.save_commands(&path).unwrap();
+    assert_eq!(Settings::load(&path).unwrap().commands, settings.commands);
 }

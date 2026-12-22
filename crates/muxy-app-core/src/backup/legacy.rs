@@ -308,12 +308,14 @@ fn import_command(value: &Value, prefix: bool, settings: &mut Settings) -> Resul
             .as_str()
             .ok_or("Missing command ID")?
             .to_lowercase(),
-        name: value["name"]
-            .as_str()
-            .filter(|name| !name.trim().is_empty())
-            .unwrap_or("Command")
-            .into(),
-        command: value["command"].as_str().ok_or("Missing command")?.into(),
+        ..CustomCommand::new(
+            value["name"]
+                .as_str()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or("Command")
+                .into(),
+            value["command"].as_str().ok_or("Missing command")?.into(),
+        )
     };
     command.validate()?;
     let keymap = if prefix {

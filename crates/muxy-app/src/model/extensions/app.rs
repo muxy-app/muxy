@@ -1,6 +1,6 @@
 use muxy_app_core::extensions::SettingKind;
 use muxy_app_core::project_layouts::{Config, DIRECTORY, discover};
-use muxy_app_core::settings::InterfaceSize;
+use muxy_app_core::settings::{InterfaceSize, RunIn};
 use muxy_protocol::ServerPath;
 use muxy_ui::runtime::{ClipboardItem, Context, Window};
 use muxy_ui::task::then;
@@ -175,13 +175,13 @@ impl AppModel {
             return Err(format!("unsupported extension API: {}", call.verb));
         }
         if call.verb == "commands.list" {
-            let enabled = self.can_run_custom_command();
+            let target = self.active_pane();
             let custom = self.settings.commands.iter().map(|command| {
                 json!({
                     "id": command.shortcut_id(),
                     "kind": "custom",
                     "title": command.name,
-                    "enabled": enabled,
+                    "enabled": self.can_run_custom_command(command, target, cx),
                     "shortcut": self.settings.keymap.binding(&command.shortcut_id()).map(ToString::to_string),
                 })
             });
@@ -201,16 +201,25 @@ impl AppModel {
                 .find(|command| command.id == custom)
                 .cloned()
                 .ok_or_else(|| format!("command not found {id}"))?;
-            if call.args["command"].as_str() != Some(command.command.as_str()) {
+            if super::approved_command(&command)
+                .iter()
+                .any(|(key, value)| call.args[*key] != *value)
+            {
                 return Err(format!("command {id} changed; run it again"));
             }
-            if !self.can_run_custom_command() || self.overlay.is_some() {
+            let target = self.pane_arg(&call.args).ok();
+            if !self.can_run_custom_command(&command, target, cx) || self.overlay.is_some() {
                 return Err(format!("command {id} is not available now"));
             }
-            return self
-                .launch_custom_command(&command, cx)?
-                .map(|tab| json!(tab.to_string()))
-                .ok_or_else(|| "could not save tabs".into());
+            return match command.run_in {
+                RunIn::NewTab => self
+                    .launch_custom_command(&command, cx)?
+                    .map(|tab| json!(tab.to_string()))
+                    .ok_or_else(|| "could not save tabs".into()),
+                RunIn::CurrentTerminal => self
+                    .type_custom_command(&command, target, cx)
+                    .map(|()| Value::Null),
+            };
         }
         commands::run_extension_command(self, id, window, cx)
             .unwrap_or_else(|| Err(format!("command not found {id}")))

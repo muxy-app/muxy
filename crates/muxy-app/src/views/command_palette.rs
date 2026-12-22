@@ -58,7 +58,7 @@ impl AppModel {
             ));
         }
         self.register_extension_commands(&mut registry);
-        self.register_custom_commands(&mut registry);
+        self.register_custom_commands(&mut registry, cx);
         registry
     }
 

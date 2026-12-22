@@ -314,7 +314,7 @@ pub(crate) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>
         ))
         .on_action(cx.listener(
             |model, action: &crate::model::commands::RunCustomCommand, _, cx| {
-                model.run_custom_command(&action.id, cx);
+                model.run_custom_command(&action.id, model.active_pane(), cx);
             },
         ))
         .on_press(

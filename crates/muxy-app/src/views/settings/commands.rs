@@ -1,6 +1,8 @@
-use muxy_app_core::settings::CustomCommand;
+use muxy_app_core::settings::{CustomCommand, KeyChord, RunIn};
 use muxy_ui::form::Form;
-use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, Focusable, IntoElement, SharedString, Window,
+};
 use muxy_ui::{
     Direction, Stack,
     controls::{self, ButtonKind, collection},
@@ -9,6 +11,15 @@ use muxy_ui::{
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
+
+pub(super) const SHORTCUT: &str = "command-shortcut";
+const NEW_TAB: &str = "new-tab";
+const CURRENT_TERMINAL: &str = "current-terminal";
+
+pub(super) struct Editor {
+    command: CustomCommand,
+    shortcut: Option<KeyChord>,
+}
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.snapshot
@@ -30,7 +41,7 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
     Stack::new(&pane.layout_style())
         .direction(Direction::Column)
         .child(pane.note(&tr!(
-            "Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette."
+            "Run a saved command in a new tab in the selected project, or type it into the current terminal. Assign a direct shortcut or find it in the command palette."
         ), false))
         .child(
             Form::new(&pane.layout_style()).action_row().child(
@@ -52,8 +63,8 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
                 )
             },
         )
-        .when(pane.command_editor.is_some(), |body| {
-            body.child(editor(pane, cx))
+        .when_some(pane.command_editor.as_ref(), |body, open| {
+            body.child(editor(pane, open, cx))
         })
         .when_some(pane.errors.get("commands"), |body, error| {
             body.child(super::announced_error(
@@ -65,7 +76,85 @@ pub(super) fn heading(pane: &SettingsView, cx: &mut Context<SettingsView>) -> An
         .into_any_element()
 }
 
-fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+fn shortcut_control(
+    pane: &SettingsView,
+    editor: &Editor,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let style = &pane.layout_style();
+    let recording = pane.recording.as_deref() == Some(SHORTCUT);
+    let idle = editor.shortcut.as_ref().map_or_else(
+        || tr!("Record shortcut"),
+        |chord| chord.as_str().to_owned().into(),
+    );
+    let prompt = tr!("Press a shortcut…");
+    collection::actions(style)
+        .wrap(true)
+        .child(
+            controls::Button::recorder(
+                style,
+                format!("settings-button-{SHORTCUT}"),
+                &idle,
+                &prompt,
+                recording,
+            )
+            .named(&tr!(
+                "%@: %@",
+                &tr!("Shortcut"),
+                if recording { &prompt } else { &idle }
+            ))
+            .on_activate(cx.listener(|pane, _, window, cx| {
+                pane.begin_recording(SHORTCUT, window, cx);
+            }))
+            .track_focus(&pane.recorder_focus.command)
+            .test_selector(|| "settings-record-command-shortcut".into()),
+        )
+        .child(
+            controls::Button::new(
+                style,
+                format!("settings-button-unassign-{SHORTCUT}"),
+                &tr!("Unassign"),
+            )
+            .kind(ButtonKind::Ghost)
+            .enabled(editor.shortcut.is_some())
+            .on_activate(cx.listener(|pane, _, _, cx| pane.set_command_shortcut(None, cx)))
+            .test_selector(|| "settings-unassign-command-shortcut".into()),
+        )
+        .into_any_element()
+}
+
+fn run_in_control(
+    pane: &SettingsView,
+    editor: &Editor,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    controls::segmented(
+        &pane.layout_style(),
+        controls::ControlSize::Medium,
+        "command-run-in",
+        &tr!("Run in"),
+        &[
+            controls::Choice::new(NEW_TAB, tr!("New tab")),
+            controls::Choice::new(CURRENT_TERMINAL, tr!("Current terminal")),
+        ],
+        match editor.command.run_in {
+            RunIn::NewTab => NEW_TAB,
+            RunIn::CurrentTerminal => CURRENT_TERMINAL,
+        },
+        cx.listener(|pane, value: &SharedString, _, cx| {
+            let run_in = if value.as_ref() == CURRENT_TERMINAL {
+                RunIn::CurrentTerminal
+            } else {
+                RunIn::NewTab
+            };
+            pane.change_command(|command| command.run_in = run_in, cx);
+        }),
+    )
+    .into_any_element()
+}
+
+fn editor(pane: &SettingsView, open: &Editor, cx: &mut Context<SettingsView>) -> AnyElement {
+    let typed = open.command.run_in == RunIn::CurrentTerminal;
     Stack::new(&pane.layout_style())
         .direction(Direction::Column)
         .child(Form::new(&pane.layout_style()).framed_row(
@@ -74,12 +163,63 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
             pane.field("command-name"),
             pane.compact,
         ))
+        .child(
+            Form::new(&pane.layout_style()).framed_row(
+                &tr!("Command"),
+                Some(
+                    if typed {
+                        tr!("A single line for the shell or the program running in the terminal.")
+                    } else {
+                        tr!("A single-line shell command, such as cargo test or npm run dev.")
+                    }
+                    .as_str(),
+                ),
+                pane.field("command-text"),
+                pane.compact,
+            ),
+        )
         .child(Form::new(&pane.layout_style()).framed_row(
-            &tr!("Command"),
-            Some(tr!("A single-line shell command, such as cargo test or npm run dev.").as_str()),
-            pane.field("command-text"),
+            &tr!("Shortcut"),
+            Some(tr!("Works while Muxy is focused.").as_str()),
+            shortcut_control(pane, open, cx),
             pane.compact,
         ))
+        .when_some(pane.errors.get(SHORTCUT), |body, error| {
+            body.child(super::announced_error(
+                pane.note(error, true),
+                SHORTCUT,
+                error,
+            ))
+        })
+        .child(Form::new(&pane.layout_style()).framed_row(
+            &tr!("Run in"),
+            Some(tr!("Current terminal types the command into the focused terminal.").as_str()),
+            run_in_control(pane, open, cx),
+            pane.compact,
+        ))
+        .when(typed, |body| {
+            let label = tr!("Press Enter");
+            body.child(
+                Form::new(&pane.layout_style()).framed_row(
+                    &label,
+                    Some(tr!("Turn off to leave the text for you to finish.").as_str()),
+                    controls::Switch::new(
+                        &pane.layout_style(),
+                        "settings-toggle-command-press-enter",
+                        &label,
+                        open.command.press_enter,
+                    )
+                    .on_activate(cx.listener(|pane, _, _, cx| {
+                        pane.change_command(
+                            |command| command.press_enter = !command.press_enter,
+                            cx,
+                        );
+                    }))
+                    .into_any_element(),
+                    pane.compact,
+                ),
+            )
+        })
         .child(
             Form::new(&pane.layout_style())
                 .action_row()
@@ -225,11 +365,18 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) {
         let command = command.unwrap_or_else(|| CustomCommand::new(String::new(), String::new()));
+        let shortcut = self
+            .snapshot
+            .settings
+            .keymap
+            .binding(&command.shortcut_id())
+            .cloned();
         self.fields["command-name"].update(cx, |input, cx| input.set_text(&command.name, cx));
         self.fields["command-text"].update(cx, |input, cx| input.set_text(&command.command, cx));
-        self.command_editor = Some(command);
+        self.command_editor = Some(Editor { command, shortcut });
         self.recording = None;
         self.errors.remove("commands");
+        self.errors.remove(SHORTCUT);
         self.category = Category::Commands;
         self.section = None;
         self.query.clear();
@@ -242,16 +389,53 @@ impl SettingsView {
     }
 
     pub(super) fn save_command(&mut self, cx: &mut Context<Self>) {
-        let Some(mut command) = self.command_editor.clone() else {
+        let Some(editor) = &self.command_editor else {
             return;
         };
+        let mut command = editor.command.clone();
+        let text = self.fields["command-text"].read(cx).text();
+        let unfinished = command.run_in == RunIn::CurrentTerminal && !command.press_enter;
         command.name = self.fields["command-name"].read(cx).text().trim().into();
-        command.command = self.fields["command-text"].read(cx).text().trim().into();
-        cx.emit(SettingsEvent::Change(Change::Command(command)));
+        command.command = if unfinished { text } else { text.trim() }.into();
+        let change = Change::Command(command, editor.shortcut.clone());
+        self.recording = None;
+        cx.emit(SettingsEvent::Change(change));
+    }
+
+    pub(super) fn set_command_shortcut(
+        &mut self,
+        shortcut: Option<KeyChord>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(editor) = &mut self.command_editor {
+            editor.shortcut = shortcut;
+        }
+        self.recording = None;
+        self.errors.remove("commands");
+        self.errors.remove(SHORTCUT);
+        self.results.dirty = true;
+        cx.notify();
+    }
+
+    fn change_command(&mut self, change: impl FnOnce(&mut CustomCommand), cx: &mut Context<Self>) {
+        if let Some(editor) = &mut self.command_editor {
+            change(&mut editor.command);
+        }
+        self.recording = None;
+        self.results.dirty = true;
+        cx.notify();
+    }
+
+    pub(super) fn close_command_editor(&mut self) {
+        self.command_editor = None;
+        self.errors.remove(SHORTCUT);
+        if self.recording.as_deref() == Some(SHORTCUT) {
+            self.recording = None;
+        }
     }
 
     pub(super) fn cancel_command(&mut self, cx: &mut Context<Self>) {
-        self.command_editor = None;
+        self.close_command_editor();
         self.errors.remove("commands");
         self.results.dirty = true;
         cx.notify();

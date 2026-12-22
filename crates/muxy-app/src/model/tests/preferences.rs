@@ -600,7 +600,7 @@ fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
         let pane = model.grids.values().next().expect("pane").view.clone();
         let command = CustomCommand::new("Build".into(), "cargo build".into());
         let id = command.shortcut_id();
-        model.change_preference(Change::Command(command), cx);
+        model.change_preference(Change::Command(command, None), cx);
         model.change_preference(
             Change::Binding(id, Some("ctrl-alt-c".parse().expect("chord"))),
             cx,
@@ -1548,7 +1548,7 @@ fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppC
     let command = CustomCommand::new("Deploy".into(), "./deploy.sh --prod".into());
     let delete_command: &'static str = format!("settings-delete-{}", command.shortcut_id()).leak();
     model.update(cx, |model, cx| {
-        model.change_preference(Change::Command(command), cx);
+        model.change_preference(Change::Command(command, None), cx);
         model.change_preference(
             Change::FileRule {
                 previous: None,

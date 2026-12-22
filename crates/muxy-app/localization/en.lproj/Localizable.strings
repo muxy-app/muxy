@@ -121,6 +121,7 @@
 "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it." = "A project is a folder with its own tabs, splits, and worktrees. Switch with a click, and everything is where you left it.";
 "A prompt is already being rewritten." = "A prompt is already being rewritten.";
 "A sidebar of projects with their worktrees." = "A sidebar of projects with their worktrees.";
+"A single line for the shell or the program running in the terminal." = "A single line for the shell or the program running in the terminal.";
 "A single-line shell command, such as cargo test or npm run dev." = "A single-line shell command, such as cargo test or npm run dev.";
 "A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it." = "A small background program, muxy-server, runs every terminal. This app, the muxy command, and your phone are all clients of it.";
 "AI" = "AI";
@@ -788,6 +789,8 @@
 "Crop Logo" = "Crop Logo";
 "Crown" = "Crown";
 "Cup" = "Cup";
+"Current terminal" = "Current terminal";
+"Current terminal types the command into the focused terminal." = "Current terminal types the command into the focused terminal.";
 "Cursor" = "Cursor";
 "Cursor blinking" = "Cursor blinking";
 "Cursor color" = "Cursor color";
@@ -1010,6 +1013,7 @@
 "Focus Pane Up" = "Focus Pane Up";
 "Focus Previous Pane" = "Focus Previous Pane";
 "Focus Project" = "Focus Project";
+"Focus a live terminal to run “%@”." = "Focus a live terminal to run “%@”.";
 "Focused" = "Focused";
 "Focused Project" = "Focused Project";
 "Folder" = "Folder";
@@ -1661,6 +1665,7 @@
 "Press %@ for the agents panel, with every running agent in one list." = "Press %@ for the agents panel, with every running agent in one list.";
 "Press %@ to give a branch its own tabs and terminals." = "Press %@ to give a branch its own tabs and terminals.";
 "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents." = "Press %@ to open the composer, a text box for long prompts and commands. It's made for talking to AI agents.";
+"Press Enter" = "Press Enter";
 "Press a key…" = "Press a key…";
 "Press a shortcut…" = "Press a shortcut…";
 "Previous 7 days" = "Previous 7 days";
@@ -1905,7 +1910,8 @@
 "Rows" = "Rows";
 "Ruler" = "Ruler";
 "Run Claude Code, Codex, Cursor, OpenCode, and more in any terminal. Muxy sees what each one is doing, with no setup." = "Run Claude Code, Codex, Cursor, OpenCode, and more in any terminal. Muxy sees what each one is doing, with no setup.";
-"Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette." = "Run a saved shell command in a new tab in the selected project. Assign a direct shortcut or find it in the command palette.";
+"Run a saved command in a new tab in the selected project, or type it into the current terminal. Assign a direct shortcut or find it in the command palette." = "Run a saved command in a new tab in the selected project, or type it into the current terminal. Assign a direct shortcut or find it in the command palette.";
+"Run in" = "Run in";
 "Run muxy --help in your terminal." = "Run muxy --help in your terminal.";
 "Run the teardown commands shown above" = "Run the teardown commands shown above";
 "Run the test suite?" = "Run the test suite?";
@@ -2385,6 +2391,7 @@
 "Turn On" = "Turn On";
 "Turn On Push Notifications?" = "Turn On Push Notifications?";
 "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours." = "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.";
+"Turn off to leave the text for you to finish." = "Turn off to leave the text for you to finish.";
 "Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
 "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
@@ -2467,7 +2474,7 @@
 "Use Floating Composer" = "Use Floating Composer";
 "Use Global Prompt" = "Use Global Prompt";
 "Use SSH config or agent" = "Use SSH config or agent";
-"Use Save to keep command edits. Shortcut changes apply immediately." = "Use Save to keep command edits. Shortcut changes apply immediately.";
+"Use Save to keep command edits. Shortcuts recorded in the list apply immediately." = "Use Save to keep command edits. Shortcuts recorded in the list apply immediately.";
 "Use Theme" = "Use Theme";
 "Use Theme for %@" = "Use Theme for %@";
 "Use a port from 1 to 65535" = "Use a port from 1 to 65535";
@@ -2548,6 +2555,7 @@
 "Working" = "Working";
 "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys." = "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys.";
 "Working, waiting, or done" = "Working, waiting, or done";
+"Works while Muxy is focused." = "Works while Muxy is focused.";
 "Workspace Filter: %@" = "Workspace Filter: %@";
 "Workspace: %@, Servers: %@" = "Workspace: %@, Servers: %@";
 "Workspaces" = "Workspaces";

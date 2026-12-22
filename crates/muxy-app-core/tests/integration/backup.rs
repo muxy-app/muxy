@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use muxy_app_core::{
     AppState, Direction, ServerId, backup,
-    settings::{InterfaceSize, Settings},
+    settings::{InterfaceSize, RunIn, Settings},
 };
 use serde_json::json;
 
@@ -75,6 +75,7 @@ fn shortcuts_and_commands_migrate_without_running_commands() {
         }
     );
     assert_eq!(settings.commands[0].command, "cargo build");
+    assert_eq!(settings.commands[0].run_in, RunIn::NewTab);
     assert!(
         settings
             .keymap

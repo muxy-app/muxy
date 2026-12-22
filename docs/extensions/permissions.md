@@ -57,7 +57,8 @@ Some calls also ask the user each time, even with the permission:
 | Running a program (`exec`, `execAsync`) | Program, or shell command |
 | Typing or pressing keys in a terminal, or sending the composer | Extension |
 | Reading terminal output | Extension |
-| Opening a terminal tab that runs a command, or running a custom command | Command |
+| Opening a terminal tab that runs a command, or running a custom command in a new tab | Command |
+| Running a custom command in the current terminal | Text, and whether it presses Enter |
 | Opening another extension's tab | Extension |
 | Changing the repository (`git:write` calls) | Operation |
 | Changing files (`files:write` calls) | Operation |

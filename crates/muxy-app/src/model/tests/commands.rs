@@ -1,6 +1,9 @@
 use super::*;
+use crate::model::preferences::Change;
+use muxy_app_core::settings::{CustomCommand, RunIn};
 use muxy_core::capability::{Capability, Feature};
 use muxy_core::shortcuts::ShortcutId;
+use muxy_protocol::ChannelId;
 use muxy_ui::runtime;
 
 const TERMINAL: [ShortcutId; 10] = [
@@ -408,4 +411,314 @@ fn project_commands_are_unavailable_when_no_projects_exist(cx: &mut TestAppConte
             [Some(false), Some(false)]
         );
     });
+}
+
+const SHORTCUT: &str = "ctrl-alt-shift-k";
+
+type Requests = std::sync::mpsc::Receiver<(u64, Work)>;
+
+fn attached_split(
+    cx: &mut TestAppContext,
+) -> (
+    Entity<AppModel>,
+    &mut VisualTestContext,
+    Requests,
+    [PaneId; 2],
+) {
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let other = state.window().active_pane.expect("pane");
+    let focused = state.split_pane(other, Direction::Right).expect("split");
+    let panes = [other, focused];
+    for (id, pane) in (1..).zip(panes) {
+        state
+            .set_pane_session(pane, SessionId::new(id))
+            .expect("session");
+    }
+    let (boot, requests) = stub_boot(state);
+    let (model, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1400.0)));
+    model.update(cx, |model, cx| attach_panes(model, &panes, cx));
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    (model, cx, requests, panes)
+}
+
+fn typed(requests: &Requests) -> Vec<(ChannelId, String)> {
+    drain_work(requests)
+        .into_iter()
+        .filter_map(|work| match work {
+            Work::Input(channel, bytes) => Some((channel, String::from_utf8(bytes).expect("text"))),
+            _ => None,
+        })
+        .collect()
+}
+
+fn terminal_tabs(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> usize {
+    model.read_with(cx, |model, _| {
+        first_project(&model.state)
+            .tabs
+            .iter()
+            .filter(|tab| !model.state.is_settings_pane(tab.panes[0].id))
+            .count()
+    })
+}
+
+fn show_commands(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
+    cx.update(|window, cx| {
+        model.update(cx, |model, cx| {
+            model.show_settings_category(crate::views::settings::Category::Commands, window, cx);
+        });
+    });
+    cx.run_until_parked();
+}
+
+fn return_to_terminal(model: &Entity<AppModel>, panes: [PaneId; 2], cx: &mut VisualTestContext) {
+    model.update(cx, |model, cx| {
+        let tab = model.state.pane_tab(panes[1]).expect("tab");
+        model.select_tab(tab, cx);
+        attach_panes(model, &panes, cx);
+    });
+    cx.run_until_parked();
+}
+
+fn focused_channel() -> ChannelId {
+    attachment_on(2).terminal.channel()
+}
+
+#[muxy_ui::test]
+fn a_command_made_in_the_editor_types_into_the_focused_terminal(cx: &mut TestAppContext) {
+    let (model, cx, requests, panes) = attached_split(cx);
+    let tabs = terminal_tabs(&model, cx);
+    show_commands(&model, cx);
+    click(cx, "settings-add-command");
+    cx.simulate_input("Voice");
+    click(cx, "settings-field-command-text");
+    cx.simulate_input("/voice call ");
+    click(cx, "settings-segment-command-run-in-current-terminal");
+    click(cx, "settings-record-command-shortcut");
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        assert!(model.settings.commands.is_empty(), "nothing is saved yet");
+        assert_eq!(model.custom_bindings().count(), 0);
+    });
+    click(cx, "settings-save-command");
+    return_to_terminal(&model, panes, cx);
+    drain_work(&requests);
+
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.run_until_parked();
+    assert_eq!(
+        typed(&requests),
+        [(focused_channel(), "/voice call\r".to_owned())]
+    );
+    assert_eq!(terminal_tabs(&model, cx), tabs);
+
+    let edit: &'static str = model.read_with(cx, |model, _| {
+        format!("settings-edit-{}", model.settings.commands[0].shortcut_id()).leak()
+    });
+    show_commands(&model, cx);
+    click(cx, edit);
+    click(cx, "settings-field-command-text");
+    cx.simulate_input(" ");
+    click(cx, "settings-toggle-command-press-enter");
+    click(cx, "settings-save-command");
+    return_to_terminal(&model, panes, cx);
+    drain_work(&requests);
+
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.run_until_parked();
+    assert_eq!(
+        typed(&requests),
+        [(focused_channel(), "/voice call ".to_owned())],
+        "the text waits with its trailing space"
+    );
+    assert_eq!(terminal_tabs(&model, cx), tabs);
+    let saved = model.read_with(cx, |model, _| {
+        muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
+            .expect("saved")
+    });
+    model.read_with(cx, |model, _| {
+        assert_eq!(saved.commands, model.settings.commands);
+        assert_eq!(saved.keymap, model.settings.keymap);
+    });
+}
+
+#[muxy_ui::test]
+fn a_new_tab_command_opens_a_tab_and_leaves_the_focused_terminal_alone(cx: &mut TestAppContext) {
+    let (model, cx, requests, [_, focused]) = attached_split(cx);
+    let tabs = terminal_tabs(&model, cx);
+    let command = CustomCommand::new("Tests".into(), "cargo test".into());
+    model.update(cx, |model, cx| {
+        model.change_preference(
+            Change::Command(command, Some(SHORTCUT.parse().expect("chord"))),
+            cx,
+        );
+    });
+    drain_work(&requests);
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.run_until_parked();
+    assert_eq!(terminal_tabs(&model, cx), tabs + 1);
+    assert_eq!(typed(&requests), []);
+    model.update(cx, |model, _| {
+        let pane = model.active_pane().expect("pane");
+        assert_ne!(pane, focused);
+        let saved = store::load(&model.path).expect("saved");
+        assert_eq!(saved.startup_command(pane), Some("cargo test"));
+    });
+}
+
+#[muxy_ui::test]
+fn a_current_terminal_command_does_nothing_without_a_live_terminal(cx: &mut TestAppContext) {
+    let (model, cx, requests, _) = attached_split(cx);
+    let command = CustomCommand {
+        run_in: RunIn::CurrentTerminal,
+        ..CustomCommand::new("Voice".into(), "/voice call".into())
+    };
+    let id = command.id.clone();
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::Command(command.clone(), None), cx);
+        assert!(model.can_run_custom_command(&command, model.active_pane(), cx));
+    });
+    let tabs = terminal_tabs(&model, cx);
+    show_commands(&model, cx);
+    drain_work(&requests);
+    model.update(cx, |model, cx| {
+        let target = model.active_pane();
+        assert!(!model.can_run_custom_command(&command, target, cx));
+        model.run_custom_command(&id, target, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(typed(&requests), []);
+    assert_eq!(terminal_tabs(&model, cx), tabs);
+}
+
+#[muxy_ui::test]
+fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    let taken = CustomCommand::new("Build".into(), "cargo build".into());
+    let edited = CustomCommand::new("Voice".into(), "/voice call".into());
+    let edit: &'static str = format!("settings-edit-{}", edited.shortcut_id()).leak();
+    model.update(cx, |model, cx| {
+        model.change_preference(
+            Change::Command(taken, Some(SHORTCUT.parse().expect("chord"))),
+            cx,
+        );
+        model.change_preference(Change::Command(edited, None), cx);
+    });
+    let before = model.read_with(cx, |model, _| model.settings.clone());
+    show_commands(&model, cx);
+    click(cx, edit);
+    cx.simulate_input("!");
+    click(cx, "settings-record-command-shortcut");
+    cx.simulate_keystrokes(SHORTCUT);
+    click(cx, "settings-save-command");
+    assert!(cx.debug_bounds("settings-save-command").is_some());
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.settings, before);
+        let saved =
+            muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
+                .expect("saved");
+        assert_eq!(saved.commands, before.commands);
+        assert_eq!(saved.keymap, before.keymap);
+    });
+
+    click(cx, "settings-unassign-command-shortcut");
+    click(cx, "settings-save-command");
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.settings.commands[1].name, "Voice!");
+        assert_eq!(model.settings.keymap, before.keymap);
+    });
+}
+
+#[muxy_ui::test]
+fn the_palette_types_into_the_detached_terminal_it_was_opened_from(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    state.open_terminal_tab(home).expect("tab");
+    let main = state.window().active_pane.expect("pane");
+    let tab = state.open_terminal_tab(home).expect("tab");
+    let detached = state.window().active_pane.expect("pane");
+    for (id, pane) in (1..).zip([main, detached]) {
+        state
+            .set_pane_session(pane, SessionId::new(id))
+            .expect("session");
+    }
+    let (boot, requests) = stub_boot(state);
+    let (model, cx) = launch(boot, cx);
+    let handle = model.update(cx, |model, cx| {
+        attach_panes(model, &[main, detached], cx);
+        let command = CustomCommand {
+            run_in: RunIn::CurrentTerminal,
+            ..CustomCommand::new("Voice".into(), "/voice call".into())
+        };
+        model.change_preference(Change::Command(command, None), cx);
+        model.move_tab_to_window(tab, None, None, cx);
+        model.state.pane_window(detached).expect("window")
+    });
+    cx.run_until_parked();
+    let window = model.update(cx, |model, cx| {
+        attach_panes(model, &[main, detached], cx);
+        model.tab_windows.handle(handle).expect("handle")
+    });
+    drain_work(&requests);
+    let mut detached_window = VisualTestContext::from_window(window.into(), &cx.cx);
+    detached_window.simulate_keystrokes(ShortcutId::ToggleCommandPalette.definition().keys[0]);
+    model.read_with(cx, |model, _| {
+        assert_eq!(
+            model.active_pane(),
+            Some(main),
+            "the palette moves to the main window"
+        );
+    });
+    cx.simulate_input("Voice");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        typed(&requests),
+        [(focused_channel(), "/voice call\r".to_owned())]
+    );
+    model.read_with(cx, |model, _| {
+        assert_eq!(
+            model.active_pane(),
+            Some(detached),
+            "and focus returns to it"
+        );
+    });
+}
+
+#[muxy_ui::test]
+fn a_submitted_command_is_pasted_so_agents_do_not_read_enter_as_a_new_line(
+    cx: &mut TestAppContext,
+) {
+    let (model, cx, requests, [_, focused]) = attached_split(cx);
+    let mut command = CustomCommand {
+        run_in: RunIn::CurrentTerminal,
+        ..CustomCommand::new("Voice".into(), "/voice call".into())
+    };
+    model.update(cx, |model, cx| {
+        let view = model.terminal(&focused).expect("terminal").view.clone();
+        view.update(cx, |pane, _| {
+            pane.grid.as_mut().expect("grid").modes.bracketed_paste = true;
+        });
+        model
+            .type_custom_command(&command, Some(focused), cx)
+            .expect("typed");
+        command.press_enter = false;
+        model
+            .type_custom_command(&command, Some(focused), cx)
+            .expect("typed");
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        typed(&requests),
+        [
+            (
+                focused_channel(),
+                "\x1b[200~/voice call\x1b[201~\r".to_owned()
+            ),
+            (focused_channel(), "/voice call".to_owned()),
+        ]
+    );
 }
