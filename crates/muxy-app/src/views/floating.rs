@@ -41,7 +41,7 @@ pub(crate) fn layer(
                 model.detached_webview_panel(id, window, cx)
             }
         }))
-        .children(super::floating_tab::minimized(model, window, cx))
+        .children(super::floating_tab::minimized_row(model, window, cx))
         .when(dragging, |layer| {
             layer.child(
                 Stack::block(&model.style())

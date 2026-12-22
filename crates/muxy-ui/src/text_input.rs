@@ -1,4 +1,6 @@
-use crate::scrollbar::{MINIMUM_THUMB_LENGTH, TRACK_INSET, ThumbGeometry, WIDTH};
+use crate::scrollbar::{
+    MINIMUM_THUMB_LENGTH, TRACK_INSET, ThumbGeometry, WIDTH, thumb_color, thumb_quad,
+};
 use crate::theme::{Metrics, Theme};
 use gpui::accesskit::ActionData;
 use gpui::{
@@ -289,6 +291,7 @@ pub struct InputStyle {
     pub cursor: Hsla,
     pub selection: Hsla,
     pub scrollbar: Hsla,
+    pub scrollbar_scale: f32,
     pub font_size: Pixels,
     pub line_height: Pixels,
 }
@@ -301,7 +304,8 @@ impl InputStyle {
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,
-            scrollbar: theme.fg_alpha(0.35),
+            scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_emphasis(),
             line_height: metrics.line_height_field(),
         }
@@ -314,7 +318,8 @@ impl InputStyle {
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,
-            scrollbar: theme.fg_alpha(0.35),
+            scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_body(),
             line_height: metrics.line_height_compact(),
         }
@@ -1954,17 +1959,19 @@ impl Element for TextElement {
             })
             .flatten()
             .map(|geometry| {
-                fill(
-                    Bounds::new(
-                        point(
-                            bounds.right() - px(WIDTH) - px(TRACK_INSET),
-                            bounds.top() + px(TRACK_INSET) + px(geometry.origin as f32),
-                        ),
-                        size(px(WIDTH), px(geometry.length as f32)),
+                let slot = Bounds::new(
+                    point(
+                        bounds.right() - px(WIDTH) - px(TRACK_INSET),
+                        bounds.top() + px(TRACK_INSET) + px(geometry.origin as f32),
                     ),
+                    size(px(WIDTH), px(geometry.length as f32)),
+                );
+                thumb_quad(
+                    slot,
+                    input_style.scrollbar_scale,
+                    false,
                     input_style.scrollbar,
                 )
-                .corner_radii(px(WIDTH / 2.0))
             });
 
         PrepaintState {

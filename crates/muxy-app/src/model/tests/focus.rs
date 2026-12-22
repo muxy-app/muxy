@@ -218,3 +218,35 @@ fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone
         assert!(model.focus.is_focused(window));
     });
 }
+
+#[muxy_ui::test]
+fn clicking_a_panel_header_button_keeps_typing_in_the_terminal(cx: &mut TestAppContext) {
+    use muxy_ui::panel::{PanelId, PanelPosition};
+    let panel = PanelId::new(crate::model::agent_sessions::PANEL);
+    let (view, cx, pane) = split_workspace(cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        model.focus_active(window, cx);
+    });
+    cx.run_until_parked();
+    let position = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            model.panels.placement(&panel).expect("placement").position
+        })
+    };
+    assert!(pane_focused(&view, pane, cx));
+    click(cx, "agent-sessions-position");
+    assert_eq!(position(cx), PanelPosition::Bottom);
+    assert!(pane_focused(&view, pane, cx));
+
+    let reached = (0..80).any(|_| {
+        cx.update(Window::focus_next);
+        muxy_ui::testing::accessibility_tree(cx)
+            .iter()
+            .any(|node| node["label"] == "Move to Right" && node["focused"] == true)
+    });
+    assert!(reached, "the keyboard cannot reach the panel header");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(position(cx), PanelPosition::Right);
+}

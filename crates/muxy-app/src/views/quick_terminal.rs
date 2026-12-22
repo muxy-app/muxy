@@ -5,18 +5,17 @@ use crate::views::terminal::pane::TerminalPane;
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
 use muxy_ui::activity::{LampSize, lamp};
-use muxy_ui::controls::{Glyph, IconButton};
 use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, EffectiveAppearance};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
+use muxy_ui::panel::PaneHeader;
 use muxy_ui::runtime::{
-    self, AnyElement, App, Color, Context, Entity, FluentBuilder, FontWeight, IntoElement, Render,
-    Role, Subscription, WeakEntity, Window,
+    self, AnyElement, App, Context, Entity, FluentBuilder, FontWeight, IntoElement, Render, Role,
+    Subscription, WeakEntity, Window,
 };
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
-    Align, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
-    TextStyle,
+    Align, Direction, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
 };
 use std::rc::Rc;
 use std::time::Duration;
@@ -228,9 +227,6 @@ impl Render for QuickTerminalView {
             .then(|| accessibility_nodes(style, &self.model.status))
             .into_iter()
             .flatten();
-        let owner_settings = self.owner.clone();
-        let owner_close = self.owner.clone();
-        let owner_pin = self.owner.clone();
         let pinned = self.model.pinned;
         let owner_shortcut = self.owner.clone();
         let status = self.model.status.clone();
@@ -238,9 +234,20 @@ impl Render for QuickTerminalView {
         let theme = self.model.theme.clone();
         let mut bridge_background = theme.bg;
         bridge_background.a = f32::from(self.model.appearance.tint_alpha_percent) / 100.0;
-        let bridge_foreground = theme.fg;
-        let bridge_muted = theme.fg_alpha(0.58);
-        let bridge_control = theme.fg_alpha(0.1);
+        let bridge = PaneHeader {
+            background: bridge_background,
+            foreground: theme.fg,
+        };
+        let owner = self.owner.clone();
+        let button = |id: &'static str, tooltip, name, icon, action| {
+            let owner = owner.clone();
+            let selected = matches!(action, BridgeAction::TogglePin) && pinned;
+            bridge
+                .action(style, id, name, icon, selected)
+                .accessibility_id(id)
+                .tooltip(tooltip)
+                .on_accessible_click(move |_, _, cx| dispatch_bridge_action(&owner, action, cx))
+        };
         Stack::new(style)
             .direction(Direction::Column)
             .key_context(if self.confirm_close {
@@ -376,7 +383,7 @@ impl Render for QuickTerminalView {
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
-                            .text_paint(bridge_foreground)
+                            .text_paint(Paint::Fg)
                             .child(tr!("Quick Terminal")),
                     )
                     .child(
@@ -385,76 +392,44 @@ impl Render for QuickTerminalView {
                             .clip(true)
                             .ellipsis()
                             .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
-                            .text_paint(bridge_muted)
+                            .text_paint(Paint::FgMuted)
                             .child(status),
                     )
                     .child(bridge_header_button(
                         "quick-terminal-shortcut",
                         shortcut,
                         owner_shortcut,
+                        bridge,
                         style,
-                        bridge_foreground,
-                        bridge_muted,
-                        bridge_control,
+                    ))
+                    .child(button(
+                        "quick-terminal-settings",
+                        tr!("Settings"),
+                        tr!("Open Quick Terminal settings"),
+                        Icon::Settings,
+                        BridgeAction::OpenSettings,
                     ))
                     .child(
-                        IconButton::glyph(
-                            style,
-                            "quick-terminal-settings",
-                            tr!("Settings"),
-                            Glyph::new(Icon::Settings, Length::ICON_MD)
-                                .colors(bridge_muted, bridge_foreground),
-                            Length::CONTROL_MEDIUM,
-                            None,
-                        )
-                        .label(tr!("Open Quick Terminal settings"))
-                        .on_accessible_click(move |_, _, cx| {
-                            dispatch_bridge_action(&owner_settings, BridgeAction::OpenSettings, cx);
-                        }),
-                    )
-                    .child(
-                        IconButton::glyph(
-                            style,
+                        button(
                             "quick-terminal-pin",
                             if pinned { tr!("Unpin") } else { tr!("Pin") },
-                            Glyph::new(Icon::Pin, Length::ICON_MD)
-                                .colors(
-                                    if pinned {
-                                        bridge_foreground
-                                    } else {
-                                        bridge_muted
-                                    },
-                                    bridge_foreground,
-                                )
-                                .selected(pinned.then_some(bridge_control)),
-                            Length::CONTROL_MEDIUM,
-                            None,
+                            if pinned {
+                                tr!("Unpin Quick Terminal")
+                            } else {
+                                tr!("Pin Quick Terminal")
+                            },
+                            Icon::Pin,
+                            BridgeAction::TogglePin,
                         )
-                        .label(if pinned {
-                            tr!("Unpin Quick Terminal")
-                        } else {
-                            tr!("Pin Quick Terminal")
-                        })
-                        .selected(pinned)
-                        .on_accessible_click(move |_, _, cx| {
-                            dispatch_bridge_action(&owner_pin, BridgeAction::TogglePin, cx);
-                        }),
+                        .selected(pinned),
                     )
-                    .child(
-                        IconButton::glyph(
-                            style,
-                            "quick-terminal-close",
-                            tr!("Close"),
-                            Glyph::new(Icon::X, Length::ICON_MD)
-                                .colors(bridge_muted, bridge_foreground),
-                            Length::CONTROL_MEDIUM,
-                            None,
-                        )
-                        .label(tr!("Close Quick Terminal"))
-                        .on_accessible_click(move |_, _, cx| {
-                            dispatch_bridge_action(&owner_close, BridgeAction::Close, cx);
-                        }),
-                    ),
+                    .child(button(
+                        "quick-terminal-close",
+                        tr!("Close"),
+                        tr!("Close Quick Terminal"),
+                        Icon::X,
+                        BridgeAction::Close,
+                    )),
             )
             .child(
                 Stack::block(style)
@@ -478,35 +453,17 @@ impl Render for QuickTerminalView {
 
 fn bridge_header_button(
     id: &'static str,
-    label: impl Into<String>,
+    label: String,
     owner: WeakEntity<AppModel>,
+    bridge: PaneHeader,
     style: &muxy_ui::Style,
-    foreground: Color,
-    muted: Color,
-    background: Color,
 ) -> AnyElement {
-    let label = label.into();
-    Stack::new(style)
-        .align(Align::Center)
-        .id(id)
-        .role(Role::Button)
+    bridge
+        .shortcut(style, id, label.clone())
         .accessibility_id(id)
         .label(tr!("Quick Terminal shortcut"))
-        .value_only(label.clone())
-        .height(style.metrics.control_small())
-        .padding_on(Sides::HORIZONTAL, Space::S4)
-        .radius(Radius::SM)
-        .cursor(Cursor::PointingHand)
-        .background(background)
-        .text_style(TextStyle::CAPTION.weight(FontWeight::MEDIUM))
-        .text_paint(muted)
-        .hover(move |style| {
-            let mut hover = foreground;
-            hover.a = 0.16;
-            style.background(hover).text_paint(foreground)
-        })
+        .value_only(label)
         .on_click(move |_, _, cx| dispatch_bridge_action(&owner, BridgeAction::OpenSettings, cx))
-        .child(label)
         .into_any_element()
 }
 

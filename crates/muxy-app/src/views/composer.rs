@@ -40,6 +40,7 @@ pub(crate) enum ComposerEvent {
 }
 
 const SMALLEST_PANEL: f32 = 120.0;
+const PANEL_HEADER: f32 = 33.0;
 
 pub(crate) struct Composer {
     pub(crate) input: Entity<TextInput>,
@@ -58,6 +59,7 @@ pub(crate) struct Composer {
     pub(crate) context_label: String,
     floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
+    preview_height: Option<f32>,
     pub(crate) menu_anchor: Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
     pub(crate) menu_open: bool,
     pub(crate) visibility: muxy_ui::motion::VisibilityMotion,
@@ -136,6 +138,7 @@ impl Composer {
             floating_resize: None,
             floating_dimensions: None,
             size_motion: None,
+            preview_height: None,
             menu_anchor: Rc::default(),
             menu_open: false,
             visibility: muxy_ui::motion::VisibilityMotion::showing(
@@ -163,7 +166,7 @@ impl Composer {
             (
                 self.settings.height,
                 f32::from(window.viewport_size().height) / scale - 160.0,
-                120.0,
+                f32::from(self.needed_height(true)) / scale + PANEL_HEADER,
             )
         };
         let minimum = minimum.min(maximum.max(SMALLEST_PANEL));

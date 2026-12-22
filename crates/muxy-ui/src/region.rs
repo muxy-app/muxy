@@ -1,4 +1,3 @@
-use crate::Color;
 use gpui::{
     AnyElement, App, Bounds, FocusHandle, Keystroke, ListAlignment, ListState, Pixels, Subscription,
 };
@@ -67,9 +66,9 @@ impl VirtualListState {
     pub fn scrollbar(
         &self,
         scrollbar: &crate::scrollbar::ListScrollbar,
-        color: Color,
+        style: &crate::Style,
     ) -> AnyElement {
-        scrollbar.element(&self.0, color)
+        scrollbar.element(&self.0, style)
     }
 }
 
