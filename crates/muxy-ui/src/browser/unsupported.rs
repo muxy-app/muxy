@@ -53,7 +53,7 @@ impl NativeBrowser {
     pub fn occlude(&self, _occlusions: &[crate::webview::Cover], _window: &mut Window) {
         match *self {}
     }
-    pub fn occlude_also(&self, _bounds: Bounds<Pixels>) {
+    pub fn occlude_also(&self, _cover: impl Into<crate::webview::Cover>) {
         match *self {}
     }
     pub fn clicked_within(&self, _elapsed: Duration) -> bool {

@@ -111,7 +111,7 @@ fn card(model: &AppModel, margin: Pixels, width: Pixels, window: &Window) -> Opt
                         bounds,
                         radius,
                         shadows,
-                        pointer_only: false,
+                        ..Cover::default()
                     },
                 ));
             }))

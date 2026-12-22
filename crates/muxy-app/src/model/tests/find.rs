@@ -66,12 +66,7 @@ fn pane<'a>(model: &'a AppModel, cx: &'a runtime::App) -> &'a TerminalPane {
         .read(cx)
 }
 
-#[muxy_ui::test]
-fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_shell(
-    cx: &mut TestAppContext,
-) {
-    let (boot, requests) = stub_boot(state_with_project());
-    let (view, cx) = launch(boot, cx);
+fn open_find(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.new_tab(cx);
@@ -97,6 +92,15 @@ fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_s
         "ctrl-shift-f"
     });
     cx.run_until_parked();
+}
+
+#[muxy_ui::test]
+fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_shell(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    open_find(&view, cx);
     requests.try_iter().for_each(drop);
     for expected in ["f", "fi", "fin", "fina", "final"] {
         type_text(cx, &expected[expected.len() - 1..]);
@@ -143,5 +147,44 @@ fn find_searches_each_edit_immediately_ignores_case_and_keeps_input_out_of_the_s
         requests
             .try_iter()
             .any(|(_, work)| matches!(work, Work::Input(_, bytes) if bytes == b"x"))
+    );
+}
+
+#[muxy_ui::test]
+fn find_buttons_leave_the_keyboard_in_the_query_and_closing_returns_it_to_the_shell(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    open_find(&view, cx);
+    type_text(cx, "a");
+    for (selector, typed) in [
+        ("find-next", "ab"),
+        ("find-previous", "abc"),
+        ("find-ignore-case", "abcd"),
+    ] {
+        click(cx, selector);
+        cx.run_until_parked();
+        type_text(cx, &typed[typed.len() - 1..]);
+        view.read_with(cx, |model, cx| {
+            let find = pane(model, cx).find.as_ref().expect("find");
+            assert_eq!(find.input.read(cx).text(), typed);
+        });
+    }
+    view.read_with(cx, |model, cx| {
+        let find = pane(model, cx).find.as_ref().expect("find");
+        assert!(!find.results.ignore_case);
+    });
+    let typed: Vec<_> = drain_work(&requests);
+    assert!(!typed.iter().any(|work| matches!(work, Work::Input(..))));
+
+    click(cx, "find-close");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |model, cx| pane(model, cx).find.is_none()));
+    type_text(cx, "x");
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::Input(_, bytes) if bytes == b"x"))
     );
 }

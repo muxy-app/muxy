@@ -1,7 +1,8 @@
 use crate::model::AppModel;
 use crate::views::overlays::{Dismissal, Mark, OverlayView, Placement};
+use muxy_ui::popover::{Popover, modal_backdrop};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, MouseButton, Window, px};
-use muxy_ui::{Align, BorderWidth, Justify, Length, Paint, Radius, Sides, Space, Stack};
+use muxy_ui::{Align, Justify, Length, Paint, Radius, Sides, Space, Stack};
 
 pub(crate) struct WebviewModal;
 
@@ -50,7 +51,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 model.dismiss_webview_modal(cx);
             }),
         )
-        .background(Paint::Backdrop)
+        .background(modal_backdrop(&model.theme))
         .occlude(true)
         .on_press(
             MouseButton::Left,
@@ -62,14 +63,15 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             }),
         )
         .child(
-            Stack::new(&model.style())
+            Popover::new(&model.style())
+                .surface()
                 .fixed()
                 .width(width)
                 .height(height)
+                .padding(Space::ZERO)
+                .gap(Space::ZERO)
                 .radius(Radius::XL)
                 .background(Paint::Bg)
-                .border_width(Sides::ALL, BorderWidth::Hairline)
-                .border_paint(Paint::Border)
                 .clip(true)
                 .shadow(muxy_ui::Elevation::Modal)
                 .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())

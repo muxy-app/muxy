@@ -119,7 +119,7 @@ impl NativeBrowser {
         self.page.occlude(occlusions, window);
     }
     #[allow(clippy::unused_self)]
-    pub fn occlude_also(&self, _bounds: Bounds<Pixels>) {}
+    pub fn occlude_also(&self, _cover: impl Into<crate::webview::Cover>) {}
     pub fn clicked_within(&self, elapsed: Duration) -> bool {
         self.clicked
             .get()

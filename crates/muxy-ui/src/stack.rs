@@ -776,12 +776,14 @@ macro_rules! primitive {
 #[macro_use]
 mod container;
 mod anchored;
+mod cutout;
 mod image;
 mod layer;
 mod scroll;
 mod text;
 
 pub use anchored::{Anchor, AnchorPosition, Anchored};
+pub use cutout::Cutout;
 pub use image::{Bitmap, ImageFit};
 pub use scroll::{ScrollAxis, ScrollState};
 pub use text::Span;

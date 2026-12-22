@@ -28,6 +28,7 @@ mod element;
 pub mod empty_state;
 pub mod field;
 mod fills;
+pub mod find;
 pub mod floating;
 pub mod font;
 pub mod form;

@@ -1,6 +1,6 @@
 #[cfg(all(test, target_os = "macos"))]
 mod fixture;
-use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Space, Stack, TextStyle};
+use muxy_ui::{Length, Paint, Radius, Stack, empty_state};
 
 pub(crate) mod automation;
 mod glyph;
@@ -681,11 +681,14 @@ impl Render for Webview {
                         muxy_ui::Image::snapshot(style, image, Radius::px(f32::from(corners)))
                     }),
             )
-            .children(
-                self.error
-                    .clone()
-                    .map(|error| Stack::block(style).padding(Space::S8).child(error)),
-            )
+            .children(self.error.clone().map(|error| {
+                let title = tr!("This page can't be opened");
+                let message = empty_state::failure(style, title, error, vec![]);
+                empty_state::pane(style, "webview-error", message)
+                    .absolute()
+                    .background(Paint::Bg)
+                    .radius(Radius::px(f32::from(corners)))
+            }))
             .child(pointer.surface(
                 style,
                 drawn && visible,
@@ -760,29 +763,14 @@ fn theme_snapshot(theme: &Theme, metrics: Metrics) -> Value {
 }
 
 pub(crate) fn placeholder(owner: &str, kind: &str, style: &muxy_ui::Style) -> runtime::AnyElement {
-    Stack::new(style)
-        .direction(Direction::Column)
-        .fill()
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .gap(Space::S4)
-        .child(muxy_ui::components::IconGlyph::new(
-            Icon::Puzzle,
-            style.metrics.scaled(32.0),
-            style.theme.fg,
-        ))
-        .child(
-            Stack::block(style)
-                .text_style(TextStyle::HEADLINE)
-                .child(tr!("Extension %@ is not loaded", owner)),
-        )
-        .child(
-            Stack::block(style)
-                .text_paint(Paint::FgMuted)
-                .text_style(TextStyle::BODY)
-                .child(tr!("Tab type: %@", kind)),
-        )
-        .into_any_element()
+    let message = empty_state::message(
+        style,
+        Icon::Puzzle,
+        tr!("Extension %@ is not loaded", owner),
+        tr!("Tab type: %@", kind),
+        vec![],
+    );
+    empty_state::pane(style, "webview-placeholder", message).into_any_element()
 }
 
 #[cfg(test)]

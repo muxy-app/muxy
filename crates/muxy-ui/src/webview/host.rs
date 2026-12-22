@@ -480,9 +480,8 @@ impl Host {
         self.apply_mask();
     }
 
-    pub(crate) fn occlude_also(&self, bounds: Bounds<Pixels>) {
+    pub(crate) fn occlude_also(&self, cover: Cover) {
         let mut occlusions = self.occlusions.borrow_mut();
-        let cover = Cover::from(bounds);
         if !occlusions.contains(&cover) {
             occlusions.push(cover);
             drop(occlusions);
@@ -513,10 +512,12 @@ impl Host {
             .filter(|cover| !cover.pointer_only && clip.intersects(&cover.bounds))
             .peekable();
         let mask = (clip != bounds || cuts.peek().is_some()).then(|| {
-            let cuts = cuts.map(|cover| (self.local_rect(cover.bounds), f64::from(cover.radius)));
-            let mask = visible_mask(self.local_rect(clip), cuts);
-            mask.setContentsScale(layer.contentsScale());
-            mask
+            let cuts = cuts.map(|cover| Cut {
+                rect: self.local_rect(cover.bounds),
+                radius: f64::from(cover.radius),
+                page_opacity: f64::from(cover.page_opacity),
+            });
+            visible_mask(self.local_rect(clip), cuts, layer.contentsScale())
         });
         let actions_disabled = CATransaction::disableActions();
         CATransaction::setDisableActions(true);
@@ -710,26 +711,56 @@ fn flipped_rect(bounds: Bounds<Pixels>) -> NSRect {
     )
 }
 
+struct Cut {
+    rect: NSRect,
+    radius: f64,
+    page_opacity: f64,
+}
+
+impl Cut {
+    fn add_to(&self, path: &CGMutablePath) {
+        let (rect, radius) = (self.rect, self.radius);
+        if radius == 0.0 {
+            unsafe { CGMutablePath::add_rect(Some(path), ptr::null(), rect) };
+        } else {
+            unsafe {
+                CGMutablePath::add_rounded_rect(Some(path), ptr::null(), rect, radius, radius);
+            }
+        }
+    }
+}
+
 fn visible_mask(
     clip: NSRect,
-    covers: impl Iterator<Item = (NSRect, f64)>,
+    cuts: impl Iterator<Item = Cut>,
+    scale: f64,
 ) -> Retained<CAShapeLayer> {
     let mask = CAShapeLayer::new();
+    mask.setContentsScale(scale);
     if clip.size.width <= 0.0 || clip.size.height <= 0.0 {
         return mask;
     }
     let page = unsafe { CGPath::with_rect(clip, ptr::null()) };
-    let cuts = CGMutablePath::new();
-    for (rect, radius) in covers {
-        if radius == 0.0 {
-            unsafe { CGMutablePath::add_rect(Some(&cuts), ptr::null(), rect) };
-        } else {
-            unsafe {
-                CGMutablePath::add_rounded_rect(Some(&cuts), ptr::null(), rect, radius, radius);
-            }
-        }
+    let (fading, solid): (Vec<_>, Vec<_>) = cuts.partition(|cut| cut.page_opacity > 0.0);
+    let holes = CGMutablePath::new();
+    for cut in &solid {
+        cut.add_to(&holes);
     }
-    let visible = CGPath::new_copy_by_subtracting_path(Some(&page), Some(&cuts), false);
+    let page = CGPath::new_copy_by_subtracting_path(Some(&page), Some(&holes), false);
+    let faded = CGMutablePath::new();
+    for cut in &fading {
+        cut.add_to(&faded);
+        let area = CGMutablePath::new();
+        cut.add_to(&area);
+        let area = CGPath::new_copy_by_intersecting_path(page.as_deref(), Some(&area), false);
+        let layer = CAShapeLayer::new();
+        layer.setContentsScale(scale);
+        layer.setPath(area.as_deref());
+        let ink = CGColor::new_srgb(0.0, 0.0, 0.0, cut.page_opacity);
+        layer.setFillColor(Some(&ink));
+        mask.addSublayer(&layer);
+    }
+    let visible = CGPath::new_copy_by_subtracting_path(page.as_deref(), Some(&faded), false);
     mask.setPath(visible.as_deref());
     mask
 }
@@ -942,12 +973,17 @@ mod tests {
     fn a_live_page_keeps_its_rounded_cutouts_and_respects_overlapping_covers() {
         let rect = |x, y, w, h| NSRect::new(NSPoint::new(x, y), NSSize::new(w, h));
         let page = rect(0.0, 0.0, 100.0, 80.0);
+        let cut = |rect, radius| Cut {
+            rect,
+            radius,
+            page_opacity: 0.0,
+        };
         let covers = [
-            (rect(-20.0, -10.0, 90.0, 70.0), 16.0),
-            (rect(50.0, 10.0, 55.0, 25.0), 0.0),
+            cut(rect(-20.0, -10.0, 90.0, 70.0), 16.0),
+            cut(rect(50.0, 10.0, 55.0, 25.0), 0.0),
         ];
         let regions = HitTestRegions::default();
-        *regions.mask.borrow_mut() = Some(visible_mask(page, covers.into_iter()));
+        *regions.mask.borrow_mut() = Some(visible_mask(page, covers.into_iter(), 1.0));
         let hits_page = |x, y| {
             let point = NSPoint::new(x, y);
             !regions.excludes(point, point)
@@ -958,7 +994,7 @@ mod tests {
         assert!(!hits_page(85.0, 22.0), "inside only the second cover");
         assert!(hits_page(85.0, 50.0), "uncovered page");
         assert!(!hits_page(105.0, 50.0), "outside the content clip");
-        *regions.mask.borrow_mut() = Some(visible_mask(page, std::iter::empty()));
+        *regions.mask.borrow_mut() = Some(visible_mask(page, std::iter::empty(), 1.0));
         assert!(hits_page(60.0, 24.0), "page restored when the covers leave");
         assert!(!hits_page(105.0, 50.0), "the content clip still applies");
         assert!(hits_page(2.0, 40.0));
