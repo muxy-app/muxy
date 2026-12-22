@@ -1,36 +1,15 @@
-name: Issue triage
+name: Roadmap sync
 
 on:
   issues:
-    types: [opened, reopened, labeled, unlabeled, milestoned]
+    types: [opened, reopened, labeled, unlabeled]
 
-permissions:
-  issues: write
+permissions: {}
 
 concurrency:
-  group: issue-triage-${{ github.event.issue.number }}
+  group: roadmap-sync-${{ github.event.issue.number }}
 
 jobs:
-  triage-label:
-    if: github.event.action == 'opened' || github.event.action == 'milestoned'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Mark a new issue as undecided
-        if: github.event.action == 'opened' && github.event.issue.milestone == null
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.issue.number }}
-        run: gh issue edit "$NUMBER" --add-label needs-triage
-      - name: Clear triage once a milestone is set
-        if: github.event.action == 'milestoned' && contains(github.event.issue.labels.*.name, 'needs-triage')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          NUMBER: ${{ github.event.issue.number }}
-        run: gh issue edit "$NUMBER" --remove-label needs-triage
-
   roadmap:
     runs-on: ubuntu-latest
     timeout-minutes: 5
