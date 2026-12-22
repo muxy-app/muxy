@@ -134,6 +134,7 @@ pub(super) struct ServerPreferences {
     pub(super) control_busy: bool,
     pub(super) row: String,
     pub(super) pending: std::collections::VecDeque<Change>,
+    pub(super) held_control: Option<(bool, runtime::AnyWindowHandle)>,
 }
 
 pub(crate) struct SettingsTabState {
@@ -348,7 +349,10 @@ impl AppModel {
             cx,
         );
         let clients = crate::views::cached::CachedView::new(
-            |model, _, cx| crate::views::clients::render(model, cx),
+            |model, window, cx| {
+                model.save_client_port_on_blur(window, cx);
+                crate::views::clients::render(model, cx)
+            },
             cx,
         );
         let view = cx.new(|cx| {
@@ -1387,6 +1391,11 @@ impl AppModel {
             self.change_preference(change, cx);
         }
         self.sync_preferences(cx);
+        if !self.server_preferences.busy
+            && let Some((restart, window)) = self.server_preferences.held_control.take()
+        {
+            self.confirm_server_control(ServerId::local(), restart, window, cx);
+        }
     }
 
     pub(super) fn receive_server_stopped(
@@ -1430,6 +1439,10 @@ impl AppModel {
         window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
+        if server.is_local() && self.server_preferences.busy {
+            self.server_preferences.held_control = Some((restart, window));
+            return;
+        }
         if !self.control_enabled(server) {
             return;
         }

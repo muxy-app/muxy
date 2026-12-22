@@ -857,7 +857,7 @@ impl AppModel {
         model.settle_selection(cx);
         model.sync_agents_panel(cx);
         model.sync_menu_bar();
-        model.ensure_servers_search(window, cx);
+        model.ensure_servers_search(cx);
         model.bind_extension_keys(cx);
         model.refresh_installed_extensions(cx);
         #[cfg(not(test))]

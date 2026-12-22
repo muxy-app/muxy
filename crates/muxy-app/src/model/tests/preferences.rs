@@ -567,9 +567,7 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
             NewPaneDirectory::Project
         );
         assert!(model.palette.cursor_style.is_none());
-        let errors = &settings_view(model).read(cx).errors;
-        assert!(!errors.contains_key("shell-integration"));
-        assert!(!errors.contains_key("resume-programs"));
+        assert!(settings_view(model).read(cx).errors.is_empty());
     });
     assert_eq!(
         muxy_app_core::settings::Settings::load(&app_settings)
@@ -1501,5 +1499,38 @@ fn local_server_rows_stay_on_the_page_but_refuse_changes_while_the_server_is_awa
         requests
             .try_iter()
             .all(|(_, work)| !matches!(work, Work::WriteServerSettings(_)))
+    );
+}
+
+#[muxy_ui::test]
+fn a_restart_pressed_while_server_settings_save_asks_once_the_save_ends(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
+    let settings = muxy_protocol::ServerSettingsDoc {
+        default_shell: None,
+        history_budget_bytes: 1024 * 1024,
+        shell_integration: true,
+        resume_programs: None,
+        resume_allowlist: None,
+    };
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.server_preferences.document = Some(settings.clone());
+        model.server_preferences.busy = true;
+        model.confirm_server_control(ServerId::local(), true, model.window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    view.update(cx, |model, cx| {
+        model.receive_server_settings(Ok(settings), cx);
+    });
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+    cx.simulate_prompt_answer("Restart");
+    cx.run_until_parked();
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::StopServer { restart: true }))
     );
 }

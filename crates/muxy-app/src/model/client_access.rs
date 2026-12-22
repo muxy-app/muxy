@@ -282,12 +282,21 @@ impl AppModel {
             self.client_access.commit_port = true;
             return;
         }
-        let result = self.typed_port(cx).and_then(|port| {
-            let Some(port) = port else {
-                return Ok(());
-            };
-            self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
-        });
+        let saved = self
+            .client_access
+            .state
+            .as_ref()
+            .map(|state| state.settings.port);
+        let result = match self.typed_port(cx) {
+            Ok(Some(port)) if Some(port) != saved => {
+                self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
+            }
+            Ok(_) => {
+                self.servers_page.port_edited = false;
+                Ok(())
+            }
+            Err(error) => Err(error),
+        };
         self.finish_port_change(result, cx);
     }
 
@@ -327,9 +336,6 @@ impl AppModel {
     }
 
     fn finish_port_change(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
-        if result.is_ok() {
-            self.servers_page.port_edited = false;
-        }
         self.client_access.port_error = result.err();
         cx.notify();
     }
@@ -508,6 +514,9 @@ impl AppModel {
                 self.client_access.error = None;
                 self.client_access.state = Some(state);
                 self.show_client_port(cx);
+                if !self.servers_page.port_edited {
+                    self.client_access.port_error = None;
+                }
             }
             Err(error) => self.client_access.error = Some(error.to_string()),
         }

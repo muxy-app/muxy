@@ -768,3 +768,87 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
         "once saved, the field follows the server again"
     );
 }
+
+#[muxy_ui::test]
+fn a_port_error_goes_once_the_field_shows_the_saved_port_again(cx: &mut TestAppContext) {
+    let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "80");
+    view.update(cx, AppModel::commit_client_port);
+    view.read_with(cx, |model, _| {
+        assert!(model.client_access().port_error.is_some());
+    });
+    type_port(&view, cx, "7419");
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.client_access().port_error, None);
+    });
+}
+
+#[muxy_ui::test]
+fn a_port_the_server_refused_stays_in_the_field_and_can_be_sent_again(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let sent_7420 = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests).iter().any(|work| {
+            matches!(
+                work,
+                Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+            )
+        })
+    };
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    assert!(sent_7420(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Err(muxy_client::ClientError::Timeout), cx);
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7420"));
+    view.update(cx, AppModel::commit_client_port);
+    assert!(sent_7420(&requests));
+}
+
+#[muxy_ui::test]
+fn a_port_typed_in_a_detached_settings_window_is_saved_on_leaving_the_field(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, |model, cx| {
+        let (_, tab) = model.state.settings_tab().expect("settings tab");
+        model.move_tab_to_window(tab, None, None, cx);
+    });
+    cx.run_until_parked();
+    let (detached, input) = view.read_with(cx, |model, _| {
+        let id = model.state.tab_windows().next().expect("window").2.id;
+        (
+            model.tab_windows.handle(id).expect("handle"),
+            model
+                .servers_page
+                .port_input()
+                .cloned()
+                .expect("port field"),
+        )
+    });
+    detached
+        .update(cx, |_, window, cx| {
+            window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx);
+        })
+        .expect("detached window");
+    cx.run_until_parked();
+    type_port(&view, cx, "7420");
+    detached
+        .update(cx, |_, window, cx| window.blur(cx))
+        .expect("detached window");
+    cx.run_until_parked();
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+    )));
+}

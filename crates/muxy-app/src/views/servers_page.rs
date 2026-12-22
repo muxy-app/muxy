@@ -23,7 +23,8 @@ use crate::model::{AppModel, RemoteServer, ServerStatus};
 pub(crate) struct ServersPage {
     pub(crate) metrics: Metrics,
     search: Option<(Entity<TextInput>, Subscription)>,
-    port: Option<(Entity<TextInput>, [Subscription; 2])>,
+    port: Option<(Entity<TextInput>, Subscription)>,
+    port_blur: Option<(runtime::WindowId, Subscription)>,
     pub(crate) port_edited: bool,
 }
 
@@ -33,6 +34,7 @@ impl ServersPage {
             metrics: crate::views::settings::content_metrics(metrics),
             search: None,
             port: None,
+            port_blur: None,
             port_edited: false,
         }
     }
@@ -86,7 +88,7 @@ fn shown<'a>(
 }
 
 impl AppModel {
-    pub(crate) fn ensure_servers_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn ensure_servers_search(&mut self, cx: &mut Context<Self>) {
         if self.servers_page.port.is_none() {
             let style = controls::ControlSize::Medium.input_style(&self.style());
             let port = self
@@ -105,10 +107,7 @@ impl AppModel {
                 InputEvent::Submitted => model.commit_client_port(cx),
                 InputEvent::Cancelled => model.revert_client_port(cx),
             });
-            let blur = cx.on_blur(&input.focus_handle(cx), window, |model, _, cx| {
-                model.commit_client_port(cx);
-            });
-            self.servers_page.port = Some((input, [subscription, blur]));
+            self.servers_page.port = Some((input, subscription));
         }
         if self.servers_page.search.is_some() {
             return;
@@ -131,6 +130,25 @@ impl AppModel {
             }
         });
         self.servers_page.search = Some((input, subscription));
+    }
+
+    pub(crate) fn save_client_port_on_blur(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let shown = window.window_handle().window_id();
+        if self
+            .servers_page
+            .port_blur
+            .as_ref()
+            .is_some_and(|(watched, _)| *watched == shown)
+        {
+            return;
+        }
+        let Some(input) = self.servers_page.port_input().cloned() else {
+            return;
+        };
+        let blur = cx.on_blur(&input.focus_handle(cx), window, |model, _, cx| {
+            model.commit_client_port(cx);
+        });
+        self.servers_page.port_blur = Some((shown, blur));
     }
 
     fn clear_servers_search(&mut self, cx: &mut Context<Self>) {
