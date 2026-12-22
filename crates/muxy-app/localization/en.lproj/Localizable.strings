@@ -1020,7 +1020,7 @@
 "Fork: your fork of %@, created if needed" = "Fork: your fork of %@, created if needed";
 "Forward" = "Forward";
 "Frame" = "Frame";
-"From 1024 to 65535. Press Return to save." = "From 1024 to 65535. Press Return to save.";
+"From 1024 to 65535." = "From 1024 to 65535.";
 "Frown" = "Frown";
 "Fuel" = "Fuel";
 "Gamepad" = "Gamepad";
@@ -2457,7 +2457,6 @@
 "Wait for the AI repository action to finish" = "Wait for the AI repository action to finish";
 "Wait for the composer to finish sending." = "Wait for the composer to finish sending.";
 "Wait for the current AI action to finish" = "Wait for the current AI action to finish";
-"Wait for the current Git action to finish" = "Wait for the current Git action to finish";
 "Wait for the current client access change to finish" = "Wait for the current client access change to finish";
 "Wait for the current pairing to finish." = "Wait for the current pairing to finish.";
 "Wait for the running Git action to finish." = "Wait for the running Git action to finish.";

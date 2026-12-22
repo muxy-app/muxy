@@ -199,9 +199,7 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
     let Some(summary) = repository.and_then(|r| r.summary.as_ref()) else {
         return vec![];
     };
-    let enabled = model.session_listing_ready()
-        && repository.is_some_and(|r| !r.busy())
-        && !model.ai.running(project);
+    let enabled = model.session_listing_ready() && !model.ai.running(project);
     let branch = summary.branch.clone().unwrap_or_else(|| {
         summary.head.as_ref().map_or_else(
             || tr!("Unborn HEAD").to_string(),

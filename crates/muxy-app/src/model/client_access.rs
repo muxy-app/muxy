@@ -25,11 +25,15 @@ pub(crate) struct ClientAccess {
     copied: bool,
     pub(crate) busy: bool,
     starting: bool,
+    show_code: bool,
+    commit_port: bool,
+    switch_to: Option<bool>,
     stale: bool,
     cancel: bool,
     copy_link: bool,
     pub(super) restore_off: bool,
     pub(crate) error: Option<String>,
+    pub(crate) port_error: Option<String>,
     expiry: Option<Task<()>>,
 }
 
@@ -40,6 +44,10 @@ impl ClientAccess {
 
     pub(super) fn hide_page(&mut self) {
         self.page_open = false;
+    }
+
+    pub(crate) fn showing_code(&self) -> bool {
+        self.starting || self.show_code
     }
 
     pub(super) fn after_disconnect(&self) -> Self {
@@ -240,15 +248,90 @@ impl AppModel {
         );
     }
 
-    pub(crate) fn set_client_port(&mut self, port: &str, cx: &mut Context<Self>) {
-        let result = port
+    fn typed_port(&self, cx: &Context<Self>) -> Result<Option<u16>, String> {
+        let Some(input) = self
+            .servers_page
+            .port_input()
+            .filter(|_| self.servers_page.port_edited)
+        else {
+            return Ok(None);
+        };
+        let port = input
+            .read(cx)
+            .text()
             .trim()
-            .parse()
-            .map_err(|_| tr!("Use a port from 1024 to 65535").to_string())
-            .and_then(|port| {
-                self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
-            });
-        self.finish_access_change(result, cx);
+            .parse::<u16>()
+            .ok()
+            .filter(|port| {
+                RemoteAccessSettings {
+                    enabled: true,
+                    port: *port,
+                }
+                .validate()
+                .is_ok()
+            })
+            .ok_or_else(|| tr!("Use a port from 1024 to 65535").to_string())?;
+        Ok(Some(port))
+    }
+
+    pub(crate) fn commit_client_port(&mut self, cx: &mut Context<Self>) {
+        if !self.servers_page.port_edited {
+            return;
+        }
+        if self.client_access.busy {
+            self.client_access.commit_port = true;
+            return;
+        }
+        let result = self.typed_port(cx).and_then(|port| {
+            let Some(port) = port else {
+                return Ok(());
+            };
+            self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
+        });
+        self.finish_port_change(result, cx);
+    }
+
+    pub(crate) fn switch_client_access(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.client_access.busy {
+            self.client_access.switch_to = Some(enabled);
+            return;
+        }
+        let port = match self.typed_port(cx) {
+            Ok(port) => port,
+            Err(error) => {
+                self.client_access.port_error = Some(error);
+                cx.notify();
+                return;
+            }
+        };
+        let result = self.write_remote_access(
+            |settings| RemoteAccessSettings {
+                enabled,
+                port: port.unwrap_or(settings.port),
+            },
+            cx,
+        );
+        if port.is_some() {
+            self.finish_port_change(result, cx);
+        } else {
+            self.finish_access_change(result, cx);
+        }
+    }
+
+    pub(crate) fn revert_client_port(&mut self, cx: &mut Context<Self>) {
+        self.servers_page.port_edited = false;
+        self.client_access.commit_port = false;
+        self.client_access.port_error = None;
+        self.show_client_port(cx);
+        cx.notify();
+    }
+
+    fn finish_port_change(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
+        if result.is_ok() {
+            self.servers_page.port_edited = false;
+        }
+        self.client_access.port_error = result.err();
+        cx.notify();
     }
 
     fn finish_access_change(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
@@ -288,7 +371,13 @@ impl AppModel {
     }
 
     pub(crate) fn show_pairing_code(&mut self, cx: &mut Context<Self>) {
-        if self.client_access_available() && !self.client_access.busy {
+        if !self.client_access_available() || self.client_access.starting {
+            return;
+        }
+        if self.client_access.busy {
+            self.client_access.show_code = true;
+            cx.notify();
+        } else {
             self.client_access.error = None;
             self.client_access.busy = self.send(ServerId::local(), Work::StartPairing, cx);
             self.client_access.starting = self.client_access.busy;
@@ -354,6 +443,7 @@ impl AppModel {
     }
 
     pub(super) fn withdraw_pairing(&mut self, cx: &mut Context<Self>) {
+        self.client_access.show_code = false;
         let shown = self.client_access.pairing.is_some() && !self.client_access.copied;
         let starting = self.client_access.starting && !self.client_access.copy_link;
         if shown || starting {
@@ -470,6 +560,24 @@ impl AppModel {
         }
         if std::mem::take(&mut self.client_access.stale) {
             self.read_remote_access(cx);
+        }
+        if !self.client_access.busy && std::mem::take(&mut self.client_access.commit_port) {
+            self.commit_client_port(cx);
+        }
+        if !self.client_access.busy
+            && let Some(enabled) = self.client_access.switch_to.take()
+        {
+            self.switch_client_access(enabled, cx);
+        }
+        if !self.client_access.busy && std::mem::take(&mut self.client_access.show_code) {
+            let listening = self
+                .client_access
+                .state
+                .as_ref()
+                .is_some_and(|state| state.status == ListenerStatus::Listening);
+            if listening && self.clients_page_open() {
+                self.show_pairing_code(cx);
+            }
         }
         if let Some(error) = self
             .client_access

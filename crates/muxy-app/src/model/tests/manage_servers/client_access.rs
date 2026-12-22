@@ -131,15 +131,18 @@ fn the_page_pairs_only_once_clients_are_allowed(cx: &mut TestAppContext) {
 #[muxy_ui::test]
 fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(false, None, Vec::new()));
-    view.update(cx, |model, cx| model.set_client_port("80", cx));
+    type_port(&view, cx, "80");
+    view.update(cx, AppModel::commit_client_port);
+    view.update(cx, |model, cx| model.switch_client_access(true, cx));
     view.read_with(cx, |model, _| {
-        assert!(model.client_access().error.is_some());
+        assert!(model.client_access().port_error.is_some());
     });
     assert!(
         drain_work(&requests).is_empty(),
-        "an invalid port isn't sent"
+        "an invalid port isn't sent, not even with the switch"
     );
-    view.update(cx, |model, cx| model.set_client_access(true, cx));
+    view.update(cx, AppModel::revert_client_port);
+    view.update(cx, |model, cx| model.switch_client_access(true, cx));
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings {
@@ -149,7 +152,62 @@ fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppConte
     )));
     view.read_with(cx, |model, _| {
         assert!(model.client_access().error.is_none());
+        assert!(model.client_access().port_error.is_none());
     });
+}
+
+fn type_port(view: &Entity<AppModel>, cx: &mut VisualTestContext, port: &str) {
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .port_input()
+            .cloned()
+            .expect("port field")
+    });
+    input.update(cx, |input, cx| {
+        input.select_all_text(cx);
+        input.replace_selection(port, cx);
+    });
+    cx.run_until_parked();
+}
+
+#[muxy_ui::test]
+fn a_typed_port_is_saved_on_leaving_the_field_and_the_switch_keeps_it(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .port_input()
+            .cloned()
+            .expect("port field")
+    });
+    cx.update(|window, cx| window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx));
+    cx.run_until_parked();
+    type_port(&view, cx, "7420");
+    cx.update(Window::blur);
+    cx.run_until_parked();
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7420
+        })
+    )));
+    view.update(cx, |model, cx| model.switch_client_access(false, cx));
+    assert!(
+        drain_work(&requests).is_empty(),
+        "the switch waits for the port to be saved"
+    );
+    let mut saved = access(true, None, Vec::new());
+    saved.settings.port = 7420;
+    view.update(cx, |model, cx| model.receive_remote_access(Ok(saved), cx));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: false,
+            port: 7420
+        })
+    )));
 }
 
 fn phone_with_push(push: muxy_protocol::PushStatus) -> PairedDevice {
@@ -351,6 +409,29 @@ fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
+}
+
+#[muxy_ui::test]
+fn asking_for_a_code_during_a_refresh_shows_it_once_the_refresh_ends(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, |model, cx| {
+        model.read_remote_access(cx);
+        model.show_pairing_code(cx);
+    });
+    let sent = drain_work(&requests);
+    assert!(
+        sent.iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess))
+    );
+    assert!(!sent.iter().any(|work| matches!(work, Work::StartPairing)));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::StartPairing))
+    );
 }
 
 #[muxy_ui::test]
@@ -670,7 +751,7 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(reported(7419)), cx);
     });
     assert_eq!(port(cx), "7420", "a device reconnecting keeps the edit");
-    view.update(cx, |model, cx| model.set_client_port("7420", cx));
+    view.update(cx, AppModel::commit_client_port);
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })

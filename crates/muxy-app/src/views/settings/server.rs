@@ -3,16 +3,23 @@ use crate::l10n::{tr, tr_key, translate};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement};
 use muxy_ui::{Space, Stack, controls};
 
-pub(super) fn ready(snapshot: &Snapshot) -> bool {
-    snapshot.connected && snapshot.server.is_some()
+pub(super) fn loaded(snapshot: &Snapshot) -> bool {
+    snapshot.server.is_some()
+}
+
+pub(super) fn connected(snapshot: &Snapshot) -> bool {
+    snapshot.connected
 }
 
 pub(super) fn supports_resume(snapshot: &Snapshot) -> bool {
-    snapshot.connected
-        && snapshot
-            .server
-            .as_ref()
-            .is_some_and(|doc| doc.resume_programs.is_some())
+    snapshot
+        .server
+        .as_ref()
+        .is_some_and(|doc| doc.resume_programs.is_some())
+}
+
+pub(super) fn resume_allowlist(pane: &SettingsView, _: &mut Context<SettingsView>) -> AnyElement {
+    pane.text_field("resume-allowlist", None)
 }
 
 pub(super) fn update_note(pane: &SettingsView) -> Option<&str> {

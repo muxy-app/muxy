@@ -418,9 +418,7 @@ impl AppModel {
             server: self.server_preferences.document.clone(),
             server_update: self.server_update_description(),
             connected: self.ready(ServerId::local()),
-            server_busy: self.server_preferences.busy
-                || self.server_preferences.control_busy
-                || self.updates.replacing(),
+            server_busy: self.server_preferences.control_busy || self.updates.replacing(),
             pending_server_fields: self.pending_server_fields(),
             ai_installed: self
                 .ai

@@ -467,6 +467,15 @@ impl PickerItem {
     }
 }
 
+fn same_rows(current: &[PickerItem], next: &[PickerItem]) -> bool {
+    current.len() == next.len()
+        && current.iter().zip(next).all(|pair| match pair {
+            (PickerItem::Row(current), PickerItem::Row(next)) => current.id == next.id,
+            (PickerItem::Section(current), PickerItem::Section(next)) => current == next,
+            _ => false,
+        })
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PickerSelection {
     pub id: SharedString,
@@ -907,9 +916,17 @@ impl Picker {
         if self.state.items() == items {
             return;
         }
+        let refreshed = same_rows(self.state.items(), &items);
+        let selected = self.state.active.selected_id.clone();
         self.state.set_items(items);
-        self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection(false);
+        if refreshed {
+            self.scroll.remeasure_items(0..self.state.item_count());
+        } else {
+            self.scroll.reset(self.state.item_count());
+        }
+        if !refreshed || self.state.active.selected_id != selected {
+            self.scroll_to_selection(false);
+        }
         cx.notify();
     }
 
@@ -2299,6 +2316,39 @@ mod gpui_regression_tests {
                 shift: false,
                 platform: false,
             }));
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn refreshing_the_same_rows_keeps_the_highlight_and_scroll_position(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        let rows = |current: usize| {
+            (0..80)
+                .map(|index| {
+                    let mut row =
+                        PickerRow::new(format!("branch-{index}"), format!("branch-{index}"));
+                    row.current = index == current;
+                    PickerItem::Row(row)
+                })
+                .collect::<Vec<_>>()
+        };
+        picker.update(cx, |picker, cx| picker.set_items(rows(0), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up up");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("picker-row-branch-78").is_some());
+        picker.update(cx, |picker, cx| picker.set_items(rows(78), cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("picker-row-branch-78").is_some());
+        assert!(cx.debug_bounds("picker-row-branch-0").is_none());
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events.last(),
+                Some(&PickerEvent::Confirmed(PickerSelection::new("branch-78")))
+            );
         });
     }
 

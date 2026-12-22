@@ -4,8 +4,8 @@ use muxy_ui::controls::{self, ButtonKind, Style, collection};
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, AppContext, Context, Entity, FluentBuilder, FontWeight, IntoElement,
-    MouseButton, Role, SharedString, Subscription, Window,
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, FontWeight,
+    IntoElement, MouseButton, Role, SharedString, Subscription, Window,
 };
 use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::Metrics;
@@ -23,8 +23,8 @@ use crate::model::{AppModel, RemoteServer, ServerStatus};
 pub(crate) struct ServersPage {
     pub(crate) metrics: Metrics,
     search: Option<(Entity<TextInput>, Subscription)>,
-    port: Option<(Entity<TextInput>, Subscription)>,
-    port_edited: bool,
+    port: Option<(Entity<TextInput>, [Subscription; 2])>,
+    pub(crate) port_edited: bool,
 }
 
 impl ServersPage {
@@ -86,7 +86,7 @@ fn shown<'a>(
 }
 
 impl AppModel {
-    pub(crate) fn ensure_servers_search(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn ensure_servers_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.servers_page.port.is_none() {
             let style = controls::ControlSize::Medium.input_style(&self.style());
             let port = self
@@ -100,15 +100,15 @@ impl AppModel {
                     .with_accessibility_id("settings-field-clients-port")
                     .with_text(port)
             });
-            let subscription = cx.subscribe(&input, |model, input, event, cx| match event {
+            let subscription = cx.subscribe(&input, |model, _, event, cx| match event {
                 InputEvent::Changed => model.servers_page.port_edited = true,
-                InputEvent::Submitted => {
-                    let port = input.read(cx).text().to_owned();
-                    model.set_client_port(&port, cx);
-                }
-                InputEvent::Cancelled => {}
+                InputEvent::Submitted => model.commit_client_port(cx),
+                InputEvent::Cancelled => model.revert_client_port(cx),
             });
-            self.servers_page.port = Some((input, subscription));
+            let blur = cx.on_blur(&input.focus_handle(cx), window, |model, _, cx| {
+                model.commit_client_port(cx);
+            });
+            self.servers_page.port = Some((input, [subscription, blur]));
         }
         if self.servers_page.search.is_some() {
             return;

@@ -75,7 +75,7 @@ impl ControlSize {
     }
 }
 
-pub(crate) const DISABLED: f32 = 0.45;
+pub const DISABLED: f32 = 0.45;
 
 pub(crate) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
     tint(theme, color, fill, 3.0)

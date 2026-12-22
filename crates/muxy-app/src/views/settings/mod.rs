@@ -724,6 +724,7 @@ impl SettingsView {
         label: &str,
         value: bool,
         change: Change,
+        enabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         controls::Switch::new(
@@ -732,6 +733,7 @@ impl SettingsView {
             label,
             value,
         )
+        .enabled(enabled)
         .on_activate(cx.listener(move |_, _, _, cx| {
             cx.emit(SettingsEvent::Change(change.clone()));
         }))

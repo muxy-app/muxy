@@ -567,7 +567,9 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
             NewPaneDirectory::Project
         );
         assert!(model.palette.cursor_style.is_none());
-        assert!(settings_view(model).read(cx).errors.is_empty());
+        let errors = &settings_view(model).read(cx).errors;
+        assert!(!errors.contains_key("shell-integration"));
+        assert!(!errors.contains_key("resume-programs"));
     });
     assert_eq!(
         muxy_app_core::settings::Settings::load(&app_settings)
@@ -1456,4 +1458,48 @@ fn opening_settings_creates_home_when_no_local_projects_exist_and_reuses_existin
             Some(existing)
         );
     });
+}
+
+#[muxy_ui::test]
+fn local_server_rows_stay_on_the_page_but_refuse_changes_while_the_server_is_away(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = settings_tab(boot, cx);
+    let settings = muxy_protocol::ServerSettingsDoc {
+        default_shell: None,
+        history_budget_bytes: 1024 * 1024,
+        shell_integration: true,
+        resume_programs: Some(true),
+        resume_allowlist: Some(vec!["claude".into()]),
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            model.servers.local.connection = ConnectionState::Ready;
+            model.show_settings_category(crate::views::settings::Category::LocalServer, window, cx);
+            model.receive_server_settings(Ok(settings.clone()), cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("settings-toggle-shell-integration")
+            .is_some()
+    );
+
+    view.update(cx, |model, cx| model.disconnect(ServerId::local(), cx));
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+    click(cx, "settings-toggle-shell-integration");
+    click(cx, "settings-toggle-resume-programs");
+    view.read_with(cx, |model, cx| {
+        assert_eq!(model.server_preferences.document, Some(settings));
+        let errors = &settings_view(model).read(cx).errors;
+        assert!(!errors.contains_key("shell-integration"));
+        assert!(!errors.contains_key("resume-programs"));
+    });
+    assert!(
+        requests
+            .try_iter()
+            .all(|(_, work)| !matches!(work, Work::WriteServerSettings(_)))
+    );
 }

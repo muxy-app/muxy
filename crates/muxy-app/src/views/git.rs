@@ -186,7 +186,7 @@ impl AppModel {
         };
         let repository = self.git.projects.get(&picker.project);
         let query = picker.picker.read(cx).query().to_lowercase();
-        let busy = !self.session_listing_ready() || repository.is_some_and(Repository::busy);
+        let offline = !self.session_listing_ready();
         let mut items = Vec::new();
         if let Some(repository) = repository {
             match picker.kind {
@@ -199,10 +199,10 @@ impl AppModel {
                             row.actions.push(
                                 PickerAction::new("delete", tr!("Delete"))
                                     .destructive(true)
-                                    .disabled(busy),
+                                    .disabled(offline),
                             );
                         }
-                        row.disabled = busy;
+                        row.disabled = offline;
                         items.push(row);
                     }
                 }
@@ -231,30 +231,31 @@ impl AppModel {
                             .map(|(a, d)| format!("+{a} −{d}").into());
                         if file.unstaged() || file.untracked() {
                             row.actions
-                                .push(PickerAction::new("stage", tr!("Stage")).disabled(busy));
+                                .push(PickerAction::new("stage", tr!("Stage")).disabled(offline));
                         }
                         if file.staged() {
-                            row.actions
-                                .push(PickerAction::new("unstage", tr!("Unstage")).disabled(busy));
+                            row.actions.push(
+                                PickerAction::new("unstage", tr!("Unstage")).disabled(offline),
+                            );
                         }
                         if !file.conflicted() && (file.unstaged() || file.untracked()) {
                             row.actions.push(
                                 PickerAction::new("discard", tr!("Discard"))
                                     .destructive(true)
-                                    .disabled(busy),
+                                    .disabled(offline),
                             );
                         }
-                        row.disabled = busy;
+                        row.disabled = offline;
                         items.push(row);
                     }
                 }
             }
         }
         let items = picker_items(items, &query, picker.kind == Kind::Changes);
-        let mut actions = vec![PickerAction::new("refresh", tr!("Refresh")).disabled(busy)];
+        let mut actions = vec![PickerAction::new("refresh", tr!("Refresh")).disabled(offline)];
         match picker.kind {
             Kind::Branches => {
-                actions.push(PickerAction::new("create", tr!("New Branch…")).disabled(busy));
+                actions.push(PickerAction::new("create", tr!("New Branch…")).disabled(offline));
             }
             Kind::Changes => {
                 let selected = !picker.selected.is_empty();
@@ -267,7 +268,7 @@ impl AppModel {
                             tr!("Stage All")
                         },
                     )
-                    .disabled(busy),
+                    .disabled(offline),
                 );
                 actions.push(
                     PickerAction::new(
@@ -278,7 +279,7 @@ impl AppModel {
                             tr!("Unstage All")
                         },
                     )
-                    .disabled(busy),
+                    .disabled(offline),
                 );
             }
         }
@@ -384,7 +385,7 @@ impl AppModel {
             self.open_git_form(project, false, cx);
             return;
         }
-        let Some(repository) = self.git.projects.get(&project) else {
+        let Some(repository) = self.git.projects.get(&project).filter(|r| !r.busy()) else {
             return;
         };
         let paths: Vec<_> = repository

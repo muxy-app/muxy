@@ -9,7 +9,7 @@ use muxy_ui::controls::{ButtonKind, collection};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString};
 use muxy_ui::{
-    Direction, Length, LiveRegion, Paint, Space, Stack, TextStyle, accessibility, controls,
+    Direction, Length, LiveRegion, Paint, Sides, Space, Stack, TextStyle, accessibility, controls,
 };
 
 use super::servers_page::style;
@@ -59,7 +59,7 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
             .when(state.settings.enabled, |page| {
                 page.child(form.framed_row(
                     &tr!("Port"),
-                    Some(&tr!("From 1024 to 65535. Press Return to save.")),
+                    Some(&tr!("From 1024 to 65535.")),
                     model
                         .servers_page
                         .port_input()
@@ -69,7 +69,19 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                                 .into_any_element()
                         }),
                     compact,
-                ).test_selector(|| "clients-port-row".into()))
+                )
+                .when_some(access.port_error.as_deref(), |row, error| {
+                    row.child(
+                        Form::new(&style(model))
+                            .note(error, true)
+                            .padding_on(Sides::TOP, Space::ZERO)
+                            .id("clients-port-error")
+                            .test_selector(|| "clients-port-error".into())
+                            .label(error.to_owned())
+                            .live_region(LiveRegion::Assertive),
+                    )
+                })
+                .test_selector(|| "clients-port-row".into()))
             })
             .when(state.settings.enabled, |page| {
                 page.child(form.framed_row(
@@ -145,7 +157,9 @@ fn access_row(
             &tr!("Allow clients"),
             enabled,
         )
-        .on_activate(cx.listener(move |model, _, _, cx| model.set_client_access(!enabled, cx)))
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            model.switch_client_access(!enabled, cx);
+        }))
         .into_any_element(),
         compact,
     ).test_selector(|| "clients-access-row".into()).into_any_element()
@@ -249,7 +263,7 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                     "settings-button-clients-show-code",
                     &tr!("Show Pairing Code"),
                 )
-                .enabled(state.status == ListenerStatus::Listening && !access.busy)
+                .enabled(state.status == ListenerStatus::Listening && !access.showing_code())
                 .on_activate(cx.listener(|model, _, _, cx| model.show_pairing_code(cx))),
             )
             .into_any_element();
@@ -325,7 +339,6 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
             .into_any_element();
     }
     let now = now();
-    let busy = model.client_access().busy;
     Stack::new(&style(model))
         .direction(Direction::Column)
         .min_width(Length::ZERO)
@@ -375,7 +388,6 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                     )
                                     .kind(ButtonKind::Ghost)
                                     .named(&tr!("Reset notifications for %@", device.name.as_str()))
-                                    .enabled(!busy)
                                     .on_activate(cx.listener(move |model, _, window, cx| {
                                         model.confirm_reset_push(id, window.window_handle(), cx);
                                     })),
@@ -390,7 +402,6 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                             )
                             .kind(ButtonKind::Danger)
                             .named(&tr!("Revoke %@", device.name.as_str()))
-                            .enabled(!busy)
                             .on_activate(cx.listener(
                                 move |model, _, window, cx| {
                                     model.confirm_revoke(id, window.window_handle(), cx);
