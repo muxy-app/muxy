@@ -32,6 +32,7 @@ pub(crate) struct Fills {
     pub hover: Hsla,
     pub current: Hsla,
     pub current_tab: Hsla,
+    pub hovered_tab: Hsla,
     pub pressed: Hsla,
 }
 
@@ -50,6 +51,7 @@ impl Fills {
             hover: theme.fg_alpha(strengths.hover),
             current: over_background(strengths.current),
             current_tab: over_background(strengths.current_tab),
+            hovered_tab: theme.fg_alpha(strengths.current_tab * 0.5),
             pressed: theme.fg_alpha(strengths.pressed),
         }
     }

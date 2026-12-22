@@ -37,13 +37,10 @@ impl TabState {
     }
 }
 
-fn tab_fill(theme: &Theme, current: bool, tint: Option<Hsla>) -> Option<Hsla> {
-    tint.map(|tint| {
-        theme
-            .bg
-            .blend(tint.opacity(if current { 0.18 } else { 0.04 }))
-    })
-    .or_else(|| current.then(|| Fills::new(theme).current_tab))
+fn tinted_tab(theme: &Theme, tint: Hsla, current: bool) -> Hsla {
+    theme
+        .bg
+        .blend(tint.opacity(if current { 0.18 } else { 0.04 }))
 }
 
 pub fn tab(
@@ -56,10 +53,20 @@ pub fn tab(
     let theme = &style.theme;
     let fills = Fills::new(theme);
     let id = id.into();
-    let mut fill = tab_fill(theme, state.current, state.tint);
-    if state.open {
-        fill = Some(fill.unwrap_or(theme.bg).blend(fills.hover));
-    }
+    let (fill, hover) = match state.tint {
+        Some(tint) => {
+            let fill = tinted_tab(theme, tint, state.current);
+            let fill = if state.open {
+                fill.blend(fills.hover)
+            } else {
+                fill
+            };
+            (Some(fill), fills.hover)
+        }
+        None if state.current => (Some(fills.current_tab), gpui::transparent_black()),
+        None if state.open => (Some(fills.hovered_tab), gpui::transparent_black()),
+        None => (None, fills.hovered_tab),
+    };
     let face = h_flex().id(id.clone());
     let face = if state.drag == TabDrag::Idle {
         state_surface(
@@ -67,7 +74,7 @@ pub fn tab(
             face.group(id),
             Radius::px(0.0),
             fill,
-            fills.hover,
+            hover,
             if state.current {
                 gpui::transparent_black()
             } else {
@@ -236,7 +243,10 @@ pub fn drag_preview(
         .height(style.metrics.control_large())
         .padding_on(Sides::HORIZONTAL, Space::S5)
         .radius(Radius::LG)
-        .background(tab_fill(theme, true, tint).unwrap_or(theme.bg))
+        .background(tint.map_or_else(
+            || Fills::new(theme).current_tab,
+            |tint| tinted_tab(theme, tint, true),
+        ))
         .border_width(Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::BorderSolid)
         .shadow(Elevation::Elevated)
