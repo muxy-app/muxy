@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STUBS = {
     "sudo": 'exec "$@"',
     "sleep": ":",
+    "sed": ":",
     "timeout": """
 shift
 [[ "$1" == 0 ]] || export LIMITED=" limited"
