@@ -67,7 +67,7 @@ def open_browser(cli, project):
 def appimage(archive, version, desktop, fuse):
     if os.getuid() == 0:
         raise ValueError("Run the AppImage check as a non-root test user")
-    with tempfile.TemporaryDirectory(prefix="muxy-appimage-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="muxy-appimage-check-", ignore_cleanup_errors=True) as temporary:
         home = Path(temporary)
         env = environment(home)
         command = [str(archive)] + ([] if fuse else ["--appimage-extract-and-run"])

@@ -307,12 +307,12 @@ jobs:
           $resource = Join-Path $env:RUNNER_TEMP "muxy-$env:VERSION.res"
           $numbers = ($env:VERSION.Split('-')[0]).Replace('.', ',') + ',0'
           zig rc /fo $resource /d "MUXY_VERSION_NUMBERS=$numbers" /d ('MUXY_VERSION_STRING="{0}"' -f $env:VERSION) packaging/windows/version.rc
-          $binaries = @{ 'muxy-app' = 'muxy-app'; 'muxy-cli' = 'muxy'; 'muxy-server' = 'muxy-server' }
-          foreach ($build in $binaries.GetEnumerator()) {
-            cargo rustc --locked --release --target $target -p $build.Key --bin $build.Value -- -C "link-arg=$resource"
-            $info = (Get-Item "target/$target/release/$($build.Value).exe").VersionInfo
+          $env:CARGO_ENCODED_RUSTFLAGS = "-C$([char]0x1f)link-arg=$resource"
+          cargo build --locked --release --target $target -p muxy-app -p muxy-cli -p muxy-server
+          foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+            $info = (Get-Item "target/$target/release/$binary.exe").VersionInfo
             if ($info.ProductName -cne 'Muxy' -or $info.ProductVersion -cne $env:VERSION) {
-              throw "Incorrect product name or version in $($build.Value).exe"
+              throw "Incorrect product name or version in $binary.exe"
             }
           }
       - name: Package and verify the portable archive
