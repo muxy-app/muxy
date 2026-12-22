@@ -235,7 +235,7 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
                 let _ = owner.update(cx, |view, cx| view.submit(&pressed_url, window, cx));
             })
         });
-    let menu = Popover::new(style)
+    let mut menu = Popover::new(style)
         .scroll_state(&view.suggestions.scroll)
         .scroll("browser-suggestions")
         .role(Role::Group)
@@ -244,13 +244,14 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
         .direction(Direction::Column)
         .children(rows)
         .into_element();
+    let cutout = menu.cutout();
     let native = view.native.clone();
     Some(muxy_ui::popover::below_field(
         style,
         view.address_bounds.clone(),
         Space::S1,
         menu,
-        move |bounds| native.occlude_also(bounds),
+        move |bounds| native.occlude_also(cutout.cover(bounds)),
     ))
 }
 

@@ -1,5 +1,6 @@
 mod input;
 mod regions;
+pub use crate::stack::Cutout;
 pub use input::{NativeSurface, PointerState};
 pub use regions::{Covers, Grips, SurfaceRegions};
 pub mod assets;
@@ -43,6 +44,7 @@ pub struct Cover {
     pub bounds: Bounds<Pixels>,
     pub radius: Pixels,
     pub shadows: Vec<gpui::BoxShadow>,
+    pub page_opacity: f32,
     pub pointer_only: bool,
 }
 
@@ -226,8 +228,8 @@ impl NativeWebview {
         self.0.occlude(occlusions, window);
     }
 
-    pub fn occlude_also(&self, bounds: Bounds<Pixels>) {
-        self.0.occlude_also(bounds);
+    pub fn occlude_also(&self, cover: impl Into<Cover>) {
+        self.0.occlude_also(cover.into());
     }
 
     pub fn set_visible(&self, visible: bool) {

@@ -469,8 +469,8 @@ impl NativeWebview {
         self.host.occlude(occlusions, window);
     }
 
-    pub(super) fn occlude_also(&self, bounds: Bounds<Pixels>) {
-        self.host.occlude_also(bounds);
+    pub(super) fn occlude_also(&self, cover: super::Cover) {
+        self.host.occlude_also(cover);
     }
 
     pub(super) fn set_visible(&self, visible: bool) {

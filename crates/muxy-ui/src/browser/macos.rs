@@ -152,8 +152,8 @@ impl NativeBrowser {
         self.host.occlude(occlusions, window);
     }
 
-    pub fn occlude_also(&self, bounds: Bounds<Pixels>) {
-        self.host.occlude_also(bounds);
+    pub fn occlude_also(&self, cover: impl Into<crate::webview::Cover>) {
+        self.host.occlude_also(cover.into());
     }
 
     pub fn clicked_within(&self, elapsed: std::time::Duration) -> bool {

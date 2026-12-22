@@ -1,10 +1,10 @@
 use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
-use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::popover::{Popover, PopoverAnchor};
 use muxy_ui::runtime::{
     self, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
     MouseButton, Pixels, Point, Render, Subscription, Window,
 };
-use muxy_ui::{Length, Stack};
+use muxy_ui::{Length, Stack, StackState};
 
 use super::menu::{Item, Menu};
 use crate::model::AppModel;
@@ -165,7 +165,12 @@ pub(crate) struct Mark(());
 )]
 impl Mark {
     pub(crate) fn of(self, model: &AppModel) -> AnyElement {
-        model.webview_occlusion()
+        let mut card = Popover::new(&model.style()).surface();
+        model.webview_cutout_around(card.cutout())
+    }
+
+    pub(crate) fn cut<S: StackState>(self, card: Stack<S>, model: &AppModel) -> Stack<S> {
+        model.cut_from_webviews(card, 1.0)
     }
 
     pub(crate) fn of_except(self, model: &AppModel, owner: runtime::EntityId) -> AnyElement {
@@ -283,7 +288,7 @@ pub(crate) fn place(
         Placement::Above(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
         Placement::Modal => {
-            return muxy_ui::popover::Popover::new(&model.style())
+            return Popover::new(&model.style())
                 .backdrop(content)
                 .into_any_element();
         }

@@ -199,7 +199,7 @@ impl NativeWebview {
     pub(super) fn occlude(&self, _occlusions: &[super::Cover], _window: &mut Window) {}
 
     #[allow(clippy::unused_self)]
-    pub(super) fn occlude_also(&self, _bounds: Bounds<Pixels>) {}
+    pub(super) fn occlude_also(&self, _cover: super::Cover) {}
 
     pub(super) fn set_mouse_passthrough(&self, enabled: bool) {
         self.passthrough.set(enabled);
