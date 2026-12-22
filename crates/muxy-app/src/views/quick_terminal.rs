@@ -536,6 +536,7 @@ fn confirmation_dialog(
         )
     };
     let cancel_owner = owner.clone();
+    let return_owner = owner.clone();
     let cancel_click = owner.clone();
     let confirm_click = owner.clone();
     Stack::new(style)
@@ -544,7 +545,11 @@ fn confirmation_dialog(
         .on_action(move |_: &muxy_ui::picker::Dismiss, _, cx| {
             resolve_confirmation(&cancel_owner, false, cx);
         })
-        .on_action(|_: &muxy_ui::picker::Confirm, _, _| {})
+        .on_action(move |_: &muxy_ui::picker::Confirm, _, cx| {
+            if !cfg!(target_os = "macos") {
+                resolve_confirmation(&return_owner, false, cx);
+            }
+        })
         .absolute()
         .inset(Sides::ALL, Length::ZERO)
         .justify(Justify::Center)
