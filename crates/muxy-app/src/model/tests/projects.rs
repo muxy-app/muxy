@@ -358,7 +358,7 @@ fn deleting_home_manually_leaves_no_projects(cx: &mut TestAppContext) {
     view.update(cx, |model, cx| model.confirm_remove_project(home, cx));
     cx.run_until_parked();
     assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Remove");
+    cx.simulate_prompt_answer("Remove Project");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(model.state.projects(), []);
@@ -385,7 +385,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
     assert!(view.read_with(cx, |model, _| model.state.project(first).is_some()));
     view.update(cx, |model, cx| model.confirm_remove_project(first, cx));
     cx.run_until_parked();
-    cx.simulate_prompt_answer("Remove");
+    cx.simulate_prompt_answer("Remove Project");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(model.state.project(first).is_none());
@@ -460,7 +460,7 @@ fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut Tes
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.end_all_and_quit(cx);
+        model.end_all_sessions(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::EndAll(sessions) if sessions == [first_session, second_session])));
         model.finish_end_all(Ok(()), cx);
         assert_eq!(model.state.project(first).expect("first").tabs, []);

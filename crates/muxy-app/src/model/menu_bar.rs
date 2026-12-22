@@ -36,7 +36,7 @@ impl AppModel {
                 restart: tr!("Restart Server").to_string(),
                 stop: tr!("Stop Server").to_string(),
                 settings: tr!("Settings…").to_string(),
-                hide: tr!("Hide Menu Bar Item…").to_string(),
+                hide: tr!("Hide Menu Bar Item").to_string(),
                 quit: tr!("Quit %@", &app_name).to_string(),
                 end_all_and_quit: tr!("End All Sessions and Quit").to_string(),
                 app_name,
@@ -88,49 +88,45 @@ impl AppModel {
                         });
                     });
                 }
-                Action::HideMenuBar => {
-                    let window = model.window;
-                    let weak = cx.weak_entity();
-                    cx.activate(true);
-                    cx.defer(move |cx| {
-                        let _ = window.update(cx, |_, window, cx| {
-                            window.activate_window();
-                            let _ = weak.update(cx, AppModel::confirm_hide_menu_bar);
-                        });
-                    });
-                }
+                Action::HideMenuBar => model.in_main_window(AppModel::hide_menu_bar, cx),
                 Action::Quit => {
                     model.quit(cx);
                     cx.notify();
                 }
-                Action::EndAllAndQuit => {
-                    model.end_all_and_quit(cx);
-                    cx.notify();
-                }
+                Action::EndAllAndQuit => model.in_main_window(AppModel::end_all_and_quit, cx),
             }
         })
         .detach();
     }
 
-    fn confirm_hide_menu_bar(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn in_main_window(
+        &mut self,
+        action: fn(&mut Self, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) {
+        let window = self.window;
+        let weak = cx.weak_entity();
+        cx.activate(true);
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                window.activate_window();
+                let _ = weak.update(cx, action);
+            });
+        });
+    }
+
+    fn hide_menu_bar(&mut self, cx: &mut Context<Self>) {
         if self.quitting != Quitting::Idle {
             return;
         }
-        self.ask_once(
-            super::dialogs::Question::HideMenuBar,
-            self.window,
-            async |parent, cx| crate::views::confirm::prompt_hide_menu_bar(parent, cx).await,
-            |model, response, cx| match response {
-                Ok(true) => {
-                    if let Err(error) = model.try_change_preference(Change::MenuBar(false), cx) {
-                        model.fail(error, cx);
-                    }
-                }
-                Ok(false) => {}
-                Err(error) => model.fail(error, cx),
-            },
-            cx,
-        );
+        match self.try_change_preference(Change::MenuBar(false), cx) {
+            Ok(()) => self.show_toast(
+                tr!("Menu Bar Item Hidden").to_string(),
+                Some(tr!("Show it again in Settings → Appearance.").to_string()),
+                cx,
+            ),
+            Err(error) => self.fail(error, cx),
+        }
     }
 
     #[cfg(test)]

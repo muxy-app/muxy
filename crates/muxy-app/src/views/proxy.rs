@@ -272,9 +272,10 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .footer()
         .when(model.proxy.settings.is_some(), |footer| {
             footer.child(
-                controls::Button::new(style, "settings-button-proxy-remove", &tr!("Remove Proxy"))
+                controls::Button::new(style, "settings-button-proxy-remove", &tr!("Remove Proxy…"))
                     .size(controls::ControlSize::Small)
-                    .on_activate(cx.listener(|model, _, _, cx| model.remove_proxy(cx)))
+                    .kind(controls::ButtonKind::Danger)
+                    .on_activate(cx.listener(|model, _, _, cx| model.confirm_remove_proxy(cx)))
                     .test_selector(|| "proxy-remove".into()),
             )
         })
@@ -413,6 +414,30 @@ impl AppModel {
         }
     }
 
+    fn confirm_remove_proxy(&mut self, cx: &mut Context<Self>) {
+        self.ask_dialog(
+            self.window,
+            async |parent, cx| {
+                crate::views::confirm::prompt_delete(
+                    parent,
+                    &tr!("Remove the Proxy?"),
+                    &tr!(
+                        "The saved proxy address, user name and password are deleted. To use a proxy again, you have to enter them again."
+                    ),
+                    &tr!("Remove Proxy"),
+                    cx,
+                )
+                .await
+            },
+            |model, response, cx| match response {
+                Ok(true) => model.remove_proxy(cx),
+                Ok(false) => {}
+                Err(error) => model.fail(error, cx),
+            },
+            cx,
+        );
+    }
+
     fn remove_proxy(&mut self, cx: &mut Context<Self>) {
         match self.set_proxy(None, cx) {
             Ok(()) => {
@@ -422,6 +447,8 @@ impl AppModel {
             Err(error) => {
                 if let Some(Overlay::Proxy(form)) = &mut self.overlay {
                     form.error = Some(error);
+                } else {
+                    self.fail(error, cx);
                 }
                 cx.notify();
             }

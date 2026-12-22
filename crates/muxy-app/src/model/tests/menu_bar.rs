@@ -213,17 +213,7 @@ fn menu_bar_hide_confirms_and_persists_visibility(cx: &mut TestAppContext) {
 
     simulated.trigger(Action::HideMenuBar);
     cx.run_until_parked();
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Cancel");
-    cx.run_until_parked();
-    assert!(simulated.state().expect("still visible").visible);
-    assert!(view.read_with(cx, |model, _| model.appearance.menu_bar_visible));
-
-    simulated.trigger(Action::HideMenuBar);
-    cx.run_until_parked();
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Hide");
-    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
     assert!(!simulated.state().expect("hidden state").visible);
     assert!(!view.read_with(cx, |model, _| model.appearance.menu_bar_visible));
     assert!(
@@ -292,6 +282,21 @@ fn menu_bar_ends_all_sessions_and_quits(cx: &mut TestAppContext) {
     drain_work(&work);
 
     simulated.trigger(Action::EndAllAndQuit);
+    cx.run_until_parked();
+    assert!(cx.has_pending_prompt());
+    assert!(view.read_with(cx, |model, _| model.quitting == Quitting::Idle));
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |model, _| model.quitting == Quitting::Idle));
+    assert!(
+        !drain_work(&work)
+            .iter()
+            .any(|item| matches!(item, Work::EndAll(_)))
+    );
+
+    simulated.trigger(Action::EndAllAndQuit);
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("End All Sessions");
     cx.run_until_parked();
     assert!(view.read_with(cx, |model, _| model.quitting == Quitting::EndAll));
     assert!(

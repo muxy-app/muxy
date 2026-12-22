@@ -1470,7 +1470,10 @@ impl Picker {
                         .bg(fill)
                         .invisible()
                         .group_hover(group, Styled::visible);
+                    let mut previous: Option<bool> = None;
                     for action in row.actions {
+                        let apart = previous.is_some_and(|kind| kind != action.destructive);
+                        previous = Some(action.destructive);
                         let row_id = row.id.clone();
                         let action_id = action.id.clone();
                         let disabled = action.disabled;
@@ -1511,6 +1514,7 @@ impl Picker {
                                 .h(style.length(size.height()))
                                 .when(icon_only, |element| element.w(style.length(size.height())))
                                 .when(!icon_only, |element| element.px(metrics.spacing3()))
+                                .when(apart, |element| element.ml(metrics.spacing6()))
                                 .justify_center()
                                 .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
                                     cx.stop_propagation();

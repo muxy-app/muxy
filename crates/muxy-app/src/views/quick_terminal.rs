@@ -52,6 +52,7 @@ pub(crate) struct QuickTerminalView {
     model: QuickTerminalViewModel,
     visible: bool,
     pub(crate) confirm_close: bool,
+    closing_program: String,
     menu: Option<FlatMenu<MenuAction>>,
     menu_focus: runtime::FocusHandle,
     confirmation_focus: runtime::FocusHandle,
@@ -107,6 +108,7 @@ impl QuickTerminalView {
             model,
             visible: false,
             confirm_close: false,
+            closing_program: String::new(),
             menu: None,
             menu_focus: cx.focus_handle(),
             confirmation_focus: cx.focus_handle(),
@@ -147,8 +149,14 @@ impl QuickTerminalView {
         });
     }
 
-    pub(crate) fn show_close_confirmation(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn show_close_confirmation(
+        &mut self,
+        program: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.confirm_close = true;
+        self.closing_program = program;
         self.menu = None;
         self.confirmation_focus.focus(window, cx);
         if let Some(terminal) = &self.terminal {
@@ -364,7 +372,13 @@ impl Render for QuickTerminalView {
             )
             .on_action(cx.listener(
                 |view, _: &crate::views::workspace::EndAllSessionsAndQuit, _, cx| {
-                    view.update_owner(AppModel::end_all_and_quit, cx);
+                    view.update_owner(
+                        |model, cx| {
+                            model.hide_quick_terminal(false, cx);
+                            model.in_main_window(AppModel::end_all_and_quit, cx);
+                        },
+                        cx,
+                    );
                 },
             ))
             .relative()
@@ -444,6 +458,7 @@ impl Render for QuickTerminalView {
                 panel.child(confirmation_dialog(
                     &self.owner,
                     &self.confirmation_focus,
+                    &self.closing_program,
                     style,
                     window,
                 ))
@@ -506,13 +521,22 @@ fn accessibility_nodes(
 fn confirmation_dialog(
     owner: &WeakEntity<AppModel>,
     focus: &runtime::FocusHandle,
+    program: &str,
     style: &muxy_ui::Style,
     window: &Window,
 ) -> AnyElement {
     let popover = muxy_ui::popover::Popover::new(style);
-    let title = tr!("Close active terminal?");
+    let title = tr!("Close the Quick Terminal?");
+    let message = if program.is_empty() {
+        tr!("A program is still running in the Quick Terminal. Closing it ends the program.")
+    } else {
+        tr!(
+            "“%@” is still running in the Quick Terminal. Closing it ends the program.",
+            program
+        )
+    };
     let cancel_owner = owner.clone();
-    let confirm_owner = owner.clone();
+    let return_owner = owner.clone();
     let cancel_click = owner.clone();
     let confirm_click = owner.clone();
     Stack::new(style)
@@ -522,7 +546,9 @@ fn confirmation_dialog(
             resolve_confirmation(&cancel_owner, false, cx);
         })
         .on_action(move |_: &muxy_ui::picker::Confirm, _, cx| {
-            resolve_confirmation(&confirm_owner, true, cx);
+            if !cfg!(target_os = "macos") {
+                resolve_confirmation(&return_owner, false, cx);
+            }
         })
         .absolute()
         .inset(Sides::ALL, Length::ZERO)
@@ -544,7 +570,7 @@ fn confirmation_dialog(
                         .text_paint(Paint::FgMuted)
                         .child(accessibility::label(
                             "quick-terminal-confirm-message",
-                            tr!("A process is still running in this terminal."),
+                            message,
                         )),
                 )
                 .child(
@@ -565,7 +591,7 @@ fn confirmation_dialog(
                             muxy_ui::controls::Button::new(
                                 style,
                                 "settings-button-quick-terminal-confirm-approve",
-                                &tr!("Close"),
+                                &tr!("Close and End Program"),
                             )
                             .kind(muxy_ui::controls::ButtonKind::Danger)
                             .on_activate(move |_, _, cx| {

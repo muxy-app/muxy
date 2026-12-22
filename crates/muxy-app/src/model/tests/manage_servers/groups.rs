@@ -176,9 +176,8 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
     click(cx, "remote-servers-section");
     right_click(cx, "remote-group-Prod".into());
     click(cx, "menu-item-2");
-    assert!(cx.has_pending_prompt());
-    cx.simulate_prompt_answer("Delete");
     cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
     assert_eq!(
         groups(&path),
         [

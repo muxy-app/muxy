@@ -198,7 +198,7 @@ impl AppModel {
                     number,
                     &pr.title
                 ),
-                tr!("Close"),
+                tr!("Close PR"),
             ),
             GitPullRequestAction::UpdateBranch { .. }
                 if pr.state == "OPEN" && pr.merge_state == "BEHIND" && !pr.cross_repository =>
@@ -215,6 +215,7 @@ impl AppModel {
             }
             _ => return,
         };
+        let destructive = matches!(&action, GitPullRequestAction::Close { .. });
         self.dismiss_overlay(cx);
         let context = self.git.interaction;
         self.ask_dialog(
@@ -225,6 +226,7 @@ impl AppModel {
                     message: &message,
                     confirm: &label,
                     checkbox: None,
+                    destructive,
                 };
                 muxy_ui::dialog::ask(parent, question, cx)
                     .await
@@ -654,7 +656,13 @@ fn render_pr(
                     })),
                 )
                 .child(
-                    controls::Button::new(style, "settings-button-pr-close", &tr!("Close PR"))
+                    Stack::block(style)
+                        .fixed()
+                        .height(Length::px(1.0))
+                        .background(Paint::Border),
+                )
+                .child(
+                    controls::Button::new(style, "settings-button-pr-close", &tr!("Close PR…"))
                         .size(ControlSize::Small)
                         .kind(controls::ButtonKind::Danger)
                         .icon(Icon::XCircle)

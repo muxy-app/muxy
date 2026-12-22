@@ -66,7 +66,8 @@ Some calls also ask the user each time, even with the permission:
 | Reading the clipboard | Extension |
 
 The user can **Allow** once, **Allow & Remember**, **Cancel**, **Deny &
-Remember**, or block that kind of action for the extension. An unanswered
+Remember**, or block that kind of action for the extension. Return never
+allows: on macOS it does nothing, and on Linux and Windows it cancels. An unanswered
 prompt is denied after 60 seconds, and at most five prompts can wait at once.
 The extension's log notes each call that waits for an answer and each one
 denied because nobody answered, and `muxy extension status` counts the

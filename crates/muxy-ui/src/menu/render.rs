@@ -133,6 +133,9 @@ impl Popup<'_> {
             let highlighted = level.highlighted == Some(index);
             let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
                 .text_size(m.font_emphasis())
+                .when(item.destructive && !item.disabled, |row| {
+                    row.text_color(theme.danger)
+                })
                 .when(!anchored, Styled::truncate)
                 .when(!item.disabled && anchored, |row| {
                     row.focus_visible(|focus| focus.shadow(focus_ring(&style, true)))
@@ -403,6 +406,9 @@ impl<C: Copy + 'static> Item<C> {
                 .flex_1()
                 .min_w(px(0.0))
                 .truncate()
+                .when(self.destructive && enabled, |label| {
+                    label.text_color(theme.danger)
+                })
                 .child(self.label.clone()),
         )
         .when_some(shortcut, |row, shortcut| {

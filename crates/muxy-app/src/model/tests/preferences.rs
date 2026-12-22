@@ -1534,3 +1534,104 @@ fn a_restart_pressed_while_server_settings_save_asks_once_the_save_ends(cx: &mut
             .any(|work| matches!(work, Work::StopServer { restart: true }))
     );
 }
+
+#[muxy_ui::test]
+fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppContext) {
+    use muxy_app_core::opener::FileRule;
+    use muxy_app_core::settings::{CustomCommand, TerminalEdit};
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let (boot, _) = stub_boot(state);
+    let (model, cx) = settings_tab(boot, cx);
+    let command = CustomCommand::new("Deploy".into(), "./deploy.sh --prod".into());
+    let delete_command: &'static str = format!("settings-delete-{}", command.shortcut_id()).leak();
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::Command(command), cx);
+        model.change_preference(
+            Change::FileRule {
+                previous: None,
+                rule: FileRule {
+                    pattern: "*.log".into(),
+                    opener: "ask".into(),
+                },
+            },
+            cx,
+        );
+        model.change_preference(
+            Change::TerminalEdit(TerminalEdit::CodepointMap {
+                previous: None,
+                map: Some(("U+E000-U+F8FF".into(), "Menlo".into())),
+            }),
+            cx,
+        );
+        model.change_preference(
+            Change::TerminalEdit(TerminalEdit::Binding {
+                previous: None,
+                binding: Some(("ctrl-alt-x".parse().expect("chord"), "text:hi".into())),
+            }),
+            cx,
+        );
+    });
+    let kept = |cx: &mut VisualTestContext| {
+        model.read_with(cx, |model, _| {
+            [
+                model.settings.commands.len(),
+                model.settings.openers.file_rules.len(),
+                model.terminal.font.codepoints.len(),
+                model.terminal.keybindings.bindings.len(),
+            ]
+        })
+    };
+    assert_eq!(kept(cx), [1, 1, 1, 1]);
+    let cases = [
+        (
+            3,
+            "Key bindings",
+            "settings-keybind-delete-0",
+            "Delete the Binding for ctrl-alt-x?",
+            "Delete Binding",
+        ),
+        (
+            0,
+            "Deploy",
+            delete_command,
+            "Delete “Deploy”?",
+            "Delete Command",
+        ),
+        (
+            1,
+            "file-rules",
+            "settings-file-rule-remove-0",
+            "Remove the Rule for “*.log”?",
+            "Remove Rule",
+        ),
+        (
+            2,
+            "font-codepoint-map",
+            "settings-codepoint-delete-0",
+            "Delete the Font Map for U+E000-U+F8FF?",
+            "Delete Map",
+        ),
+    ];
+    for (index, query, button, title, label) in cases {
+        cx.update(|window, cx| {
+            model.update(cx, |model, cx| {
+                model.show_settings_category(crate::views::settings::Category::General, window, cx);
+            });
+        });
+        click(cx, "settings-search");
+        cx.simulate_input(query);
+        click(cx, button);
+        assert_eq!(
+            cx.pending_prompt().map(|(title, _)| title),
+            Some(title.to_owned())
+        );
+        cx.simulate_prompt_answer("Cancel");
+        cx.run_until_parked();
+        assert_eq!(kept(cx)[index], 1, "{title}");
+        click(cx, button);
+        cx.simulate_prompt_answer(label);
+        cx.run_until_parked();
+        assert_eq!(kept(cx)[index], 0, "{title}");
+    }
+}

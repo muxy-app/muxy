@@ -17,7 +17,7 @@ pub(crate) struct DialogId(u64);
 pub(crate) enum Question {
     Update(String),
     TerminalReset,
-    HideMenuBar,
+    EndAll,
     ServerControl(ServerId, bool),
     RevokeDevice(DeviceId),
     EnablePush,

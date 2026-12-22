@@ -8,7 +8,7 @@ use muxy_ui::runtime::{self, AnyWindowHandle, Context};
 use muxy_ui::task::then;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
-use crate::l10n::{tr, tr_key};
+use crate::l10n::tr;
 
 #[derive(Clone, Debug)]
 pub(crate) struct RemoteServer {
@@ -477,24 +477,10 @@ impl AppModel {
         Ok(())
     }
 
-    pub(crate) fn confirm_delete_server_group(
-        &mut self,
-        servers: Vec<ServerId>,
-        group: &str,
-        cx: &mut Context<Self>,
-    ) {
-        let message = tr!("Delete “%@”? Its servers will not be removed.", group).to_string();
-        self.confirm(
-            tr_key!("Delete Group?"),
-            message,
-            tr_key!("Delete"),
-            cx,
-            move |model, cx| {
-                if let Err(error) = model.regroup_remote_servers(&servers, None, cx) {
-                    model.fail(error, cx);
-                }
-            },
-        );
+    pub(crate) fn delete_server_group(&mut self, servers: &[ServerId], cx: &mut Context<Self>) {
+        if let Err(error) = self.regroup_remote_servers(servers, None, cx) {
+            self.fail(error, cx);
+        }
     }
 
     pub(crate) fn can_disconnect_remote(&self, server: ServerId) -> bool {

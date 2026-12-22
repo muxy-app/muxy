@@ -24,24 +24,27 @@ fn bulk_close_confirms_once_and_cancellation_preserves_every_target(cx: &mut Tes
     }
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
-    for answer in ["Cancel", "Close"] {
+    for answer in ["Cancel", "Close Tabs"] {
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             model.close_tabs(ids[2], TabCloseScope::Other, cx);
-            let request = model.close_request.as_ref().expect("request");
-            let (_, _, session) = request.ending[0];
-            model.receive_close_checked(
-                model.pending_close.expect("close check"),
-                session,
-                Ok(Some(muxy_protocol::ForegroundProcess {
+            let mut checked = 0;
+            while let Some(check) = model.pending_close {
+                let request = model.close_request.as_ref().expect("request");
+                let (_, _, session) = request.ending[request.checking];
+                let process = (checked == 0).then(|| muxy_protocol::ForegroundProcess {
                     name: "vim".into(),
                     is_shell: false,
-                })),
-                cx,
-            );
+                });
+                model.receive_close_checked(check, session, Ok(process), cx);
+                checked += 1;
+            }
+            assert_eq!(checked, 3);
         });
         cx.run_until_parked();
-        assert!(cx.has_pending_prompt());
+        let (title, message) = cx.pending_prompt().expect("one question");
+        assert_eq!(title, "Close 3 Tabs?");
+        assert!(message.contains("\u{201c}vim\u{201d}"), "{message}");
         cx.simulate_prompt_answer(answer);
         cx.run_until_parked();
         assert!(!cx.has_pending_prompt());

@@ -633,6 +633,11 @@ impl SettingsTab {
             SettingsEvent::DismissProblem => {
                 let _ = self.model.update(cx, AppModel::dismiss_problem);
             }
+            SettingsEvent::Fail(error) => {
+                let _ = self
+                    .model
+                    .update(cx, |model, cx| model.fail(error.clone(), cx));
+            }
             SettingsEvent::ShowWelcomeTour => {
                 let _ = self.model.update(cx, AppModel::open_onboarding);
             }

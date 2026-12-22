@@ -86,7 +86,7 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
         .gap(Space::S3)
         .width(Length::FULL);
     for profile in &view.snapshot.browser_profiles {
-        list = list.child(profile_row(view, profile, &name, cx));
+        list = list.child(profile_row(view, profile, cx));
     }
     let added = name.clone();
     list.child(
@@ -119,7 +119,6 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
 fn profile_row(
     view: &SettingsView,
     profile: &Profile,
-    name: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let id = profile.id.clone();
@@ -140,20 +139,16 @@ fn profile_row(
             })),
         );
     }
-    let (renamed, new_name) = (id.clone(), name.to_owned());
+    let (renamed, current) = (id.clone(), profile.name.clone());
     buttons = buttons.child(
         controls::Button::new(
             &view.layout_style(),
             format!("settings-button-browser-rename-{id}"),
-            &tr!("Rename to Name Below"),
+            &tr!("Rename…"),
         )
-        .named(&tr!("Rename %@ to Name Below", &profile.name))
-        .enabled(!name.is_empty())
-        .on_activate(cx.listener(move |view, _, _, cx| {
-            view.clear_browser_profile_name(cx);
-            cx.emit(SettingsEvent::Change(Change::Browser(
-                BrowserChange::RenameProfile(renamed.clone(), new_name.clone()),
-            )));
+        .named(&tr!("Rename %@", &profile.name))
+        .on_activate(cx.listener(move |view, _, window, cx| {
+            rename(renamed.clone(), current.clone(), &view.style(), window, cx);
         })),
     );
     let (cleared, label) = (id.clone(), profile.name.clone());
@@ -303,6 +298,56 @@ impl SettingsView {
     }
 }
 
+fn rename(
+    profile: String,
+    current: String,
+    style: &Style,
+    window: &mut Window,
+    cx: &mut Context<SettingsView>,
+) {
+    let (rename, cancel) = (tr!("Rename").to_string(), tr!("Cancel").to_string());
+    let options = muxy_ui::dialog::DialogOptions {
+        title: tr!("Rename “%@”", &current).to_string(),
+        message: tr!("Enter a new name for this browser profile.").to_string(),
+        buttons: if cfg!(target_os = "macos") {
+            vec![rename.clone(), cancel.clone()]
+        } else {
+            vec![cancel.clone(), rename.clone()]
+        },
+        default_button: Some(rename),
+        cancel_button: Some(cancel),
+        input: Some((current.clone(), tr!("Profile name").to_string())),
+        style: String::new(),
+    };
+    let (sender, receiver) = async_channel::bounded(1);
+    let dialog = muxy_ui::dialog::present(window, cx, options, style, move |value| {
+        let _ = sender.try_send(value);
+    });
+    let dialog = match dialog {
+        Ok(dialog) => dialog,
+        Err(error) => {
+            cx.emit(SettingsEvent::Fail(error.to_string()));
+            return;
+        }
+    };
+    cx.spawn(async move |view, cx| {
+        let answer = receiver.recv().await.ok().flatten();
+        drop(dialog);
+        let Some(name) = answer.map(|name| name.trim().to_owned()) else {
+            return;
+        };
+        if name.is_empty() || name == current {
+            return;
+        }
+        let _ = view.update(cx, |_, cx| {
+            cx.emit(SettingsEvent::Change(Change::Browser(
+                BrowserChange::RenameProfile(profile, name),
+            )));
+        });
+    })
+    .detach();
+}
+
 fn confirm(
     change: BrowserChange,
     title: &str,
@@ -320,12 +365,14 @@ fn confirm(
             message: &message,
             confirm: &label,
             checkbox: None,
+            destructive: true,
         };
-        if let Ok(Some(_)) = muxy_ui::dialog::ask(&parent, question, cx).await {
-            let _ = view.update(cx, |_, cx| {
-                cx.emit(SettingsEvent::Change(Change::Browser(change)));
-            });
-        }
+        let answer = muxy_ui::dialog::ask(&parent, question, cx).await;
+        let _ = view.update(cx, |_, cx| match answer {
+            Ok(Some(_)) => cx.emit(SettingsEvent::Change(Change::Browser(change))),
+            Ok(None) => {}
+            Err(error) => cx.emit(SettingsEvent::Fail(error.to_string())),
+        });
     })
     .detach();
 }

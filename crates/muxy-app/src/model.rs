@@ -120,6 +120,7 @@ struct CloseRequest {
     panes: Vec<PaneId>,
     ending: Vec<(PaneId, ServerId, SessionId)>,
     checking: usize,
+    busy: Vec<(PaneId, String)>,
     whole_tab: bool,
     behavior: muxy_app_core::settings::CloseBehavior,
     restart: Option<bool>,
@@ -1701,6 +1702,7 @@ impl AppModel {
             panes,
             ending,
             checking: 0,
+            busy: Vec::new(),
             whole_tab: pane.is_none(),
             behavior: if restart.is_some() {
                 muxy_app_core::settings::CloseBehavior::CloseSession
@@ -1717,12 +1719,19 @@ impl AppModel {
         while let Some(request) = &self.close_request {
             if request.behavior == muxy_app_core::settings::CloseBehavior::Detach
                 || !self.settings.window.confirm_running_process
-                || request.checking == request.ending.len()
             {
                 self.close_confirmed(cx);
                 return;
             }
-            let tab = request.tab;
+            if request.checking == request.ending.len() {
+                if request.busy.is_empty() {
+                    self.close_confirmed(cx);
+                } else {
+                    let tab = request.tab;
+                    self.ask_close(tab, cx);
+                }
+                return;
+            }
             let (pane, server, session) = request.ending[request.checking];
             match self.check_close(server, pane, session, cx) {
                 CloseCheck::Asked(check) => {
@@ -1733,9 +1742,11 @@ impl AppModel {
                     self.close_request = None;
                     return;
                 }
-                CloseCheck::Running => {
-                    self.ask_close(tab, cx);
-                    return;
+                CloseCheck::Running(program) => {
+                    if let Some(request) = &mut self.close_request {
+                        request.busy.push((pane, program));
+                        request.checking += 1;
+                    }
                 }
                 CloseCheck::Safe => {
                     if let Some(request) = &mut self.close_request {
@@ -1746,22 +1757,39 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn closing_one_pane(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| !request.whole_tab)
-    }
-
-    pub(crate) fn restarting_terminal(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| request.restart.is_some())
-    }
-
-    pub(crate) fn closing_multiple_tabs(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| request.tabs.len() > 1)
+    pub(crate) fn close_question(&self) -> (String, String, String) {
+        let Some(request) = &self.close_request else {
+            return crate::views::confirm::close_question(false, true, "", 1, &[], 0);
+        };
+        let title = |id: TabId| {
+            self.tab(id)
+                .map_or_default(|tab| tab.title(self.state.shown_pane(tab)).trim().to_owned())
+        };
+        let mut busy_tabs = Vec::new();
+        let busy: Vec<_> = request
+            .busy
+            .iter()
+            .map(|(pane, program)| {
+                let tab = request.tabs.iter().copied().find(|&id| {
+                    self.tab(id)
+                        .is_some_and(|tab| tab.panes.iter().any(|item| item.id == *pane))
+                });
+                if let Some(tab) = tab
+                    && !busy_tabs.contains(&tab)
+                {
+                    busy_tabs.push(tab);
+                }
+                (program.clone(), tab.map_or_default(title))
+            })
+            .collect();
+        crate::views::confirm::close_question(
+            request.restart.is_some(),
+            request.whole_tab,
+            &title(request.tab),
+            request.tabs.len(),
+            &busy,
+            busy_tabs.len(),
+        )
     }
 
     fn ask_close(&mut self, tab: TabId, cx: &mut Context<Self>) {
@@ -1805,6 +1833,7 @@ impl AppModel {
                 }
                 if let Some(request) = &mut self.close_request {
                     request.checking = request.ending.len();
+                    request.busy.clear();
                 }
                 self.check_next_close(cx);
             }
@@ -1940,17 +1969,47 @@ impl AppModel {
     }
 
     pub(crate) fn end_all_and_quit(&mut self, cx: &mut Context<Self>) {
-        if self.quitting != Quitting::Idle || !self.preferences_before_quit(cx) {
+        if self.quitting != Quitting::Idle || !self.end_all_ready(cx) {
+            return;
+        }
+        self.dismiss_overlay(cx);
+        let quick = self.quick.panel.map(runtime::AnyWindowHandle::from);
+        let window = cx
+            .active_window()
+            .filter(|window| Some(*window) != quick)
+            .unwrap_or(self.window);
+        self.ask_once(
+            dialogs::Question::EndAll,
+            window,
+            async |parent, cx| crate::views::confirm::prompt_end_all(parent, cx).await,
+            |model, response, cx| match response {
+                Ok(true) => model.end_all_sessions(cx),
+                Ok(false) => model.focus_owner.request_active_pane(),
+                Err(error) => model.fail(error, cx),
+            },
+            cx,
+        );
+    }
+
+    fn end_all_ready(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.ready(ServerId::local()) {
+            return true;
+        }
+        self.fail(
+            tr!("Connect to the server before ending all sessions").to_string(),
+            cx,
+        );
+        false
+    }
+
+    pub(crate) fn end_all_sessions(&mut self, cx: &mut Context<Self>) {
+        if self.quitting != Quitting::Idle
+            || !self.preferences_before_quit(cx)
+            || !self.end_all_ready(cx)
+        {
             return;
         }
         let local = ServerId::local();
-        if !self.ready(local) {
-            self.fail(
-                tr!("Connect to the server before ending all sessions").to_string(),
-                cx,
-            );
-            return;
-        }
         self.restore_client_access_before_quit(cx);
         let mut sessions = self.state.session_references(local);
         sessions.extend(self.state.pending_discards(local));
@@ -3177,28 +3236,32 @@ impl AppModel {
     fn receive_tab_close_checked(
         &mut self,
         session: SessionId,
-        running: Result<bool, String>,
+        running: Result<Option<String>, String>,
         cx: &mut Context<Self>,
     ) {
         self.pending_close = None;
         let Some(request) = &self.close_request else {
             return;
         };
-        let tab = request.tab;
-        let still_shown =
-            request
-                .ending
-                .get(request.checking)
-                .is_some_and(|&(pane, server, checked)| {
-                    checked == session && self.state.pane_session(pane) == Some((server, session))
-                });
-        if !still_shown {
+        let shown = request
+            .ending
+            .get(request.checking)
+            .filter(|&&(pane, server, checked)| {
+                checked == session && self.state.pane_session(pane) == Some((server, session))
+            })
+            .map(|&(pane, _, _)| pane);
+        let Some(pane) = shown else {
             self.close_request = None;
             return;
-        }
+        };
         match running {
-            Ok(true) => self.ask_close(tab, cx),
-            Ok(false) => self.advance_close(cx),
+            Ok(Some(program)) => {
+                if let Some(request) = &mut self.close_request {
+                    request.busy.push((pane, program));
+                }
+                self.advance_close(cx);
+            }
+            Ok(None) => self.advance_close(cx),
             Err(message) => {
                 self.close_request = None;
                 self.fail(message, cx);
@@ -4223,13 +4286,9 @@ pub(crate) mod tests {
             assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
-        assert_eq!(
-            cx.pending_prompt(),
-            Some((
-                crate::views::confirm::PANE_TITLE.into(),
-                crate::views::confirm::PANE_MESSAGE.into()
-            ))
-        );
+        let (title, message) = cx.pending_prompt().expect("close question");
+        assert_eq!(title, "Close Pane?");
+        assert!(message.contains("\u{201c}sleep\u{201d}"), "{message}");
         cx.simulate_keystrokes(close);
         view.update(cx, acknowledge_close);
         cx.run_until_parked();
@@ -4246,7 +4305,7 @@ pub(crate) mod tests {
         cx.simulate_keystrokes(close);
         view.update(cx, acknowledge_close);
         cx.run_until_parked();
-        cx.simulate_prompt_answer("Close");
+        cx.simulate_prompt_answer("Close Pane");
         cx.run_until_parked();
         assert!(!cx.has_pending_prompt());
         assert!(view.read_with(cx, |model, _| first_project(&model.state).tabs.is_empty()));
@@ -4329,13 +4388,9 @@ pub(crate) mod tests {
                 assert!(model.dialogs.is_open());
             });
             cx.run_until_parked();
-            assert_eq!(
-                cx.pending_prompt(),
-                Some((
-                    crate::views::confirm::TITLE.into(),
-                    crate::views::confirm::MESSAGE.into()
-                ))
-            );
+            let (title, message) = cx.pending_prompt().expect("close question");
+            assert!(title.starts_with("Close"), "{title}");
+            assert!(message.contains("\u{201c}sleep\u{201d}"), "{message}");
             cx.simulate_prompt_answer("Cancel");
             cx.run_until_parked();
             assert!(!cx.has_pending_prompt());
@@ -4859,7 +4914,7 @@ pub(crate) mod tests {
                     .channel()
                     .is_some()
             );
-            model.end_all_and_quit(cx);
+            model.end_all_sessions(cx);
             model.receive(
                 (
                     ServerId::local(),

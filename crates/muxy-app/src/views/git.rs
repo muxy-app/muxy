@@ -197,7 +197,7 @@ impl AppModel {
                         row.trailing = branch.checked_out.then(|| tr!("Checked out"));
                         if !branch.checked_out {
                             row.actions.push(
-                                PickerAction::new("delete", tr!("Delete"))
+                                PickerAction::new("delete", tr!("Delete…"))
                                     .destructive(true)
                                     .disabled(offline),
                             );
@@ -229,6 +229,13 @@ impl AppModel {
                             .added
                             .zip(file.removed)
                             .map(|(a, d)| format!("+{a} −{d}").into());
+                        if !file.conflicted() && (file.unstaged() || file.untracked()) {
+                            row.actions.push(
+                                PickerAction::new("discard", tr!("Discard…"))
+                                    .destructive(true)
+                                    .disabled(offline),
+                            );
+                        }
                         if file.unstaged() || file.untracked() {
                             row.actions
                                 .push(PickerAction::new("stage", tr!("Stage")).disabled(offline));
@@ -236,13 +243,6 @@ impl AppModel {
                         if file.staged() {
                             row.actions.push(
                                 PickerAction::new("unstage", tr!("Unstage")).disabled(offline),
-                            );
-                        }
-                        if !file.conflicted() && (file.unstaged() || file.untracked()) {
-                            row.actions.push(
-                                PickerAction::new("discard", tr!("Discard"))
-                                    .destructive(true)
-                                    .disabled(offline),
                             );
                         }
                         row.disabled = offline;
@@ -352,19 +352,30 @@ impl AppModel {
         };
         match &operation {
             GitAction::DeleteBranch(branch) => {
+                let title = tr!("Delete Branch “%@”?", branch).to_string();
                 self.confirm_git_action(
                     project,
                     operation.clone(),
-                    tr!(
-                        "Permanently delete branch “%@”? Unmerged commits may become unreachable.",
-                        branch
-                    )
-                    .into(),
+                    [
+                        title,
+                        tr!("Delete Branch").to_string(),
+                        tr!("The branch is deleted for good. Commits not merged into another branch may become unreachable.").to_string(),
+                    ],
                     cx,
                 );
             }
             GitAction::Discard(paths) => {
-                self.confirm_git_action(project, operation.clone(), tr!("Discard changes to “%@”? Untracked files will be permanently deleted; staged changes are preserved.", String::from_utf8_lossy(&paths[0].0)).into(), cx);
+                let file = String::from_utf8_lossy(&paths[0].0).into_owned();
+                self.confirm_git_action(
+                    project,
+                    operation.clone(),
+                    [
+                        tr!("Discard Changes to “%@”?", &file).to_string(),
+                        tr!("Discard Changes").to_string(),
+                        tr!("Unstaged changes to the file are lost, and an untracked file is deleted. Staged changes stay.").to_string(),
+                    ],
+                    cx,
+                );
             }
             _ => {
                 self.git_request(project, operation, cx);
@@ -419,14 +430,16 @@ impl AppModel {
         &mut self,
         project: ProjectId,
         mut action: GitAction,
-        message: String,
+        [title, label, message]: [String; 3],
         cx: &mut Context<Self>,
     ) -> crate::model::dialogs::DialogId {
         let has_hooks = matches!(&action, GitAction::Worktree(intent) if intent.options.as_ref().and_then(|options| options.hooks.as_ref()).is_some_and(|hooks| !hooks.is_empty()));
         let context = self.git.interaction;
         self.ask_dialog(
             self.window,
-            async move |parent, cx| confirmation::prompt(parent, &message, has_hooks, cx).await,
+            async move |parent, cx| {
+                confirmation::prompt(parent, [&title, &label, &message], has_hooks, cx).await
+            },
             move |model, confirmed, cx| {
                 if confirmed == Some(false)
                     && let GitAction::Worktree(intent) = &mut action

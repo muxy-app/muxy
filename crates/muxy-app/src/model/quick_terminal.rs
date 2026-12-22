@@ -570,7 +570,7 @@ impl AppModel {
         };
         match self.check_close(server, pane, session, cx) {
             CloseCheck::Asked(check) => self.quick.closing = Some(QuickClose::Checking(check)),
-            CloseCheck::Running => self.confirm_quick_close(cx),
+            CloseCheck::Running(program) => self.confirm_quick_close(program, cx),
             CloseCheck::Safe => self.close_quick_terminal(cx),
             CloseCheck::Unsent => {}
         }
@@ -578,12 +578,12 @@ impl AppModel {
 
     pub(super) fn receive_quick_close_checked(
         &mut self,
-        running: Result<bool, String>,
+        running: Result<Option<String>, String>,
         cx: &mut Context<Self>,
     ) {
         match running {
-            Ok(true) => self.confirm_quick_close(cx),
-            Ok(false) => self.close_quick_terminal(cx),
+            Ok(Some(program)) => self.confirm_quick_close(program, cx),
+            Ok(None) => self.close_quick_terminal(cx),
             Err(message) => {
                 self.quick.closing = None;
                 self.fail(message, cx);
@@ -591,10 +591,12 @@ impl AppModel {
         }
     }
 
-    fn confirm_quick_close(&mut self, cx: &mut Context<Self>) {
+    fn confirm_quick_close(&mut self, program: String, cx: &mut Context<Self>) {
         self.quick.closing = Some(QuickClose::Confirming);
         if let Some(panel) = self.quick.panel {
-            let _ = panel.update(cx, QuickTerminalView::show_close_confirmation);
+            let _ = panel.update(cx, |view, window, cx| {
+                view.show_close_confirmation(program, window, cx);
+            });
         }
     }
 

@@ -149,27 +149,18 @@ fn rule_row(
 ) -> AnyElement {
     let mut buttons = collection::actions(&pane.layout_style()).wrap(true);
     let enabled = pane.file_rule_editor.is_none();
-    for (action, label, kind, allowed, change) in [
+    for (action, label, allowed, change) in [
         (
             "up",
             tr!("Move Up"),
-            ButtonKind::Ghost,
             index > 0,
             Change::MoveFileRule(rule.pattern.clone(), true),
         ),
         (
             "down",
             tr!("Move Down"),
-            ButtonKind::Ghost,
             index + 1 < pane.snapshot.settings.openers.file_rules.len(),
             Change::MoveFileRule(rule.pattern.clone(), false),
-        ),
-        (
-            "remove",
-            tr!("Remove"),
-            ButtonKind::Danger,
-            true,
-            Change::RemoveFileRule(rule.pattern.clone()),
         ),
     ] {
         buttons = buttons.child(
@@ -178,7 +169,7 @@ fn rule_row(
                 format!("settings-button-file-rule-{action}-{index}"),
                 &label,
             )
-            .kind(kind)
+            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("%@: %@", &rule.pattern, &label))
             .enabled(enabled && allowed)
@@ -187,6 +178,31 @@ fn rule_row(
             ),
         );
     }
+    let (pattern, label) = (rule.pattern.clone(), tr!("Remove"));
+    buttons = buttons.child(
+        controls::Button::new(
+            &pane.layout_style(),
+            format!("settings-button-file-rule-remove-{index}"),
+            &label,
+        )
+        .kind(ButtonKind::Danger)
+        .size(controls::ControlSize::Small)
+        .named(&tr!("%@: %@", &rule.pattern, &label))
+        .enabled(enabled)
+        .on_activate(cx.listener(move |pane, _, window, cx| {
+            pane.confirm_removal(
+                [
+                    tr!("Remove the Rule for “%@”?", &pattern).to_string(),
+                    tr!("Matching files open the way the remaining rules say. To get this rule back, you have to add it again.").to_string(),
+                    tr!("Remove Rule").to_string(),
+                ],
+                Change::RemoveFileRule(pattern.clone()),
+                window,
+                cx,
+            );
+        }))
+        .test_selector(move || format!("settings-file-rule-remove-{index}")),
+    );
     let edit = rule.clone();
     buttons = buttons.child(
         controls::Button::new(

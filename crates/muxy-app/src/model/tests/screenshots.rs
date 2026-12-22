@@ -1280,7 +1280,9 @@ impl Screens<'_> {
             .expect("quick terminal");
         self.capture_window("quick-terminal", handle.into());
         handle
-            .update(&mut self.cx, QuickTerminalView::show_close_confirmation)
+            .update(&mut self.cx, |view, window, cx| {
+                view.show_close_confirmation("sleep".into(), window, cx);
+            })
             .expect("confirm close");
         self.capture_window("quick-confirm", handle.into());
     }

@@ -87,7 +87,8 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-    let content = Popover::new(&model.style()).body()
+    let content = Popover::new(&model.style())
+        .body()
         .child(
             Stack::new(&model.style())
                 .justify(Justify::SpaceBetween)
@@ -124,16 +125,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             Stack::block(&model.style())
                 .text_paint(color)
                 .child(accessibility::label("server-popover-update", note))
-        }))
-        .child(
-            Stack::block(&model.style())
-                .text_paint(Paint::FgMuted)
-                .child(accessibility::label("server-popover-warning", if server.is_local() {
-                    tr!("Restarting or stopping this server ends all terminal sessions on this computer, including sessions in other projects and clients.")
-                } else {
-                    tr!("Restarting or stopping this server ends all terminal sessions on %@, including sessions in other projects and clients.", &label)
-                })),
-        );
+        }));
     let panel = Popover::new(&model.style())
         .scroll("server-popover")
         .role(Role::Dialog)
@@ -218,6 +210,11 @@ fn actions(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
             actions = actions.child(
                 controls::Button::new(style, format!("settings-button-{id}"), &label)
                     .size(controls::ControlSize::Small)
+                    .kind(if restart {
+                        controls::ButtonKind::Secondary
+                    } else {
+                        controls::ButtonKind::Danger
+                    })
                     .enabled(model.server_control_enabled())
                     .on_activate(cx.listener(move |model, _, window, cx| {
                         model.confirm_server_control(

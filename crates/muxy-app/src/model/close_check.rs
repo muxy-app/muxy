@@ -1,4 +1,3 @@
-use muxy_app_core::closing::runs_program;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{ForegroundProcess, SessionId, Size};
@@ -11,7 +10,7 @@ use crate::l10n::tr;
 use crate::views::terminal::pane::PaneState;
 
 pub(super) enum CloseCheck {
-    Running,
+    Running(String),
     Safe,
     Asked(CloseCheckId),
     Unsent,
@@ -45,17 +44,13 @@ impl AppModel {
                 CloseCheck::Unsent
             };
         }
-        let running = self.terminal(&pane).is_some_and(|pane| {
+        let running = self.terminal(&pane).and_then(|pane| {
             let view = pane.view.read(cx);
-            view.channel().is_some()
-                && view.state == PaneState::Live
-                && runs_program(view.process.as_ref())
+            (view.channel().is_some() && view.state == PaneState::Live)
+                .then(|| running_program(view.process.as_ref()))
+                .flatten()
         });
-        if running {
-            CloseCheck::Running
-        } else {
-            CloseCheck::Safe
-        }
+        running.map_or(CloseCheck::Safe, CloseCheck::Running)
     }
 
     pub(super) fn receive_close_checked(
@@ -66,8 +61,8 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let running = match result {
-            Ok(process) => Ok(runs_program(process.as_ref())),
-            Err(error) if missing_session(&error) => Ok(false),
+            Ok(process) => Ok(running_program(process.as_ref())),
+            Err(error) if missing_session(&error) => Ok(None),
             Err(error) => {
                 Err(tr!("Could not check the running process: %@", error.to_string()).to_string())
             }
@@ -78,4 +73,10 @@ impl AppModel {
             self.receive_tab_close_checked(session, running, cx);
         }
     }
+}
+
+fn running_program(process: Option<&ForegroundProcess>) -> Option<String> {
+    process
+        .filter(|process| !process.is_shell)
+        .map(|process| process.name.trim().to_owned())
 }

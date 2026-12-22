@@ -105,6 +105,36 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
         .into_any_element()
 }
 
+fn delete_button(
+    pane: &SettingsView,
+    command: &CustomCommand,
+    enabled: bool,
+    cx: &mut Context<SettingsView>,
+) -> impl IntoElement {
+    let id = command.shortcut_id();
+    let question = [
+        tr!("Delete “%@”?", &command.name).to_string(),
+        tr!("The command and its key binding are deleted for good.").to_string(),
+        tr!("Delete Command").to_string(),
+    ];
+    let change = Change::RemoveCommand(command.id.clone());
+    let focus = &pane.results.command_focus[&id][3];
+    controls::Button::new(
+        &pane.layout_style(),
+        format!("settings-button-delete-{id}"),
+        &tr!("Delete"),
+    )
+    .kind(ButtonKind::Danger)
+    .size(controls::ControlSize::Small)
+    .named(&tr!("Delete %@", &command.name))
+    .enabled(enabled)
+    .on_activate(cx.listener(move |pane, _, window, cx| {
+        pane.confirm_removal(question.clone(), change.clone(), window, cx);
+    }))
+    .track_focus(focus)
+    .test_selector(move || format!("settings-delete-{id}"))
+}
+
 pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsView>) -> AnyElement {
     let command = &pane.snapshot.settings.commands[index];
     let id = command.shortcut_id();
@@ -120,8 +150,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     };
     let focus = &pane.results.command_focus[&id];
     let enabled = pane.command_editor.is_none();
-    let (record, unassign, edit, delete) =
-        (id.clone(), id.clone(), command.clone(), command.id.clone());
+    let (record, unassign, edit) = (id.clone(), id.clone(), command.clone());
     let style = &pane.layout_style();
     let controls = collection::actions(style)
         .test_selector({
@@ -178,26 +207,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                     move || format!("settings-edit-{id}")
                 }),
         )
-        .child(
-            controls::Button::new(
-                style,
-                format!("settings-button-delete-{id}"),
-                &tr!("Delete"),
-            )
-            .kind(ButtonKind::Danger)
-            .size(controls::ControlSize::Small)
-            .named(&tr!("Delete %@", &command.name))
-            .enabled(enabled)
-            .on_activate(cx.listener(move |pane, _, _, cx| {
-                pane.recording = None;
-                cx.emit(SettingsEvent::Change(Change::RemoveCommand(delete.clone())));
-            }))
-            .track_focus(&focus[3])
-            .test_selector({
-                let id = id.clone();
-                move || format!("settings-delete-{id}")
-            }),
-        );
+        .child(delete_button(pane, command, enabled, cx));
     pane.text_row(
         &id,
         &command.name,

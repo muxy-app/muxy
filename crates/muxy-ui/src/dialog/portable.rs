@@ -126,6 +126,9 @@ impl Drop for Confirmation {
 
 pub type PromptConfirmation = Confirmation;
 
+const DECLINE: usize = 0;
+const ACCEPT: usize = 1;
+
 fn show(
     window: &mut Window,
     cx: &mut App,
@@ -197,6 +200,7 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
+    destructive: bool,
     style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
@@ -216,15 +220,16 @@ pub fn confirm(
         cx,
         title,
         message,
-        &[confirm_label.into(), tr!("Cancel").to_string()],
+        &[tr!("Cancel").to_string(), confirm_label.into()],
         Request {
             choices,
-            cancel: Some(1),
-            default: Some(0),
+            cancel: Some(DECLINE),
+            default: Some(if destructive { DECLINE } else { ACCEPT }),
+            danger: destructive.then_some(ACCEPT),
             ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete(if answer.index == Some(0) {
+            on_complete(if answer.index == Some(ACCEPT) {
                 ConfirmationResponse::Confirmed {
                     dont_ask_again: answer.checked.first() == Some(&true),
                 }
@@ -244,7 +249,7 @@ pub fn confirm_with_checkbox(
     cx: &mut App,
     title: &str,
     message: &str,
-    labels: [&str; 2],
+    [confirm_label, decline_label]: [&str; 2],
     checkbox_label: &str,
     style: &Style,
     on_complete: impl FnOnce(Option<bool>) + 'static,
@@ -254,7 +259,7 @@ pub fn confirm_with_checkbox(
         cx,
         title,
         message,
-        &labels.map(str::to_owned),
+        &[decline_label.to_owned(), confirm_label.to_owned()],
         Request {
             choices: PromptChoices {
                 picker: None,
@@ -264,12 +269,14 @@ pub fn confirm_with_checkbox(
                     enabled: true,
                 }],
             },
-            cancel: Some(1),
-            default: Some(0),
+            cancel: Some(DECLINE),
+            default: Some(ACCEPT),
             ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete((answer.index == Some(0)).then(|| answer.checked.first() == Some(&true)));
+            on_complete(
+                (answer.index == Some(ACCEPT)).then(|| answer.checked.first() == Some(&true)),
+            );
         },
     )
 }
@@ -341,17 +348,17 @@ pub fn confirm_with_prompt(
         cx,
         title,
         message,
-        &[confirm_label.into(), tr!("Cancel").to_string()],
+        &[tr!("Cancel").to_string(), confirm_label.into()],
         Request {
             choices: choices.clone(),
             input: Some((String::new(), tr!("Additional instructions").to_string())),
             input_limit: Some(ADDITIONAL_PROMPT_LIMIT),
-            cancel: Some(1),
-            default: Some(0),
+            cancel: Some(DECLINE),
+            default: Some(ACCEPT),
             ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete((answer.index == Some(0)).then_some(PromptResponse {
+            on_complete((answer.index == Some(ACCEPT)).then_some(PromptResponse {
                 prompt: answer.prompt,
                 picked: answer.picked,
                 checked: answer.checked,
