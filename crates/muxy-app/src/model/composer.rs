@@ -57,6 +57,7 @@ pub(crate) struct ComposerRuntime {
     save: Option<Task<()>>,
     submission: Option<Task<()>>,
     sending: Option<DraftId>,
+    rewrite_error: Option<String>,
     clear_after_submission: Option<(DraftId, u64)>,
     pub(super) enhancing: Option<ActiveEnhancement>,
     enhance_serial: u64,
@@ -86,6 +87,7 @@ impl ComposerRuntime {
             save: None,
             submission: None,
             sending: None,
+            rewrite_error: None,
             clear_after_submission: None,
             enhancing: None,
             enhance_serial: 0,
@@ -367,12 +369,24 @@ impl AppModel {
             key: key.clone(),
             cancellation: cancellation.clone(),
         });
+        if let Some(error) = self.composer.rewrite_error.take()
+            && self.composer.key.as_ref() == Some(key)
+            && let Some(view) = &self.composer.view
+        {
+            view.update(cx, |view, cx| {
+                if view.error.as_ref() == Some(&error) {
+                    view.error = None;
+                    cx.notify();
+                }
+            });
+        }
         self.set_enhancing(key, true, cx);
         (id, cancellation)
     }
 
     fn enhancement_failed(&mut self, key: &DraftId, error: String, cx: &mut Context<Self>) {
         if self.composer.view.is_some() && self.composer.key.as_ref() == Some(key) {
+            self.composer.rewrite_error = Some(error.clone());
             self.composer_error(error, cx);
         } else {
             self.fail_detail(error, "", cx);

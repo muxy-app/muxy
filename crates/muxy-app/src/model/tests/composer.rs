@@ -868,6 +868,36 @@ fn finishing_prompt_enhancement_previews_then_appends_or_discards_and_keeps_edit
 }
 
 #[muxy_ui::test]
+fn a_successful_rewrite_retry_clears_only_the_earlier_rewrite_error(cx: &mut TestAppContext) {
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix bug");
+    view.update(cx, |model, cx| {
+        let key = model.composer_key();
+        let composer = model.composer.view.clone().expect("composer");
+        let error = |cx: &runtime::App| composer.read(cx).error.clone();
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Err("model refused".into()), cx);
+        assert!(error(cx).is_some_and(|error| error.contains("model refused")));
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Ok("rewritten".into()), cx);
+        assert_eq!(error(cx), None);
+        assert!(model.composer.enhancement_previews.contains_key(&key));
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Err("model refused again".into()), cx);
+        assert!(error(cx).is_some_and(|error| error.contains("again")));
+
+        composer.update(cx, |composer, _| {
+            composer.error = Some("send failed".into());
+        });
+        model.start_prompt_enhancement(&key, cx);
+        assert_eq!(error(cx).as_deref(), Some("send failed"));
+    });
+}
+
+#[muxy_ui::test]
 fn finishing_prompt_enhancement_while_closed_restores_preview_on_reopen_and_replaces(
     cx: &mut TestAppContext,
 ) {
