@@ -929,6 +929,9 @@ impl Picker {
         tab: &str,
         cx: &mut Context<Self>,
     ) -> Result<(), UnknownPickerTab> {
+        if self.state.active_tab() == tab {
+            return Ok(());
+        }
         self.state.activate_tab(tab)?;
         self.focused = false;
         let query = self.state.query().to_owned();
@@ -1598,8 +1601,14 @@ impl Picker {
                     })
                     .when(!selected, |tab| {
                         tab.hover(|hover| hover.text_color(self.theme.fg).bg(self.theme.hover))
+                            .active(|active| {
+                                active.bg(if inline {
+                                    self.theme.bg
+                                } else {
+                                    gpui::transparent_black()
+                                })
+                            })
                     })
-                    .active(|active| active.bg(pressed(&self.theme)))
                     .on_press(cx.listener(move |picker, _, _, cx| {
                         let _ = picker.activate_tab(&id, cx);
                     }))
@@ -2215,6 +2224,20 @@ mod gpui_regression_tests {
         cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
         cx.run_until_parked();
         (host, cx)
+    }
+
+    #[gpui::test]
+    #[cfg(debug_assertions)]
+    fn reselecting_a_picker_tab_does_not_emit_another_change(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Modal, false);
+        for selector in ["picker-tab-first", "picker-tab-second", "picker-tab-second"] {
+            let tab = cx.debug_bounds(selector).expect("picker tab");
+            cx.simulate_click(tab.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        host.read_with(cx, |host, _| {
+            assert_eq!(host.events, [PickerEvent::TabChanged("second".into())]);
+        });
     }
 
     #[gpui::test]

@@ -908,7 +908,7 @@ impl Gallery {
             .height(Length::px(32.0))
             .children(tab_states(theme).map(|(name, state)| {
                 let id = format!("gallery-tab-{name}");
-                let icon = tabs::tab_glyph(style, id.clone(), state.emphasized(), glyph);
+                let icon = glyph(style.paint(state.foreground()));
                 tabs::tab(style, id.clone(), name, 132.0, state)
                     .on_activate(cx.listener(Self::count))
                     .child(tabs::tab_label(

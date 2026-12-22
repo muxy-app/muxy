@@ -82,7 +82,7 @@ fn item_surface(
         } else {
             theme.fg_muted
         });
-    interactive(style, element, state, Fill::Clear)
+    interactive(style, element, state, Fill::Selection)
 }
 
 pub fn subitem(
@@ -175,7 +175,7 @@ pub fn tree_row(style: &Style, id: impl Into<ElementId>, state: State) -> Stack<
         .role(Role::TreeItem)
         .aria_selected(state.current)
         .text_color(style.theme.fg);
-    Stack::from_element(style, interactive(style, element, state, Fill::Clear))
+    Stack::from_element(style, interactive(style, element, state, Fill::Selection))
 }
 
 pub fn action_row(
@@ -218,7 +218,7 @@ pub fn tree_tile(
     let element = tile_surface(style, id, size, radius)
         .role(Role::TreeItem)
         .aria_selected(state.current);
-    Stack::from_element(style, interactive(style, element, state, Fill::Clear)).when(
+    Stack::from_element(style, interactive(style, element, state, Fill::Selection)).when(
         state.current,
         |tile| {
             tile.child(
@@ -240,13 +240,24 @@ pub fn tile(
     size: Pixels,
     state: State,
 ) -> Stack<Identified> {
+    button_tile(style, id, name, size, state, Fill::Clear)
+}
+
+fn button_tile(
+    style: &Style,
+    id: impl Into<SharedString>,
+    name: impl Into<SharedString>,
+    size: Pixels,
+    state: State,
+    fill: Fill,
+) -> Stack<Identified> {
     let id = id.into();
     let element = tile_surface(style, id.clone(), size, Radius::MD)
         .role(Role::Button)
         .accessibility_id(id.clone())
         .aria_label(name)
         .group(id.clone());
-    Stack::from_element(style, interactive(style, element, state, Fill::Clear))
+    Stack::from_element(style, interactive(style, element, state, fill))
         .test_selector(move || id.to_string())
 }
 
@@ -286,15 +297,35 @@ pub fn tile_glyph(
     }
 }
 
-pub fn choice_glyph(style: &Style, icon: Icon, selected: bool) -> IconGlyph {
+pub fn icon_choice(
+    style: &Style,
+    id: impl Into<SharedString>,
+    name: impl Into<SharedString>,
+    icon: Icon,
+    selected: bool,
+) -> Stack<Identified> {
     let theme = &style.theme;
+    let state = State::current(selected);
     let color = if selected {
-        let fill = Fill::Clear.states(theme, State::current(true)).pressed;
+        let fill = Fill::Selection.states(theme, state).rest;
         emphasis(theme, theme.accent, theme.raised().blend(fill))
     } else {
         theme.fg
     };
-    IconGlyph::new(icon, style.length(ControlSize::Large.icon()), color)
+    button_tile(
+        style,
+        id,
+        name,
+        style.metrics.control_large(),
+        state,
+        Fill::Selection,
+    )
+    .selected(selected)
+    .child(IconGlyph::new(
+        icon,
+        style.length(ControlSize::Large.icon()),
+        color,
+    ))
 }
 
 pub fn header_button(

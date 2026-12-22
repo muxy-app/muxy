@@ -4,7 +4,7 @@ use crate::{
     Align, BorderWidth, Direction, FontWeight, Identified, Justify, Length, Paint, Radius, Sides,
     Space, Stack, Style, TextStyle,
     components::{IconGlyph, h_flex},
-    controls::{emphasis, ghost_surface},
+    controls::{choice_surface, emphasis},
     icon::Icon,
     popover::surface_color,
 };
@@ -97,7 +97,14 @@ pub fn step_marker(
     index: usize,
     current: usize,
 ) -> Stack<Identified> {
-    let target = ghost_surface(style, h_flex().id(id), Radius::SM, None);
+    let target = choice_surface(
+        style,
+        h_flex().id(id),
+        Radius::SM,
+        index == current,
+        style.theme.hover,
+        gpui::transparent_black(),
+    );
     let marker = match index.cmp(&current) {
         std::cmp::Ordering::Less => Stack::block(style).child(IconGlyph::new(
             Icon::CheckCircle,

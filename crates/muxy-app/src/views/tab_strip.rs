@@ -445,11 +445,10 @@ fn tab_cell(
         } else {
             Glyph::Terminal
         };
-        let icon = tabs::tab_glyph(&style, group.clone(), state.emphasized(), |foreground| {
-            model
-                .webview_glyph(tab, size, foreground, cx)
-                .unwrap_or_else(|| tab_glyph(glyph, foreground, model))
-        });
+        let foreground = style.paint(state.foreground());
+        let icon = model
+            .webview_glyph(tab, size, foreground, cx)
+            .unwrap_or_else(|| tab_glyph(glyph, foreground, model));
         super::tab_activity::glyph(tab, model, size, icon)
     };
     tabs::tab(&style, group.clone(), spoken.clone(), width, state)

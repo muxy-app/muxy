@@ -1,5 +1,5 @@
 use crate::components::{IconGlyph, h_flex};
-use crate::controls::{ControlSize, DISABLED, state_surface};
+use crate::controls::{ControlSize, DISABLED, choice_surface, state_surface};
 use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
@@ -32,15 +32,17 @@ pub struct TabState {
 
 impl TabState {
     #[must_use]
-    pub fn emphasized(self) -> bool {
-        self.open || self.current && !self.inactive_group
+    pub fn foreground(self) -> Paint {
+        if self.current && !self.inactive_group {
+            Paint::Fg
+        } else {
+            Paint::FgMuted
+        }
     }
 }
 
-fn tinted_tab(theme: &Theme, tint: Hsla, current: bool) -> Hsla {
-    theme
-        .bg
-        .blend(tint.opacity(if current { 0.18 } else { 0.04 }))
+fn current_fill(theme: &Theme, fills: &Fills, tint: Option<Hsla>) -> Hsla {
+    tint.map_or(fills.current_tab, |tint| theme.bg.blend(tint.opacity(0.18)))
 }
 
 pub fn tab(
@@ -53,36 +55,25 @@ pub fn tab(
     let theme = &style.theme;
     let fills = Fills::new(theme);
     let id = id.into();
-    let (fill, hover) = match state.tint {
-        Some(tint) => {
-            let fill = tinted_tab(theme, tint, state.current);
-            let fill = if state.open {
-                fill.blend(fills.hover)
-            } else {
-                fill
-            };
-            (Some(fill), fills.hover)
-        }
-        None if state.current => (Some(fills.current_tab), gpui::transparent_black()),
-        None if state.open => (Some(fills.hovered_tab), gpui::transparent_black()),
-        None => (None, fills.hovered_tab),
-    };
-    let face = h_flex().id(id.clone());
+    let current = current_fill(theme, &fills, state.tint);
+    let rest = state.tint.map(|tint| theme.bg.blend(tint.opacity(0.04)));
+    let hover = rest.map_or(fills.hovered_tab, |fill| fill.blend(fills.hovered_tab));
+    let face = h_flex()
+        .id(id.clone())
+        .when_some(rest, Styled::bg)
+        .when(state.open, |face| face.bg(hover));
     let face = if state.drag == TabDrag::Idle {
-        state_surface(
+        choice_surface(
             style,
             face.group(id),
             Radius::px(0.0),
-            fill,
+            state.current,
             hover,
-            if state.current {
-                gpui::transparent_black()
-            } else {
-                fills.pressed
-            },
+            current,
         )
     } else {
-        face.when_some(fill, Styled::bg).cursor_pointer()
+        face.when(state.current, |face| face.bg(current))
+            .cursor_pointer()
     };
     Stack::from_element(style, face)
         .role(Role::Tab)
@@ -96,11 +87,7 @@ pub fn tab(
         .border_width(Sides::RIGHT, BorderWidth::Hairline)
         .border_paint(Paint::Border)
         .text_style(TextStyle::BODY)
-        .text_paint(if state.emphasized() {
-            Paint::Fg
-        } else {
-            Paint::FgMuted
-        })
+        .text_paint(state.foreground())
         .when(state.drag == TabDrag::Lifted, |tab| tab.opacity(0.4))
 }
 
@@ -148,36 +135,6 @@ pub fn tab_label(
                 .truncate()
                 .child(title)
         }))
-}
-
-pub fn tab_glyph(
-    style: &Style,
-    tab: impl Into<SharedString>,
-    emphasized: bool,
-    icon: impl Fn(Hsla) -> gpui::AnyElement,
-) -> gpui::AnyElement {
-    let theme = &style.theme;
-    if emphasized {
-        return icon(theme.fg);
-    }
-    let tab = tab.into();
-    Stack::new(style)
-        .relative()
-        .fixed()
-        .child(
-            Stack::new(style)
-                .group_hover(tab.clone(), |icon| icon.opacity(0.0))
-                .child(icon(theme.fg_muted)),
-        )
-        .child(
-            Stack::new(style)
-                .absolute()
-                .inset(Sides::ALL, Length::ZERO)
-                .opacity(0.0)
-                .group_hover(tab, |icon| icon.opacity(1.0))
-                .child(icon(theme.fg)),
-        )
-        .into_any_element()
 }
 
 pub fn close_button(
@@ -243,10 +200,7 @@ pub fn drag_preview(
         .height(style.metrics.control_large())
         .padding_on(Sides::HORIZONTAL, Space::S5)
         .radius(Radius::LG)
-        .background(tint.map_or_else(
-            || Fills::new(theme).current_tab,
-            |tint| tinted_tab(theme, tint, true),
-        ))
+        .background(current_fill(theme, &Fills::new(theme), tint))
         .border_width(Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::BorderSolid)
         .shadow(Elevation::Elevated)

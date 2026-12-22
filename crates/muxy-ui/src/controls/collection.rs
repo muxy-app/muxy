@@ -90,16 +90,13 @@ fn list_row(style: &Style) -> Stack {
 }
 
 pub fn selectable_row(style: &Style, selected: bool) -> Stack {
-    let fill = if selected {
-        selection_fill(style)
-    } else {
-        style.theme.bg
-    };
     list_row(style)
         .align(Align::Start)
         .gap(Space::S5)
-        .when(selected, |row| row.background(fill))
-        .hover(|row| row.background(fill.blend(style.theme.hover)))
+        .when(selected, |row| row.background(selection_fill(style)))
+        .when(!selected, |row| {
+            row.hover(|row| row.background(style.theme.bg.blend(style.theme.hover)))
+        })
 }
 
 pub fn selection_bar(style: &Style, selected: bool, checkbox: impl IntoElement) -> Stack {
@@ -224,11 +221,13 @@ pub fn icon_option(
     selected: bool,
 ) -> Stack<Identified> {
     let theme = &style.theme;
-    let choice = super::ghost_surface(
+    let choice = super::choice_surface(
         style,
         h_flex().id(id),
         Radius::SM,
-        selected.then(|| button_fill(theme)),
+        selected,
+        theme.hover,
+        button_fill(theme),
     );
     Stack::from_element(style, choice)
         .role(Role::RadioButton)
@@ -269,16 +268,15 @@ impl Filter {
         let selector = id.clone();
         let name = name.into();
         let enabled = !matches!(self, Self::Chip { enabled: false });
-        let fill = if selected {
-            theme.bg.blend(theme.accent_soft)
-        } else {
-            theme.bg
-        };
+        let fill = selection_fill(style);
         let surface = h_flex().id(id).when(enabled, |button| {
             button
                 .cursor_pointer()
-                .hover(|hover| hover.bg(fill.blend(theme.hover)).text_color(theme.fg))
-                .active(|active| active.bg(fill.blend(pressed(theme))))
+                .when(!selected, |button| {
+                    button
+                        .hover(|hover| hover.bg(theme.bg.blend(theme.hover)).text_color(theme.fg))
+                        .active(|active| active.bg(fill))
+                })
                 .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
         });
         Stack::from_element(style, surface)

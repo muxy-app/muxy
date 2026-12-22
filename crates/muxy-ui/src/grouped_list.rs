@@ -22,7 +22,7 @@ pub struct RowState {
 
 pub fn row(style: &Style, id: impl Into<ElementId>, state: RowState) -> Stack<Identified> {
     let theme = &style.theme;
-    let mut fills = Fill::Clear.states(theme, State::current(state.current));
+    let mut fills = Fill::Selection.states(theme, State::current(state.current));
     if state.highlighted && !state.current {
         fills.rest = fills.hover;
     }
@@ -155,7 +155,9 @@ pub fn counts(style: &Style) -> Stack {
 }
 
 pub fn count(style: &Style, mark: impl IntoElement, count: usize, tone: impl Into<Paint>) -> Stack {
-    let current = Fill::Clear.states(&style.theme, State::current(true)).rest;
+    let current = Fill::Selection
+        .states(&style.theme, State::current(true))
+        .rest;
     let tone = emphasis(
         &style.theme,
         style.paint(tone),
