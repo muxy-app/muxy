@@ -276,6 +276,24 @@ mod tests {
     }
 
     #[test]
+    fn composer_secondary_text_is_readable_in_every_bundled_theme() -> std::io::Result<()> {
+        use muxy_ui::composer::{READABLE_CONTRAST, backgrounds, muted_text};
+        let mut failures = Vec::new();
+        for (name, scheme) in assets::themes()? {
+            let theme = Theme::from_scheme(scheme);
+            let text = muted_text(&theme);
+            for fill in backgrounds(&theme) {
+                let reached = muxy_ui::theme::contrast_ratio(fill.blend(text), fill);
+                if reached < READABLE_CONTRAST {
+                    failures.push(format!("{name}: {reached:.2}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
     fn a_users_own_theme_with_a_retired_name_is_never_overwritten() -> std::io::Result<()> {
         let directory = tempfile::tempdir()?;
         let own = "background = #000000\nforeground = #ffffff\n";

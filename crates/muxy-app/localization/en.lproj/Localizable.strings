@@ -98,6 +98,7 @@
 "%lld working" = "%lld working";
 "%lld%%" = "%lld%%";
 "%lld/%lld passing" = "%lld/%lld passing";
+"%lld/%lld terminals sent, to %@. %@ Draft preserved; check the terminals before retrying." = "%lld/%lld terminals sent, to %@. %@ Draft preserved; check the terminals before retrying.";
 "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying." = "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying.";
 "%lldd ago" = "%lldd ago";
 "%lldh ago" = "%lldh ago";
@@ -125,7 +126,7 @@
 "AI" = "AI";
 "AI CLI that drafts commit messages. Auto uses the first installed provider." = "AI CLI that drafts commit messages. Auto uses the first installed provider.";
 "AI CLI that drafts pull requests. Auto uses the first installed provider." = "AI CLI that drafts pull requests. Auto uses the first installed provider.";
-"AI CLI that rewrites the Rich Input draft. Auto uses the first installed CLI." = "AI CLI that rewrites the Rich Input draft. Auto uses the first installed CLI.";
+"AI CLI that rewrites the Composer draft. Auto uses the first installed CLI." = "AI CLI that rewrites the Composer draft. Auto uses the first installed CLI.";
 "AI Provider" = "AI Provider";
 "AI agents working, waiting for you, and done." = "AI agents working, waiting for you, and done.";
 "AI drafts only the commit message. Muxy commits, and pushes when you choose to. An empty prompt uses the default. Do not include secrets." = "AI drafts only the commit message. Muxy commits, and pushes when you choose to. An empty prompt uses the default. Do not include secrets.";
@@ -140,6 +141,7 @@
 "Action" = "Action";
 "Actions for %@" = "Actions for %@";
 "Active pane" = "Active pane";
+"Active pane: %@" = "Active pane: %@";
 "Active sidebar" = "Active sidebar";
 "Active system-wide" = "Active system-wide";
 "Activity" = "Activity";
@@ -420,6 +422,7 @@
 "Can't reach the computer in this link (%@). Both computers must be on the same network or VPN. On macOS, also allow Muxy in System Settings → Privacy & Security → Local Network, then pair again." = "Can't reach the computer in this link (%@). Both computers must be on the same network or VPN. On macOS, also allow Muxy in System Settings → Privacy & Security → Local Network, then pair again.";
 "Cancel" = "Cancel";
 "Cancel Recording" = "Cancel Recording";
+"Cancel Rewrite" = "Cancel Rewrite";
 "Cancel Scheduled Update" = "Cancel Scheduled Update";
 "Cancel import" = "Cancel import";
 "Cancel scheduled update" = "Cancel scheduled update";
@@ -923,7 +926,6 @@
 "Every app is a client of the same server." = "Every app is a client of the same server.";
 "Every project keeps its own tabs and splits." = "Every project keeps its own tabs and splits.";
 "Every setting on the Terminal page, including key bindings, returns to its default." = "Every setting on the Terminal page, including key bindings, returns to its default.";
-"Every target must have a live terminal before sending." = "Every target must have a live terminal before sending.";
 "Every terminal on this computer ends, including those open in other windows, other apps and on phones. Running programs stop and can't be brought back. To keep them running, choose Quit instead." = "Every terminal on this computer ends, including those open in other windows, other apps and on phones. Running programs stop and can't be brought back. To keep them running, choose Quit instead.";
 "Everything else is in the command palette. Change any shortcut in Settings → Keyboard." = "Everything else is in the command palette. Change any shortcut in Settings → Keyboard.";
 "Everything starts with a project" = "Everything starts with a project";
@@ -954,6 +956,7 @@
 "Extra characters kept with letters and numbers when double-clicking terminal text. Leave empty to select only letters and numbers. Whitespace always separates words." = "Extra characters kept with letters and numbers when double-clicking terminal text. Leave empty to select only letters and numbers. Whitespace always separates words.";
 "Eye" = "Eye";
 "Eye Off" = "Eye Off";
+"Failed at %@: %@" = "Failed at %@: %@";
 "Fallback fonts" = "Fallback fonts";
 "Fan" = "Fan";
 "Fast Forward" = "Fast Forward";
@@ -1172,7 +1175,7 @@
 "Installing the command line tool is not available on this platform yet." = "Installing the command line tool is not available on this platform yet.";
 "Installing…" = "Installing…";
 "Installs" = "Installs";
-"Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets." = "Instructions for rewriting the Rich Input draft. An empty prompt uses the default. Do not include secrets.";
+"Instructions for rewriting the Composer draft. An empty prompt uses the default. Do not include secrets." = "Instructions for rewriting the Composer draft. An empty prompt uses the default. Do not include secrets.";
 "Interface" = "Interface";
 "Interface size" = "Interface size";
 "Invalid %@ shortcut" = "Invalid %@ shortcut";
@@ -1465,6 +1468,7 @@
 "No icons found" = "No icons found";
 "No items" = "No items";
 "No layouts found in .muxy/layouts" = "No layouts found in .muxy/layouts";
+"No live terminal in %@, so nothing was sent." = "No live terminal in %@, so nothing was sent.";
 "No matches" = "No matches";
 "No matching commands" = "No matching commands";
 "No matching extensions" = "No matching extensions";
@@ -1886,7 +1890,6 @@
 "Revoke %@?" = "Revoke %@?";
 "Rewind" = "Rewind";
 "Rewriting prompt…" = "Rewriting prompt…";
-"Rich Input" = "Rich Input";
 "Right" = "Right";
 "Right padding" = "Right padding";
 "Right-click a project to change its icon, color, or logo." = "Right-click a project to change its icon, color, or logo.";
@@ -1974,15 +1977,19 @@
 "Send" = "Send";
 "Send CSI sequence" = "Send CSI sequence";
 "Send Escape sequence" = "Send Escape sequence";
+"Send Selection" = "Send Selection";
 "Send Without Enter" = "Send Without Enter";
 "Send it" = "Send it";
 "Send it where it's needed" = "Send it where it's needed";
 "Send mouse events to terminal programs that request them. Hold Shift to select text instead." = "Send mouse events to terminal programs that request them. Hold Shift to select text instead.";
 "Send text" = "Send text";
-"Send to Active Pane" = "Send to Active Pane";
 "Send to All Split Panes" = "Send to All Split Panes";
 "Send to all splits" = "Send to all splits";
 "Send to the active terminal, or to every terminal you can see in the project." = "Send to the active terminal, or to every terminal you can see in the project.";
+"Sending…" = "Sending…";
+"Sends only the selection" = "Sends only the selection";
+"Sends only the selection, without attached files" = "Sends only the selection, without attached files";
+"Sends to %@" = "Sends to %@";
 "Server" = "Server";
 "Server %@" = "Server %@";
 "Server %@ · Update %@ pending. It will restart when all terminal sessions end. Restart Server applies it now and ends running sessions." = "Server %@ · Update %@ pending. It will restart when all terminal sessions end. Restart Server applies it now and ends running sessions.";
@@ -2377,7 +2384,6 @@
 "Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
 "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
-"Type or speak…" = "Type or speak…";
 "Umbrella" = "Umbrella";
 "Unassign" = "Unassign";
 "Unassign %@" = "Unassign %@";
@@ -2547,6 +2553,7 @@
 "Worktrees built in" = "Worktrees built in";
 "Worktrees go in <folder>/<project>/<name>. Leave both location settings empty to use ~/.muxy/worktrees." = "Worktrees go in <folder>/<project>/<name>. Leave both location settings empty to use ~/.muxy/worktrees.";
 "Wrench" = "Wrench";
+"Write a prompt…" = "Write a prompt…";
 "Writing PR" = "Writing PR";
 "Writing message" = "Writing message";
 "X" = "X";
@@ -2571,6 +2578,7 @@
 "Zoomed" = "Zoomed";
 "add project" = "add project";
 "allow" = "allow";
+"an untitled pane" = "an untitled pane";
 "and %lld more" = "and %lld more";
 "apply layout" = "apply layout";
 "archive checksum does not match the marketplace" = "archive checksum does not match the marketplace";
@@ -2820,7 +2828,6 @@
 "untrusted marketplace download URL" = "untrusted marketplace download URL";
 "untrusted marketplace picture URL" = "untrusted marketplace picture URL";
 "zoom" = "zoom";
-"· active pane" = "· active pane";
 "“%@” is still running in the Quick Terminal. Closing it ends the program." = "“%@” is still running in the Quick Terminal. Closing it ends the program.";
 "“Remember” saves the rule: %@" = "“Remember” saves the rule: %@";
 "…and %lld more" = "…and %lld more";

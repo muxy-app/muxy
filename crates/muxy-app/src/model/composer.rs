@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use muxy_app_core::{
     PaneId, ServerId,
     composer::{
-        ComposerDraft, ComposerStore, DraftId, SAVE_DEBOUNCE,
+        ComposerStore, DraftId, SAVE_DEBOUNCE,
         image_storage::prepare_image_source,
         submission::{
             ImageSubmissionStrategy, SubmissionPlan, SubmissionSegment, SubmissionSnapshot,
@@ -56,6 +56,9 @@ pub(crate) struct ComposerRuntime {
     subscription: Option<Subscription>,
     save: Option<Task<()>>,
     submission: Option<Task<()>>,
+    sending: Option<DraftId>,
+    rewrite_error: Option<String>,
+    clear_after_submission: Option<(DraftId, u64)>,
     pub(super) enhancing: Option<ActiveEnhancement>,
     enhance_serial: u64,
     pub(super) enhancement_previews: BTreeMap<DraftId, EnhancementPreview>,
@@ -83,6 +86,9 @@ impl ComposerRuntime {
             subscription: None,
             save: None,
             submission: None,
+            sending: None,
+            rewrite_error: None,
+            clear_after_submission: None,
             enhancing: None,
             enhance_serial: 0,
             enhancement_previews: BTreeMap::new(),
@@ -179,6 +185,11 @@ impl AppModel {
             ComposerEvent::Image(bytes) => model.attach_composer_image(bytes.clone(), cx),
             ComposerEvent::Menu => model.composer_menu(cx),
             ComposerEvent::Enhance => model.enhance_prompt(cx),
+            ComposerEvent::CancelEnhancement => {
+                if let Some(key) = model.composer.key.clone() {
+                    model.cancel_prompt_enhancement(&key, cx);
+                }
+            }
             ComposerEvent::AcceptEnhancement { key, append } => {
                 model.apply_prompt_enhancement(key, *append, cx);
             }
@@ -293,7 +304,7 @@ impl AppModel {
         let provider = match crate::ai::prompt_provider(&self.ai.installed, configured) {
             Ok(provider) => provider,
             Err(error) => {
-                self.fail_detail(error, "", cx);
+                self.enhancement_failed(&key, error, cx);
                 return;
             }
         };
@@ -305,7 +316,7 @@ impl AppModel {
             .cloned()
             .unwrap_or_default();
         if let Err(error) = provider.arguments_for("prompt", Some(&model_id)) {
-            self.fail_detail(error, "", cx);
+            self.enhancement_failed(&key, error, cx);
             return;
         }
         let instructions = self
@@ -358,8 +369,28 @@ impl AppModel {
             key: key.clone(),
             cancellation: cancellation.clone(),
         });
+        if let Some(error) = self.composer.rewrite_error.take()
+            && self.composer.key.as_ref() == Some(key)
+            && let Some(view) = &self.composer.view
+        {
+            view.update(cx, |view, cx| {
+                if view.error.as_ref() == Some(&error) {
+                    view.error = None;
+                    cx.notify();
+                }
+            });
+        }
         self.set_enhancing(key, true, cx);
         (id, cancellation)
+    }
+
+    fn enhancement_failed(&mut self, key: &DraftId, error: String, cx: &mut Context<Self>) {
+        if self.composer.view.is_some() && self.composer.key.as_ref() == Some(key) {
+            self.composer.rewrite_error = Some(error.clone());
+            self.composer_error(error, cx);
+        } else {
+            self.fail_detail(error, "", cx);
+        }
     }
 
     fn cancel_prompt_enhancement(&mut self, key: &DraftId, cx: &mut Context<Self>) {
@@ -421,14 +452,18 @@ impl AppModel {
         let output = match result {
             Ok(output) => output,
             Err(error) => {
-                self.fail_detail(error, "", cx);
+                self.enhancement_failed(key, error, cx);
                 return;
             }
         };
         let current = self.draft_text(key, cx);
         let Some(rewritten) = crate::prompt::replacement(original, &current, &output) else {
             if current == original {
-                self.fail_detail(tr!("The CLI returned an empty prompt.").to_string(), "", cx);
+                self.enhancement_failed(
+                    key,
+                    tr!("The CLI returned an empty prompt.").to_string(),
+                    cx,
+                );
             } else {
                 self.show_toast(
                     tr!("The draft changed while it was being rewritten, so it was left as you wrote it.")
@@ -582,7 +617,13 @@ impl AppModel {
 
     pub(super) fn dismiss_composer(&mut self, clear: bool, cx: &mut Context<Self>) {
         self.close_composer_menu(cx);
-        if clear && let Some(key) = &self.composer.key {
+        if clear
+            && let Some(key) = &self.composer.key
+            && self.composer.sending.as_ref() == Some(key)
+        {
+            let revision = self.composer.store.lock().unpoison().draft_revision(key);
+            self.composer.clear_after_submission = Some((key.clone(), revision));
+        } else if clear && let Some(key) = &self.composer.key {
             self.composer.enhancement_previews.remove(key);
             let result = self.composer.store.lock().unpoison().edit_content(
                 key.clone(),
@@ -1116,15 +1157,34 @@ impl AppModel {
                     ))
                 })
             else {
-                return Err(
-                    tr!("Every target must have a live terminal before sending.").to_string(),
-                );
+                return Err(tr!(
+                    "No live terminal in %@, so nothing was sent.",
+                    self.composer_pane_name(id, cx).as_str()
+                )
+                .to_string());
             };
             if sessions.insert((attachment.0, session)) {
                 targets.push((id, attachment, modes, quoting));
             }
         }
         Ok(targets)
+    }
+
+    pub(crate) fn composer_pane_title(&self, id: PaneId, cx: &runtime::App) -> Option<String> {
+        let pane = self.state.pane(id)?;
+        let title = self
+            .terminal(&id)
+            .and_then(|terminal| terminal.view.read(cx).header_title())
+            .unwrap_or_else(|| self.pane_title(pane, cx).to_owned());
+        let title = title.trim();
+        (!title.is_empty()).then(|| title.to_owned())
+    }
+
+    fn composer_pane_name(&self, id: PaneId, cx: &runtime::App) -> String {
+        self.composer_pane_title(id, cx).map_or_else(
+            || tr!("an untitled pane").to_string(),
+            |title| format!("“{title}”"),
+        )
     }
 
     fn composer_plan(
@@ -1140,7 +1200,7 @@ impl AppModel {
         let plan = plan_submission(SubmissionSnapshot {
             text: composer.draft.text.clone(),
             revision,
-            selected_text: Some(composer.input.read(cx).selected_text().to_owned()),
+            selection: Some(composer.input.read(cx).selected_range()),
             file_paths: composer.draft.file_attachments.clone(),
             image_attachments: composer.draft.image_attachments.clone(),
             append_return: enter,
@@ -1183,6 +1243,7 @@ impl AppModel {
         self.cancel_prompt_enhancement(&key, cx);
         self.dismiss_prompt_enhancement_for(&key, cx);
         let clear = self.settings.composer.clear_after_sending;
+        let selection = plan.selection.clone();
         view.update(cx, |view, cx| {
             view.sending = true;
             view.error = None;
@@ -1190,6 +1251,7 @@ impl AppModel {
         });
         let store = self.composer.store.clone();
         let workers = self.composer_workers(&targets);
+        self.composer.sending = Some(key.clone());
         self.composer.submission = Some(cx.spawn(async move |model, cx| {
             let prepared = cx
                 .background_executor()
@@ -1197,25 +1259,17 @@ impl AppModel {
                 .await;
             let mut completed = 0;
             let result = async {
-                let steps = prepared?;
-                let _ = model.update(cx, |model, cx| {
-                    if model.composer.key.as_ref() == Some(&key)
-                        && model.settings.composer.presentation
-                            == muxy_app_core::settings::ComposerPresentation::Floating
-                    {
-                        model.dismiss_composer(false, cx);
-                    }
-                });
+                let steps = prepared.map_err(|error| (None, error))?;
                 let pastes_images = steps.iter().any(|step| matches!(step, Step::Image(_)))
                     && targets.iter().any(|(_, (server, _), ..)| server.is_local());
-                let mut clipboard = if pastes_images {
-                    Some(
-                        muxy_ui::pasteboard::Lease::capture()
-                            .map_err(|error| service_error(Feature::ClipboardImages, error))?,
-                    )
-                } else {
-                    None
-                };
+                let mut clipboard =
+                    if pastes_images {
+                        Some(muxy_ui::pasteboard::Lease::capture().map_err(|error| {
+                            (None, service_error(Feature::ClipboardImages, error))
+                        })?)
+                    } else {
+                        None
+                    };
                 for target in &targets {
                     deliver_composer_target(
                         &model,
@@ -1227,10 +1281,11 @@ impl AppModel {
                         &mut clipboard,
                         enter,
                     )
-                    .await?;
+                    .await
+                    .map_err(|error| (Some(target.0), error))?;
                     completed += 1;
                 }
-                Ok::<_, String>(())
+                Ok::<_, (Option<PaneId>, String)>(())
             }
             .await;
             let _ = model.update(cx, |model, cx| {
@@ -1238,7 +1293,11 @@ impl AppModel {
                     &key,
                     revision,
                     clear,
-                    completed,
+                    selection,
+                    &targets[..completed]
+                        .iter()
+                        .map(|target| target.0)
+                        .collect::<Vec<_>>(),
                     targets.len(),
                     result,
                     cx,
@@ -1256,12 +1315,20 @@ impl AppModel {
         key: &DraftId,
         revision: u64,
         clear: bool,
-        completed: usize,
+        selection: Option<std::ops::Range<usize>>,
+        reached: &[PaneId],
         total: usize,
-        result: Result<(), String>,
+        result: Result<(), (Option<PaneId>, String)>,
         cx: &mut Context<Self>,
     ) {
         self.composer.submission = None;
+        self.composer.sending = None;
+        let clear_on_close = self
+            .composer
+            .clear_after_submission
+            .take()
+            .filter(|(pending, _)| pending == key && self.composer.key.as_ref() != Some(key))
+            .map(|(_, revision)| revision);
         if let Some(view) = &self.composer.view {
             view.update(cx, |view, cx| {
                 view.sending = false;
@@ -1269,38 +1336,99 @@ impl AppModel {
             });
         }
         match result {
-            Ok(()) if clear => {
-                let cleared = self
-                    .composer
-                    .store
-                    .lock()
-                    .unpoison()
-                    .clear_if_revision(key, revision);
-                match cleared {
-                    Ok(true) => {
-                        self.composer.enhancement_previews.remove(key);
-                        if self.composer.key.as_ref() == Some(key)
-                            && let Some(view) = &self.composer.view
-                        {
-                            view.update(cx, |view, cx| view.set_draft(ComposerDraft::default(), cx));
-                        }
-                        self.save_composer(cx);
-                    }
-                    Ok(false) => {}
-                    Err(error) => self.composer_error(error.to_string(), cx),
+            Ok(()) => {
+                if let Some(closed) = clear_on_close {
+                    self.clear_sent_composer_draft(key, closed, None, cx);
+                    return;
+                }
+                let unchanged =
+                    self.composer.store.lock().unpoison().draft_revision(key) == revision;
+                let cleared =
+                    !clear || self.clear_sent_composer_draft(key, revision, selection, cx);
+                if unchanged
+                    && cleared
+                    && self.composer.key.as_ref() == Some(key)
+                    && self.settings.composer.presentation
+                        == muxy_app_core::settings::ComposerPresentation::Floating
+                {
+                    self.dismiss_composer(false, cx);
                 }
             }
-            Ok(()) => {}
-            Err(error) => self.composer_error(
-                tr!(
-                    "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying.",
-                    completed,
-                    total,
-                    &error
-                )
-                .to_string(),
-                cx,
-            ),
+            Err((pane, error)) => {
+                let error = match pane {
+                    Some(pane) => tr!(
+                        "Failed at %@: %@",
+                        self.composer_pane_name(pane, cx).as_str(),
+                        error.as_str()
+                    )
+                    .to_string(),
+                    None => error,
+                };
+                let message = if reached.is_empty() {
+                    tr!(
+                        "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying.",
+                        0,
+                        total,
+                        &error
+                    )
+                } else {
+                    let names = reached
+                        .iter()
+                        .map(|pane| self.composer_pane_name(*pane, cx))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    tr!(
+                        "%lld/%lld terminals sent, to %@. %@ Draft preserved; check the terminals before retrying.",
+                        reached.len(),
+                        total,
+                        names.as_str(),
+                        &error
+                    )
+                };
+                self.composer_submission_error(key, message.to_string(), cx);
+            }
+        }
+    }
+}
+
+impl AppModel {
+    fn composer_submission_error(&mut self, key: &DraftId, error: String, cx: &mut Context<Self>) {
+        if self.composer.key.as_ref() == Some(key) {
+            self.composer_error(error, cx);
+        } else {
+            self.fail(error, cx);
+        }
+    }
+
+    fn clear_sent_composer_draft(
+        &mut self,
+        key: &DraftId,
+        revision: u64,
+        selection: Option<std::ops::Range<usize>>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let cleared = {
+            let mut store = self.composer.store.lock().unpoison();
+            store
+                .clear_sent_if_revision(key, revision, selection)
+                .map(|cleared| cleared.then(|| store.draft(key).cloned().unwrap_or_default()))
+        };
+        match cleared {
+            Ok(Some(draft)) => {
+                self.composer.enhancement_previews.remove(key);
+                if self.composer.key.as_ref() == Some(key)
+                    && let Some(view) = &self.composer.view
+                {
+                    view.update(cx, |view, cx| view.set_draft(draft, cx));
+                }
+                self.save_composer(cx);
+                true
+            }
+            Ok(None) => true,
+            Err(error) => {
+                self.composer_submission_error(key, error.to_string(), cx);
+                false
+            }
         }
     }
 }
@@ -1441,6 +1569,7 @@ mod tests {
     fn plan(filename: &str, mentions: usize) -> SubmissionPlan {
         SubmissionPlan {
             revision: 1,
+            selection: None,
             segments: (0..mentions)
                 .map(|_| SubmissionSegment::CopiedImage {
                     number: 1,

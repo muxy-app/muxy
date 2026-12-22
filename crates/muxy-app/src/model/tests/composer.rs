@@ -116,6 +116,257 @@ fn composer_delivery_preserves_edits_and_failures_then_clears_confirmed_draft(
 }
 
 #[muxy_ui::test]
+fn clearing_after_sending_a_selection_keeps_what_was_not_sent(cx: &mut TestAppContext) {
+    let (view, cx, requests) = attached_composer(cx);
+    let file = tempfile::NamedTempFile::new().expect("file");
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    composer.update(cx, |_, cx| {
+        cx.emit(crate::views::composer::ComposerEvent::Files(vec![
+            file.path().to_path_buf(),
+        ]));
+    });
+    cx.simulate_input("keep this send this");
+    cx.simulate_keystrokes(&["shift-left"; 9].join(" "));
+    let send = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    let (bytes, completion) = delivery(&requests);
+    assert_eq!(bytes, b"\x15send this\r");
+    completion.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    let attachments = |cx: &VisualTestContext| {
+        composer.read_with(cx, |composer, _| composer.draft.file_attachments.len())
+    };
+    assert_eq!(composer_text(&view, cx), "keep this ");
+    assert_eq!(attachments(cx), 1);
+
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    let (bytes, completion) = delivery(&requests);
+    assert!(bytes.ends_with(b"keep this \r"), "{bytes:?}");
+    completion.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    assert_eq!(composer_text(&view, cx), "");
+    assert_eq!(attachments(cx), 0);
+}
+
+#[muxy_ui::test]
+fn a_floating_composer_stays_open_until_its_prompt_is_delivered(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::ComposerPresentation;
+
+    let (view, cx, requests) = attached_composer(cx);
+    view.update(cx, |model, cx| {
+        let composer = model.composer.view.clone().expect("composer");
+        composer.update(cx, |composer, cx| {
+            composer.settings.presentation = ComposerPresentation::Floating;
+            cx.emit(crate::views::composer::ComposerEvent::Preferences(
+                composer.settings.clone(),
+            ));
+        });
+    });
+    cx.run_until_parked();
+    cx.simulate_input("hello");
+    let send = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    let open =
+        |cx: &VisualTestContext| view.read_with(cx, |model, _| model.composer.view.is_some());
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    assert!(open(cx), "closed before delivery");
+    completion
+        .try_send(Err("writer failed".into()))
+        .expect("failure");
+    cx.run_until_parked();
+    assert!(open(cx), "closed after a failed send");
+    assert_eq!(composer_text(&view, cx), "hello");
+
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    delivery(&requests).1.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    assert!(!open(cx), "still open after delivery");
+}
+
+#[muxy_ui::test]
+fn closing_with_clear_on_close_during_a_send_keeps_the_draft_until_it_is_delivered(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = attached_composer(cx);
+    view.update(cx, |model, _| model.settings.composer.clear_on_close = true);
+    let send = if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    };
+    let open = if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-shift-i"
+    };
+    let stored = |cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            assert!(model.composer.view.is_none());
+            model.composer_text(cx)
+        })
+    };
+    cx.simulate_input("keep me");
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    completion
+        .try_send(Err("writer failed".into()))
+        .expect("failure");
+    cx.run_until_parked();
+    assert_eq!(stored(cx), "keep me");
+
+    cx.simulate_keystrokes(open);
+    cx.run_until_parked();
+    cx.simulate_keystrokes(send);
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    completion.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    assert_eq!(stored(cx), "");
+}
+
+#[muxy_ui::test]
+fn a_send_that_fails_after_switching_projects_reports_outside_the_other_draft(
+    cx: &mut TestAppContext,
+) {
+    let (mut state, first, second, first_pane, _) = projects::two_projects();
+    state
+        .set_pane_session(first_pane, SessionId::new(12))
+        .expect("session");
+    state.select_project(first).expect("select");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        attach(model, first_pane, attachment(), cx);
+    });
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-shift-i"
+    });
+    cx.simulate_input("first project prompt");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    });
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    view.update(cx, |model, cx| model.select_project(second, cx));
+    cx.run_until_parked();
+    completion
+        .try_send(Err("writer failed".into()))
+        .expect("failure");
+    cx.run_until_parked();
+    view.read_with(cx, |model, cx| {
+        let composer = model.composer.view.as_ref().expect("composer").read(cx);
+        assert_eq!(composer.error, None);
+        assert_eq!(composer.draft.text, "");
+        assert!(
+            model
+                .visible_error()
+                .is_some_and(|error| error.contains("writer failed"))
+        );
+    });
+}
+
+#[muxy_ui::test]
+fn clear_on_close_in_another_project_clears_at_once_while_a_send_runs(cx: &mut TestAppContext) {
+    let (mut state, first, second, first_pane, _) = projects::two_projects();
+    state
+        .set_pane_session(first_pane, SessionId::new(12))
+        .expect("session");
+    state.select_project(first).expect("select");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.settings.composer.clear_on_close = true;
+        attach(model, first_pane, attachment(), cx);
+    });
+    let open = if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-shift-i"
+    };
+    cx.simulate_keystrokes(open);
+    cx.simulate_input("first project prompt");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    });
+    cx.run_until_parked();
+    let (_, completion) = delivery(&requests);
+    view.update(cx, |model, cx| model.select_project(second, cx));
+    cx.run_until_parked();
+    if view.read_with(cx, |model, _| model.composer.view.is_none()) {
+        cx.simulate_keystrokes(open);
+        cx.run_until_parked();
+    }
+    view.update_in(cx, |model, window, cx| {
+        use runtime::Focusable;
+        let composer = model.composer.view.as_ref().expect("composer");
+        window.focus(&composer.focus_handle(cx), cx);
+    });
+    cx.simulate_input("second project draft");
+    assert_eq!(composer_text(&view, cx), "second project draft");
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    let stored = |cx: &mut VisualTestContext| view.update(cx, |model, cx| model.composer_text(cx));
+    assert!(view.read_with(cx, |model, _| model.composer.view.is_none()));
+    assert_eq!(stored(cx), "");
+    completion.try_send(Ok(())).expect("ack");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| model.select_project(first, cx));
+    cx.run_until_parked();
+    assert_eq!(stored(cx), "");
+}
+
+#[muxy_ui::test]
+fn the_send_label_follows_the_selection_the_plan_will_send(cx: &mut TestAppContext) {
+    let (view, cx, requests) = attached_composer(cx);
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    let forecast = |cx: &mut VisualTestContext| {
+        composer.update(cx, |composer, cx| composer.sends_selection(cx))
+    };
+    cx.simulate_input("Look at [Image 1] please");
+    cx.simulate_keystrokes(&["left"; 10].join(" "));
+    assert!(!forecast(cx));
+    cx.simulate_keystrokes("shift-right");
+    assert!(forecast(cx));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-enter"
+    } else {
+        "ctrl-enter"
+    });
+    cx.run_until_parked();
+    let (bytes, _) = delivery(&requests);
+    assert_eq!(bytes, b"\x15[Image 1]\r");
+}
+
+#[muxy_ui::test]
 fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     state.open_terminal_tab(project_id(&state)).expect("tab");
@@ -160,12 +411,10 @@ fn composer_broadcast_deduplicates_sessions_and_retains_partial_failure(cx: &mut
     assert_eq!(composer_text(&view, cx), "broadcast");
     view.read_with(cx, |model, cx| {
         let panel = model.composer.view.as_ref().expect("composer").read(cx);
+        let error = panel.error.as_ref().expect("partial result");
         assert!(
-            panel
-                .error
-                .as_ref()
-                .expect("partial result")
-                .starts_with("1/2 terminals sent.")
+            error.starts_with("1/2 terminals sent, to “sh”. Failed at “sh”: second writer failed"),
+            "{error}"
         );
     });
     assert!(
@@ -413,21 +662,25 @@ fn enhancing_an_empty_or_whitespace_composer_stops_before_calling_a_cli(cx: &mut
 }
 
 #[muxy_ui::test]
-fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_draft(
+fn enhancing_reports_provider_and_model_errors_beside_the_prompt_and_leaves_the_draft(
     cx: &mut TestAppContext,
 ) {
     let (view, cx, _requests) = attached_composer(cx);
     cx.simulate_input("fix the login bug");
+    let composer_error = |model: &AppModel, cx: &runtime::App| {
+        model
+            .composer
+            .view
+            .as_ref()
+            .and_then(|view| view.read(cx).error.clone())
+    };
     view.update(cx, |model, cx| {
         assert_eq!(model.ai.installed, []);
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
         assert!(model.notice.is_none());
-        assert!(
-            model
-                .visible_error()
-                .is_some_and(|error| error.contains("installed"))
-        );
+        assert!(model.visible_error().is_none());
+        assert!(composer_error(model, cx).is_some_and(|error| error.contains("installed")));
 
         model.ai.installed = vec![crate::ai::provider("claude").expect("claude")];
         model
@@ -437,11 +690,7 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
             .insert(crate::prompt::PROMPT_PROVIDER.into(), "codex".into());
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
-        assert!(
-            model
-                .visible_error()
-                .is_some_and(|error| error.contains("Codex"))
-        );
+        assert!(composer_error(model, cx).is_some_and(|error| error.contains("Codex")));
 
         model
             .settings
@@ -450,11 +699,7 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
             .insert(crate::prompt::PROMPT_PROVIDER.into(), "nope".into());
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
-        assert!(
-            model
-                .visible_error()
-                .is_some_and(|error| error.contains("nope"))
-        );
+        assert!(composer_error(model, cx).is_some_and(|error| error.contains("nope")));
 
         model.ai.installed = vec![crate::ai::provider("xal").expect("xal")];
         model
@@ -470,19 +715,36 @@ fn enhancing_reports_provider_and_model_errors_as_error_toasts_and_leaves_the_dr
         model.enhance_prompt(cx);
         assert!(model.composer.enhancing.is_none());
         assert!(
-            model
-                .visible_error()
+            composer_error(model, cx)
                 .is_some_and(|error| error.contains("no confirmed model flag"))
         );
 
-        model.dismiss_problem(cx);
-        assert!(model.visible_error().is_none());
+        let composer = model.composer.view.clone().expect("composer");
+        composer.update(cx, |composer, _| composer.error = None);
         model.enhance_prompt(cx);
         assert!(
-            model
-                .visible_error()
+            composer_error(model, cx)
                 .is_some_and(|error| error.contains("no confirmed model flag"))
         );
+    });
+    assert_eq!(composer_text(&view, cx), "fix the login bug");
+}
+
+#[muxy_ui::test]
+fn cancelling_a_rewrite_stops_the_cli_and_keeps_the_draft(cx: &mut TestAppContext) {
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix the login bug");
+    let (id, cancellation) = view.update(cx, |model, cx| {
+        let key = model.composer_key();
+        model.start_prompt_enhancement(&key, cx)
+    });
+    press("composer-enhance-cancel", cx);
+    assert!(cancellation.is_cancelled());
+    view.update(cx, |model, cx| {
+        assert!(model.composer.enhancing.is_none());
+        let key = model.composer_key();
+        model.finish_prompt_enhancement(id, &key, "fix the login bug", Ok("rewritten".into()), cx);
+        assert!(!model.composer.enhancement_previews.contains_key(&key));
     });
     assert_eq!(composer_text(&view, cx), "fix the login bug");
 }
@@ -549,9 +811,11 @@ fn finishing_prompt_enhancement_previews_then_appends_or_discards_and_keeps_edit
         let id = model.start_prompt_enhancement(&key, cx).0;
         model.finish_prompt_enhancement(id, &key, "fix bug now", Ok("  \n\t ".into()), cx);
         assert!(model.composer.enhancement_previews.is_empty());
+        let composer = model.composer.view.as_ref().expect("composer").read(cx);
         assert!(
-            model
-                .visible_error()
+            composer
+                .error
+                .as_deref()
                 .is_some_and(|error| error.contains("empty"))
         );
     });
@@ -600,6 +864,36 @@ fn finishing_prompt_enhancement_previews_then_appends_or_discards_and_keeps_edit
         );
         assert!(composer.enhanced_preview.is_none());
         assert_eq!(composer.draft.file_attachments, vec![attachment.to_owned()]);
+    });
+}
+
+#[muxy_ui::test]
+fn a_successful_rewrite_retry_clears_only_the_earlier_rewrite_error(cx: &mut TestAppContext) {
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix bug");
+    view.update(cx, |model, cx| {
+        let key = model.composer_key();
+        let composer = model.composer.view.clone().expect("composer");
+        let error = |cx: &runtime::App| composer.read(cx).error.clone();
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Err("model refused".into()), cx);
+        assert!(error(cx).is_some_and(|error| error.contains("model refused")));
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Ok("rewritten".into()), cx);
+        assert_eq!(error(cx), None);
+        assert!(model.composer.enhancement_previews.contains_key(&key));
+
+        let id = model.start_prompt_enhancement(&key, cx).0;
+        model.finish_prompt_enhancement(id, &key, "fix bug", Err("model refused again".into()), cx);
+        assert!(error(cx).is_some_and(|error| error.contains("again")));
+
+        composer.update(cx, |composer, _| {
+            composer.error = Some("send failed".into());
+        });
+        model.start_prompt_enhancement(&key, cx);
+        assert_eq!(error(cx).as_deref(), Some("send failed"));
     });
 }
 
@@ -1123,4 +1417,30 @@ fn a_preview_grows_the_floating_composer_without_changing_its_saved_size(cx: &mu
         (f32::from(after.size.height) - resized).abs() < 1.0,
         "{after:?} {resized}"
     );
+}
+
+#[muxy_ui::test]
+fn a_pinned_composer_keeps_send_in_a_small_window_at_the_largest_size(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::{ComposerPosition, InterfaceSize};
+
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let (mut boot, _requests) = stub_boot(state);
+    boot.settings.appearance.interface_size = InterfaceSize::Huge;
+    boot.settings.appearance.sidebar_expanded = true;
+    boot.settings.composer.position = ComposerPosition::Right;
+    boot.settings.composer.pinned = true;
+    let (_view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(720.0), px(520.0)));
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-i"
+    } else {
+        "ctrl-shift-i"
+    });
+    settle(cx);
+    let window = cx.update(|window, _| window.viewport_size());
+    let send = shown("composer-send", cx);
+    let editor = shown("composer-editor", cx);
+    assert!(send.right() <= window.width, "{send:?} {window:?}");
+    assert!(send.left() >= editor.left(), "{send:?} {editor:?}");
 }

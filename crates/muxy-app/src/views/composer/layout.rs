@@ -65,13 +65,9 @@ impl Composer {
             px(0.0)
         };
         let row = |shown: bool, height: f32| m.scaled(if shown { height } else { 0.0 });
-        m.scaled(68.0)
-            + row(
-                self.settings.presentation == ComposerPresentation::Floating,
-                22.0,
-            )
+        m.scaled(68.0 + 22.0)
             + row(!self.draft.file_attachments.is_empty(), 28.0)
-            + row(self.error.is_some(), 30.0)
+            + row(self.error.is_some(), 30.0 + 3.0 * 16.0)
             + editor
             + preview
     }
@@ -146,7 +142,7 @@ impl Composer {
     fn header(&self, cx: &Context<Self>) -> AnyElement {
         let placement = self.placement();
         PanelChrome::new(
-            tr!("Rich Input"),
+            tr!("Composer"),
             Some(
                 IconGlyph::new(
                     Icon::Keyboard,
@@ -272,38 +268,46 @@ impl Composer {
             (Icon::Maximize, tr!("Expand Composer"))
         };
         let close = tr!("Close Composer");
+        let floating = self.settings.presentation == ComposerPresentation::Floating;
+        let destination = if self.context_label.is_empty() {
+            self.target_label.clone()
+        } else {
+            format!("· {}", self.target_label)
+        };
         Stack::new(style)
             .align(Align::Center)
             .fixed()
             .gap(Space::S3)
             .height(Length::scaled(22.0))
-            .child(target(
-                style,
-                self.context_label.clone(),
-                tr!("· active pane"),
-            ))
             .child(
-                Tool::new(style, "composer-expand", label, icon, ToolSize::Compact).on_activate(
-                    Self::typing_action(
-                        |view, cx| {
-                            view.settings.expanded = !view.settings.expanded;
-                            view.preferences(cx);
-                        },
-                        cx,
-                    ),
-                ),
+                target(style, self.context_label.clone(), destination)
+                    .id("composer-destination")
+                    .test_selector(|| "composer-destination".into())
+                    .label(tr!("Sends to %@", self.target_label.as_str())),
             )
-            .child(
-                Tool::new(
-                    style,
-                    "composer-close",
-                    close.clone(),
-                    Icon::X,
-                    ToolSize::Compact,
+            .when(floating, |row| {
+                row.child(
+                    Tool::new(style, "composer-expand", label, icon, ToolSize::Compact)
+                        .on_activate(Self::typing_action(
+                            |view, cx| {
+                                view.settings.expanded = !view.settings.expanded;
+                                view.preferences(cx);
+                            },
+                            cx,
+                        )),
                 )
-                .tooltip(muxy_ui::shortcuts::tooltip_text(close, &Close, cx))
-                .on_activate(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::Close))),
-            )
+                .child(
+                    Tool::new(
+                        style,
+                        "composer-close",
+                        close.clone(),
+                        Icon::X,
+                        ToolSize::Compact,
+                    )
+                    .tooltip(muxy_ui::shortcuts::tooltip_text(close, &Close, cx))
+                    .on_activate(cx.listener(|_, _, _, cx| cx.emit(ComposerEvent::Close))),
+                )
+            })
             .into_any_element()
     }
 
@@ -351,13 +355,24 @@ impl Composer {
     fn enhancement_preview(&self, tight: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let style = &self.style();
         if self.enhancing {
+            let cancel = Tool::new(
+                style,
+                "composer-enhance-cancel",
+                tr!("Cancel Rewrite"),
+                Icon::X,
+                ToolSize::Dismiss,
+            )
+            .on_activate(Self::typing_action(
+                |_, cx| cx.emit(ComposerEvent::CancelEnhancement),
+                cx,
+            ));
             return Some(
                 notice(
                     style,
                     "composer-enhancing-status",
                     NoticeTone::Pending,
                     tr!("Rewriting prompt…"),
-                    None,
+                    Some(cancel),
                 )
                 .into_any_element(),
             );
@@ -462,8 +477,7 @@ impl Composer {
             .align(Align::Center)
             .fixed()
             .gap(Space::S3)
-            .height(Length::scaled(28.0))
-            .padding_on(Sides::HORIZONTAL, Space::S1);
+            .height(Length::scaled(28.0));
         for (index, path) in self.draft.file_attachments.iter().enumerate() {
             let name = std::path::Path::new(path)
                 .file_name()
@@ -496,17 +510,26 @@ impl Composer {
         let style = &self.style();
         let tool = |id, label, icon| Tool::new(style, id, label, icon, ToolSize::Toolbar);
         let anchor = self.menu_anchor.clone();
-        let destination = if self.settings.broadcast {
-            tr!("All split panes")
+        let selection = self.sends_selection(cx);
+        let status = if self.sending {
+            Some(tr!("Sending…"))
+        } else if selection && !self.draft.file_attachments.is_empty() {
+            Some(tr!("Sends only the selection, without attached files"))
+        } else if selection {
+            Some(tr!("Sends only the selection"))
         } else {
-            tr!("Active pane")
+            None
+        };
+        let send = if selection {
+            tr!("Send Selection")
+        } else {
+            tr!("Send")
         };
         Stack::new(style)
             .align(Align::Center)
             .fixed()
             .gap(Space::S1)
             .padding_on(Sides::TOP, Space::S4)
-            .padding_on(Sides::LEFT, Space::S1)
             .child(
                 tool("composer-attach", tr!("Attach File"), Icon::Plus).on_activate(
                     Self::typing_action(|_, cx| cx.emit(ComposerEvent::Attach), cx),
@@ -539,15 +562,15 @@ impl Composer {
                     .min_width(Length::ZERO)
                     .truncate()
                     .padding_on(Sides::LEFT, Space::S2)
-                    .text_style(TextStyle::XS)
-                    .text_paint(Paint::FgDim)
-                    .child(accessibility::label("composer-destination", destination)),
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::Color(muxy_ui::composer::muted_text(&self.theme)))
+                    .children(status.map(|status| accessibility::label("composer-status", status))),
             )
             .child(Stack::block(style).flexible().min_width(Space::S4))
             .child(send_button(
                 style,
                 "composer-send",
-                &tr!("Send"),
+                &send,
                 !self.sending,
                 cx.listener(|view, _, _, cx| view.submit(true, cx)),
             ))
@@ -576,7 +599,7 @@ impl Composer {
             .on_drop(cx.listener(|_, paths: &runtime::ExternalPaths, _, cx| {
                 cx.emit(ComposerEvent::Files(paths.paths().to_vec()));
             }))
-            .when(floating, |body| body.child(self.metadata(cx)))
+            .child(self.metadata(cx))
             .child(
                 Stack::new(style)
                     .direction(Direction::Column)
@@ -595,7 +618,6 @@ impl Composer {
                             } else {
                                 Length::scaled(48.0)
                             })
-                            .padding_on(Sides::HORIZONTAL, Space::S1)
                             .when(!squeezed, |editor| {
                                 editor.padding_on(Sides::VERTICAL, Space::S6)
                             })

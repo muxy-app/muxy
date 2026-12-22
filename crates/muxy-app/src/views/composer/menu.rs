@@ -19,11 +19,6 @@ impl Composer {
         let item = |label: runtime::SharedString, action| {
             Item::action(label, MenuCommand::Composer(id, action))
         };
-        let broadcast = if self.settings.broadcast {
-            tr!("Send to Active Pane")
-        } else {
-            tr!("Send to All Split Panes")
-        };
         let floating = self.settings.presentation == ComposerPresentation::Floating;
         let presentation = if floating {
             tr!("Use Composer Panel")
@@ -31,7 +26,9 @@ impl Composer {
             tr!("Use Floating Composer")
         };
         let mut items = vec![
-            item(broadcast, Command::Broadcast),
+            item(tr!("Send to All Split Panes"), Command::Broadcast)
+                .checked_if(self.settings.broadcast)
+                .checkmark(muxy_ui::menu::Checkmark::WhenChecked),
             item(tr!("Send Without Enter"), Command::Insert).enabled(!self.sending),
             item(tr!("Clear After Sending"), Command::ClearAfter)
                 .checked_if(self.settings.clear_after_sending)
