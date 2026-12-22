@@ -79,3 +79,41 @@ fn extension_arguments_are_named_like_the_cli_names_them() {
     let page = extension_args("browser.open", &json!({"url": "a.dev", "split": true}));
     assert_eq!(Value::Object(page), json!({"url": "a.dev", "split": true}));
 }
+
+#[cfg(target_os = "macos")]
+#[muxy_ui::test]
+fn the_whole_address_area_edits_and_a_menu_marks_its_button_until_it_closes(
+    cx: &mut TestAppContext,
+) {
+    use muxy_ui::runtime::{Focusable, point, px};
+
+    cx.update(|cx| cx.set_global(muxy_ui::testing::native::NativeFixtures));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, AppModel::new_browser_tab);
+    cx.run_until_parked();
+    let browser = view.read_with(cx, |model, _| model.active_browser().expect("browser"));
+    let editing = |cx: &mut VisualTestContext| {
+        browser.update_in(cx, |browser, window, cx| {
+            browser.address_focused_in(window, cx)
+        })
+    };
+    browser.update_in(cx, |browser, window, cx| {
+        browser.focus_handle(cx).focus(window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!editing(cx));
+
+    let area = cx.debug_bounds("browser-address").expect("address");
+    cx.simulate_click(area.origin + point(px(2.0), px(2.0)), Modifiers::none());
+    cx.run_until_parked();
+    assert!(editing(cx));
+
+    let open = |cx: &mut VisualTestContext| browser.read_with(cx, |browser, _| browser.open_menu());
+    click(cx, "browser-external");
+    cx.run_until_parked();
+    assert_eq!(open(cx), Some(crate::views::browser::Menu::External));
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert_eq!(open(cx), None);
+}

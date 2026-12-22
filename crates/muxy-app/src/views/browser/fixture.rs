@@ -2,6 +2,14 @@ use super::*;
 use muxy_ui::testing::native::NativeFixtures;
 
 impl BrowserView {
+    pub(crate) fn address_focused_in(&self, window: &Window, cx: &runtime::App) -> bool {
+        self.address.focus_handle(cx).is_focused(window)
+    }
+
+    pub(crate) fn open_menu(&self) -> Option<Menu> {
+        self.open_menu
+    }
+
     pub(crate) fn fixture_suggestions(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_address(window, cx);
         self.address

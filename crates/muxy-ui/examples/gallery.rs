@@ -11,6 +11,7 @@ use muxy_ui::controls::{
     SliderDrag, Switch, TextField, collection,
 };
 use muxy_ui::field::PickerAnchor;
+use muxy_ui::find::{self, ToolbarButton};
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
@@ -86,6 +87,8 @@ struct Gallery {
     search: Entity<TextInput>,
     notes: Entity<TextInput>,
     compose: Entity<TextInput>,
+    address: Entity<TextInput>,
+    find: Entity<TextInput>,
     checks: [bool; 2],
     recording: bool,
     mode: runtime::SharedString,
@@ -170,6 +173,14 @@ impl Gallery {
             switches: [true, false, true, false],
             search: cx.new(|cx| TextInput::new(medium, cx).with_placeholder("Search servers…")),
             notes,
+            address: cx.new(|cx| {
+                TextInput::new(find::input_style(&style.theme, &style.metrics), cx)
+                    .with_text("https://docs.example.org/reference")
+            }),
+            find: cx.new(|cx| {
+                TextInput::new(find::input_style(&style.theme, &style.metrics), cx)
+                    .with_text("reference")
+            }),
             compose: cx.new(|cx| {
                 TextInput::new(medium, cx)
                     .multiline()
@@ -953,6 +964,92 @@ impl Gallery {
             ))
     }
 
+    fn browser(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let button = |id, name, icon, enabled| {
+            ToolbarButton::new(style, id, name, icon)
+                .enabled(enabled)
+                .into_element()
+                .when(enabled, |button| {
+                    button.on_accessible_click(cx.listener(Self::count))
+                })
+        };
+        let globe = IconGlyph::new(Icon::Globe, style.metrics.icon_sm(), style.theme.fg_dim);
+        let bar = find::toolbar(style, "gallery-browser", "Browser", Some(0.6))
+            .child(button("browse-back", "Back", Icon::ChevronLeft, true))
+            .child(button(
+                "browse-forward",
+                "Forward",
+                Icon::ChevronRight,
+                false,
+            ))
+            .child(button("browse-stop", "Stop", Icon::X, true))
+            .child(find::address(
+                style,
+                "gallery-address",
+                &self.address,
+                globe,
+            ))
+            .child(
+                ToolbarButton::new(style, "browse-pick", "Pick element", Icon::Copy)
+                    .engaged(true)
+                    .into_element(),
+            )
+            .child(
+                ToolbarButton::new(style, "browse-profile", "Profile", Icon::CircleUser)
+                    .text("Default")
+                    .open(true)
+                    .into_element(),
+            );
+        let strip = find::strip(
+            style,
+            "gallery-find",
+            "Find",
+            &self.find,
+            Some(find::result(style, "0 of 0", true)),
+            [
+                button("find-previous", "Previous match", Icon::ChevronUp, true),
+                button("find-next", "Next match", Icon::ChevronDown, true),
+                ToolbarButton::lettered(style, "find-case", "Ignore Case", "Aa")
+                    .engaged(true)
+                    .into_element(),
+                button("find-close", "Close search", Icon::X, true),
+            ],
+        );
+        let suggestions = Popover::new(style)
+            .surface()
+            .child(find::suggestion(
+                style,
+                "suggest-guide",
+                Some("Getting started".into()),
+                "https://docs.example.org/guide",
+                true,
+            ))
+            .child(find::suggestion(
+                style,
+                "suggest-reference",
+                None,
+                "https://docs.example.org/reference",
+                false,
+            ));
+        column(style)
+            .child(
+                Stack::new(style)
+                    .direction(Direction::Column)
+                    .child(bar)
+                    .child(strip),
+            )
+            .child(suggestions)
+            .child(
+                find::search_link(
+                    style,
+                    "gallery-search-link",
+                    "Search or enter address",
+                    Some("⌘L".into()),
+                )
+                .on_click(cx.listener(Self::count)),
+            )
+    }
+
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.picker = None;
         if let Some(focus) = self.return_focus.take() {
@@ -1485,6 +1582,12 @@ impl Render for Gallery {
                             .child("Composer"),
                     )
                     .child(self.composer(style, cx))
+                    .child(
+                        Stack::block(style)
+                            .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
+                            .child("Browser and Find"),
+                    )
+                    .child(self.browser(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))

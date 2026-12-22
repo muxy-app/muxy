@@ -1,4 +1,4 @@
-use muxy_ui::{Align, Direction, Justify, Length, Paint, ScrollState, Space, Stack, TextStyle};
+use muxy_ui::{Direction, Length, Paint, ScrollState, Stack};
 
 #[cfg(all(test, target_os = "macos"))]
 mod fixture;
@@ -28,7 +28,7 @@ use muxy_ui::runtime::{
 use muxy_ui::task::{each, then};
 #[cfg(test)]
 use muxy_ui::testing::native::NativeBrowser;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
 
 const SUGGESTIONS: u32 = 8;
@@ -121,6 +121,7 @@ pub(crate) struct BrowserView {
     page_origin: Rc<Cell<Point<Pixels>>>,
     cursor: runtime::CursorStyle,
     menu: Option<muxy_ui::webview::OptionMenu>,
+    open_menu: Option<Menu>,
     theme: Rc<Theme>,
     metrics: Metrics,
     focus_address: bool,
@@ -172,7 +173,7 @@ impl BrowserView {
             })
             .detach();
             let address = cx.new(|cx| {
-                TextInput::new(InputStyle::compact(theme, &metrics), cx)
+                TextInput::new(muxy_ui::find::input_style(theme, &metrics), cx)
                     .with_placeholder_key(tr_key!("Search or enter address"))
                     .with_accessibility_id("browser-address")
                     .with_text(display_address(&url))
@@ -202,6 +203,7 @@ impl BrowserView {
                 page_origin: Rc::default(),
                 cursor: runtime::CursorStyle::Arrow,
                 menu: None,
+                open_menu: None,
                 theme: theme.clone(),
                 metrics,
                 focus_address: setup.focus_address,
@@ -627,7 +629,7 @@ impl BrowserView {
         }
         let (theme, metrics) = (&self.theme, self.metrics);
         let input = cx.new(|cx| {
-            TextInput::new(InputStyle::compact(theme, &metrics), cx)
+            TextInput::new(muxy_ui::find::input_style(theme, &metrics), cx)
                 .with_placeholder_key(tr_key!("Find on page"))
                 .with_accessibility_id("browser-find-input")
                 .with_key_context(crate::shortcuts::TERMINAL_SEARCH_INPUT)
@@ -720,7 +722,7 @@ impl BrowserView {
         for input in std::iter::once(&self.address).chain(self.find.iter().map(|find| &find.input))
         {
             input.update(cx, |input, cx| {
-                input.set_style(InputStyle::compact(theme, &metrics), cx);
+                input.set_style(muxy_ui::find::input_style(theme, &metrics), cx);
             });
         }
     }
@@ -765,6 +767,13 @@ impl BrowserView {
             } else if !self.inputs_focused(window, cx) {
                 self.native.focus();
             }
+        }
+    }
+
+    pub(crate) fn set_open_menu(&mut self, menu: Option<Menu>, cx: &mut Context<Self>) {
+        if self.open_menu != menu {
+            self.open_menu = menu;
+            cx.notify();
         }
     }
 
@@ -958,32 +967,20 @@ pub(crate) fn placeholder(
     disabled: bool,
     style: &muxy_ui::Style,
 ) -> runtime::AnyElement {
-    Stack::new(style)
-        .direction(Direction::Column)
-        .fill()
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .gap(Space::S4)
-        .child(muxy_ui::components::IconGlyph::new(
-            muxy_ui::icon::Icon::Globe,
-            style.metrics.icon_xxl(),
-            style.theme.fg_muted,
-        ))
-        .child(Stack::block(style).text_style(TextStyle::HEADLINE).child(
-            muxy_ui::accessibility::label("browser-placeholder", reason.to_owned()),
-        ))
-        .when(disabled, |placeholder| {
-            placeholder.child(
-                Stack::block(style)
-                    .text_paint(Paint::FgMuted)
-                    .text_style(TextStyle::BODY)
-                    .child(muxy_ui::accessibility::label(
-                        "browser-placeholder-hint",
-                        tr!("Enable it in Settings → Browser."),
-                    )),
-            )
-        })
-        .into_any_element()
+    let hint = disabled.then(|| {
+        muxy_ui::accessibility::label(
+            "browser-placeholder-hint",
+            tr!("Enable it in Settings → Browser."),
+        )
+    });
+    let message = muxy_ui::empty_state::message(
+        style,
+        muxy_ui::icon::Icon::Globe,
+        muxy_ui::accessibility::label("browser-placeholder", reason.to_owned()),
+        hint.unwrap_or_else(muxy_ui::empty),
+        vec![],
+    );
+    muxy_ui::empty_state::pane(style, "browser-placeholder-pane", message).into_any_element()
 }
 
 fn find_subscription(
