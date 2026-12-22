@@ -7,19 +7,19 @@ use crate::fills::Strengths;
 use crate::theme::Theme;
 
 #[derive(Clone, Copy)]
-pub(super) enum Fill {
+pub(crate) enum Fill {
     Clear,
     Surface,
 }
 
-pub(super) struct Fills {
+pub(crate) struct Fills {
     pub rest: Hsla,
     pub hover: Hsla,
     pub pressed: Hsla,
 }
 
 impl Fill {
-    pub(super) fn states(self, theme: &Theme, state: State) -> Fills {
+    pub(crate) fn states(self, theme: &Theme, state: State) -> Fills {
         let strengths = Strengths::of(theme);
         let own = match self {
             Self::Clear => 0.0,
@@ -49,15 +49,19 @@ pub(super) fn interactive(
     state: State,
     fill: Fill,
 ) -> Stateful<Div> {
-    let theme = &style.theme;
-    let fills = fill.states(theme, state);
-    let element = element.bg(fills.rest).aria_disabled(state.disabled);
+    let fills = fill.states(&style.theme, state);
+    let element = element.aria_disabled(state.disabled);
     if state.disabled {
-        return element.opacity(DISABLED);
+        return element.bg(fills.rest).opacity(DISABLED);
     }
+    paint(style, element, &fills)
+}
+
+pub(crate) fn paint(style: &Style, element: Stateful<Div>, fills: &Fills) -> Stateful<Div> {
     element
+        .bg(fills.rest)
         .cursor_pointer()
-        .hover(|hover| hover.bg(fills.hover).text_color(theme.fg))
+        .hover(|hover| hover.bg(fills.hover).text_color(style.theme.fg))
         .active(|active| active.bg(fills.pressed))
         .focus_visible(|focus| focus.opacity(1.0).shadow(focus_ring(style, true)))
 }

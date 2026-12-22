@@ -50,7 +50,7 @@ impl Default for SessionList {
     fn default() -> Self {
         Self {
             state: VirtualListState::new(0, px(300.0)),
-            scrollbar: ListScrollbar::default(),
+            scrollbar: ListScrollbar::while_scrolling(),
             entries: Vec::new(),
             selected: None,
             counts: [0; PROVIDERS.len()],
@@ -148,6 +148,7 @@ impl SessionList {
         {
             self.selected = Some(key.clone());
             self.state.scroll_to_reveal_item(row);
+            self.scrollbar.expect_scroll();
         }
     }
 }

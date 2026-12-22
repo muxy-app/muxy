@@ -1,5 +1,6 @@
 use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
+use muxy_ui::grouped_list::{self, ActionState};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
@@ -8,11 +9,11 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::{Identified, Length, Paint, Stack, TextStyle, controls};
 
-use super::{AppModel, icon_button, provider_icon};
+use super::{AppModel, provider_icon};
 use crate::l10n::tr;
 use muxy_app_core::agent_sessions::{PROVIDERS, supported};
 
-use crate::views::overlays::{Mark, OverlayView, Placement};
+use crate::views::overlays::{Mark, Overlay, OverlayView, Placement};
 
 fn all_selected(model: &AppModel) -> bool {
     PROVIDERS
@@ -27,24 +28,23 @@ fn all_selected(model: &AppModel) -> bool {
 }
 
 pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
-    let theme = &model.theme;
     let anchor = model.agent_sessions.anchor.clone();
-    let filtered = !all_selected(model);
+    let state = ActionState {
+        active: !all_selected(model),
+        open: matches!(model.overlay, Some(Overlay::SessionProviders)),
+    };
     Stack::block(&model.style())
         .fixed()
         .test_selector(|| "session-provider-filter".into())
         .child(
-            icon_button(
+            grouped_list::action(
+                &model.style(),
                 "session-provider-filter",
-                Icon::ListFilter,
                 tr!("Filter providers"),
-                if filtered {
-                    theme.accent
-                } else {
-                    theme.fg_muted
-                },
-                model,
+                Icon::ListFilter,
+                state,
             )
+            .expanded(state.open)
             .on_accessible_click(
                 cx.listener(|model, _, window, cx| model.toggle_session_providers(window, cx)),
             ),
@@ -153,7 +153,7 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
                         Icon::ChevronRight
                     },
                     m.icon_sm(),
-                    theme.fg_dim,
+                    theme.fg_muted,
                 ))
                 .child(tr!("Unavailable providers"))
                 .on_click(cx.listener(|model, _, _, cx| {
@@ -243,7 +243,7 @@ fn provider_row(
         .child(
             Stack::block(&model.style())
                 .text_style(TextStyle::FOOTNOTE)
-                .text_paint(Paint::FgDim)
+                .text_paint(Paint::FgMuted)
                 .child(count.to_string()),
         )
         .on_click(cx.listener(move |model, _, _, cx| model.toggle_session_provider(provider, cx)))

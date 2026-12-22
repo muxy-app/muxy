@@ -1,4 +1,4 @@
-mod surface;
+pub(crate) mod surface;
 
 use gpui::prelude::FluentBuilder;
 use gpui::{

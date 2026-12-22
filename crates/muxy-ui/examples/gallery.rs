@@ -14,6 +14,7 @@ use muxy_ui::field::PickerAnchor;
 use muxy_ui::find::{self, ToolbarButton};
 use muxy_ui::floating;
 use muxy_ui::form::Form;
+use muxy_ui::grouped_list::{self, ActionState, RowState};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{Checkmark, Host, Item, Menu, Popup};
 use muxy_ui::motion::{Animate, Easing};
@@ -37,7 +38,7 @@ use muxy_ui::toast::{Banner, ToastKind};
 use muxy_ui::webview::{Covers, Grips, SurfaceRegions};
 use muxy_ui::{
     Align, Direction, Drawing, Grid, Length, Measure, Paint, Scroll, ScrollAxis, ScrollState,
-    Space, Spacer, Stack, Style, TextStyle, empty_state, navigation, setup, shortcuts,
+    Sides, Space, Spacer, Stack, Style, TextStyle, empty_state, navigation, setup, shortcuts,
 };
 use std::cell::Cell;
 use std::io::Write;
@@ -110,7 +111,7 @@ struct Gallery {
     covers: Covers,
     activations: usize,
     place: usize,
-    expanded: bool,
+    expanded: [bool; 2],
     drawing: Box<dyn Fn(&Style) -> Stack>,
 }
 
@@ -208,7 +209,7 @@ impl Gallery {
             covers: Covers::default(),
             activations: 0,
             place: 0,
-            expanded: true,
+            expanded: [true; 2],
             drawing: Box::new(drawing_demo()),
         }
     }
@@ -312,7 +313,7 @@ impl Gallery {
         Some(
             Stack::block(style)
                 .absolute()
-                .inset(muxy_ui::Sides::ALL, Length::ZERO)
+                .inset(Sides::ALL, Length::ZERO)
                 .occlude(true)
                 .on_press(
                     runtime::MouseButton::Left,
@@ -632,7 +633,7 @@ impl Gallery {
     }
 
     fn navigation(&self, style: &Style, cx: &Context<Self>) -> Stack {
-        let expanded = self.expanded;
+        let expanded = self.expanded[0];
         let category = |index: usize, name: &'static str| {
             navigation::item(
                 style,
@@ -650,7 +651,7 @@ impl Gallery {
             "sections",
             expanded,
             cx.listener(|gallery, _, _, cx| {
-                gallery.expanded = !gallery.expanded;
+                gallery.expanded[0] = !gallery.expanded[0];
                 cx.notify();
             }),
         );
@@ -684,6 +685,84 @@ impl Gallery {
                     .child(project_rows(style)),
             )
             .child(project_tiles(style, cx))
+    }
+
+    fn grouped_list(&self, style: &Style, cx: &Context<Self>) -> Stack {
+        let expanded = self.expanded[1];
+        let idle = grouped_list::counts(style).child(grouped_list::count(
+            style,
+            lamp(style, LampSize::Small, Paint::FgDim),
+            2,
+            Paint::FgMuted,
+        ));
+        let heading = grouped_list::heading(
+            style,
+            "grouped-heading",
+            "Muxy",
+            (!expanded).then(|| idle.into_any_element()),
+            expanded,
+            RowState::default(),
+        )
+        .on_activate(cx.listener(|gallery, _, _, cx| {
+            gallery.expanded[1] = !gallery.expanded[1];
+            cx.notify();
+        }));
+        let rows = Stack::new(style)
+            .direction(Direction::Column)
+            .flexible()
+            .gap(Space::S1)
+            .child(heading)
+            .when(expanded, |rows| rows.children(grouped_rows(style)))
+            .child(grouped_list::section(
+                style,
+                "grouped-section",
+                "Previous 7 days",
+            ))
+            .child(
+                grouped_list::notices(style)
+                    .child(grouped_list::notice(
+                        style,
+                        "grouped-limit",
+                        "Some history exceeds the scan limit.",
+                        Paint::FgMuted,
+                    ))
+                    .child(grouped_list::notice(
+                        style,
+                        "grouped-error",
+                        "Could not read some Codex sessions.",
+                        style.theme.warning,
+                    )),
+            );
+        let actions = grouped_actions().map(|(name, state)| {
+            grouped_list::action(
+                style,
+                format!("grouped-action-{name}"),
+                name,
+                Icon::ListFilter,
+                state,
+            )
+            .on_activate(cx.listener(Self::count))
+        });
+        let reset = Button::new(style, "grouped-reset", "Reset filters")
+            .size(ControlSize::Small)
+            .on_activate(cx.listener(Self::count));
+        let empty = grouped_list::empty(
+            style,
+            "grouped-empty",
+            "No matching sessions",
+            Some(reset.into_any_element()),
+        );
+        Stack::new(style)
+            .align(Align::Start)
+            .fixed()
+            .gap(Space::S8)
+            .child(rows)
+            .child(
+                column(style)
+                    .flexible()
+                    .child(row(style).children(actions))
+                    .child(empty),
+            )
     }
 
     fn indicators(&self, style: &Style, cx: &Context<Self>) -> Stack {
@@ -940,7 +1019,7 @@ impl Gallery {
         let pill = floating::minimized(style, "gallery-minimized")
             .width(Length::scaled(176.0))
             .height(Length::scaled(32.0))
-            .padding_on(muxy_ui::Sides::HORIZONTAL, Space::S5)
+            .padding_on(Sides::HORIZONTAL, Space::S5)
             .on_activate(cx.listener(Self::count))
             .child("Minimized terminal");
         column(style).child(pane).child(card).child(pill)
@@ -953,7 +1032,7 @@ impl Gallery {
         let toolbar = Stack::new(style)
             .align(Align::Center)
             .gap(Space::S1)
-            .padding_on(muxy_ui::Sides::TOP, Space::S4)
+            .padding_on(Sides::TOP, Space::S4)
             .child(tool(
                 "compose-attach",
                 "Attach file",
@@ -1262,7 +1341,7 @@ impl Gallery {
         Some(
             Stack::block(style)
                 .absolute()
-                .inset(muxy_ui::Sides::ALL, Length::ZERO)
+                .inset(Sides::ALL, Length::ZERO)
                 .occlude(true)
                 .on_press(
                     runtime::MouseButton::Left,
@@ -1526,6 +1605,47 @@ fn navigation_states() -> [(&'static str, State); 5] {
     ]
 }
 
+fn grouped_actions() -> [(&'static str, ActionState); 4] {
+    let state = |active, open| ActionState { active, open };
+    [
+        ("Rest", state(false, false)),
+        ("Open", state(false, true)),
+        ("Active", state(true, false)),
+        ("Active and open", state(true, true)),
+    ]
+}
+
+fn grouped_rows(style: &Style) -> impl Iterator<Item = Stack<muxy_ui::Identified>> {
+    let state = |current, highlighted| RowState {
+        current,
+        highlighted,
+        focused: highlighted,
+    };
+    [
+        ("Rest", state(false, false)),
+        ("Current", state(true, false)),
+        ("Keyboard position", state(false, true)),
+        ("Keyboard position on the current row", state(true, true)),
+    ]
+    .into_iter()
+    .map(|(name, state)| {
+        grouped_list::row(style, name, state)
+            .label(name)
+            .padding_on(Sides::HORIZONTAL, Space::S3)
+            .padding_on(Sides::VERTICAL, Space::S2)
+            .child(IconGlyph::new(
+                Icon::TerminalStack,
+                style.metrics.icon_sm(),
+                style.theme.fg_muted,
+            ))
+            .child(grouped_list::labels(
+                style,
+                grouped_list::title(style).child(name),
+                grouped_list::detail(style).child("Codex · Idle"),
+            ))
+    })
+}
+
 fn project_mark(style: &Style, size: runtime::Pixels) -> Stack {
     navigation::mark(style, size)
         .background(Paint::AccentSoft)
@@ -1635,6 +1755,7 @@ impl Render for Gallery {
                     .child(self.forms(style, cx))
                     .child(self.collections(style, cx))
                     .child(self.navigation(style, cx))
+                    .child(self.grouped_list(style, cx))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::HEADLINE.weight(FontWeight::SEMIBOLD))
