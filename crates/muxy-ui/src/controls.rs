@@ -6,7 +6,8 @@ use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
 pub use appearance::ControlSize;
-pub(crate) use appearance::{DISABLED, emphasis, focus_ring, pressed};
+pub use appearance::DISABLED;
+pub(crate) use appearance::{emphasis, focus_ring, pressed};
 use appearance::{field_fill, focus_color, lift, slider_hover_ring};
 use gpui::prelude::FluentBuilder;
 use gpui::{

@@ -5,7 +5,10 @@ use muxy_ui::dialog::ADDITIONAL_PROMPT_LIMIT;
 use muxy_ui::runtime::{Context, Window};
 use muxy_ui::task::{each, then};
 
-use super::{AppModel, Work, git::Presence};
+use super::{
+    AppModel, Work,
+    git::{Presence, Repository},
+};
 use crate::ai::{Cancellation, Provider};
 use crate::l10n::{tr, translate};
 use crate::views::git::AiConfirmation;
@@ -243,11 +246,6 @@ impl AppModel {
         if !self.session_listing_ready() {
             return Availability::Disabled(tr!("Connect to the server first").to_string());
         }
-        if repository.busy() {
-            return Availability::Disabled(
-                tr!("Wait for the current Git action to finish").to_string(),
-            );
-        }
         let Some(_) = &summary.branch else {
             return Availability::Disabled(match action {
                 Action::Commit => tr!("Switch to a branch before committing").to_string(),
@@ -268,13 +266,20 @@ impl AppModel {
         }
     }
 
+    fn current_git_busy(&self) -> bool {
+        self.state
+            .current_project_id()
+            .and_then(|project| self.git.projects.get(&project))
+            .is_some_and(Repository::busy)
+    }
+
     pub(crate) fn open_ai_action(
         &mut self,
         action: Action,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ai.confirmation.is_some() {
+        if self.ai.confirmation.is_some() || self.current_git_busy() {
             return;
         }
         #[cfg(not(test))]
@@ -473,6 +478,7 @@ impl AppModel {
         } = confirmation;
         let valid = self.state.current_project_id() == Some(project)
             && matches!(self.ai_availability(action), Availability::Available(_))
+            && !self.current_git_busy()
             && self
                 .git
                 .projects

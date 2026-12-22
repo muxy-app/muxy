@@ -16,10 +16,10 @@ use muxy_app_core::settings::{
 };
 use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
-use muxy_ui::Stack;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::Form;
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
+use muxy_ui::{Length, Stack};
 
 type Key = &'static str;
 pub(super) type Choices = &'static [(Key, Key)];
@@ -68,6 +68,7 @@ pub(super) struct Field {
     pub(super) setting: Setting,
     control: Control,
     visible: fn(&Snapshot) -> bool,
+    enabled: fn(&Snapshot) -> bool,
 }
 
 macro_rules! segments {
@@ -90,7 +91,8 @@ macro_rules! fields {
     (@visible) => { |_| true };
     (@visible $test:expr) => { $test };
     ($($category:ident { $($section:expr => {
-        $($id:expr, $label:expr, $description:expr => $control:expr $(, if $visible:expr)?;)+
+        $($id:expr, $label:expr, $description:expr => $control:expr
+            $(, if $visible:expr)? $(, enabled $enabled:expr)?;)+
     })+ })+) => {
         pub(super) fn sections(category: Category) -> &'static [Key] {
             match category {
@@ -107,6 +109,7 @@ macro_rules! fields {
                 },
                 control: $control,
                 visible: fields!(@visible $($visible)?),
+                enabled: fields!(@visible $($enabled)?),
             },
         )+)+)+];
     };
@@ -267,22 +270,25 @@ fields! {
                 tr_key!("Shell for new sessions. Leave empty to use your login shell.")
                 => Text(|s| s.server.as_ref().and_then(|doc| doc.default_shell.as_ref())
                     .map_or_else(String::new, |path| String::from_utf8_lossy(&path.0).into_owned())),
-                    if server::ready;
+                    if server::loaded, enabled server::connected;
             "history-budget", tr_key!("History budget per session (MiB)"),
                 tr_key!("Retained terminal history, from 0 to 65536 MiB. Saved-history changes take effect at the next server start.")
-                => Number(server::history_budget, (0.0, 65536.0), 1.0), if server::ready;
+                => Number(server::history_budget, (0.0, 65536.0), 1.0),
+                    if server::loaded, enabled server::connected;
             "shell-integration", tr_key!("Shell integration"),
                 tr_key!("Enable working-directory tracking and prompt navigation in new sessions.")
                 => Toggle(|s| s.server.as_ref().is_some_and(|doc| doc.shell_integration),
-                    Change::ShellIntegration), if server::ready;
+                    Change::ShellIntegration), if server::loaded, enabled server::connected;
             "resume-programs", tr_key!("Resume programs after a restart"),
                 tr_key!("Start Claude Code and programs that report how to resume again after the server restarts. Needs shell integration in zsh or Bash.")
                 => Toggle(|s| s.server.as_ref().and_then(|doc| doc.resume_programs).unwrap_or_default(),
-                    Change::ResumePrograms), if server::supports_resume;
+                    Change::ResumePrograms), if server::supports_resume,
+                    enabled server::connected;
             "resume-allowlist", tr_key!("Programs to resume"),
                 tr_key!("Program names that may resume, separated by commas. Others start a plain shell.")
-                => Custom(|pane, id, _, _| pane.field_with_width(id, 520.0)),
-                    if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some());
+                => Stacked(server::resume_allowlist),
+                    if |s| server::supports_resume(s) && s.server.as_ref().is_some_and(|doc| doc.resume_allowlist.is_some()),
+                    enabled server::connected;
         }
     }
     General {
@@ -715,6 +721,7 @@ pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Choices) {
 pub(super) struct MatchedField {
     pub(super) setting: &'static Setting,
     control: &'static Control,
+    enabled: fn(&Snapshot) -> bool,
     starts_section: bool,
 }
 
@@ -734,6 +741,7 @@ pub(super) fn matching(
         Some(MatchedField {
             setting,
             control: &field.control,
+            enabled: field.enabled,
             starts_section: previous.replace(setting.section) != Some(setting.section),
         })
     })
@@ -795,6 +803,8 @@ impl MatchedField {
         stacked: bool,
     ) -> AnyElement {
         let description = description.unwrap_or_else(|| translate(self.setting.description));
+        let enabled = (self.enabled)(&pane.snapshot);
+        let control = disabled_unless(enabled, pane, self.setting.id, control);
         self.frame(
             pane,
             Form::new(&pane.layout_style()).row(label, Some(&description), control, stacked),
@@ -810,13 +820,13 @@ impl MatchedField {
             pane.compact || matches!(self.control, Prompt(_) | Stacked(_) | ActionGroup(_));
         let control = match *self.control {
             Toggle(read, write) => {
-                let value = read(snapshot);
-                pane.toggle(id, label, value, write(!value), cx)
+                let (value, enabled) = (read(snapshot), (self.enabled)(snapshot));
+                pane.toggle(id, label, value, write(!value), enabled, cx)
             }
             TerminalToggle(read) => {
                 let value = read(snapshot);
                 let change = Change::Terminal(id, (!value).to_string());
-                pane.toggle(id, label, value, change, cx)
+                pane.toggle(id, label, value, change, true, cx)
             }
             Segments {
                 name,
@@ -903,4 +913,32 @@ impl MatchedField {
         };
         self.control_row(pane, label, description, control, stacked)
     }
+}
+
+fn disabled_unless(
+    enabled: bool,
+    pane: &SettingsView,
+    id: &str,
+    control: AnyElement,
+) -> AnyElement {
+    if enabled {
+        return control;
+    }
+    let style = pane.layout_style();
+    Stack::block(&style)
+        .id(SharedString::from(format!("settings-inactive-{id}")))
+        .relative()
+        .disabled(true)
+        .opacity(controls::DISABLED)
+        .child(control)
+        .child(
+            Stack::block(&style)
+                .absolute()
+                .left(Length::ZERO)
+                .top(Length::ZERO)
+                .right(Length::ZERO)
+                .bottom(Length::ZERO)
+                .block_mouse_except_scroll(),
+        )
+        .into_any_element()
 }

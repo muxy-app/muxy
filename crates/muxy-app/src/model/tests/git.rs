@@ -454,3 +454,147 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
         ],
     );
 }
+
+fn answer_git(
+    view: &Entity<AppModel>,
+    cx: &mut VisualTestContext,
+    requests: &std::sync::mpsc::Receiver<(u64, Work)>,
+    current: &str,
+) -> Vec<GitAction> {
+    let mut mutations = Vec::new();
+    for _ in 0..50 {
+        let Some(request) = requests.try_iter().find_map(|(_, work)| match work {
+            Work::Git(request) => Some(request),
+            _ => None,
+        }) else {
+            return mutations;
+        };
+        let reply = match &request.action {
+            GitAction::Summary => GitReply::Summary(Some(muxy_protocol::GitSummary {
+                branch: Some(current.to_owned()),
+                head: Some(current.to_owned()),
+                ..Default::default()
+            })),
+            GitAction::Branches => GitReply::Branches(
+                (0..40)
+                    .map(|index| {
+                        let name = format!("branch-{index:02}");
+                        muxy_protocol::GitBranch {
+                            current: name == current,
+                            checked_out: name == current,
+                            default: index == 0,
+                            name,
+                        }
+                    })
+                    .collect(),
+            ),
+            GitAction::Changes => GitReply::Changes(Vec::new()),
+            GitAction::PullRequest(muxy_protocol::GitPullRequestAction::Info) => {
+                GitReply::PullRequest(None)
+            }
+            GitAction::Watch => GitReply::Done,
+            action => {
+                mutations.push(action.clone());
+                GitReply::Done
+            }
+        };
+        view.update(cx, |model, cx| model.receive_git(&request, Ok(reply), cx));
+        cx.run_until_parked();
+    }
+    panic!("Git requests kept coming")
+}
+
+fn highlighted_branch(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<String> {
+    view.read_with(cx, |model, cx| match &model.overlay {
+        Some(Overlay::Git(picker)) => picker
+            .picker
+            .read(cx)
+            .selected_row_id()
+            .map(ToOwned::to_owned),
+        _ => None,
+    })
+}
+
+#[muxy_ui::test]
+fn switching_branches_keeps_the_highlight_and_a_second_return_switches_nothing_else(
+    cx: &mut TestAppContext,
+) {
+    let (state, project) = registered_current_project();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.git.branch_anchor.set(Some(runtime::Bounds::new(
+            runtime::point(px(300.0), px(700.0)),
+            size(px(40.0), px(20.0)),
+        )));
+        requests.try_iter().for_each(drop);
+        model.open_git_picker(project, crate::views::git::Kind::Branches, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(answer_git(&view, cx, &requests, "branch-00"), []);
+    cx.simulate_keystrokes("up up up");
+    cx.run_until_parked();
+    assert_eq!(highlighted_branch(&view, cx).as_deref(), Some("branch-37"));
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(highlighted_branch(&view, cx).as_deref(), Some("branch-37"));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        answer_git(&view, cx, &requests, "branch-37"),
+        [GitAction::SwitchBranch("branch-37".into())]
+    );
+    assert_eq!(highlighted_branch(&view, cx).as_deref(), Some("branch-37"));
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(answer_git(&view, cx, &requests, "branch-37"), []);
+}
+
+#[muxy_ui::test]
+fn the_status_bar_opens_the_branch_list_while_git_works_and_ignores_commit_until_it_ends(
+    cx: &mut TestAppContext,
+) {
+    let (state, project) = registered_current_project();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        requests.try_iter().for_each(drop);
+        model.open_git_picker(project, crate::views::git::Kind::Branches, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(answer_git(&view, cx, &requests, "branch-00"), []);
+    view.update(cx, |model, cx| {
+        model.dismiss_overlay(cx);
+        let action = GitAction::Stage(vec![ServerPath::from("README.md")]);
+        assert!(model.git_request(project, action, cx));
+        assert!(model.git.projects[&project].busy());
+    });
+
+    click(cx, "git-branch-status");
+    view.read_with(cx, |model, _| {
+        assert!(matches!(
+            &model.overlay,
+            Some(Overlay::Git(picker)) if picker.kind == crate::views::git::Kind::Branches
+        ));
+    });
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            model.dismiss_overlay(cx);
+            model.open_ai_action(
+                muxy_desktop_core::repository_actions::Action::Commit,
+                window,
+                cx,
+            );
+            assert_eq!(model.visible_error(), None);
+            assert!(model.git.projects[&project].busy());
+        });
+    });
+    assert_eq!(
+        answer_git(&view, cx, &requests, "branch-00"),
+        [GitAction::Stage(vec![ServerPath::from("README.md")])]
+    );
+}

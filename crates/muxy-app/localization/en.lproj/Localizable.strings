@@ -523,6 +523,7 @@
 "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac." = "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac.";
 "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first." = "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first.";
 "Click an element to copy its HTML and text. Press Escape to cancel" = "Click an element to copy its HTML and text. Press Escape to cancel";
+"Client access wasn't switched off because the server disconnected. Check Allow clients and try again." = "Client access wasn't switched off because the server disconnected. Check Allow clients and try again.";
 "Clients" = "Clients";
 "Clients allow pairing paired mobile phones computers port qr code push notifications revoke" = "Clients allow pairing paired mobile phones computers port qr code push notifications revoke";
 "Clipboard" = "Clipboard";
@@ -1020,7 +1021,7 @@
 "Fork: your fork of %@, created if needed" = "Fork: your fork of %@, created if needed";
 "Forward" = "Forward";
 "Frame" = "Frame";
-"From 1024 to 65535. Press Return to save." = "From 1024 to 65535. Press Return to save.";
+"From 1024 to 65535." = "From 1024 to 65535.";
 "Frown" = "Frown";
 "Fuel" = "Fuel";
 "Gamepad" = "Gamepad";
@@ -2457,7 +2458,6 @@
 "Wait for the AI repository action to finish" = "Wait for the AI repository action to finish";
 "Wait for the composer to finish sending." = "Wait for the composer to finish sending.";
 "Wait for the current AI action to finish" = "Wait for the current AI action to finish";
-"Wait for the current Git action to finish" = "Wait for the current Git action to finish";
 "Wait for the current client access change to finish" = "Wait for the current client access change to finish";
 "Wait for the current pairing to finish." = "Wait for the current pairing to finish.";
 "Wait for the running Git action to finish." = "Wait for the running Git action to finish.";

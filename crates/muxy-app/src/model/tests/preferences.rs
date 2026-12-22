@@ -1457,3 +1457,80 @@ fn opening_settings_creates_home_when_no_local_projects_exist_and_reuses_existin
         );
     });
 }
+
+#[muxy_ui::test]
+fn local_server_rows_stay_on_the_page_but_refuse_changes_while_the_server_is_away(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = settings_tab(boot, cx);
+    let settings = muxy_protocol::ServerSettingsDoc {
+        default_shell: None,
+        history_budget_bytes: 1024 * 1024,
+        shell_integration: true,
+        resume_programs: Some(true),
+        resume_allowlist: Some(vec!["claude".into()]),
+    };
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            model.servers.local.connection = ConnectionState::Ready;
+            model.show_settings_category(crate::views::settings::Category::LocalServer, window, cx);
+            model.receive_server_settings(Ok(settings.clone()), cx);
+        });
+    });
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("settings-toggle-shell-integration")
+            .is_some()
+    );
+
+    view.update(cx, |model, cx| model.disconnect(ServerId::local(), cx));
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+    click(cx, "settings-toggle-shell-integration");
+    click(cx, "settings-toggle-resume-programs");
+    view.read_with(cx, |model, cx| {
+        assert_eq!(model.server_preferences.document, Some(settings));
+        let errors = &settings_view(model).read(cx).errors;
+        assert!(!errors.contains_key("shell-integration"));
+        assert!(!errors.contains_key("resume-programs"));
+    });
+    assert!(
+        requests
+            .try_iter()
+            .all(|(_, work)| !matches!(work, Work::WriteServerSettings(_)))
+    );
+}
+
+#[muxy_ui::test]
+fn a_restart_pressed_while_server_settings_save_asks_once_the_save_ends(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
+    let settings = muxy_protocol::ServerSettingsDoc {
+        default_shell: None,
+        history_budget_bytes: 1024 * 1024,
+        shell_integration: true,
+        resume_programs: None,
+        resume_allowlist: None,
+    };
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.server_preferences.document = Some(settings.clone());
+        model.server_preferences.busy = true;
+        model.confirm_server_control(ServerId::local(), true, model.window, cx);
+    });
+    cx.run_until_parked();
+    assert!(!cx.has_pending_prompt());
+    view.update(cx, |model, cx| {
+        model.receive_server_settings(Ok(settings), cx);
+    });
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+    cx.simulate_prompt_answer("Restart");
+    cx.run_until_parked();
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::StopServer { restart: true }))
+    );
+}

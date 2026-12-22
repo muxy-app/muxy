@@ -94,7 +94,7 @@ pub(super) fn toggle(
     };
     let current = *value;
     *value = !current;
-    view.toggle(id, label, current, Change::QuickTerminal(next), cx)
+    view.toggle(id, label, current, Change::QuickTerminal(next), true, cx)
 }
 
 pub(super) fn shortcut(
