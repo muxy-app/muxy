@@ -7,6 +7,7 @@ pub(crate) use rows::age_label;
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::floating::FloatingCard;
+use muxy_ui::grouped_list::{self, ActionState};
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{
     PanelAction, PanelChrome, PanelControl, PanelFrame, PanelId, PanelMode, PanelPlacement,
@@ -14,12 +15,11 @@ use muxy_ui::panel::{
 };
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, TabPressed};
 use muxy_ui::runtime::{
-    AnyElement, Color, Context, FluentBuilder, Focusable, IntoElement, MouseButton, Role,
-    SharedString, Window, px,
+    AnyElement, Context, FluentBuilder, Focusable, IntoElement, MouseButton, Role, Window, px,
 };
 use muxy_ui::{
-    Align, BorderWidth, Direction, Identified, Justify, Length, Measure, Paint, PressInfo, Radius,
-    Sides, Space, Stack, TextStyle, accessibility,
+    Align, BorderWidth, Direction, Identified, Length, Measure, Paint, PressInfo, Radius, Sides,
+    Space, Stack, controls,
 };
 
 use super::tab_activity::provider_icon;
@@ -29,7 +29,7 @@ use crate::model::agent_sessions::PANEL;
 
 pub(crate) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let toggle = model.agent_sessions.toggle.clone();
-    muxy_ui::controls::IconButton::toolbar(
+    controls::IconButton::toolbar(
         &model.style(),
         "toggle-agent-sessions",
         model.tooltip(tr!("Agent Sessions"), ShortcutId::ToggleAgentSessions),
@@ -169,16 +169,6 @@ fn focus_search(model: &AppModel, window: &mut Window, cx: &mut Context<AppModel
     if let Some(input) = &model.agent_sessions.input {
         input.focus_handle(cx).focus(window, cx);
     }
-}
-
-fn icon_button(
-    id: &'static str,
-    icon: Icon,
-    tooltip: SharedString,
-    color: Color,
-    model: &AppModel,
-) -> Stack<Identified> {
-    muxy_ui::controls::IconButton::compact(&model.style(), id, tooltip, icon, color)
 }
 
 fn chrome(model: &AppModel, cx: &mut Context<AppModel>) -> PanelChrome {
@@ -335,6 +325,13 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         .gap(Space::S3)
         .border_width(Sides::BOTTOM, BorderWidth::Hairline)
         .border_paint(Paint::Border)
+        .on_press(
+            MouseButton::Left,
+            cx.listener(|model, _, window, cx| {
+                focus_search(model, window, cx);
+                window.prevent_default();
+            }),
+        )
         .child(IconGlyph::new(Icon::Search, m.icon_md(), theme.fg_muted))
         .child(
             Stack::new(&model.style())
@@ -348,12 +345,12 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 Stack::block(&model.style())
                     .test_selector(|| "clear-session-search".into())
                     .child(
-                        icon_button(
+                        grouped_list::action(
+                            &model.style(),
                             "clear-session-search",
-                            Icon::X,
                             tr!("Clear search"),
-                            theme.fg_muted,
-                            model,
+                            Icon::X,
+                            ActionState::default(),
                         )
                         .on_accessible_click(cx.listener(
                             |model, _, window, cx| {
@@ -419,32 +416,24 @@ fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
 
 fn notices(model: &AppModel) -> Option<Stack> {
     let listing = &model.agent_sessions.listing;
-    let messages: Vec<SharedString> = listing
-        .limited
-        .then(|| tr!("Some history exceeds the scan limit."))
+    let limited = listing.limited.then(|| {
+        let message = tr!("Some history exceeds the scan limit.");
+        (message, model.theme.fg_muted)
+    });
+    let unreadable = listing.warnings.iter().map(|(provider, _)| {
+        let message = tr!("Could not read some %@ sessions.", provider.name());
+        (message, model.theme.warning)
+    });
+    let style = &model.style();
+    let notices: Vec<_> = limited
         .into_iter()
-        .chain(
-            listing
-                .warnings
-                .iter()
-                .map(|(provider, _)| tr!("Could not read some %@ sessions.", provider.name())),
-        )
+        .chain(unreadable)
+        .enumerate()
+        .map(|(index, (message, tone))| {
+            grouped_list::notice(style, ("agent-session-notice", index), message, tone)
+        })
         .collect();
-    (!messages.is_empty()).then(|| {
-        Stack::new(&model.style())
-            .direction(Direction::Column)
-            .fixed()
-            .gap(Space::S1)
-            .padding_on(Sides::HORIZONTAL, Space::S4)
-            .padding_on(Sides::VERTICAL, Space::S3)
-            .border_width(Sides::TOP, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-            .text_style(TextStyle::FOOTNOTE)
-            .text_paint(Paint::FgMuted)
-            .children(messages.into_iter().enumerate().map(|(index, message)| {
-                accessibility::label(("agent-session-notice", index), message)
-            }))
-    })
+    (!notices.is_empty()).then(|| grouped_list::notices(style).children(notices))
 }
 
 fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
@@ -471,33 +460,21 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     } else {
         (tr!("No matching sessions"), true)
     };
-    Stack::new(&model.style())
-        .direction(Direction::Column)
-        .fill()
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .padding(Space::S6)
-        .gap(Space::S4)
-        .child(
-            Stack::block(&model.style())
-                .text_style(TextStyle::default().align(muxy_ui::TextAlign::Center))
-                .text_style(TextStyle::BODY)
-                .text_paint(Paint::FgMuted)
-                .child(accessibility::label("agent-sessions-empty", message)),
+    let style = &model.style();
+    let reset = reset.then(|| {
+        controls::Button::new(
+            style,
+            "settings-button-reset-session-filters",
+            &tr!("Reset filters"),
         )
-        .when(reset, |body| {
-            body.child(
-                muxy_ui::controls::Button::new(
-                    &model.style(),
-                    "settings-button-reset-session-filters",
-                    &tr!("Reset filters"),
-                )
-                .on_activate(cx.listener(|model, _, window, cx| {
-                    model.clear_session_search(cx);
-                    model.all_session_providers(cx);
-                    focus_search(model, window, cx);
-                }))
-                .test_selector(|| "reset-session-filters".into()),
-            )
-        })
+        .size(controls::ControlSize::Small)
+        .on_activate(cx.listener(|model, _, window, cx| {
+            model.clear_session_search(cx);
+            model.all_session_providers(cx);
+            focus_search(model, window, cx);
+        }))
+        .test_selector(|| "reset-session-filters".into())
+        .into_any_element()
+    });
+    grouped_list::empty(style, "agent-sessions-empty", message, reset)
 }

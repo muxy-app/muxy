@@ -1,5 +1,5 @@
 use super::*;
-use muxy_ui::runtime::Focusable;
+use muxy_ui::runtime::{Focusable, point};
 use std::time::{Duration, SystemTime};
 
 fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<AppModel>) {
@@ -195,4 +195,50 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
                 .is_focused(window)
         );
     });
+}
+
+#[muxy_ui::test]
+fn the_pointer_and_the_keyboard_each_open_their_own_session(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().expect("directory");
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        populate(model, directory.path(), cx);
+    });
+    let opened = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            let pane = model.active_pane().expect("pane");
+            model.state.startup_command(pane).map(str::to_owned)
+        })
+    };
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let hovered = cx.debug_bounds("agent-session-2").expect("row").center();
+    cx.simulate_mouse_move(hovered, None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(opened(&view, cx).as_deref(), Some("codex resume session-1"));
+    let strip = cx
+        .debug_bounds("agent-session-search-input")
+        .expect("search");
+    let beside = point(strip.left() - px(10.0), strip.center().y);
+    cx.simulate_click(beside, Modifiers::none());
+    cx.simulate_input("improve");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agent_sessions.filtered, [2]);
+    });
+    click(cx, "clear-session-search");
+    cx.simulate_input("re");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agent_sessions.filtered, [0, 1]);
+    });
+    click(cx, "agent-session-0");
+    cx.run_until_parked();
+    assert_eq!(
+        opened(&view, cx).as_deref(),
+        Some("claude --resume session-0")
+    );
 }
