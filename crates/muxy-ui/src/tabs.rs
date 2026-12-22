@@ -43,7 +43,7 @@ fn tab_fill(theme: &Theme, current: bool, tint: Option<Hsla>) -> Option<Hsla> {
             .bg
             .blend(tint.opacity(if current { 0.18 } else { 0.04 }))
     })
-    .or_else(|| current.then(|| Fills::new(theme).current))
+    .or_else(|| current.then(|| Fills::new(theme).current_tab))
 }
 
 pub fn tab(
