@@ -137,12 +137,16 @@ impl Onboarding {
             )
         })
     }
+
+    fn pending(&self) -> bool {
+        self.installing() || self.offers.iter().any(|offer| offer.wanted)
+    }
 }
 
 impl AppModel {
     pub(crate) fn open_onboarding(&mut self, cx: &mut Context<Self>) {
         if self.onboarding.tour.is_none() {
-            if !self.onboarding.installing() {
+            if !self.onboarding.pending() {
                 self.onboarding.offers.clear();
             }
             let model = cx.weak_entity();
@@ -362,13 +366,7 @@ impl AppModel {
                 continue;
             }
             offer.state = OfferState::Loading;
-            let name = offer.name;
-            then(
-                cx,
-                async move { io::network(move || fetch(name)).await },
-                move |model, result, cx| model.receive_offer(name, result, cx),
-            )
-            .detach();
+            fetch_offer(fetch, offer.name, cx);
         }
         cx.notify();
     }
@@ -473,11 +471,18 @@ impl AppModel {
         if self.offers_to_install() == 0 {
             return;
         }
+        let fetch = self.onboarding.fetch;
         let registry = &self.extensions.registry;
         for offer in &mut self.onboarding.offers {
             if offer.selected && offer.state.can_start() && registry.enabled(offer.name).is_none() {
                 offer.reported = false;
-                offer.state = OfferState::Queued;
+                if offer.details.is_some() {
+                    offer.state = OfferState::Queued;
+                } else {
+                    offer.wanted = true;
+                    offer.state = OfferState::Loading;
+                    fetch_offer(fetch, offer.name, cx);
+                }
             }
         }
         self.advance_offers(cx);
@@ -599,7 +604,7 @@ impl AppModel {
         if !self.report_offer_failures(cx)
             && succeeded
             && self.onboarding.tour.is_none()
-            && !self.onboarding.installing()
+            && !self.onboarding.pending()
             && !self
                 .onboarding
                 .offers
@@ -612,7 +617,7 @@ impl AppModel {
     }
 
     fn report_offer_failures(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.onboarding.tour.is_some() || self.onboarding.installing() {
+        if self.onboarding.tour.is_some() || self.onboarding.pending() {
             return false;
         }
         let failures = self
@@ -761,4 +766,13 @@ fn continue_wants(offer: &Offer, registry: &muxy_app_core::extensions::Registry)
             offer.state,
             OfferState::Loading | OfferState::Ready | OfferState::Done
         )
+}
+
+fn fetch_offer(fetch: Fetch, name: &'static str, cx: &mut Context<AppModel>) {
+    then(
+        cx,
+        async move { io::network(move || fetch(name)).await },
+        move |model, result, cx| model.receive_offer(name, result, cx),
+    )
+    .detach();
 }

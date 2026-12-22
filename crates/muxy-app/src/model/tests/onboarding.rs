@@ -301,6 +301,109 @@ fn continue_installs_an_offer_that_was_still_loading(cx: &mut TestAppContext) {
     });
 }
 
+static RELEASE_FAILING_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn held_failing_details(_: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FAILING_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    Err("marketplace offline".to_owned())
+}
+
+static RELEASE_REOPEN_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn held_reopen_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_REOPEN_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    details(name)
+}
+
+static RELEASE_FLAKY_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static FLAKY_FILES_FAILED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn flaky_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FLAKY_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if name == "files" && !FLAKY_FILES_FAILED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+fn at_loading_extensions(
+    cx: &mut TestAppContext,
+    fetch: fn(&str) -> Result<ExtensionDetails, String>,
+) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.onboarding.fetch = fetch;
+        model.onboarding.download = stage;
+        model.refresh_installed_extensions(cx);
+    });
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| model.extensions_loaded())
+    });
+    view.update(cx, |model, cx| {
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    (view, cx)
+}
+
+#[muxy_ui::test]
+fn failed_fetches_after_closing_are_reported_together(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, held_failing_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    RELEASE_FAILING_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        ["files", "git"]
+            .iter()
+            .all(|name| matches!(offer_state(&view, name, cx), OfferState::Failed(_)))
+    });
+    view.read_with(cx, |model, _| {
+        let error = model.error.as_deref().expect("reported");
+        assert!(error.contains("files") && error.contains("git"), "{error}");
+    });
+}
+
+#[muxy_ui::test]
+fn reopening_the_tour_keeps_offers_that_are_still_loading(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, held_reopen_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+        model.open_onboarding(cx);
+    });
+    RELEASE_REOPEN_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        enabled(&view, "files", cx) && enabled(&view, "git", cx)
+    });
+}
+
+#[muxy_ui::test]
+fn retry_install_fetches_an_offer_whose_fetch_failed(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, flaky_details);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
+    RELEASE_FLAKY_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        matches!(offer_state(&view, "files", cx), OfferState::Failed(_))
+    });
+    click(cx, "onboarding-install");
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+}
+
 #[muxy_ui::test]
 fn an_unticked_failure_neither_blocks_continue_nor_is_reported(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
