@@ -1,15 +1,14 @@
 use muxy_ui::{
-    Align, BorderWidth, Cursor, Direction, Length, Paint, PressInfo, Radius, Sides, Space, Stack,
-    TextStyle,
+    Align, Cursor, Direction, Length, Paint, PressInfo, Radius, Sides, Space, Stack, TextStyle,
 };
 use std::collections::HashMap;
 
 use muxy_app_core::{FloatScope, Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::floating::FloatingCard;
+use muxy_ui::floating::{FloatingCard, minimized};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Role, SharedString, Window, px,
+    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, SharedString, Window, px,
 };
 
 use super::{splits, tab_window};
@@ -124,6 +123,7 @@ fn take_focus(
 fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let owner = cx.weak_entity();
     let everywhere = model.float_scope(id) == Some(FloatScope::AllProjects);
+    let elsewhere = model.tab_windows.key_window() != Some(id);
     let project = model
         .tab_project(tab.id)
         .map_or_default(|project| project.name.as_str());
@@ -153,7 +153,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
             Stack::new(&model.style())
                 .flexible()
                 .min_width(Length::ZERO)
-                .child(tab_window::title(tab, model, cx)),
+                .child(tab_window::title(tab, elsewhere, model, cx)),
         )
         .child(tab_window::button(
             "floating-tab-scope",
@@ -198,7 +198,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         .into_any_element()
 }
 
-pub(crate) fn minimized(
+pub(crate) fn minimized_row(
     model: &AppModel,
     window: &Window,
     cx: &mut Context<AppModel>,
@@ -239,26 +239,21 @@ fn minimized_pill(
 ) -> Option<AnyElement> {
     let tab = model.window_tab(id).and_then(|tab| model.tab(tab))?;
     let m = model.metrics;
-    let theme = &model.theme;
     let mut title = model.webview_title(tab, cx).to_owned();
     if title.is_empty() {
         title = tr!("Terminal").to_string();
     }
     let label = SharedString::from(format!("{}: {title}", tr!("Restore Pane")));
-    let hover = theme.raised();
     let icon = super::tab_activity::icon(
         tab,
         model,
         m.icon_md(),
-        muxy_ui::components::IconGlyph::new(Icon::Terminal, m.icon_md(), theme.fg)
+        muxy_ui::components::IconGlyph::new(Icon::Terminal, m.icon_md(), model.theme.fg)
             .into_any_element(),
     );
     Some(
-        Stack::new(&model.style())
-            .align(Align::Center)
-            .id(SharedString::from(format!("minimized-float-{id}")))
+        minimized(&model.style(), format!("minimized-float-{id}"))
             .test_selector(move || format!("minimized-float-{id}"))
-            .role(Role::Button)
             .label(label)
             .relative()
             .fixed()
@@ -266,15 +261,8 @@ fn minimized_pill(
             .width(Length::scaled(176.0))
             .height(Length::scaled(32.0))
             .padding_on(Sides::HORIZONTAL, Space::S5)
-            .radius(Radius::MD)
-            .border_width(Sides::ALL, BorderWidth::Hairline)
-            .border_paint(Paint::Border)
-            .background(Paint::Bg)
             .text_paint(Paint::Fg)
             .text_style(TextStyle::BODY)
-            .cursor(Cursor::PointingHand)
-            .hover(move |style| style.background(hover))
-            .focused(|style| style.border_paint(Paint::Accent))
             .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_activate(cx.listener(move |model, _, _, cx| {
                 cx.stop_propagation();

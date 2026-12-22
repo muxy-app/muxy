@@ -34,9 +34,14 @@ pub(crate) struct Fills {
 impl Fills {
     pub(crate) fn new(theme: &Theme) -> Self {
         let strengths = Strengths::of(theme);
+        let current = theme.fg_alpha(strengths.current);
         Self {
             hover: theme.fg_alpha(strengths.hover),
-            current: theme.bg.blend(theme.fg_alpha(strengths.current)),
+            current: if theme.bg.a < 1.0 {
+                current
+            } else {
+                theme.bg.blend(current)
+            },
             pressed: theme.fg_alpha(strengths.pressed),
         }
     }

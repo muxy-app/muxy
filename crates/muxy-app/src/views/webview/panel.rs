@@ -404,14 +404,14 @@ impl AppModel {
             let model = cx.weak_entity();
             let root = extension.map_or_default(|extension| extension.directory.clone());
             chrome = chrome.with_trailing_action(
-                PanelAction::element(
+                PanelAction::glyph(
                     runtime::SharedString::from(format!("extension-panel-{}-{}", owner, item.id)),
                     item.tooltip.clone().unwrap_or_else(|| item.id.clone()),
                     self.extension_icon(
                         &root,
                         &item.icon,
                         self.metrics.font_emphasis(),
-                        self.theme.fg_muted,
+                        self.theme.fg,
                     ),
                     focus.clone(),
                     move |window, cx| {
