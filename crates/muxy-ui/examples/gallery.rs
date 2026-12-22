@@ -686,7 +686,7 @@ impl Gallery {
             expanded,
             RowState::default(),
         )
-        .on_accessible_click(cx.listener(|gallery, _, _, cx| {
+        .on_activate(cx.listener(|gallery, _, _, cx| {
             gallery.expanded = !gallery.expanded;
             cx.notify();
         }));
@@ -724,7 +724,7 @@ impl Gallery {
                 Icon::ListFilter,
                 state,
             )
-            .on_accessible_click(cx.listener(Self::count))
+            .on_activate(cx.listener(Self::count))
         });
         let reset = Button::new(style, "grouped-reset", "Reset filters")
             .size(ControlSize::Small)
