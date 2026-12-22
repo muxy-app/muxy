@@ -2,7 +2,6 @@ mod appearance;
 pub mod collection;
 
 use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
-use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
@@ -740,49 +739,13 @@ impl IconButton {
         name: impl Into<SharedString>,
         icon: Icon,
     ) -> Stack<Identified> {
-        Self::toolbar_state(style, id, name, None, |size, color| {
-            IconGlyph::new(icon, size, color)
-        })
-    }
-
-    pub(crate) fn toolbar_state<I: IntoElement>(
-        style: &Style,
-        id: impl Into<ElementId>,
-        name: impl Into<SharedString>,
-        fill: Option<Hsla>,
-        icon: impl FnOnce(Pixels, Hsla) -> I,
-    ) -> Stack<Identified> {
-        let fills = Fills::new(&style.theme);
-        let name = name.into();
-        let id = id.into();
-        let group = SharedString::from(id.to_string());
-        let size = ControlSize::Small;
-        let button = state_surface(
+        crate::bars::bar_button(
             style,
-            h_flex().id(id),
-            size.radius(),
-            fill,
-            fills.hover,
-            fills.pressed,
-        );
-        Stack::from_element(style, button)
-            .role(Role::Button)
-            .label(name.clone())
-            .group(group.clone())
-            .relative()
-            .fixed()
-            .justify(crate::Justify::Center)
-            .size(size.height())
-            .margin(crate::Sides::RIGHT, Space::S2)
-            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .tooltip(name)
-            .child(
-                div()
-                    .flex_none()
-                    .opacity(fill.map_or(style.theme.fg_muted.a, |_| 1.0))
-                    .group_hover(group, |hover| hover.opacity(1.0))
-                    .child(icon(style.metrics.icon_md(), style.theme.fg)),
-            )
+            id,
+            name,
+            crate::bars::BarState::Rest,
+            |size, color| IconGlyph::new(icon, size, color),
+        )
     }
 
     pub fn glyph(

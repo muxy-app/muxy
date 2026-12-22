@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::ptr;
 use std::rc::Rc;
@@ -25,6 +25,7 @@ use objc2_web_kit::{
 };
 
 use super::host::{Host, Signal};
+use super::queue::{AssetQueue, MAX_READS};
 use super::{AssetResult, Event, Failure, Pointer, assets, assets::Source, rules};
 use crate::worker::WorkerPool;
 use crate::{ServiceError, Support, tr};
@@ -39,21 +40,28 @@ pub(super) fn set_data_directory(_directory: &Path) {}
 
 type Reply = RcBlock<dyn Fn(*mut AnyObject, *mut NSString)>;
 
-struct State {
+type AssetTask = Retained<ProtocolObject<dyn WKURLSchemeTask>>;
+
+struct Page {
     source: Source,
     sender: Sender<Event>,
+}
+
+struct State {
+    page: OnceCell<Page>,
+    ready: Cell<bool>,
     worker: WorkerPool,
     sequence: Cell<u64>,
     generation: Cell<u64>,
     snapshot_id: Cell<u64>,
     replies: RefCell<HashMap<u64, Reply>>,
-    assets: RefCell<HashMap<u64, Retained<ProtocolObject<dyn WKURLSchemeTask>>>>,
+    assets: RefCell<AssetQueue<AssetTask>>,
 }
 
 impl std::fmt::Debug for State {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WebviewState")
-            .field("source", &self.source)
+            .field("source", &self.page.get().map(|page| &page.source))
             .finish_non_exhaustive()
     }
 }
@@ -67,6 +75,38 @@ impl State {
     fn cancel_replies(&self) {
         for (_, reply) in self.replies.take() {
             reject(&reply, rules::DOCUMENT_RETIRED);
+        }
+    }
+    fn send(&self, event: Event) -> bool {
+        self.page
+            .get()
+            .is_some_and(|page| page.sender.try_send(event).is_ok())
+    }
+    fn owns(&self, url: &NSURL) -> bool {
+        self.page
+            .get()
+            .is_some_and(|page| own_url(url, &page.source.owner))
+    }
+    fn read_assets(&self) {
+        let Some(page) = self.page.get() else {
+            return;
+        };
+        loop {
+            let Some((id, path)) = self.assets.borrow_mut().start_next() else {
+                return;
+            };
+            let root = page.source.directory.clone();
+            let sender = page.sender.clone();
+            let spawned = self.worker.try_spawn(move || {
+                let result = assets::read(&root, &path).map_err(|error| error.to_string());
+                let _ = sender.send_blocking(Event::Asset { id, result });
+            });
+            if spawned.is_err() {
+                let task = self.assets.borrow_mut().finish(id);
+                if let Some(task) = task {
+                    fail_asset(&task);
+                }
+            }
         }
     }
 }
@@ -112,7 +152,7 @@ define_class!(
             if !unsafe { frame.isMainFrame() }
                 || !unsafe { frame.request() }
                     .URL()
-                    .is_some_and(|url| own_url(&url, &state.source.owner))
+                    .is_some_and(|url| state.owns(&url))
             {
                 reject(reply, rules::NOT_MAIN_DOCUMENT);
                 return;
@@ -135,15 +175,11 @@ define_class!(
             let json = String::from_utf8_lossy(&data.to_vec()).into_owned();
             let id = state.next();
             state.replies.borrow_mut().insert(id, reply.copy());
-            if state
-                .sender
-                .try_send(Event::Message {
-                    id,
-                    generation: state.generation.get(),
-                    json,
-                })
-                .is_err()
-            {
+            if !state.send(Event::Message {
+                id,
+                generation: state.generation.get(),
+                json,
+            }) {
                 state.replies.borrow_mut().remove(&id);
                 reject(reply, rules::QUEUE_FULL);
             }
@@ -163,7 +199,10 @@ define_class!(
                     rules::scheme(),
                     &part(url.scheme()),
                     &part(url.host()),
-                    &self.ivars().source.owner,
+                    self.ivars()
+                        .page
+                        .get()
+                        .map(|page| page.source.owner.as_str()),
                 )
             });
             completion.call((if allowed {
@@ -174,27 +213,29 @@ define_class!(
         }
         #[unsafe(method(webView:didCommitNavigation:))]
         fn committed(&self, _: &WKWebView, _: Option<&WKNavigation>) {
-            self.ivars().cancel_replies();
-            self.ivars()
-                .generation
-                .set(self.ivars().generation.get() + 1);
-            let _ = self.ivars().sender.try_send(Event::Navigated);
+            let state = self.ivars();
+            if state.page.get().is_none() {
+                return;
+            }
+            state.cancel_replies();
+            state.generation.set(state.generation.get() + 1);
+            state.send(Event::Navigated);
         }
         #[unsafe(method(webView:didFinishNavigation:))]
         fn loaded(&self, _: &WKWebView, _: Option<&WKNavigation>) {
-            let _ = self.ivars().sender.try_send(Event::Loaded);
+            self.ivars().ready.set(true);
+            self.ivars().send(Event::Loaded);
         }
         #[unsafe(method(webView:didFailProvisionalNavigation:withError:))]
         fn failed(&self, _: &WKWebView, _: Option<&WKNavigation>, error: &NSError) {
-            let _ = self
-                .ivars()
-                .sender
-                .try_send(Event::Failed(error.localizedDescription().to_string()));
+            self.ivars()
+                .send(Event::Failed(error.localizedDescription().to_string()));
         }
         #[unsafe(method(webViewWebContentProcessDidTerminate:))]
         fn terminated(&self, _: &WKWebView) {
+            self.ivars().ready.set(false);
             self.ivars().cancel_replies();
-            let _ = self.ivars().sender.try_send(Event::Failed(
+            self.ivars().send(Event::Failed(
                 tr!("Web content process terminated").to_string(),
             ));
         }
@@ -217,36 +258,22 @@ define_class!(
         #[unsafe(method(webView:startURLSchemeTask:))]
         fn start(&self, _: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
             let state = self.ivars();
-            let Some(url) = (unsafe { task.request() })
+            let path = (unsafe { task.request() })
                 .URL()
-                .filter(|url| own_url(url, &state.source.owner))
-            else {
+                .filter(|url| state.owns(url))
+                .and_then(|url| url.path());
+            let Some(path) = path else {
                 fail_asset(task);
                 return;
             };
-            let Some(path) = url.path() else {
-                fail_asset(task);
-                return;
-            };
-            if !rules::admits_asset(state.assets.borrow().len()) {
-                fail_asset(task);
-                return;
-            }
-            let id = state.next();
-            state.assets.borrow_mut().insert(id, Retained::from(task));
-            let root = state.source.directory.clone();
-            let relative = path.to_string();
-            let sender = state.sender.clone();
-            if state
-                .worker
-                .try_spawn(move || {
-                    let result = assets::read(&root, &relative).map_err(|error| error.to_string());
-                    let _ = sender.send_blocking(Event::Asset { id, result });
-                })
-                .is_err()
-            {
-                state.assets.borrow_mut().remove(&id);
-                fail_asset(task);
+            let pushed = state.assets.borrow_mut().push(
+                state.next(),
+                Retained::from(task),
+                path.to_string(),
+            );
+            match pushed {
+                Ok(()) => state.read_assets(),
+                Err(task) => fail_asset(&task),
             }
         }
         #[unsafe(method(webView:stopURLSchemeTask:))]
@@ -254,7 +281,7 @@ define_class!(
             self.ivars()
                 .assets
                 .borrow_mut()
-                .retain(|_, current| !ptr::eq(&raw const **current, task));
+                .cancel(|current| ptr::eq(&raw const **current, task));
         }
     }
 );
@@ -269,28 +296,19 @@ fn fail_asset(task: &ProtocolObject<dyn WKURLSchemeTask>) {
 }
 
 #[derive(Debug)]
-pub(super) struct NativeWebview {
-    host: Host,
+struct Shell {
     view: Retained<WKWebView>,
     delegate: Retained<Delegate>,
-    background: Cell<Option<Rgba>>,
 }
 
-impl NativeWebview {
-    pub(super) fn new(
-        window: &Window,
-        source: Source,
-        script: &str,
-        background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), ServiceError> {
-        let url = source.entry_url().map_err(|error| error.to_string())?;
+impl Shell {
+    fn new() -> Result<Self, ServiceError> {
         let mtm = MainThreadMarker::new().ok_or("webview must be created on the main thread")?;
-        let parent = crate::appkit::gpui_view(window)?;
-        let (sender, receiver) = async_channel::bounded(256);
         let delegate = Delegate::alloc(mtm).set_ivars(State {
-            source,
-            sender: sender.clone(),
-            worker: WorkerPool::new("webview-assets", 2, 32).map_err(|error| error.to_string())?,
+            page: OnceCell::new(),
+            ready: Cell::new(false),
+            worker: WorkerPool::new("webview-assets", 2, MAX_READS)
+                .map_err(|error| error.to_string())?,
             sequence: Cell::new(0),
             generation: Cell::new(0),
             snapshot_id: Cell::new(0),
@@ -299,19 +317,19 @@ impl NativeWebview {
         });
         let delegate: Retained<Delegate> = unsafe { msg_send![super(delegate), init] };
         let configuration = unsafe { WKWebViewConfiguration::new(mtm) };
-        let controller = unsafe { configuration.userContentController() };
         unsafe {
             configuration.setURLSchemeHandler_forURLScheme(
                 Some(ProtocolObject::from_ref(&*delegate)),
                 &NSString::from_str(rules::scheme()),
             );
-            controller.addScriptMessageHandlerWithReply_contentWorld_name(
-                ProtocolObject::from_ref(&*delegate),
-                &WKContentWorld::pageWorld(mtm),
-                &NSString::from_str(rules::handler()),
-            );
+            configuration
+                .userContentController()
+                .addScriptMessageHandlerWithReply_contentWorld_name(
+                    ProtocolObject::from_ref(&*delegate),
+                    &WKContentWorld::pageWorld(mtm),
+                    &NSString::from_str(rules::handler()),
+                );
         }
-        install_script(&controller, script, mtm);
         disable_peer_connections(&configuration);
         let view = unsafe {
             WKWebView::initWithFrame_configuration(
@@ -326,32 +344,111 @@ impl NativeWebview {
         }
         view.setWantsLayer(true);
         unsafe {
-            view.setUnderPageBackgroundColor(Some(&background_color(background)));
             view.setValue_forKey(
                 Some(&NSNumber::new_bool(false)),
                 &NSString::from_str("drawsBackground"),
             );
         }
+        Ok(Self { view, delegate })
+    }
+}
+
+impl Drop for Shell {
+    fn drop(&mut self) {
+        let state = self.delegate.ivars();
+        state.cancel_replies();
+        if let Some(page) = state.page.get() {
+            page.sender.close();
+        }
+        unsafe {
+            self.view.stopLoading();
+            self.view.setNavigationDelegate(None);
+            self.view.setUIDelegate(None);
+            let controller = self.view.configuration().userContentController();
+            controller.removeAllScriptMessageHandlers();
+            controller.removeAllUserScripts();
+        }
+        let assets = state.assets.borrow_mut().drain();
+        drop(assets);
+        self.view.removeFromSuperview();
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct Spare(Shell);
+
+impl Spare {
+    pub(super) fn new() -> Result<Self, ServiceError> {
+        let shell = Shell::new()?;
+        unsafe {
+            shell
+                .view
+                .loadHTMLString_baseURL(&NSString::from_str("<!doctype html>"), None);
+        }
+        Ok(Self(shell))
+    }
+
+    pub(super) fn ready(&self) -> bool {
+        self.0.delegate.ivars().ready.get()
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct NativeWebview {
+    shell: Shell,
+    host: Host,
+    background: Cell<Option<Rgba>>,
+}
+
+impl NativeWebview {
+    pub(super) fn new(
+        window: &Window,
+        spare: Option<Spare>,
+        source: Source,
+        script: &str,
+        background: Rgba,
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
+        let url = source.entry_url().map_err(|error| error.to_string())?;
+        let url = NSURL::URLWithString(&NSString::from_str(&url)).ok_or("invalid entry URL")?;
+        let parent = crate::appkit::gpui_view(window)?;
+        let shell = spare.map_or_else(Shell::new, |spare| Ok(spare.0))?;
+        let view = &shell.view;
+        let (sender, receiver) = async_channel::bounded(256);
+        shell
+            .delegate
+            .ivars()
+            .page
+            .set(Page {
+                source,
+                sender: sender.clone(),
+            })
+            .map_err(|_| "webview already shows a page")?;
+        let mtm = view.mtm();
+        let controller = unsafe { view.configuration().userContentController() };
+        install_script(&controller, script, mtm);
+        unsafe { view.setUnderPageBackgroundColor(Some(&background_color(background))) };
         let mut host = Host::new(parent, mtm);
-        host.container().addSubview(&view);
+        host.container().addSubview(view);
         host.attach(view.clone(), move |signal| match signal {
             Signal::Escape => sender.try_send(Event::Escape).is_ok(),
             Signal::Shortcut(keystroke) => sender.try_send(Event::Shortcut(keystroke)).is_ok(),
             Signal::Clicked => false,
         });
-        let url = NSURL::URLWithString(&NSString::from_str(&url)).ok_or("invalid entry URL")?;
         unsafe {
             view.loadRequest(&NSURLRequest::requestWithURL(&url));
         }
         Ok((
             Self {
+                shell,
                 host,
-                view,
-                delegate,
                 background: Cell::new(Some(background)),
             },
             receiver,
         ))
+    }
+
+    fn state(&self) -> &State {
+        self.shell.delegate.ivars()
     }
 
     pub(super) fn set_shortcuts(&self, modal: bool, shortcuts: Rc<Vec<gpui::Keystroke>>) {
@@ -389,17 +486,18 @@ impl NativeWebview {
     }
 
     pub(super) fn generation(&self) -> u64 {
-        self.delegate.ivars().generation.get()
+        self.state().generation.get()
     }
 
     pub(super) fn install_script(&self, script: &str) {
-        let controller = unsafe { self.view.configuration().userContentController() };
-        install_script(&controller, script, self.view.mtm());
+        let controller = unsafe { self.shell.view.configuration().userContentController() };
+        install_script(&controller, script, self.shell.view.mtm());
     }
 
     pub(super) fn evaluate(&self, script: &str) {
         unsafe {
-            self.view
+            self.shell
+                .view
                 .evaluateJavaScript_completionHandler(&NSString::from_str(script), None);
         }
     }
@@ -408,7 +506,7 @@ impl NativeWebview {
         if self.generation() != generation {
             return;
         }
-        let Some(reply) = self.delegate.ivars().replies.borrow_mut().remove(&id) else {
+        let Some(reply) = self.state().replies.borrow_mut().remove(&id) else {
             return;
         };
         let data = NSData::with_bytes(json.as_bytes());
@@ -422,7 +520,10 @@ impl NativeWebview {
     }
 
     pub(super) fn complete_asset(&self, id: u64, result: AssetResult) {
-        let Some(task) = self.delegate.ivars().assets.borrow_mut().remove(&id) else {
+        let state = self.state();
+        let task = state.assets.borrow_mut().finish(id);
+        state.read_assets();
+        let Some(task) = task else {
             return;
         };
         let Ok((bytes, mime)) = result else {
@@ -458,7 +559,8 @@ impl NativeWebview {
     ) {
         if self.background.replace(Some(background)) != Some(background) {
             unsafe {
-                self.view
+                self.shell
+                    .view
                     .setUnderPageBackgroundColor(Some(&background_color(background)));
             }
         }
@@ -486,7 +588,7 @@ impl NativeWebview {
     }
 
     pub(super) fn snapshot(&self) {
-        let delegate = self.delegate.clone();
+        let delegate = self.shell.delegate.clone();
         let state = delegate.ivars();
         let id = state.next();
         let generation = state.generation.get();
@@ -494,7 +596,7 @@ impl NativeWebview {
         self.host.snapshot(move |image| {
             let state = delegate.ivars();
             if state.snapshot_id.get() == id && state.generation.get() == generation {
-                let _ = state.sender.try_send(Event::Snapshot {
+                state.send(Event::Snapshot {
                     id,
                     generation,
                     image,
@@ -504,7 +606,7 @@ impl NativeWebview {
     }
 
     pub(super) fn accept_snapshot(&self, id: u64, generation: u64) -> bool {
-        let state = self.delegate.ivars();
+        let state = self.state();
         state.snapshot_id.get() == id && state.generation.get() == generation
     }
     #[allow(clippy::unused_self)]
@@ -549,23 +651,6 @@ fn install_script(controller: &WKUserContentController, source: &str, mtm: MainT
 impl Drop for NativeWebview {
     fn drop(&mut self) {
         self.host.blur();
-        self.delegate.ivars().cancel_replies();
-        self.delegate.ivars().sender.close();
-        unsafe {
-            self.view.stopLoading();
-            self.view.setNavigationDelegate(None);
-            self.view.setUIDelegate(None);
-            self.view
-                .configuration()
-                .userContentController()
-                .removeAllScriptMessageHandlers();
-            self.view
-                .configuration()
-                .userContentController()
-                .removeAllUserScripts();
-        }
-        self.delegate.ivars().assets.borrow_mut().clear();
-        self.view.removeFromSuperview();
     }
 }
 

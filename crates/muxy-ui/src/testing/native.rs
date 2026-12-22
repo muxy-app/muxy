@@ -139,16 +139,34 @@ impl NativeBrowser {
     }
 }
 
+#[derive(Debug)]
+pub struct Spare(Option<webview::Spare>);
+
+impl Spare {
+    pub fn new(cx: &App) -> Result<Self, ServiceError> {
+        if cx.has_global::<NativeFixtures>() {
+            return Ok(Self(None));
+        }
+        webview::Spare::new().map(|spare| Self(Some(spare)))
+    }
+
+    pub fn ready(&self) -> bool {
+        self.0.as_ref().is_none_or(webview::Spare::ready)
+    }
+}
+
 impl NativeWebview {
     pub fn new(
         cx: &App,
         window: &Window,
+        spare: Option<Spare>,
         source: webview::assets::Source,
         script: &str,
         background: Rgba,
     ) -> Result<(Self, Receiver<webview::Event>), ServiceError> {
         Self::create(cx, || {
-            webview::NativeWebview::new(window, source, script, background)
+            let spare = spare.and_then(|spare| spare.0);
+            webview::NativeWebview::new(window, spare, source, script, background)
         })
     }
 

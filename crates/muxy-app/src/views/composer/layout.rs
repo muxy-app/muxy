@@ -7,7 +7,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::runtime::{Context, IntoElement, Window, px};
 use muxy_ui::{
-    Align, ClickInfo, Cursor, Direction, Justify, Length, LiveRegion, Paint, PressInfo, Radius,
+    Align, ClickInfo, Cursor, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo,
     Sides, Space, Stack, TextStyle,
 };
 use muxy_ui::{
@@ -33,15 +33,81 @@ pub(super) struct SizeMotion {
     began: std::time::Instant,
 }
 
+const EXPANDED_HEIGHT: f32 = 620.0;
+const PREVIEW_TEXT: f32 = 160.0;
+const PREVIEW_FRAME: f32 = 74.0;
+const PREVIEW_FRAME_TIGHT: f32 = 52.0;
+
 impl Composer {
     fn style(&self) -> Style {
         Style::new(self.theme.clone(), self.metrics)
     }
 
+    pub(super) fn needed_height(&self, tight: bool) -> Pixels {
+        let m = self.metrics;
+        let line = self.input_style.line_height;
+        let previewing = self.enhanced_preview.is_some();
+        let editor = if tight && previewing {
+            line
+        } else {
+            (line + m.scaled(24.0)).max(m.scaled(48.0))
+        };
+        let preview = if previewing {
+            let shown = m.scaled(self.preview_height.unwrap_or_default().clamp(16.0, 32.0));
+            if tight {
+                m.scaled(PREVIEW_FRAME_TIGHT + 16.0)
+            } else {
+                m.scaled(PREVIEW_FRAME) + shown
+            }
+        } else if self.enhancing {
+            m.scaled(34.0)
+        } else {
+            px(0.0)
+        };
+        let row = |shown: bool, height: f32| m.scaled(if shown { height } else { 0.0 });
+        m.scaled(68.0)
+            + row(
+                self.settings.presentation == ComposerPresentation::Floating,
+                22.0,
+            )
+            + row(!self.draft.file_attachments.is_empty(), 28.0)
+            + row(self.error.is_some(), 30.0)
+            + editor
+            + preview
+    }
+
+    fn body_height(&self, window: &Window) -> Pixels {
+        let viewport = window.viewport_size();
+        if self.settings.presentation == ComposerPresentation::Floating {
+            return self.floating_size(viewport).height;
+        }
+        let outer = if self.settings.position == ComposerPosition::Bottom {
+            px(self.sizing(window).layout().dimension())
+        } else {
+            viewport.height - self.metrics.title_bar_height() - self.metrics.status_bar_height()
+        };
+        outer - self.metrics.scaled(super::PANEL_HEADER)
+    }
+
     pub(crate) fn floating_size(&self, available: Size<Pixels>) -> Size<Pixels> {
         let m = self.metrics;
+        let mut target = self.chosen_floating_size(available);
+        if self.enhanced_preview.is_some() {
+            let text = self.preview_height.unwrap_or_default().min(PREVIEW_TEXT);
+            let grown = target.height + m.scaled(PREVIEW_FRAME + text);
+            target.height = target.height.max(grown.min(m.scaled(EXPANDED_HEIGHT)));
+        }
+        target.height = target
+            .height
+            .max(self.needed_height(false))
+            .min((available.height - m.scaled(40.0)).max(px(0.0)));
+        target
+    }
+
+    fn chosen_floating_size(&self, available: Size<Pixels>) -> Size<Pixels> {
+        let m = self.metrics;
         let desired = if self.settings.expanded {
-            size(m.scaled(880.0), m.scaled(620.0))
+            size(m.scaled(880.0), m.scaled(EXPANDED_HEIGHT))
         } else {
             size(
                 m.scaled(self.settings.floating_width),
@@ -241,7 +307,11 @@ impl Composer {
             .into_any_element()
     }
 
-    fn enhancement_preview_actions(&self, key: &DraftId, cx: &mut Context<Self>) -> Stack {
+    fn enhancement_preview_actions(
+        &self,
+        key: &DraftId,
+        cx: &mut Context<Self>,
+    ) -> [Stack<Identified>; 2] {
         let style = &self.style();
         let accept = |append: bool| {
             let key = key.clone();
@@ -255,37 +325,30 @@ impl Composer {
                 cx,
             )
         };
-        Stack::new(style)
-            .align(Align::Center)
-            .fixed()
-            .justify(Justify::End)
-            .gap(Space::S3)
-            .child(
-                controls::Button::new(
-                    style,
-                    "settings-button-composer-enhance-append",
-                    &tr!("Append Below"),
-                )
-                .size(ControlSize::Small)
-                .preserve_focus()
-                .test_selector(|| "composer-enhance-append".into())
-                .on_activate(accept(true)),
+        [
+            controls::Button::new(
+                style,
+                "settings-button-composer-enhance-append",
+                &tr!("Append Below"),
             )
-            .child(
-                controls::Button::new(
-                    style,
-                    "settings-button-composer-enhance-replace",
-                    &tr!("Replace"),
-                )
-                .size(ControlSize::Small)
-                .kind(controls::ButtonKind::Primary)
-                .preserve_focus()
-                .test_selector(|| "composer-enhance-replace".into())
-                .on_activate(accept(false)),
+            .size(ControlSize::Small)
+            .preserve_focus()
+            .test_selector(|| "composer-enhance-append".into())
+            .on_activate(accept(true)),
+            controls::Button::new(
+                style,
+                "settings-button-composer-enhance-replace",
+                &tr!("Replace"),
             )
+            .size(ControlSize::Small)
+            .kind(controls::ButtonKind::Primary)
+            .preserve_focus()
+            .test_selector(|| "composer-enhance-replace".into())
+            .on_activate(accept(false)),
+        ]
     }
 
-    fn enhancement_preview(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn enhancement_preview(&self, tight: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         let style = &self.style();
         if self.enhancing {
             return Some(
@@ -312,25 +375,51 @@ impl Composer {
             move |_, cx| cx.emit(ComposerEvent::DismissEnhancement(discard_key.clone())),
             cx,
         ));
+        let actions = self.enhancement_preview_actions(key, cx);
+        let (heading, footer) = if tight {
+            (actions.into_iter().chain([discard]).collect(), None)
+        } else {
+            let footer = Stack::new(style)
+                .align(Align::Center)
+                .fixed()
+                .justify(Justify::End)
+                .gap(Space::S3)
+                .children(actions);
+            (vec![discard], Some(footer))
+        };
+        let scale = self.metrics.multiplier();
+        let owner = cx.weak_entity();
+        let known = self.preview_height.map(|height| px(height * scale));
+        let measure = muxy_ui::Measure::height_changes(style, known, move |height, cx| {
+            let _ = owner.update(cx, |view, cx| {
+                view.preview_height = Some(f32::from(height) / scale);
+                cx.notify();
+            });
+        });
         Some(
             notice(
                 style,
                 "composer-enhance-preview",
                 NoticeTone::Preview,
                 tr!("Enhanced Prompt"),
-                Some(discard),
+                heading,
             )
             .child(
                 muxy_ui::Scroll::new(style, "composer-enhance-preview-text")
                     .block()
                     .flexible()
                     .min_height(Length::ZERO)
-                    .max_height(Length::scaled(160.0))
+                    .max_height(Length::scaled(PREVIEW_TEXT))
                     .text_style(TextStyle::BODY)
                     .text_paint(Paint::Fg)
-                    .child(preview.clone()),
+                    .child(
+                        Stack::block(style)
+                            .relative()
+                            .child(preview.clone())
+                            .child(measure),
+                    ),
             )
-            .child(self.enhancement_preview_actions(key, cx))
+            .children(footer)
             .into_any_element(),
         )
     }
@@ -465,15 +554,16 @@ impl Composer {
             .into_any_element()
     }
 
-    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, tight: bool, cx: &mut Context<Self>) -> AnyElement {
         let style = &self.style();
+        let squeezed = tight && self.enhanced_preview.is_some();
         let floating = self.settings.presentation == ComposerPresentation::Floating;
         input_area(style, "composer-body", &self.input)
             .key_context(crate::shortcuts::COMPOSER)
             .fill()
             .min_width(Length::ZERO)
             .min_height(Length::ZERO)
-            .padding(Space::scaled(14.0))
+            .padding(Space::scaled(if floating { 13.0 } else { 14.0 }))
             .on_action(cx.listener(|view, _: &Submit, _, cx| view.submit(true, cx)))
             .on_action(cx.listener(|view, _: &Insert, _, cx| view.submit(false, cx)))
             .on_action(cx.listener(|_, _: &Close, _, cx| cx.emit(ComposerEvent::Close)))
@@ -492,6 +582,7 @@ impl Composer {
                     .direction(Direction::Column)
                     .flexible()
                     .min_height(Length::ZERO)
+                    .clip(true)
                     .child(
                         Stack::new(style)
                             .direction(Direction::Column)
@@ -499,12 +590,18 @@ impl Composer {
                             .test_selector(|| "composer-editor".into())
                             .flexible()
                             .min_width(Length::ZERO)
-                            .min_height(Length::scaled(48.0))
+                            .min_height(if squeezed {
+                                self.input_style.line_height.into()
+                            } else {
+                                Length::scaled(48.0)
+                            })
                             .padding_on(Sides::HORIZONTAL, Space::S1)
-                            .padding_on(Sides::VERTICAL, Space::S6)
+                            .when(!squeezed, |editor| {
+                                editor.padding_on(Sides::VERTICAL, Space::S6)
+                            })
                             .child(self.input.clone()),
                     )
-                    .children(self.enhancement_preview(cx).map(|preview| {
+                    .children(self.enhancement_preview(tight, cx).map(|preview| {
                         Stack::new(style)
                             .direction(Direction::Column)
                             .shrink(1.)
@@ -533,6 +630,7 @@ impl Composer {
             let scale = 0.98 + progress * 0.02;
             let dimensions = self.animated_size(window, cx);
             let dimensions = size(dimensions.width * scale, dimensions.height * scale);
+            let tight = self.body_height(window) < self.needed_height(false);
             let metrics = self.metrics;
             self.metrics = metrics.times(scale);
             let mut style = self.input_style;
@@ -540,7 +638,7 @@ impl Composer {
             style.line_height *= scale;
             self.input
                 .update(cx, |input, cx| input.set_style(style, cx));
-            let body = self.body(cx);
+            let body = self.body(tight, cx);
             let result = self.floating(body, dimensions, cx);
             self.metrics = metrics;
             return result;
@@ -548,14 +646,20 @@ impl Composer {
         let style = self.input_style;
         self.input
             .update(cx, |input, cx| input.set_style(style, cx));
-        let body = self.body(cx);
+        let tight = self.body_height(window) < self.needed_height(false);
+        let body = self.body(tight, cx);
         let owner = cx.weak_entity();
+        let sizing = self.sizing(window);
+        let shown = sizing.layout().dimension();
         PanelFrame::new(
             self.placement(),
-            self.sizing(window),
+            sizing,
             self.header(cx),
             body,
             move |dimension, _, cx| {
+                if (dimension - shown).abs() < 0.5 {
+                    return;
+                }
                 let _ = owner.update(cx, |view, cx| {
                     let dimension = dimension / view.metrics.multiplier();
                     if view.settings.position == ComposerPosition::Right {
@@ -584,9 +688,7 @@ impl Composer {
             .relative()
             .width(dimensions.width)
             .height(dimensions.height)
-            .radius(Radius::scaled(18.0))
-            .background(Paint::Raised)
-            .shadow(muxy_ui::Elevation::Elevated)
+            .floating_card()
             .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .move_drag(
                 {
@@ -607,7 +709,7 @@ impl Composer {
                     ResizeEdge::Bottom,
                 ]
                 .into_iter()
-                .map(|edge| self.resize_edge(edge, dimensions, cx)),
+                .map(|edge| self.resize_edge(edge, cx)),
             )
             .into_any_element()
     }
@@ -656,12 +758,7 @@ impl Composer {
         false
     }
 
-    fn resize_edge(
-        &self,
-        edge: ResizeEdge,
-        dimensions: Size<Pixels>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn resize_edge(&self, edge: ResizeEdge, cx: &mut Context<Self>) -> AnyElement {
         let m = self.metrics;
         let handle = Stack::block(&self.style())
             .id(match edge {
@@ -672,8 +769,9 @@ impl Composer {
             .absolute()
             .on_press(
                 MouseButton::Left,
-                cx.listener(move |view, event: &PressInfo, _, cx| {
+                cx.listener(move |view, event: &PressInfo, window, cx| {
                     view.size_motion = None;
+                    let dimensions = view.chosen_floating_size(window.viewport_size());
                     view.floating_resize = Some((event.position, dimensions, edge));
                     cx.stop_propagation();
                 }),
@@ -725,7 +823,7 @@ impl Composer {
                 self.settings.floating_height += 2.0 * f32::from(current.y - start.y) / scale;
             }
         }
-        let dimensions = self.floating_size(window.viewport_size());
+        let dimensions = self.chosen_floating_size(window.viewport_size());
         self.settings.floating_width = (f32::from(dimensions.width) / scale).max(1.0);
         self.settings.floating_height = (f32::from(dimensions.height) / scale).max(1.0);
         self.preferences(cx);

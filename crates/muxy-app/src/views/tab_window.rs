@@ -211,7 +211,7 @@ fn titlebar(
     .height(Length::FULL)
     .align(Align::Center)
     .padding_on(Sides::LEFT, Space::px(f32::from(leading)))
-    .child(title(tab, model, cx));
+    .child(title(tab, false, model, cx));
     let bar = Stack::new(&model.style())
         .align(Align::Center)
         .test_selector(|| "tab-window-titlebar".into())
@@ -283,7 +283,12 @@ fn window_controls(
     }
 }
 
-pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
+pub(crate) fn title(
+    tab: &Tab,
+    muted: bool,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
     let project = model
         .tab_project(tab.id)
         .map_or_default(|project| project.name.clone());
@@ -293,7 +298,11 @@ pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyE
         .gap(Space::S3)
         .min_width(Length::ZERO)
         .children(super::tab_strip::tint(tab).map(|color| tabs::title_mark(&model.style(), color)))
-        .child(tabs::title(&model.style(), title).test_selector(|| "tab-window-title".into()))
+        .child(
+            tabs::title(&model.style(), title)
+                .test_selector(|| "tab-window-title".into())
+                .when(muted, |title| title.text_paint(Paint::FgMuted)),
+        )
         .child(
             Stack::block(&model.style())
                 .test_selector(|| "tab-window-project".into())

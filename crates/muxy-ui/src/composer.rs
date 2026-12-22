@@ -1,7 +1,7 @@
 use crate::activity::{LampSize, lamp};
 use crate::bars::{BarState, bar_button};
 use crate::components::IconGlyph;
-use crate::controls::{Button, ButtonKind, ControlSize, DISABLED, emphasis};
+use crate::controls::{Button, ButtonKind, ControlSize, emphasis};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{
@@ -10,7 +10,7 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    App, Entity, Focusable, FontWeight, Hsla, IntoElement, MouseButton, Role, SharedString, Window,
+    App, Entity, Focusable, FontWeight, Hsla, IntoElement, MouseButton, SharedString, Window,
 };
 
 pub fn input_area(style: &Style, id: &'static str, input: &Entity<TextInput>) -> Stack<Identified> {
@@ -125,41 +125,27 @@ impl<'a> Tool<'a> {
         } = self;
         let tooltip = tooltip.unwrap_or_else(|| name.clone());
         let glyph = style.metrics.scaled(size.glyph());
-        let button = if enabled {
-            let state = if open == Some(true) {
-                BarState::Open
-            } else {
-                BarState::Rest
-            };
-            bar_button(style, id.clone(), tooltip, state, |_, color| {
-                IconGlyph::new(icon, glyph, color)
-            })
-            .margin(Sides::RIGHT, Space::ZERO)
-            .on_press(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_activate(handler)
-        } else {
-            Stack::new(style)
-                .id(id.clone())
-                .align(Align::Center)
-                .justify(Justify::Center)
-                .fixed()
-                .role(Role::Button)
-                .disabled(true)
-                .opacity(DISABLED)
-                .tooltip(tooltip)
-                .child(IconGlyph::new(icon, glyph, style.theme.fg_muted))
+        let state = match open {
+            _ if !enabled => BarState::Disabled,
+            Some(true) => BarState::Open,
+            _ => BarState::Rest,
         };
         let selector = id.to_string();
-        button
-            .size(size.square())
-            .radius(size.radius())
-            .accessibility_id(id)
-            .label(name)
-            .test_selector(|| selector)
-            .when_some(open, Stack::expanded)
-            .when(size == ToolSize::Dismiss, |button| {
-                button.margin(Sides::ALL, Length::scaled(-6.0))
-            })
+        bar_button(style, id.clone(), tooltip, state, |_, color| {
+            IconGlyph::new(icon, glyph, color)
+        })
+        .margin(Sides::RIGHT, Space::ZERO)
+        .on_press(MouseButton::Left, |_, window, _| window.prevent_default())
+        .when(enabled, |button| button.on_activate(handler))
+        .size(size.square())
+        .radius(size.radius())
+        .accessibility_id(id)
+        .label(name)
+        .test_selector(|| selector)
+        .when_some(open, Stack::expanded)
+        .when(size == ToolSize::Dismiss, |button| {
+            button.margin(Sides::ALL, Length::scaled(-6.0))
+        })
     }
 }
 
@@ -263,7 +249,7 @@ pub fn notice(
     id: &'static str,
     tone: NoticeTone,
     title: impl Into<SharedString>,
-    dismiss: Option<Stack<Identified>>,
+    trailing: impl IntoIterator<Item = Stack<Identified>>,
 ) -> Stack<Identified> {
     let theme = &style.theme;
     let title = title.into();
@@ -301,7 +287,7 @@ pub fn notice(
                 })
                 .child(title),
         )
-        .children(dismiss);
+        .children(trailing);
     let frame = Stack::new(style)
         .direction(Direction::Column)
         .id(id)

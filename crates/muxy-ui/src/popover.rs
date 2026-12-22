@@ -152,12 +152,16 @@ pub(crate) fn surface_color(theme: &Theme) -> gpui::Hsla {
     }
 }
 
+pub(crate) fn edge_color(theme: &Theme) -> gpui::Hsla {
+    theme.border_solid().blend(theme.fg_alpha(0.1))
+}
+
 pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
     v_flex()
         .occlude()
         .rounded(metrics.radius_lg())
         .border_1()
-        .border_color(theme.border_solid().blend(theme.fg_alpha(0.1)))
+        .border_color(edge_color(theme))
         .bg(surface_color(theme))
         .p(metrics.scaled(PADDING))
         .gap(metrics.scaled(ROW_GAP))

@@ -988,3 +988,139 @@ fn one_activation_of_send_delivers_the_draft_once(cx: &mut TestAppContext) {
         });
     }
 }
+
+fn attach_file_and_preview(
+    view: &Entity<AppModel>,
+    preview: Option<&str>,
+    cx: &mut VisualTestContext,
+) -> Entity<crate::views::composer::Composer> {
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    composer.update(cx, |_, cx| {
+        cx.emit(crate::views::composer::ComposerEvent::Files(vec![
+            std::env::temp_dir().join("example.rs"),
+        ]));
+    });
+    cx.run_until_parked();
+    if let Some(preview) = preview {
+        view.update(cx, |model, cx| {
+            let key = model.composer_key();
+            let original = model.composer_text(cx);
+            let id = model.start_prompt_enhancement(&key, cx).0;
+            model.finish_prompt_enhancement(id, &key, &original, Ok(preview.into()), cx);
+        });
+    }
+    settle(cx);
+    composer
+}
+
+fn settle(cx: &mut VisualTestContext) {
+    for _ in 0..3 {
+        cx.run_until_parked();
+        cx.executor().advance_clock(Duration::from_millis(500));
+        redraw(cx);
+    }
+}
+
+fn shown(selector: &'static str, cx: &mut VisualTestContext) -> runtime::Bounds<runtime::Pixels> {
+    cx.debug_bounds(selector)
+        .unwrap_or_else(|| panic!("{selector} is not shown"))
+}
+
+#[muxy_ui::test]
+fn the_smallest_composer_panel_keeps_text_files_and_actions_apart(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::ComposerPosition;
+    use muxy_ui::runtime::Focusable;
+
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix the login bug");
+    let composer = attach_file_and_preview(&view, None, cx);
+    let input = composer.read_with(cx, |composer, _| composer.input.clone());
+    cx.simulate_keystrokes("shift-left shift-left");
+    let selected = input.read_with(cx, |input, _| input.selected_range());
+    assert!(!selected.is_empty());
+    composer.update(cx, |composer, cx| {
+        composer.settings.position = ComposerPosition::Bottom;
+        composer.settings.height = 120.0;
+        cx.notify();
+    });
+    settle(cx);
+
+    for preview in [None, Some("Fix the login bug. ".repeat(80))] {
+        if let Some(preview) = &preview {
+            attach_file_and_preview(&view, Some(preview), cx);
+            let [editor, accept, file] = [
+                "composer-editor",
+                "composer-enhance-replace",
+                "composer-remove-file-0",
+            ]
+            .map(|selector| shown(selector, cx));
+            assert!(editor.bottom() <= accept.top(), "{editor:?} {accept:?}");
+            assert!(accept.bottom() <= file.top(), "{accept:?} {file:?}");
+        }
+        let [editor, file, action] = [
+            "composer-editor",
+            "composer-remove-file-0",
+            "composer-attach",
+        ]
+        .map(|selector| shown(selector, cx));
+        let window = cx.update(|window, _| window.viewport_size());
+        assert!(editor.bottom() <= file.top(), "{editor:?} {file:?}");
+        assert!(file.bottom() <= action.top(), "{file:?} {action:?}");
+        assert!(action.bottom() <= window.height, "{action:?}");
+    }
+
+    cx.update(|window, cx| {
+        assert!(composer.focus_handle(cx).is_focused(window));
+        assert_eq!(input.read(cx).selected_range(), selected);
+        assert_eq!(input.read(cx).text(), "fix the login bug");
+        assert_eq!(
+            composer.read(cx).settings.height.to_bits(),
+            120f32.to_bits()
+        );
+    });
+}
+
+#[muxy_ui::test]
+fn a_preview_grows_the_floating_composer_without_changing_its_saved_size(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::ComposerPresentation;
+
+    let (view, cx, _requests) = attached_composer(cx);
+    cx.simulate_input("fix the login bug");
+    let composer = view.read_with(cx, |model, _| {
+        model.composer.view.clone().expect("composer")
+    });
+    composer.update(cx, |composer, cx| {
+        composer.settings.presentation = ComposerPresentation::Floating;
+        cx.notify();
+    });
+    settle(cx);
+    let saved = composer.read_with(cx, |composer, _| composer.settings.floating_height);
+    let before = shown("floating-composer-card", cx);
+
+    attach_file_and_preview(&view, Some(&"Fix the login bug. ".repeat(80)), cx);
+    let window = cx.update(|window, _| window.viewport_size());
+    let grown = shown("floating-composer-card", cx);
+    let accept = shown("composer-enhance-replace", cx);
+    assert!(grown.size.height > before.size.height, "{grown:?}");
+    assert!(grown.size.height < window.height, "{grown:?}");
+    assert!(accept.bottom() < grown.bottom(), "{accept:?} {grown:?}");
+
+    let edge = runtime::point(grown.center().x, grown.bottom() - px(2.0));
+    let end = edge + runtime::point(px(0.0), px(20.0));
+    cx.simulate_mouse_down(edge, runtime::MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(end, Some(runtime::MouseButton::Left), Modifiers::none());
+    cx.simulate_mouse_up(end, runtime::MouseButton::Left, Modifiers::none());
+    settle(cx);
+    let resized = composer.read_with(cx, |composer, _| composer.settings.floating_height);
+    assert!(resized > saved && resized < saved + 41.0, "{resized}");
+
+    press("composer-enhance-discard", cx);
+    settle(cx);
+    let after = shown("floating-composer-card", cx);
+    assert!(
+        (f32::from(after.size.height) - resized).abs() < 1.0,
+        "{after:?} {resized}"
+    );
+}

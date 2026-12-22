@@ -1,7 +1,10 @@
 mod list;
 
+use crate::theme::Theme;
 use crate::{Drawing, Identified, ScrollState, Stack, Style};
-use gpui::{App, Bounds, ElementId, MouseButton, Pixels, Window, point, px, size};
+use gpui::{
+    App, Bounds, ElementId, Hsla, MouseButton, PaintQuad, Pixels, Window, fill, point, px, size,
+};
 
 pub use list::ListScrollbar;
 
@@ -11,6 +14,35 @@ pub const REVEAL_DURATION: Duration = Duration::from_millis(1_250);
 pub const TRACK_INSET: f32 = 8.0;
 pub const WIDTH: f32 = 7.0;
 pub const MINIMUM_THUMB_LENGTH: f64 = 24.0;
+const THUMB_WIDTH: f32 = 4.0;
+const DRAGGED_THUMB_WIDTH: f32 = 5.0;
+
+pub(crate) fn thumb_width(dragged: bool) -> Pixels {
+    px(if dragged {
+        DRAGGED_THUMB_WIDTH
+    } else {
+        THUMB_WIDTH
+    })
+}
+
+pub(crate) fn thumb_color(theme: &Theme, dragged: bool) -> Hsla {
+    theme.fg_alpha(if dragged { 0.7 } else { 0.5 })
+}
+
+pub(crate) fn thumb_quad(
+    slot: Bounds<Pixels>,
+    scale: f32,
+    dragged: bool,
+    color: Hsla,
+) -> PaintQuad {
+    let width = thumb_width(dragged) * scale;
+    let left = slot.center().x - width / 2.0;
+    fill(
+        Bounds::new(point(left, slot.top()), size(width, slot.size.height)),
+        color,
+    )
+    .corner_radii(width / 2.0)
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ThumbGeometry {
@@ -105,7 +137,8 @@ impl Scrollbar {
     pub fn new(style: &Style, id: impl Into<ElementId>, state: &ScrollState) -> Self {
         let handle = state.clone();
         let width = style.metrics.scaled(WIDTH);
-        let color = style.theme.fg_dim.opacity(0.5);
+        let color = thumb_color(&style.theme, false);
+        let scale = style.metrics.multiplier();
         let bounds = std::rc::Rc::new(std::cell::Cell::new(Bounds::default()));
         let painted = bounds.clone();
         let track = Stack::block(style).id(id).width(width).child(
@@ -114,14 +147,13 @@ impl Scrollbar {
                 let Some((origin, length)) = thumb(&handle, bounds.size.height) else {
                     return;
                 };
-                drawing.rect(
-                    Bounds::new(
-                        point(bounds.left(), bounds.top() + px(origin)),
-                        size(bounds.size.width, px(length)),
-                    ),
-                    width / 2.0,
-                    color,
+                let slot = Bounds::new(
+                    point(bounds.left(), bounds.top() + px(origin)),
+                    size(bounds.size.width, px(length)),
                 );
+                drawing
+                    .window
+                    .paint_quad(thumb_quad(slot, scale, false, color));
             })
             .fill(),
         );
