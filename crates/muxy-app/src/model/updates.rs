@@ -595,7 +595,7 @@ impl AppModel {
             self.quitting = Quitting::Idle;
             return;
         };
-        if !self.save(cx)
+        if !self.save_now(cx)
             || !self.send(
                 ServerId::local(),
                 Work::PrepareUpdate {

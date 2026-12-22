@@ -303,6 +303,7 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
+        model.finish_saves(cx);
         let work: Vec<_> = drain_work(&requests);
         for (id, pane) in [(first, first_pane), (second, second_pane)] {
             let expected = &model.state.project(id).expect("project").directory;
@@ -313,6 +314,7 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
         model.receive((ServerId::local(), 1, Update::Attached { pane: first_pane, session, attachment: attachment(), created: true }), cx);
         assert!(model.state.project(first).is_none());
         assert_eq!(model.state.pending_discards(ServerId::local()), [session]);
+        model.finish_saves(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::Discard(id, _) if id == session)));
         assert_eq!(model.state.project(second).expect("second").tabs.len(), 1);
         assert!(model.grids.is_empty());

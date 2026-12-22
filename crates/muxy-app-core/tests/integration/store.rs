@@ -277,13 +277,15 @@ fn older_files_keep_everything_and_move_server_state_to_the_local_entry() -> Tes
                 project.as_object_mut().ok_or("project")?.remove("home");
             }
             #[cfg(windows)]
-            if let Some(bytes) = project["directory"].as_array() {
-                let bytes: Vec<u8> = bytes
-                    .iter()
-                    .map(|byte| byte.as_u64().and_then(|byte| u8::try_from(byte).ok()))
-                    .collect::<Option<_>>()
-                    .ok_or("directory bytes")?;
+            if project["directory"].is_array() {
+                let bytes: Vec<u8> = serde_json::from_value(project["directory"].take())?;
                 project["directory"] = json!(String::from_utf8(bytes)?);
+            }
+            if project["logo"].is_array() {
+                let logo: Vec<u8> = serde_json::from_value(project["logo"].take())?;
+                let file = logo_files(&fixture)?.remove(0);
+                assert_eq!(fs::read(&file)?, logo);
+                project["logo_hash"] = json!(file.file_stem().and_then(std::ffi::OsStr::to_str));
             }
         }
         for key in [
@@ -329,5 +331,191 @@ fn recent_paths_are_kept_per_server_most_recent_first_and_survive_a_restart() ->
 
     store::save(fixture.path(), &state)?;
     assert_eq!(store::load(fixture.path())?.recent_paths(local).len(), 100);
+    Ok(())
+}
+
+fn logo(seed: u8) -> std::sync::Arc<[u8]> {
+    let mut bytes =
+        include_bytes!("../../../muxy-protocol/tests/fixtures/project-logo.png").to_vec();
+    bytes.push(seed);
+    bytes.into()
+}
+
+fn page(
+    server: u128,
+    projects: Vec<muxy_protocol::ProjectDescriptor>,
+) -> muxy_protocol::CatalogPage {
+    muxy_protocol::CatalogPage {
+        server: muxy_protocol::ServerIdentity::from_u128(server),
+        home_directory: std::env::temp_dir().into(),
+        revision: 1,
+        projects,
+        next: None,
+    }
+}
+
+fn accept_intents(state: &mut AppState) -> TestResult {
+    while let Some(intent) = state.project_intents(ServerId::local()).first() {
+        let operation = intent.operation;
+        state.complete_project_intent(ServerId::local(), operation, true)?;
+    }
+    Ok(())
+}
+
+fn with_logo(seed: u8) -> Result<(AppState, ProjectId), Box<dyn Error>> {
+    let (mut state, project) = crate::state_with_project()?;
+    state.set_project_logo(project, Some(logo(seed)))?;
+    accept_intents(&mut state)?;
+    Ok((state, project))
+}
+
+fn logo_files(fixture: &Fixture) -> Result<Vec<PathBuf>, Box<dyn Error>> {
+    let mut files = fs::read_dir(fixture.0.join("project-logos"))?
+        .map(|entry| entry.map(|entry| entry.path()))
+        .collect::<Result<Vec<_>, _>>()?;
+    files.sort();
+    Ok(files)
+}
+
+fn without_logos(value: &Value) -> Value {
+    let mut value = value.clone();
+    for list in ["/projects", "/removed_projects", "/set_aside/projects"] {
+        for project in value
+            .pointer_mut(list)
+            .and_then(Value::as_array_mut)
+            .into_iter()
+            .flatten()
+        {
+            project["logo"] = Value::Null;
+            if let Some(project) = project.as_object_mut() {
+                project.remove("logo_hash");
+            }
+        }
+    }
+    value
+}
+
+#[test]
+fn inline_logos_of_every_project_move_to_files_on_the_next_save() -> TestResult {
+    let fixture = Fixture::new()?;
+    let (mut state, project) = with_logo(1)?;
+    let local = state.project(project).ok_or("project")?.descriptor();
+    state.apply_local_catalog(&page(1, vec![local.clone()]), false)?;
+    let removed_folder = tempfile::tempdir()?;
+    let fresh = ProjectId::new();
+    let replacement = muxy_protocol::ProjectDescriptor {
+        id: fresh,
+        logo: Some(logo(2)),
+        directory: removed_folder.path().into(),
+        ..local
+    };
+    state.apply_local_catalog(&page(2, vec![replacement]), true)?;
+    state.remove_project(fresh)?;
+    accept_intents(&mut state)?;
+    let inline = serde_json::to_value(&state)?;
+    for logo in ["/set_aside/projects/0/logo", "/removed_projects/0/logo"] {
+        assert!(inline.pointer(logo).is_some_and(Value::is_array), "{logo}");
+    }
+    fixture.write(&inline)?;
+
+    let migrated = store::load(fixture.path())?;
+    assert_eq!(migrated, state);
+    store::save(fixture.path(), &migrated)?;
+    assert_eq!(logo_files(&fixture)?.len(), 2);
+    let saved: Value = serde_json::from_slice(&fs::read(fixture.path())?)?;
+    assert_eq!(store::load(fixture.path())?, state);
+
+    let older: AppState = serde_json::from_value(without_logos(&saved))?;
+    assert_eq!(
+        serde_json::to_value(&older)?,
+        without_logos(&inline),
+        "an older version keeps everything but the pictures"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_missing_or_damaged_logo_file_heals_from_an_unchanged_catalog() -> TestResult {
+    for damage in [None, Some(b"damaged".as_slice())] {
+        let fixture = Fixture::new()?;
+        let (mut state, project) = with_logo(3)?;
+        let catalog = page(
+            1,
+            vec![state.project(project).ok_or("project")?.descriptor()],
+        );
+        state.apply_catalog(ServerId::local(), &catalog)?;
+        store::save(fixture.path(), &state)?;
+        let file = logo_files(&fixture)?.remove(0);
+        match damage {
+            Some(bytes) => fs::write(&file, bytes)?,
+            None => fs::remove_file(&file)?,
+        }
+
+        let mut loaded = store::load(fixture.path())?;
+        assert_eq!(loaded.project(project).ok_or("lost project")?.logo, None);
+        assert_eq!(loaded.project_intents(ServerId::local()), []);
+        store::save(fixture.path(), &loaded)?;
+        loaded = store::load(fixture.path())?;
+        let restored = loaded.configuration_backup().restore_configuration(&state);
+        assert_eq!(
+            restored
+                .map_err(|error| error.to_string())?
+                .project_intents(ServerId::local()),
+            [],
+            "a missing picture is not a cleared one"
+        );
+
+        loaded.apply_catalog(ServerId::local(), &catalog)?;
+        store::save(fixture.path(), &loaded)?;
+        assert_eq!(store::load(fixture.path())?, state);
+        assert_eq!(fs::read(file)?, logo(3).as_ref());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_logo_file_outlives_every_saved_state_that_uses_it() -> TestResult {
+    let fixture = Fixture::new()?;
+    let (mut state, project) = with_logo(4)?;
+    store::save(fixture.path(), &state)?;
+    let old = logo_files(&fixture)?;
+    let written = muxy_core::files::FileId::of_path(&old[0])?;
+    let saved = state.clone();
+
+    state.set_project_logo(project, Some(logo(5)))?;
+    accept_intents(&mut state)?;
+    fs::create_dir(fixture.temporary())?;
+    assert!(store::save(fixture.path(), &state).is_err());
+    assert_eq!(store::load(fixture.path())?, saved);
+    assert_eq!(
+        logo_files(&fixture)?.len(),
+        2,
+        "the new logo is stored before a state names it"
+    );
+    assert_eq!(muxy_core::files::FileId::of_path(&old[0])?, written);
+
+    fs::remove_dir(fixture.temporary())?;
+    store::save(fixture.path(), &state)?;
+    assert_eq!(store::load(fixture.path())?, state);
+    let current = logo_files(&fixture)?;
+    assert_eq!(current.len(), 1);
+    assert_ne!(current, old);
+    let written = muxy_core::files::FileId::of_path(&current[0])?;
+    state.open_terminal_tab(project)?;
+    store::save(fixture.path(), &state)?;
+    assert_eq!(muxy_core::files::FileId::of_path(&current[0])?, written);
+    Ok(())
+}
+
+#[test]
+fn an_older_state_never_replaces_a_newer_one() -> TestResult {
+    let fixture = Fixture::new()?;
+    let older = populated()?;
+    let mut newer = older.clone();
+    newer.open_terminal_tab(newer.projects()[0].id)?;
+    let writer = store::Writer::default();
+    assert!(writer.write(&fixture.path(), 2, &newer)?);
+    assert!(!writer.write(&fixture.path(), 1, &older)?);
+    assert_eq!(store::load(fixture.path())?, newer);
     Ok(())
 }

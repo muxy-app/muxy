@@ -110,6 +110,7 @@ fn quick_terminal_uses_home_without_changing_workspace_and_reattaches_after_hide
         model.quick.visible = true;
         model.sync_visible(cx);
         model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
+        model.finish_saves(cx);
         let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: None, directory, .. } if *pane == quick && *directory == home_project(&model.state).directory)));
         assert_eq!(model.state.window(), &window);
@@ -148,7 +149,7 @@ fn quick_terminal_disable_queues_cleanup_offline_and_preserves_preferences(
         settings.width = 900;
         model.apply_quick_settings(settings, cx).expect("disable");
         assert!(model.state.quick_terminal().is_none());
-        let restored = store::load(&model.path).expect("state");
+        let restored = saved_state(model, cx);
         assert!(
             restored
                 .pending_discards(ServerId::local())
@@ -479,6 +480,7 @@ fn quick_terminal_session_starts_and_attaches_with_its_theme(cx: &mut TestAppCon
         model.quick.visible = true;
         model.sync_visible(cx);
         model.start_attach(quick, Size { cols: 100, rows: 30 }, cx);
+        model.finish_saves(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(
             work,
             Work::Attach { pane, session: None, colors: Some(sent), .. } if pane == quick && sent == colors
@@ -658,6 +660,7 @@ fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
             },
             cx,
         );
+        model.finish_saves(cx);
         let home_dir = muxy_core::paths::home_dir().expect("home directory");
         assert!(requests.try_iter().any(|(_, work)| matches!(
             work,

@@ -171,6 +171,7 @@ fn legacy_project(
         created_at: None,
         icon: None,
         logo: None,
+        logo_hash: None,
         color: value["iconColor"]
             .as_str()
             .and_then(legacy_color)
@@ -364,6 +365,7 @@ fn legacy_worktree(id: ProjectId, value: &Value, parent: &Project) -> Result<Pro
         created_at: None,
         icon: None,
         logo: None,
+        logo_hash: None,
         color: parent.color.clone(),
         server_id: ServerId::local(),
         kind: Some(crate::ProjectKind::Worktree),

@@ -364,6 +364,24 @@ impl AppState {
         self.quick_terminal.take()?.session()
     }
 
+    pub(crate) fn logos_mut(
+        &mut self,
+    ) -> impl Iterator<Item = (&mut Option<std::sync::Arc<[u8]>>, &mut Option<String>)> {
+        self.projects
+            .iter_mut()
+            .chain(
+                self.set_aside
+                    .iter_mut()
+                    .flat_map(SetAsideView::projects_mut),
+            )
+            .map(|project| (&mut project.logo, &mut project.logo_hash))
+            .chain(
+                self.removed_projects
+                    .iter_mut()
+                    .map(|project| (&mut project.logo, &mut project.logo_hash)),
+            )
+    }
+
     pub fn version(&self) -> u32 {
         self.version
     }
@@ -527,7 +545,9 @@ impl AppState {
     ) -> Result<(), AppError> {
         self.project_mut(id)?.require_available()?;
         self.patch_project(id, muxy_protocol::ProjectPatch::Logo(logo.clone()))?;
-        self.project_mut(id)?.logo = logo;
+        let project = self.project_mut(id)?;
+        project.logo = logo;
+        project.logo_hash = None;
         Ok(())
     }
 

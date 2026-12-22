@@ -344,6 +344,7 @@ fn split_directory_inherits_only_when_configured_and_falls_back_to_project(
             attach(model, original, data, cx);
             let _ = requests.try_iter().collect::<Vec<_>>();
             model.split_pane(Direction::Right, cx);
+            model.finish_saves(cx);
             let new = model.active_pane().expect("split");
             let directory = requests
                 .try_iter()

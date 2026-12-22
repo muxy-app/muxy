@@ -519,15 +519,14 @@ impl AppModel {
     pub(crate) fn close_quick_terminal(&mut self, cx: &mut Context<Self>) {
         self.hide_quick_terminal(true, cx);
         self.state.close_quick_terminal();
-        if self.save(cx) {
-            self.discard_pending(ServerId::local(), cx);
-        }
+        self.save(cx);
+        self.discard_pending(ServerId::local(), cx);
     }
 
     pub(crate) fn close_ended_quick_terminal(&mut self, cx: &mut Context<Self>) {
         self.hide_quick_terminal(true, cx);
         self.state.close_ended_quick_terminal();
-        if self.save(cx) {
+        if self.save_now(cx) {
             self.sync_references(cx);
         }
     }

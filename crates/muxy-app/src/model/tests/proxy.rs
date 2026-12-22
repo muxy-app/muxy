@@ -82,6 +82,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
 
         model.restart_terminal(second, true, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
 
         let tab = &first_project(&model.state).tabs[0];
         let restarted = tab.panes[1].id;
@@ -106,6 +107,7 @@ fn applying_and_removing_the_proxy_restarts_the_terminal_in_its_place(cx: &mut T
         attach_new(model, restarted, 102, cx);
         model.restart_terminal(restarted, false, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
         let tab = &first_project(&model.state).tabs[0];
         assert!(!tab.panes[1].proxy);
         assert!(!tab.uses_proxy());
@@ -126,6 +128,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
         model.new_tab(cx);
         let pane = first_project(&model.state).tabs[0].panes[0].id;
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         assert!(first_project(&model.state).tabs[0].uses_proxy());
         let created = new_terminals(&requests);
         assert_eq!(created.len(), 1);
@@ -136,6 +139,7 @@ fn a_whole_app_proxy_reaches_new_terminals_and_their_splits(cx: &mut TestAppCont
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
         attach_new(model, pane, 100, cx);
         model.split_pane(Direction::Right, cx);
+        model.finish_saves(cx);
         let split = new_terminals(&requests);
         assert_eq!(split.len(), 1);
         assert_eq!(split[0].1["http_proxy"], "http://127.0.0.1:8080");
@@ -153,6 +157,7 @@ fn servers_that_cannot_take_an_environment_get_no_proxy(cx: &mut TestAppContext)
         model.new_tab(cx);
         let pane = first_project(&model.state).tabs[0].panes[0].id;
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         assert!(!first_project(&model.state).tabs[0].uses_proxy());
         let created = new_terminals(&requests);
         assert_eq!(created.len(), 1);
@@ -211,6 +216,7 @@ fn a_pinned_tab_with_one_terminal_can_restart_with_the_proxy(cx: &mut TestAppCon
         let _ = requests.try_iter().count();
         model.restart_terminal(pane, true, cx);
         acknowledge_close(model, cx);
+        model.finish_saves(cx);
         let tab = &first_project(&model.state).tabs[0];
         assert!(tab.pinned);
         assert_ne!(tab.panes[0].id, pane);
@@ -272,6 +278,7 @@ fn a_split_made_while_disconnected_keeps_its_folder_and_proxy_after_a_restart(
         model.set_proxy(Some(proxy(false)), cx).expect("saved");
         let _ = requests.try_iter().count();
         model.start_attach(new, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         let (directory, environment) = new_terminal(&requests, new);
         assert_eq!(directory, PathBuf::from(TMP));
         assert_eq!(environment["http_proxy"], "http://127.0.0.1:8080");
@@ -312,6 +319,7 @@ fn remove_proxy_outlasts_a_restart_while_the_whole_app_proxy_is_on(cx: &mut Test
         model.set_proxy(Some(proxy(true)), cx).expect("saved");
         let _ = requests.try_iter().count();
         model.start_attach(restarted, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         let (_, environment) = new_terminal(&requests, restarted);
         assert!(environment.is_empty());
         assert!(!model.pane_uses_proxy(restarted));

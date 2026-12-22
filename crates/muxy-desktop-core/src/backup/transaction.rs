@@ -93,7 +93,7 @@ fn restore(profile: &Path, pending: &Path) -> Result<()> {
         .copied()
         .filter(|root| restore == Restore::Complete || staging.path().join(root).exists())
         .collect();
-    let original = archive::collect(profile, &roots)?;
+    let original = collect_original(profile, &roots)?;
     let backups = profile.join("Backups");
     fs::create_dir_all(&backups)?;
     let recovery = tempfile::Builder::new()
@@ -159,6 +159,16 @@ fn restore(profile: &Path, pending: &Path) -> Result<()> {
     fs::remove_file(pending)?;
     fs::remove_file(&marker)?;
     Ok(())
+}
+
+fn collect_original(profile: &Path, roots: &[&str]) -> Result<super::Files> {
+    let mut original = archive::collect(profile, roots)?;
+    if let Some(bytes) = original.get_mut("desktop-state.json")
+        && let Ok(state) = muxy_app_core::store::load(profile.join("desktop-state.json"))
+    {
+        *bytes = serde_json::to_vec(&state)?;
+    }
+    Ok(original)
 }
 
 fn recover(profile: &Path) -> Result<()> {
