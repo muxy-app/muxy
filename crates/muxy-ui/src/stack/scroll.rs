@@ -1,8 +1,9 @@
-use super::{Identified, Options, Scroll, Stack};
+use super::{Identified, Options, Scroll, ScrollRegion, Stack};
 use crate::Style;
+use crate::theme::Theme;
 use gpui::{
-    Bounds, ElementId, InteractiveElement, IntoElement, Pixels, Point, ScrollHandle,
-    StatefulInteractiveElement, Styled, div,
+    Bounds, ElementId, InteractiveElement, IntoElement, PaintQuad, Pixels, Point, ScrollHandle,
+    StatefulInteractiveElement, Styled, div, point, px,
 };
 use std::cell::Cell;
 use std::fmt;
@@ -71,6 +72,10 @@ impl ScrollState {
 
     pub fn bounds(&self) -> Bounds<Pixels> {
         self.0.handle.bounds()
+    }
+
+    fn handle(&self) -> ScrollHandle {
+        self.0.handle.clone()
     }
 
     pub fn offset(&self) -> Point<Pixels> {
@@ -152,7 +157,13 @@ impl Scroll {
             options: Options::default(),
             axis: ScrollAxis::Vertical,
             state,
+            indicator: false,
         }
+    }
+
+    pub fn indicator(mut self) -> Self {
+        self.indicator = true;
+        self
     }
 
     pub fn block(mut self) -> Self {
@@ -178,13 +189,113 @@ impl IntoElement for Scroll {
             ScrollAxis::Horizontal => self.element.overflow_x_scroll(),
             ScrollAxis::Both => self.element.overflow_scroll(),
         };
-        if let Some(state) = self.state {
+        if let Some(state) = &self.state {
             element = element.track_scroll(state.track(self.axis));
         }
+        let mut options = self.options;
+        options.scroll_region = Some(ScrollRegion {
+            axis: self.axis,
+            handle: self.state.as_ref().map(ScrollState::handle),
+            indicator: self.indicator,
+        });
         Stack {
             style: self.style,
             element,
-            options: self.options,
+            options,
         }
     }
+}
+
+fn shift(
+    offset: Pixels,
+    max: Pixels,
+    start: Pixels,
+    end: Pixels,
+    low: Pixels,
+    high: Pixels,
+) -> Pixels {
+    let delta = if start < low || end - start > high - low {
+        low - start
+    } else if end > high {
+        high - end
+    } else {
+        Pixels::ZERO
+    };
+    (offset + delta).clamp(-max.max(Pixels::ZERO), Pixels::ZERO)
+}
+
+pub(super) fn reveal(
+    handle: &ScrollHandle,
+    axis: ScrollAxis,
+    viewport: Bounds<Pixels>,
+    target: Bounds<Pixels>,
+) -> Bounds<Pixels> {
+    let offset = handle.offset();
+    let max = handle.max_offset();
+    let mut next = offset;
+    if axis != ScrollAxis::Horizontal {
+        next.y = shift(
+            offset.y,
+            max.y,
+            target.top(),
+            target.bottom(),
+            viewport.top(),
+            viewport.bottom(),
+        );
+    }
+    if axis != ScrollAxis::Vertical {
+        next.x = shift(
+            offset.x,
+            max.x,
+            target.left(),
+            target.right(),
+            viewport.left(),
+            viewport.right(),
+        );
+    }
+    if next == offset {
+        return target;
+    }
+    handle.set_offset(next);
+    Bounds::new(target.origin + (next - offset), target.size)
+}
+
+pub(super) fn indicator(
+    handle: &ScrollHandle,
+    bounds: Bounds<Pixels>,
+    theme: &Theme,
+) -> Option<PaintQuad> {
+    let max = handle.max_offset().y;
+    if max <= Pixels::ZERO {
+        return None;
+    }
+    let inset = px(crate::scrollbar::TRACK_INSET / 2.0);
+    let visible = f64::from(f32::from(bounds.size.height));
+    let track = (bounds.size.height - inset * 2.0).max(Pixels::ZERO);
+    let thumb = crate::scrollbar::ThumbGeometry::from_lengths(
+        visible + f64::from(f32::from(max)),
+        visible,
+        f64::from(f32::from(-handle.offset().y)),
+        f64::from(f32::from(track)),
+        crate::scrollbar::MINIMUM_THUMB_LENGTH,
+    )?;
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "Thumb geometry stays within the scroll region's pixel bounds"
+    )]
+    let (origin, length) = (px(thumb.origin as f32), px(thumb.length as f32));
+    let width = px(crate::scrollbar::WIDTH);
+    let slot = Bounds::new(
+        point(
+            bounds.right() - width - inset / 2.0,
+            bounds.top() + inset + origin,
+        ),
+        gpui::size(width, length),
+    );
+    Some(crate::scrollbar::thumb_quad(
+        slot,
+        1.0,
+        false,
+        crate::scrollbar::thumb_color(theme, false),
+    ))
 }

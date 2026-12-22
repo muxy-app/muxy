@@ -508,6 +508,8 @@ pub struct TextInput {
     accessible_label: Option<&'static str>,
     accessible_name: Option<SharedString>,
     accessibility_id: Option<SharedString>,
+    edited: bool,
+    revealed: bool,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -552,6 +554,8 @@ impl TextInput {
             accessible_label: None,
             accessible_name: None,
             accessibility_id: None,
+            edited: false,
+            revealed: false,
         }
     }
 
@@ -641,6 +645,15 @@ impl TextInput {
 
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    pub fn edited(&self) -> bool {
+        self.edited
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.edited = true;
+        cx.emit(InputEvent::Changed);
     }
 
     pub fn selected_range(&self) -> Range<usize> {
@@ -1298,7 +1311,7 @@ impl TextInput {
         self.marked_range = None;
         self.goal_x = None;
         self.follow_caret = true;
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
     }
 
@@ -1410,7 +1423,7 @@ impl TextInput {
                 coalescing,
             );
         }
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
     }
 
@@ -1525,7 +1538,7 @@ impl EntityInputHandler for TextInput {
         );
         self.selection_reversed = false;
         self.follow_caret = true;
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
         window.invalidate_character_coordinates();
     }
@@ -1629,7 +1642,7 @@ impl Render for TextInput {
                         let value = value.to_string();
                         let _ = input.update(cx, |input, cx| {
                             input.set_text(value, cx);
-                            cx.emit(InputEvent::Changed);
+                            input.changed(cx);
                         });
                     }
                 }
@@ -1763,6 +1776,13 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        let focused = self.input.read(cx).focus_handle.is_focused(window);
+        if self.input.read(cx).revealed != focused {
+            self.input.update(cx, |input, _| input.revealed = focused);
+            if focused {
+                window.request_autoscroll(bounds);
+            }
+        }
         let input = self.input.read(cx);
         let input_style = input.style;
         let multiline = input.multiline;

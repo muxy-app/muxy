@@ -1412,15 +1412,38 @@ impl RenderOnce for TextField {
                 })
             })
             .child(crate::text_input::growing_input(&input))
+            .when(!matches!(kind, FieldKind::Area(_)), |field| {
+                field.child(reveal_frame(style.space(Space::S2)))
+            })
     }
+}
+
+fn reveal_frame(margin: Pixels) -> impl IntoElement {
+    gpui::canvas(
+        move |frame, window, _| {
+            if let Some(target) = window.take_autoscroll() {
+                window.request_autoscroll(if frame.intersects(&target) {
+                    frame.dilate(margin).union(&target)
+                } else {
+                    target
+                });
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::shortcuts;
+    use crate::text_input::InputStyle;
     use crate::theme::{ColorScheme, Metrics, Theme};
-    use gpui::{Context, Render, TestAppContext};
+    use gpui::{AppContext as _, Context, Render, TestAppContext};
     use std::cell::RefCell;
 
     struct Buttons {
@@ -1457,6 +1480,62 @@ mod tests {
                 }))
                 .child(outlined)
         }
+    }
+
+    struct LongForm {
+        style: Style,
+        input: Entity<TextInput>,
+    }
+
+    impl Render for LongForm {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            crate::Scroll::new(&self.style, "form")
+                .width(px(200.0))
+                .height(px(80.0))
+                .test_selector(|| "form".into())
+                .child(Stack::new(&self.style).height(px(300.0)).shrink(0.0))
+                .child(TextField::new(&self.style, "below", &self.input))
+        }
+    }
+
+    fn reveals_whole_frame(focused_when_shown: bool, cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|window, cx| {
+            let theme = Theme::from_scheme(&ColorScheme::default());
+            let metrics = Metrics::new(1.0);
+            let input = cx.new(|cx| TextInput::new(InputStyle::field(&theme, &metrics), cx));
+            if focused_when_shown {
+                window.focus(&input.focus_handle(cx), cx);
+            }
+            LongForm {
+                style: Style::new(Rc::new(theme), metrics),
+                input,
+            }
+        });
+        cx.run_until_parked();
+        if !focused_when_shown {
+            let focus = view.read_with(cx, |form, cx| form.input.focus_handle(cx));
+            cx.update(|window, cx| window.focus(&focus, cx));
+        }
+        for _ in 0..2 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let region = cx.debug_bounds("form").expect("form");
+        let field = cx.debug_bounds("settings-field-below").expect("field");
+        assert!(
+            field.top() >= region.top() && field.bottom() <= region.bottom(),
+            "{field:?} is not inside {region:?}"
+        );
+    }
+
+    #[gpui::test]
+    fn focusing_a_field_below_the_fold_reveals_its_whole_frame(cx: &mut TestAppContext) {
+        reveals_whole_frame(false, cx);
+    }
+
+    #[gpui::test]
+    fn a_field_focused_when_shown_below_the_fold_reveals_its_whole_frame(cx: &mut TestAppContext) {
+        reveals_whole_frame(true, cx);
     }
 
     fn press_each_from_the_keyboard(enabled: bool, cx: &mut TestAppContext) -> Vec<ButtonKind> {

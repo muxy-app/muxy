@@ -1,6 +1,6 @@
 use muxy_ui::runtime::{AnyElement, Context, IntoElement, Pixels, Window, px};
 use muxy_ui::webview::Cover;
-use muxy_ui::{BorderWidth, Direction, EdgeEvent, Length, Measure, Paint, Radius, Sides, Stack};
+use muxy_ui::{BorderWidth, Direction, EdgeEvent, Length, Measure, Radius, Sides, Stack};
 
 use crate::model::AppModel;
 
@@ -90,8 +90,8 @@ fn card(model: &AppModel, margin: Pixels, width: Pixels, window: &Window) -> Opt
         .clip(true)
         .radius(Radius::px(f32::from(radius)))
         .border_width(Sides::ALL, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
-        .background(Paint::Raised)
+        .border_paint(muxy_ui::popover::edge_color(theme))
+        .background(muxy_ui::popover::surface_color(theme))
         .shadow(muxy_ui::Elevation::Modal)
         .child(model.cached_sidebar());
     Some(

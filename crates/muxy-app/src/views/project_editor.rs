@@ -219,6 +219,10 @@ impl OverlayView for Editor {
     fn marks_bounds(&self, _: &AppModel) -> bool {
         true
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(&[&self.input], cx)
+    }
 }
 
 fn title(target: Target) -> &'static str {
@@ -254,6 +258,7 @@ fn render(
         .role(runtime::Role::Dialog)
         .accessibility_id("project-editor")
         .label(heading.clone())
+        .contain_focus(&model.overlay_focus)
         .absolute()
         .left(origin.x)
         .top(origin.y)
@@ -263,7 +268,7 @@ fn render(
         )
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .when_some(mark, |card, mark| mark.cut(card, model))
-        .child(Popover::new(style).header().child(heading))
+        .child(Popover::new(style).title().child(heading))
         .child(
             Popover::new(style)
                 .body()

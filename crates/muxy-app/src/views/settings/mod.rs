@@ -159,6 +159,12 @@ pub(crate) struct Snapshot {
     pub(crate) browser_sources: Vec<(String, bool)>,
 }
 
+#[derive(Default)]
+struct RecorderFocus {
+    recording: Option<FocusHandle>,
+    restore: Option<FocusHandle>,
+}
+
 pub(crate) struct SettingsView {
     backup_busy: bool,
     backup_import: Option<crate::backup::PreparedImport>,
@@ -194,6 +200,7 @@ pub(crate) struct SettingsView {
     dirty: HashSet<&'static str>,
     pub(crate) errors: HashMap<String, String>,
     recording: Option<String>,
+    recorder_focus: RecorderFocus,
     command_editor: Option<muxy_app_core::settings::CustomCommand>,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
@@ -313,6 +320,7 @@ impl SettingsView {
             dirty: HashSet::new(),
             errors: HashMap::new(),
             recording: None,
+            recorder_focus: RecorderFocus::default(),
             command_editor: None,
             file_rule_editor: None,
             focus_initialized: false,
@@ -799,6 +807,9 @@ impl Render for SettingsView {
             self.render_count += 1;
         }
         self.initialize_focus(window, cx);
+        if let Some(focus) = self.recorder_focus.restore.take() {
+            focus.focus(window, cx);
+        }
         let view = cx.entity();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.clone();

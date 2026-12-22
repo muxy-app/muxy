@@ -119,6 +119,13 @@ impl OverlayView for Form {
     fn on_dismiss(&self, model: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
         end_git_interaction(model)
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        crate::views::form::typed(
+            &[&self.name, &self.branch, &self.template, &self.directory],
+            cx,
+        )
+    }
 }
 
 impl AppModel {

@@ -1,5 +1,5 @@
 use crate::l10n::tr;
-use crate::views::form::{modal, traversal};
+use crate::views::form::{body, frame, traversal};
 use muxy_ui::Stack;
 use muxy_ui::controls::{self, Choice};
 use muxy_ui::form::Form as FormLayout;
@@ -29,11 +29,7 @@ pub(crate) fn render(
     } else {
         tr!("New Branch")
     };
-    let mut view = traversal(
-        modal(model, window, "git-form-scroll", title).test_selector(|| "git-form".into()),
-        model,
-        cx,
-    );
+    let mut view = body(model, "git-form-scroll", title.clone());
     if form.worktree {
         view = view.child(FormLayout::new(style).labeled(
             &tr!("Name"),
@@ -103,9 +99,15 @@ pub(crate) fn render(
     } else {
         AppModel::dismiss_overlay
     };
-    view.child(
+    traversal(
+        frame(model, window, "git-form-scroll", title).test_selector(|| "git-form".into()),
+        model,
+        cx,
+    )
+    .child(view)
+    .child(
         muxy_ui::popover::Popover::new(style)
-            .modal_footer()
+            .pinned_footer()
             .child(
                 controls::Button::new(style, "settings-button-git-cancel", &tr!("Cancel"))
                     .kind(controls::ButtonKind::Ghost)

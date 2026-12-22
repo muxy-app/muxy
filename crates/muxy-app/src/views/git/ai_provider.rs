@@ -199,6 +199,12 @@ impl OverlayView for AiProviderMenu {
     fn on_dismiss(&self, model: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
         super::end_git_interaction(model)
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        self.prompt
+            .as_ref()
+            .is_some_and(|input| input.read(cx).edited())
+    }
 }
 
 #[allow(
@@ -282,16 +288,28 @@ fn render_provider_menu(
         .label(tr!("Create PR Prompt"))
         .test_selector(|| "ai-provider-menu".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
-        .track_focus(&model.overlay_focus)
+        .contain_focus(&model.overlay_focus)
         .max_height((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
+            if event.keystroke.key == "enter" && event.keystroke.modifiers.secondary(cx) {
+                cx.stop_propagation();
+                model.save_project_pr_prompt(false, cx);
+            }
+        }))
         .on_action(cx.listener(|model, _: &menu::DismissMenu, window, cx| {
-            model.cancel_project_pr_prompt(window, cx);
+            if !model
+                .overlay
+                .as_ref()
+                .is_some_and(|overlay| overlay.view().holds_typed_text(model, cx))
+            {
+                model.cancel_project_pr_prompt(window, cx);
+            }
         }))
         .on_action(cx.listener(|model, _: &menu::ConfirmHighlighted, _, cx| {
             model.save_project_pr_prompt(false, cx);
         }))
-        .width(m.scaled(380.0).min(window.viewport_size().width - px(16.0)))
+        .width(m.scaled(360.0).min(window.viewport_size().width - px(16.0)))
         .gap(Space::S4)
         .child(
             Popover::new(style)
@@ -301,7 +319,8 @@ fn render_provider_menu(
                 .gap(Space::S1)
                 .child(
                     Stack::block(style)
-                        .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))
+                        .text_style(TextStyle::EMPHASIS.weight(FontWeight::SEMIBOLD))
+                        .text_paint(Paint::Fg)
                         .child(tr!("Create PR Prompt")),
                 )
                 .child(
@@ -312,21 +331,25 @@ fn render_provider_menu(
                 ),
         )
         .child(
-            controls::text_area(
-                style,
-                "ai-project-pr-prompt",
-                input,
-                Some(style.metrics.scaled(166.0)),
-            )
-            .size(controls::ControlSize::Small),
-        )
-        .child(
-            Stack::block(style)
-                .text_style(TextStyle::CAPTION)
-                .text_paint(Paint::FgMuted)
-                .child(tr!(
-                    "This prompt overrides Settings → AI only for this project."
-                )),
+            Popover::new(style)
+                .body()
+                .child(
+                    controls::text_area(
+                        style,
+                        "ai-project-pr-prompt",
+                        input,
+                        Some(style.metrics.scaled(166.0)),
+                    )
+                    .size(controls::ControlSize::Small),
+                )
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::CAPTION)
+                        .text_paint(Paint::FgMuted)
+                        .child(tr!(
+                            "This prompt overrides Settings → AI only for this project."
+                        )),
+                ),
         )
         .child(
             Popover::new(style)

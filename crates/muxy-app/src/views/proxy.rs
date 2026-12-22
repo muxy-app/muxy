@@ -10,7 +10,7 @@ use muxy_ui::runtime::{
     SharedString, Subscription, Window, px,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::{Justify, Length, Paint, Space, Spacer, Stack, TextStyle, accessibility};
+use muxy_ui::{Length, Paint, Space, Spacer, Stack, TextStyle, accessibility};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
@@ -105,6 +105,19 @@ impl OverlayView for ProxyForm {
     fn marks_bounds(&self, model: &AppModel) -> bool {
         model.appearance.status_bar_visible
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(
+            &[
+                &self.host,
+                &self.port,
+                &self.username,
+                &self.password,
+                &self.bypass,
+            ],
+            cx,
+        )
+    }
 }
 
 fn render(
@@ -116,10 +129,11 @@ fn render(
     let m = model.metrics;
     let style = &model.style();
     let width = m
-        .scaled(380.0)
+        .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let surface = Popover::new(style)
-        .scroll("proxy-popover")
+        .surface()
+        .id("proxy-popover")
         .role(Role::Dialog)
         .accessibility_id("proxy-popover")
         .label(tr!("Proxy"))
@@ -134,18 +148,18 @@ fn render(
         .width(width)
         .max_height((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
         .text_paint(Paint::Fg)
+        .clip(true)
         .child(
             Popover::new(style)
-                .header()
-                .justify(Justify::SpaceBetween)
+                .title()
                 .child(tr!("Proxy"))
-                .child(
-                    controls::Button::new(style, "settings-button-close-proxy", &tr!("Close"))
-                        .size(controls::ControlSize::Small)
-                        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
-                ),
+                .child(super::overlays::close_button(style, "close-proxy", cx)),
         )
-        .child(fields(form, model, cx))
+        .child(
+            Popover::new(style)
+                .scroll_body("proxy-popover-body")
+                .child(fields(form, model, cx)),
+        )
         .child(actions(model, cx))
         .into_any_element()
 }

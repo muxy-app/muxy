@@ -2,7 +2,7 @@ use muxy_ui::bars::fact;
 use muxy_ui::controls::{Button, ButtonKind};
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{AnyElement, Context, FontWeight, IntoElement, MouseButton, Window, px};
-use muxy_ui::{Identified, Justify, Paint, Stack, Text, TextStyle};
+use muxy_ui::{Identified, Paint, Stack, Text, TextStyle};
 
 use super::overlays::{Mark, OverlayView, Placement};
 use crate::l10n::{tr, tr_key, translate};
@@ -50,10 +50,12 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let mut panel = popover
-        .scroll("update-popover")
+        .surface()
+        .id("update-popover")
+        .clip(true)
         .test_selector(|| "update-popover".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
-        .track_focus(&model.overlay_focus)
+        .contain_focus(&model.overlay_focus)
         .on_action(
             cx.listener(|model, _: &super::menu::DismissMenu, _, cx| model.dismiss_overlay(cx)),
         )
@@ -65,14 +67,9 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
         )
         .child(
             popover
-                .header()
-                .justify(Justify::SpaceBetween)
+                .title()
                 .child(tr!("Muxy updates"))
-                .child(
-                    Button::new(style, "settings-button-close-updates", &tr!("Close"))
-                        .size(muxy_ui::controls::ControlSize::Small)
-                        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
-                ),
+                .child(super::overlays::close_button(style, "close-updates", cx)),
         );
     let mut content = popover
         .body()
@@ -121,7 +118,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
             cx,
         ));
     }
-    panel = panel.child(content);
+    panel = panel.child(popover.scroll_body("update-popover-body").child(content));
     if !actions.is_empty() {
         panel = panel.child(popover.footer().wrap(true).children(actions));
     }

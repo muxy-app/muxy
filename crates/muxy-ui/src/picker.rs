@@ -2117,7 +2117,9 @@ impl Render for Picker {
                 .left_0()
                 .size_full()
                 .items_center()
-                .when(geometry.backdrop, |element| element.bg(self.theme.backdrop))
+                .when(geometry.backdrop, |element| {
+                    element.bg(popover::modal_backdrop(&self.theme))
+                })
                 .pt(px(geometry.top))
                 .child(panel)
                 .into_any_element(),

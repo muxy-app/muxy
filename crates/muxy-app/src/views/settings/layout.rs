@@ -1,7 +1,7 @@
 use muxy_ui::controls::collection;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AnyElement, Context, FluentBuilder, IntoElement, Role, SharedString, Window,
+    self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Role, SharedString, Window,
 };
 use muxy_ui::{
     Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, LiveRegion, Paint,
@@ -45,7 +45,12 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |search, cx| search.set_text("", cx));
-        self.focus.focus(window, cx);
+        let keeps_place = window.last_input_was_keyboard()
+            && self.focus.contains_focused(window, cx)
+            && !self.search.focus_handle(cx).is_focused(window);
+        if !keeps_place {
+            self.focus.focus(window, cx);
+        }
         if category == Category::LocalServer {
             cx.emit(SettingsEvent::ReadServer);
         }

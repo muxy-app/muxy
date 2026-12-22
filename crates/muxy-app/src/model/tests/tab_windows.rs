@@ -789,3 +789,64 @@ fn shell_drag_another_windows_deactivation_preserves_the_resize_until_release(
         assert_eq!(&tab.layout, final_layout);
     });
 }
+
+#[muxy_ui::test]
+fn a_menu_closed_in_a_tab_window_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
+    use crate::views::menu::{Command, Item};
+
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    state.open_terminal_tab(home).expect("tab");
+    let main = state.window().active_pane.expect("pane");
+    let b = state.open_terminal_tab(home).expect("tab");
+    let detached = state.window().active_pane.expect("pane");
+    for (index, pane) in [main, detached].into_iter().enumerate() {
+        state
+            .set_pane_session(pane, SessionId::new(100 + index as u64))
+            .expect("session");
+    }
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        attach_panes(model, &[main, detached], cx);
+        model.move_tab_to_window(b, None, None, cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.enter_surface(Surface::Main);
+        model.focus_pane(main, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("a");
+    let id = view.read_with(cx, |model, _| {
+        model.state.pane_window(detached).expect("window")
+    });
+    let handle = view.read_with(cx, |model, _| model.tab_windows.handle(id).expect("handle"));
+    let mut window = VisualTestContext::from_window(handle.into(), cx);
+    view.update(&mut window, |model, cx| {
+        model.enter_surface(Surface::Tab(id));
+        model.tab_windows.request_focus(id);
+        cx.notify();
+    });
+    window.run_until_parked();
+    let focused = |window: &mut VisualTestContext| {
+        window.update(|window, cx| {
+            let model = view.read(cx);
+            let terminal = model.terminal(&detached).expect("terminal");
+            terminal.view.read(cx).focus.is_focused(window)
+        })
+    };
+    assert!(focused(&mut window));
+    window.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            let item = Item::action("Item", Command::SelectWorkspace(None));
+            model.open_menu(vec![item], point(px(40.0), px(40.0)), window, cx);
+        });
+    });
+    window.run_until_parked();
+    assert!(!focused(&mut window));
+    window.simulate_keystrokes("escape");
+    window.run_until_parked();
+    assert!(view.read_with(&window, |model, _| model.overlay.is_none()));
+    assert!(focused(&mut window));
+}

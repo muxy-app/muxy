@@ -167,6 +167,7 @@ impl SettingsView {
         self.results.dirty = true;
         self.recording = Some(id.into());
         self.errors.remove(id);
+        self.recorder_focus.recording = window.focused(cx).filter(|focus| *focus != self.focus);
         self.focus.focus(window, cx);
         cx.notify();
     }
@@ -175,6 +176,7 @@ impl SettingsView {
         let Some(id) = self.recording.take() else {
             return;
         };
+        self.recorder_focus.restore = self.recorder_focus.recording.take();
         self.results.dirty = true;
         cx.stop_propagation();
         if keystroke.key == "escape" && !keystroke.modifiers.modified() {

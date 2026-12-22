@@ -110,7 +110,7 @@ impl AppModel {
             .inset(Sides::ALL, Length::ZERO)
             .justify(Justify::Center)
             .opacity(view.read(cx).visibility.sample(window))
-            .background(muxy_ui::color::black().opacity(0.62))
+            .background(muxy_ui::popover::modal_backdrop(&self.theme))
             .occlude(true)
             .on_press(
                 runtime::MouseButton::Left,

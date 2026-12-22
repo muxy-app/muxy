@@ -250,3 +250,28 @@ fn clicking_a_panel_header_button_keeps_typing_in_the_terminal(cx: &mut TestAppC
     cx.run_until_parked();
     assert_eq!(position(cx), PanelPosition::Right);
 }
+
+#[muxy_ui::test]
+fn tab_reaches_the_controls_of_a_popover_without_leaving_it(cx: &mut TestAppContext) {
+    let (view, cx, pane, project) = project_workspace(cx);
+    for (name, open) in openers(project) {
+        if !["updates", "server", "proxy"].contains(&name) {
+            continue;
+        }
+        view.update_in(cx, |model, window, cx| {
+            model.appearance.status_bar_visible = true;
+            open(model, window, cx);
+        });
+        cx.run_until_parked();
+        let reached = (0..12).any(|_| {
+            cx.simulate_keystrokes("tab");
+            assert!(!pane_focused(&view, pane, cx), "{name} let Tab out");
+            muxy_ui::testing::accessibility_tree(cx)
+                .iter()
+                .any(|node| node["label"] == "Close" && node["focused"] == true)
+        });
+        assert!(reached, "Tab cannot reach Close in {name}");
+        view.update(cx, AppModel::dismiss_overlay);
+        cx.run_until_parked();
+    }
+}

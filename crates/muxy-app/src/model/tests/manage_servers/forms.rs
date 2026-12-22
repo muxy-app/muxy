@@ -124,3 +124,30 @@ fn failed_destination_edit_keeps_the_original_answer(cx: &mut TestAppContext) {
         assert_eq!(model.servers.target(entry).ok(), target);
     });
 }
+
+#[muxy_ui::test]
+fn a_press_outside_closes_an_empty_form_but_keeps_a_typed_one(cx: &mut TestAppContext) {
+    let (boot, _, _) = boot_with(vec![]);
+    let path = boot.state_path.with_file_name("settings.toml");
+    let (view, cx) = launch(boot, cx);
+    let outside = |cx: &mut VisualTestContext| {
+        let viewport = cx.update(|window, _| window.viewport_size());
+        cx.simulate_click(
+            runtime::point(px(8.0), viewport.height - px(8.0)),
+            Modifiers::none(),
+        );
+        cx.run_until_parked();
+    };
+    view.update(cx, |model, cx| model.open_server_form(None, cx));
+    cx.run_until_parked();
+    outside(cx);
+    view.read_with(cx, |model, _| assert!(model.overlay.is_none()));
+
+    view.update(cx, |model, cx| model.open_server_form(None, cx));
+    click(cx, "settings-toggle-server-custom-command");
+    cx.simulate_input("vm ssh box --");
+    outside(cx);
+    click(cx, "server-save");
+    let entry = listed(&path).pop().expect("saved command");
+    assert_eq!(entry.ssh_command.as_deref(), Some("vm ssh box --"));
+}

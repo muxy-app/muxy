@@ -128,18 +128,47 @@ pub enum Plain {}
 pub enum Identified {}
 
 mod sealed {
-    use gpui::{Div, Element, InteractiveElement, ParentElement, Stateful, Styled};
+    use gpui::{
+        Div, Element, FocusHandle, InteractiveElement, ParentElement, ScrollHandle, Stateful,
+        StatefulInteractiveElement, Styled,
+    };
 
     pub trait Sealed: 'static {
         type Element: Element + Styled + InteractiveElement + ParentElement;
+
+        fn attach(
+            element: &mut Self::Element,
+            focus: Option<&FocusHandle>,
+            scroll: Option<&ScrollHandle>,
+        );
     }
 
     impl Sealed for super::Plain {
         type Element = Div;
+
+        fn attach(_: &mut Div, _: Option<&FocusHandle>, _: Option<&ScrollHandle>) {}
     }
 
     impl Sealed for super::Identified {
         type Element = Stateful<Div>;
+
+        fn attach(
+            element: &mut Stateful<Div>,
+            focus: Option<&FocusHandle>,
+            scroll: Option<&ScrollHandle>,
+        ) {
+            if focus.is_none() && scroll.is_none() {
+                return;
+            }
+            let mut attached = std::mem::replace(element, gpui::div().id(0_usize));
+            if let Some(focus) = focus {
+                attached = attached.track_focus(focus);
+            }
+            if let Some(scroll) = scroll {
+                attached = attached.track_scroll(scroll);
+            }
+            *element = attached;
+        }
     }
 }
 
@@ -182,6 +211,26 @@ struct Options {
     tab_index: Option<isize>,
     tab_stop: Option<bool>,
     key_context: Option<Box<KeyContext>>,
+    scroll_region: Option<ScrollRegion>,
+    revealed: Option<Revealed>,
+}
+
+struct ScrollRegion {
+    axis: ScrollAxis,
+    handle: Option<gpui::ScrollHandle>,
+    indicator: bool,
+}
+
+struct Revealed {
+    focus: Option<FocusHandle>,
+    scroll: Option<gpui::ScrollHandle>,
+}
+
+#[derive(Default)]
+struct RevealState {
+    focus: Option<FocusHandle>,
+    scroll: Option<gpui::ScrollHandle>,
+    focused: bool,
 }
 
 impl<S: StackState> Stack<S> {
@@ -238,6 +287,107 @@ impl<S: StackState> Stack<S> {
             MouseBlocking::ExceptScroll => self.element.interactivity().block_mouse_except_scroll(),
         }
     }
+
+    fn owns_focus(&self) -> bool {
+        self.options.focus.is_none()
+            && (self.options.tab_index.is_some() || self.options.tab_stop.is_some())
+    }
+
+    fn reveals(&self) -> bool {
+        self.options.focus.is_some() || self.owns_focus() || self.options.scroll_region.is_some()
+    }
+
+    fn attach_reveal(&mut self, id: &gpui::GlobalElementId, window: &mut Window, cx: &mut App) {
+        let reveals = self.reveals();
+        let owns_focus = self.owns_focus();
+        let owns_scroll = self
+            .options
+            .scroll_region
+            .as_ref()
+            .is_some_and(|region| region.handle.is_none());
+        let (focus, scroll) = window.with_element_state::<RevealState, _>(id, |state, _| {
+            let mut state = state.unwrap_or_default();
+            if owns_focus && state.focus.is_none() {
+                state.focus = Some(cx.focus_handle());
+            }
+            if owns_scroll && state.scroll.is_none() {
+                state.scroll = Some(gpui::ScrollHandle::new());
+            }
+            let focus = state.focus.clone().filter(|_| owns_focus);
+            let scroll = state.scroll.clone().filter(|_| owns_scroll);
+            ((focus, scroll), state)
+        });
+        if !reveals {
+            return;
+        }
+        let focus = focus.map(|mut focus| {
+            if let Some(index) = self.options.tab_index {
+                focus = focus.tab_index(index);
+            }
+            if let Some(tab_stop) = self.options.tab_stop {
+                focus = focus.tab_stop(tab_stop);
+            }
+            focus
+        });
+        S::attach(&mut self.element, focus.as_ref(), scroll.as_ref());
+        self.options.revealed = Some(Revealed {
+            focus: focus.or_else(|| self.options.focus.clone()),
+            scroll: scroll.or_else(|| {
+                self.options
+                    .scroll_region
+                    .as_ref()
+                    .and_then(|region| region.handle.clone())
+            }),
+        });
+    }
+
+    fn reveal(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        bounds: Bounds<Pixels>,
+        earlier: Option<Bounds<Pixels>>,
+        window: &mut Window,
+    ) {
+        let (Some(id), Some(revealed)) = (id, &self.options.revealed) else {
+            return;
+        };
+        if let (Some(handle), Some(region)) = (&revealed.scroll, &self.options.scroll_region) {
+            if let Some(target) = window.take_autoscroll() {
+                let moved = scroll::reveal(handle, region.axis, bounds, target);
+                if moved != target {
+                    window.on_next_frame(|window, _| window.refresh());
+                }
+                window.request_autoscroll(moved.intersect(&bounds));
+            } else if let Some(earlier) = earlier {
+                window.request_autoscroll(earlier);
+            }
+        }
+        if let Some(focus) = &revealed.focus {
+            let focused = focus.is_focused(window);
+            let gained = window.with_element_state::<RevealState, _>(id, |state, _| {
+                let mut state = state.unwrap_or_default();
+                let gained = focused && !state.focused;
+                state.focused = focused;
+                (gained, state)
+            });
+            if gained {
+                window.request_autoscroll(bounds);
+            }
+        }
+    }
+
+    fn paint_indicator(&self, bounds: Bounds<Pixels>, window: &mut Window) {
+        let (Some(revealed), Some(region)) = (&self.options.revealed, &self.options.scroll_region)
+        else {
+            return;
+        };
+        let Some(handle) = revealed.scroll.as_ref().filter(|_| region.indicator) else {
+            return;
+        };
+        if let Some(thumb) = scroll::indicator(handle, bounds, &self.style.theme) {
+            window.paint_quad(thumb);
+        }
+    }
 }
 
 struct StackElement<S: StackState> {
@@ -257,7 +407,82 @@ fn deferred_priority(order: i32) -> usize {
 }
 
 impl<S: StackState> Element for Stack<S> {
-    crate::element::forward_element!(S::Element, prepare, paint_gesture, after_paint);
+    type RequestLayoutState = <S::Element as Element>::RequestLayoutState;
+    type PrepaintState = <S::Element as Element>::PrepaintState;
+
+    fn id(&self) -> Option<ElementId> {
+        Element::id(&self.element)
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        self.element.source_location()
+    }
+
+    fn a11y_role(&self) -> Option<Role> {
+        self.element.a11y_role()
+    }
+
+    fn a11y_synthetic_children(
+        &mut self,
+        prepaint: &mut Self::PrepaintState,
+        builder: &mut gpui::A11ySubtreeBuilder,
+    ) {
+        Element::a11y_synthetic_children(&mut self.element, prepaint, builder);
+    }
+
+    fn request_layout(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector_id: Option<&gpui::InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (gpui::LayoutId, Self::RequestLayoutState) {
+        self.prepare();
+        if let Some(id) = id {
+            self.attach_reveal(id, window, cx);
+        }
+        self.element.request_layout(id, inspector_id, window, cx)
+    }
+
+    fn prepaint(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut Self::RequestLayoutState,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Self::PrepaintState {
+        let earlier = self
+            .options
+            .revealed
+            .as_ref()
+            .is_some_and(|revealed| revealed.scroll.is_some())
+            .then(|| window.take_autoscroll())
+            .flatten();
+        let prepaint = self
+            .element
+            .prepaint(id, inspector_id, bounds, state, window, cx);
+        self.reveal(id, bounds, earlier, window);
+        prepaint
+    }
+
+    fn paint(
+        &mut self,
+        id: Option<&gpui::GlobalElementId>,
+        inspector_id: Option<&gpui::InspectorElementId>,
+        bounds: Bounds<Pixels>,
+        state: &mut Self::RequestLayoutState,
+        prepaint: &mut Self::PrepaintState,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.paint_gesture(id, bounds, window);
+        self.element
+            .paint(id, inspector_id, bounds, state, prepaint, window, cx);
+        self.paint_indicator(bounds, window);
+        self.after_paint(window);
+    }
 
     fn write_a11y_info(&self, node: &mut gpui::accesskit::Node) {
         self.element.write_a11y_info(node);
@@ -1034,6 +1259,7 @@ pub struct Scroll {
     options: Options,
     axis: ScrollAxis,
     state: Option<ScrollState>,
+    indicator: bool,
 }
 
 impl Scroll {

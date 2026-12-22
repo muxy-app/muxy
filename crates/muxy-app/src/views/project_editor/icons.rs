@@ -124,7 +124,7 @@ fn render(
         .project(picker.project)
         .and_then(|project| project.icon.as_deref());
     let width = m
-        .scaled(300.0)
+        .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let height = m
         .scaled(376.0)
@@ -137,6 +137,7 @@ fn render(
         .accessibility_id("project-symbol-picker")
         .label(tr!("Icon"))
         .test_selector(|| "project-symbol-picker".into())
+        .contain_focus(&model.overlay_focus)
         .absolute()
         .left(origin.x)
         .top(origin.y)
@@ -149,7 +150,16 @@ fn render(
         }))
         .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .when_some(mark, |card, mark| mark.cut(card, model))
-        .child(Popover::new(&model.style()).header().child(tr!("Icon")))
+        .child(
+            Popover::new(&model.style())
+                .title()
+                .child(tr!("Icon"))
+                .child(crate::views::overlays::close_button(
+                    &model.style(),
+                    "close-project-icon",
+                    cx,
+                )),
+        )
         .child(
             Popover::new(&model.style())
                 .body()
