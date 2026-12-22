@@ -274,9 +274,11 @@ pub fn address(
         .min_width(Length::ZERO)
         .cursor(Cursor::IBeam)
         .relative()
-        .height(Length::FULL)
+        .height(Length::CONTROL_MEDIUM)
         .gap(Space::S3)
         .padding_on(Sides::HORIZONTAL, Space::S4)
+        .radius(Radius::MD)
+        .background(Paint::Bg)
         .child(
             Stack::new(style)
                 .align(Align::Center)
