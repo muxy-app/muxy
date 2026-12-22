@@ -156,6 +156,21 @@ fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppConte
     });
 }
 
+fn answer_read(
+    view: &Entity<AppModel>,
+    cx: &mut VisualTestContext,
+    requests: &std::sync::mpsc::Receiver<(u64, Work)>,
+    state: RemoteAccessState,
+) {
+    assert!(
+        drain_work(requests)
+            .iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess)),
+        "a port is saved onto the server's current settings"
+    );
+    view.update(cx, |model, cx| model.receive_remote_access(Ok(state), cx));
+}
+
 fn type_port(view: &Entity<AppModel>, cx: &mut VisualTestContext, port: &str) {
     let input = view.read_with(cx, |model, _| {
         model
@@ -186,6 +201,7 @@ fn a_typed_port_is_saved_on_leaving_the_field_and_the_switch_keeps_it(cx: &mut T
     type_port(&view, cx, "7420");
     cx.update(Window::blur);
     cx.run_until_parked();
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings {
@@ -752,6 +768,7 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
     });
     assert_eq!(port(cx), "7420", "a device reconnecting keeps the edit");
     view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, reported(7419));
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
@@ -799,6 +816,7 @@ fn a_port_the_server_refused_stays_in_the_field_and_can_be_sent_again(cx: &mut T
     };
     type_port(&view, cx, "7420");
     view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
     assert!(sent_7420(&requests));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Err(muxy_client::ClientError::Timeout), cx);
@@ -812,6 +830,7 @@ fn a_port_the_server_refused_stays_in_the_field_and_can_be_sent_again(cx: &mut T
     });
     assert_eq!(text.as_deref(), Some("7420"));
     view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
     assert!(sent_7420(&requests));
 }
 
@@ -847,6 +866,7 @@ fn a_port_typed_in_a_detached_settings_window_is_saved_on_leaving_the_field(
         .update(cx, |_, window, cx| window.blur(cx))
         .expect("detached window");
     cx.run_until_parked();
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
@@ -901,4 +921,100 @@ fn a_revoke_confirmed_during_a_refresh_is_sent_once_the_refresh_ends(cx: &mut Te
         model.receive_remote_access(Ok(access(true, None, vec![device(5)])), cx);
     });
     assert_eq!(revoked(&requests), []);
+}
+
+#[muxy_ui::test]
+fn saving_only_the_port_keeps_access_off_when_it_was_switched_off_elsewhere(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    let sent = drain_work(&requests);
+    assert!(
+        sent.iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess))
+    );
+    assert!(
+        !sent
+            .iter()
+            .any(|work| matches!(work, Work::WriteRemoteAccess(_)))
+    );
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+    });
+    let writes: Vec<_> = drain_work(&requests)
+        .into_iter()
+        .filter_map(|work| match work {
+            Work::WriteRemoteAccess(settings) => Some(settings),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        writes,
+        [RemoteAccessSettings {
+            enabled: false,
+            port: 7420
+        }]
+    );
+}
+
+#[muxy_ui::test]
+fn switching_clients_off_ignores_a_port_draft_even_when_it_waited(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let disabled = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests).iter().any(|work| {
+            matches!(
+                work,
+                Work::WriteRemoteAccess(RemoteAccessSettings {
+                    enabled: false,
+                    port: 7419
+                })
+            )
+        })
+    };
+    type_port(&view, cx, "80");
+    view.update(cx, |model, cx| model.switch_client_access(false, cx));
+    assert!(disabled(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+        model.read_remote_access(cx);
+        model.switch_client_access(false, cx);
+    });
+    assert!(!disabled(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(disabled(&requests));
+}
+
+#[muxy_ui::test]
+fn a_held_revoke_the_server_never_got_says_so(cx: &mut TestAppContext) {
+    let phone = PairedDevice {
+        id: muxy_protocol::DeviceId::from_u128(5),
+        name: "Phone".into(),
+        paired_at: 1,
+        last_seen: None,
+        connected: false,
+        kind: muxy_protocol::DeviceKind::Phone,
+        push: None,
+    };
+    let (view, cx, requests) = servers_tab(cx, access(true, None, vec![phone.clone()]));
+    view.update(cx, |model, cx| {
+        model.read_remote_access(cx);
+        model.confirm_revoke(phone.id, model.window, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_prompt_answer("Revoke");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert_eq!(model.visible_error(), None);
+        model.disconnect(ServerId::local(), cx);
+        assert!(model.visible_error().is_some());
+    });
+    assert!(
+        !drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::RevokeDevice(_)))
+    );
 }

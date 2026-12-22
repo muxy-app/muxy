@@ -1497,6 +1497,7 @@
 "Notifications paused" = "Notifications paused";
 "Notifications pending" = "Notifications pending";
 "Notifications refused" = "Notifications refused";
+"Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again." = "Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again.";
 "OK" = "OK";
 "Octagon X" = "Octagon X";
 "Off" = "Off";
@@ -2182,6 +2183,7 @@
 "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser." = "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser.";
 "The bundled client and server do not match the release" = "The bundled client and server do not match the release";
 "The client disconnects now and must be paired again to reconnect." = "The client disconnects now and must be paired again to reconnect.";
+"The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again." = "The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again.";
 "The command path changed during installation; try again." = "The command path changed during installation; try again.";
 "The composer is empty. Write a prompt, then try again." = "The composer is empty. Write a prompt, then try again.";
 "The composer open over two terminals, with a prompt being written." = "The composer open over two terminals, with a prompt being written.";

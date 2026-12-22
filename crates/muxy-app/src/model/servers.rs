@@ -557,7 +557,7 @@ impl AppModel {
             self.server_preferences.busy = false;
             self.server_preferences.pending.clear();
             self.server_preferences.held_control = None;
-            self.client_access = self.client_access.after_disconnect();
+            self.reset_client_access(cx);
         }
         self.sync_preferences(cx);
         self.forget_requests(server);

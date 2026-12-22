@@ -27,6 +27,7 @@ pub(crate) struct ClientAccess {
     starting: bool,
     show_code: bool,
     commit_port: bool,
+    port_read: bool,
     switch_to: Option<bool>,
     held: Vec<(DeviceChange, u64)>,
     stale: bool,
@@ -277,11 +278,33 @@ impl AppModel {
             self.client_access.commit_port = true;
             return;
         }
-        let saved = self
-            .client_access
+        if !matches!(self.typed_port(cx), Ok(Some(port)) if Some(port) != self.saved_client_port())
+        {
+            self.save_typed_port(cx);
+            return;
+        }
+        if !self.client_access_available() {
+            let error = tr!("Connect to the server before changing client access").to_string();
+            self.finish_port_change(Err(error), cx);
+            return;
+        }
+        self.read_remote_access(cx);
+        self.client_access.port_read = self.client_access.busy;
+        if !self.client_access.busy {
+            let error = tr!("Could not send the change to the server").to_string();
+            self.finish_port_change(Err(error), cx);
+        }
+    }
+
+    fn saved_client_port(&self) -> Option<u16> {
+        self.client_access
             .state
             .as_ref()
-            .map(|state| state.settings.port);
+            .map(|state| state.settings.port)
+    }
+
+    fn save_typed_port(&mut self, cx: &mut Context<Self>) {
+        let saved = self.saved_client_port();
         let result = match self.typed_port(cx) {
             Ok(Some(port)) if Some(port) != saved => {
                 self.write_remote_access(|settings| RemoteAccessSettings { port, ..settings }, cx)
@@ -298,6 +321,17 @@ impl AppModel {
     pub(crate) fn switch_client_access(&mut self, enabled: bool, cx: &mut Context<Self>) {
         if self.client_access.busy {
             self.client_access.switch_to = Some(enabled);
+            return;
+        }
+        if !enabled {
+            let result = self.write_remote_access(
+                |settings| RemoteAccessSettings {
+                    enabled: false,
+                    ..settings
+                },
+                cx,
+            );
+            self.finish_access_change(result, cx);
             return;
         }
         let port = match self.typed_port(cx) {
@@ -471,12 +505,33 @@ impl AppModel {
             .as_ref()
             .is_some_and(|state| state.devices.iter().any(|paired| paired.id == device));
         if generation != self.servers.local.generation || !allowed || !paired {
+            self.report_unsent(change, cx);
             return;
         }
         if self.client_access.busy {
             self.client_access.held.push((change, generation));
         } else {
             self.client_access.busy = self.send(ServerId::local(), work, cx);
+        }
+    }
+
+    fn report_unsent(&mut self, change: DeviceChange, cx: &mut Context<Self>) {
+        let message = match change {
+            DeviceChange::Revoke(_) => tr!(
+                "The client wasn't revoked because the server disconnected or the client is no longer paired. Check the Clients list and try again."
+            ),
+            DeviceChange::ResetPush(_) => tr!(
+                "Notifications weren't reset because the server disconnected or the client is no longer paired. Check the Clients list and try again."
+            ),
+        };
+        self.fail(message.to_string(), cx);
+    }
+
+    pub(super) fn reset_client_access(&mut self, cx: &mut Context<Self>) {
+        let held = std::mem::take(&mut self.client_access.held);
+        self.client_access = self.client_access.after_disconnect();
+        for (change, _) in held {
+            self.report_unsent(change, cx);
         }
     }
 
@@ -529,7 +584,10 @@ impl AppModel {
                     self.client_access.port_error = None;
                 }
             }
-            Err(error) => self.client_access.error = Some(error.to_string()),
+            Err(error) => {
+                self.client_access.port_read = false;
+                self.client_access.error = Some(error.to_string());
+            }
         }
         self.finish_client_access_request(cx);
     }
@@ -581,13 +639,16 @@ impl AppModel {
         if std::mem::take(&mut self.client_access.stale) {
             self.read_remote_access(cx);
         }
-        if !self.client_access.busy && std::mem::take(&mut self.client_access.commit_port) {
-            self.commit_client_port(cx);
-        }
         if !self.client_access.busy
             && let Some(enabled) = self.client_access.switch_to.take()
         {
             self.switch_client_access(enabled, cx);
+        }
+        if !self.client_access.busy && std::mem::take(&mut self.client_access.port_read) {
+            self.save_typed_port(cx);
+        }
+        if !self.client_access.busy && std::mem::take(&mut self.client_access.commit_port) {
+            self.commit_client_port(cx);
         }
         while !self.client_access.busy && !self.client_access.held.is_empty() {
             let (change, generation) = self.client_access.held.remove(0);
