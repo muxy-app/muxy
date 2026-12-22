@@ -133,15 +133,13 @@ fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppConte
     let (view, cx, requests) = servers_tab(cx, access(false, None, Vec::new()));
     type_port(&view, cx, "80");
     view.update(cx, AppModel::commit_client_port);
-    view.update(cx, |model, cx| model.switch_client_access(true, cx));
     view.read_with(cx, |model, _| {
         assert!(model.client_access().port_error.is_some());
     });
     assert!(
         drain_work(&requests).is_empty(),
-        "an invalid port isn't sent, not even with the switch"
+        "an invalid port isn't sent"
     );
-    view.update(cx, AppModel::revert_client_port);
     view.update(cx, |model, cx| model.switch_client_access(true, cx));
     assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
@@ -1039,4 +1037,64 @@ fn a_port_save_writes_the_committed_port_and_a_revert_cancels_it(cx: &mut TestAp
     });
     answer_read(&view, cx, &requests, saved);
     assert_eq!(writes(&requests), [0_u16; 0]);
+}
+
+#[muxy_ui::test]
+fn a_port_committed_during_a_request_is_refused_and_stays_in_the_field(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, AppModel::read_remote_access);
+    drain_work(&requests);
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    view.update(cx, |model, cx| {
+        assert!(model.client_access().port_error.is_some());
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(drain_work(&requests).is_empty(), "nothing waits to be sent");
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7420"));
+    view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+    )));
+}
+
+fn switch_on_with_hidden_draft(cx: &mut TestAppContext, draft: &str) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, draft);
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+        model.switch_client_access(true, cx);
+    });
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7419
+        })
+    )));
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7419"));
+}
+
+#[muxy_ui::test]
+fn a_hidden_invalid_port_draft_never_blocks_switching_clients_on(cx: &mut TestAppContext) {
+    switch_on_with_hidden_draft(cx, "80");
+}
+
+#[muxy_ui::test]
+fn a_hidden_valid_port_draft_is_dropped_when_switching_clients_on(cx: &mut TestAppContext) {
+    switch_on_with_hidden_draft(cx, "7420");
 }

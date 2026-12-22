@@ -26,7 +26,6 @@ pub(crate) struct ClientAccess {
     pub(crate) busy: bool,
     starting: bool,
     show_code: bool,
-    commit_port: bool,
     port_read: Option<u16>,
     switch_to: Option<bool>,
     stale: bool,
@@ -280,7 +279,8 @@ impl AppModel {
             return;
         }
         if self.client_access.busy {
-            self.client_access.commit_port = true;
+            let error = tr!("Wait for the current client access change to finish").to_string();
+            self.finish_port_change(Err(error), cx);
             return;
         }
         let port = match self.typed_port(cx) {
@@ -353,12 +353,18 @@ impl AppModel {
             self.finish_access_change(result, cx);
             return;
         }
+        let shown = self
+            .client_access
+            .state
+            .as_ref()
+            .is_some_and(|state| state.settings.enabled);
         let port = match self.typed_port(cx) {
-            Ok(port) => port,
-            Err(error) => {
-                self.client_access.port_error = Some(error);
-                cx.notify();
-                return;
+            Ok(port) if shown => port,
+            _ => {
+                if self.servers_page.port_edited {
+                    self.revert_client_port(cx);
+                }
+                None
             }
         };
         let result = self.write_remote_access(
@@ -377,7 +383,6 @@ impl AppModel {
 
     pub(crate) fn revert_client_port(&mut self, cx: &mut Context<Self>) {
         self.servers_page.port_edited = false;
-        self.client_access.commit_port = false;
         self.client_access.port_read = None;
         self.client_access.port_error = None;
         self.show_client_port(cx);
@@ -643,9 +648,6 @@ impl AppModel {
             && let Some(port) = self.client_access.port_read.take()
         {
             self.save_committed_port(port, cx);
-        }
-        if !self.client_access.busy && std::mem::take(&mut self.client_access.commit_port) {
-            self.commit_client_port(cx);
         }
         if !self.client_access.busy && std::mem::take(&mut self.client_access.show_code) {
             let listening = self
