@@ -472,11 +472,13 @@ fn rows(
             if in_background(agent, switching.as_ref()));
         list = list.child(entry_row(entry, state(entry), background, model, cx));
     }
+    let scroll_reveal = model.agents_panel.scroll_reveal.clone();
     Stack::new(&model.style())
         .direction(Direction::Column)
         .relative()
         .flexible()
         .min_height(Length::ZERO)
+        .on_scroll(move |scroll, _, _| scroll_reveal.expect_wheel(scroll))
         .child(list)
         .child(scrollbar(model, cx))
         .into_any_element()
@@ -836,6 +838,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> 
         "agents-panel-scrollbar",
         &model.agents_panel.scroll,
     )
+    .while_scrolling(&model.agents_panel.scroll_reveal)
     .on_grab(cx.listener(|model, grab: &ScrollGrab, _, cx| {
         model.begin_agents_panel_scroll_drag(grab.pointer, grab.ratio, cx);
     }))

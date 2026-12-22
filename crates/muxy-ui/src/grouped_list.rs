@@ -80,6 +80,11 @@ pub fn heading(
     } else {
         theme.fg_muted
     };
+    let chevron = if state.highlighted {
+        theme.fg
+    } else {
+        gpui::transparent_black()
+    };
     let icon = if expanded {
         Icon::ChevronDown
     } else {
@@ -104,7 +109,7 @@ pub fn heading(
                 .child(label),
         )
         .children(counts)
-        .child(IconGlyph::new(icon, style.metrics.icon_xs(), color).hover_in_group(id, theme.fg))
+        .child(IconGlyph::new(icon, style.metrics.icon_xs(), chevron).hover_in_group(id, theme.fg))
 }
 
 pub fn section(style: &Style, id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stack {

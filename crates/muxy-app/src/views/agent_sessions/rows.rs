@@ -9,6 +9,7 @@ use muxy_app_core::agent_sessions::Session;
 
 pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let owner = cx.weak_entity();
+    let scrollbar = model.agent_sessions.list.scrollbar.clone();
     let list = muxy_ui::VirtualList::new(
         &model.style(),
         &model.agent_sessions.list.state,
@@ -46,6 +47,7 @@ pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .label(tr!("Agent Sessions"))
         .relative()
         .fill()
+        .on_scroll(move |scroll, _, _| scrollbar.expect_wheel(scroll))
         .child(list)
         .child(
             Stack::block(&model.style())
