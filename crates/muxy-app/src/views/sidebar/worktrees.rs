@@ -194,8 +194,6 @@ fn row(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = project.id;
-    let m = model.metrics;
-
     let active = model.state.current_project_id() == Some(id);
     let missing = project.status() == ProjectStatus::Missing;
     let unavailable = missing || model.worktree_removing(id);
@@ -268,19 +266,7 @@ fn row(
                 }
             }),
         ))
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .width(super::tile_size(model))
-                .justify(Justify::Center)
-                .child(super::super::tab_activity::status_glyph(
-                    format!("worktree-activity-{id}"),
-                    activity,
-                    m.icon_sm(),
-                    model,
-                )),
-        )
+        .child(navigation::tree_child_mark(&model.style(), active))
         .child(
             Stack::new(&model.style())
                 .align(Align::Center)
@@ -297,6 +283,16 @@ fn row(
                     label.child(controls::compact_tag(&model.style(), tr!("PRIMARY")))
                 }),
         )
+        .when(
+            activity != super::super::tab_activity::Status::None,
+            |row| {
+                row.child(activity_badge(
+                    format!("worktree-activity-{id}"),
+                    activity,
+                    model,
+                ))
+            },
+        )
         .into_any_element()
 }
 
@@ -312,8 +308,25 @@ fn worktree_description(
     ])
 }
 
+fn activity_badge(
+    id: String,
+    activity: super::super::tab_activity::Status,
+    model: &AppModel,
+) -> Stack {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .fixed()
+        .min_width(super::tile_size(model))
+        .justify(Justify::Center)
+        .child(super::super::tab_activity::status_glyph(
+            id,
+            activity,
+            model.metrics.icon_sm(),
+            model,
+        ))
+}
+
 fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -> AnyElement {
-    let m = model.metrics;
     let key = format!("worktree-creating-{parent}-{index}");
     let selector = key.clone();
     let creating = super::super::tab_activity::Status::Busy(super::super::tab_activity::CREATING);
@@ -335,19 +348,7 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
         .height(navigation::ROW_HEIGHT)
         .text_style(TextStyle::BODY)
         .text_paint(Paint::FgMuted)
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .width(super::tile_size(model))
-                .justify(Justify::Center)
-                .child(super::super::tab_activity::status_glyph(
-                    key,
-                    creating,
-                    m.icon_sm(),
-                    model,
-                )),
-        )
+        .child(navigation::tree_child_mark(&model.style(), false))
         .child(
             Stack::block(&model.style())
                 .flexible()
@@ -355,6 +356,7 @@ fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -
                 .truncate()
                 .child(name.to_owned()),
         )
+        .child(activity_badge(key, creating, model))
         .into_any_element()
 }
 

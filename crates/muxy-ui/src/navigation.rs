@@ -188,21 +188,23 @@ pub fn tree_child_row(style: &Style, id: impl Into<ElementId>, state: State) -> 
         } else {
             theme.fg_muted
         });
-    Stack::from_element(style, interactive(style, element, state, Fill::Bare)).when(
-        state.current,
-        |row| {
-            row.child(
-                Stack::block(style)
-                    .absolute()
-                    .left(Length::ZERO)
-                    .top(Length::scaled(7.0))
-                    .width(Length::scaled(2.0))
-                    .height(Length::scaled(14.0))
-                    .radius(Radius::scaled(1.0))
-                    .background(Paint::Color(emphasis(theme, theme.accent, theme.bg))),
-            )
-        },
-    )
+    Stack::from_element(style, interactive(style, element, state, Fill::Bare))
+}
+
+pub fn tree_child_mark(style: &Style, current: bool) -> Stack {
+    let Style { theme, metrics } = style;
+    Stack::new(style)
+        .align(crate::Align::Center)
+        .justify(crate::Justify::Center)
+        .fixed()
+        .width(metrics.control_small())
+        .when(current, |mark| {
+            mark.child(IconGlyph::new(
+                Icon::Check,
+                metrics.icon_sm(),
+                emphasis(theme, theme.accent, theme.bg),
+            ))
+        })
 }
 
 pub fn action_row(

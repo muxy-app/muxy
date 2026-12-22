@@ -1664,6 +1664,18 @@ fn worktree_rows(style: &Style) -> Stack {
         disabled: true,
         ..State::default()
     };
+    let worktree = |name: &'static str, state: State| {
+        navigation::tree_child_row(style, name, state)
+            .label(name)
+            .child(navigation::tree_child_mark(style, state.current))
+            .child(
+                Stack::block(style)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .truncate()
+                    .child(name),
+            )
+    };
     Stack::new(style)
         .direction(Direction::Column)
         .flexible()
@@ -1675,14 +1687,16 @@ fn worktree_rows(style: &Style) -> Stack {
                 ("Worktree menu", State::open(true)),
                 ("Missing worktree", disabled),
             ]
-            .map(|(name, state)| {
-                navigation::tree_child_row(style, name, state)
-                    .label(name)
-                    .child(name)
-            }),
+            .map(|(name, state)| worktree(name, state)),
         )
+        .child(worktree("Working worktree", State::default()).child(lamp(
+            style,
+            LampSize::Medium,
+            Paint::Accent,
+        )))
         .child(
             navigation::action_child_row(style, "new-worktree", "New Worktree", State::default())
+                .child(navigation::tree_child_mark(style, false))
                 .child("New Worktree"),
         )
 }
