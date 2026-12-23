@@ -529,3 +529,32 @@ fn the_filter_finds_untitled_terminals_by_the_name_their_rows_show(cx: &mut Test
         [Listed::Label(places.login, 1), Listed::Tab(places.login)]
     );
 }
+
+#[muxy_ui::test]
+fn next_and_previous_are_offered_only_while_they_lead_somewhere(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    let offered = |cx: &VisualTestContext| {
+        view.read_with(cx, |model, cx| {
+            (model.can_cycle_tabs(cx), model.can_cycle_projects(cx))
+        })
+    };
+    view.update(cx, |model, cx| {
+        let tab = first_tab(model, places.muxy);
+        model.select_tab(tab, cx);
+    });
+    assert_eq!(offered(cx), (true, true));
+    view.update(cx, |model, cx| {
+        for project in [places.login, places.vito] {
+            model.set_group_folded(project, true, cx);
+        }
+    });
+    assert_eq!(offered(cx), (false, true), "folded");
+    view.update(cx, |model, cx| {
+        model.set_group_folded(places.vito, false, cx);
+        model.set_group_folded(places.muxy, true, cx);
+    });
+    assert_eq!(offered(cx), (true, true), "only another tab is in sight");
+    filter(cx);
+    write("mux login", cx);
+    assert_eq!(offered(cx), (true, false), "filtered");
+}

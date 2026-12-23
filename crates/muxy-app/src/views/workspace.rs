@@ -394,8 +394,7 @@ impl AppModel {
                 } else {
                     px(0.0)
                 };
-                let below_header = self.appearance.pane_headers
-                    || (zoomed.contains(id) && self.header_over_zoomed(*id));
+                let below_header = self.appearance.pane_headers && !self.header_above_frame(*id);
                 if pane.corner_radius != radius || pane.below_header != below_header {
                     pane.corner_radius = radius;
                     pane.below_header = below_header;

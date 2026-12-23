@@ -227,11 +227,7 @@ impl AppModel {
             None => navigation,
         };
         HeaderEdges {
-            leading: if tab.zoomed.is_some() {
-                px(0.0)
-            } else {
-                px((navigation - left).max(0.0))
-            },
+            leading: px((navigation - left).max(0.0)),
             carries: Some(Carrier::Main),
             ..HeaderEdges::default()
         }
@@ -258,11 +254,11 @@ impl AppModel {
             .then(|| size(px(navigation), self.metrics.title_bar_height()))
     }
 
-    pub(crate) fn header_over_zoomed(&self, pane: PaneId) -> bool {
+    pub(crate) fn header_above_frame(&self, pane: PaneId) -> bool {
         self.state
             .pane_tab(pane)
             .and_then(|tab| self.tab(tab))
-            .is_some_and(|tab| self.top_edge(pane, tab).is_some())
+            .is_some_and(|tab| tab.zoomed == Some(pane) && self.top_edge(pane, tab).is_some())
     }
 
     pub(crate) fn pane_header_shown(

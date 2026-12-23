@@ -105,7 +105,7 @@ pub(super) fn header(
             style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
         })
         .background(surface.background)
-        .when(zoomed, |header| {
+        .when(zoomed && !narrows, |header| {
             header.radius_on(
                 Sides::TOP,
                 Radius::px(f32::from((m.radius_lg() - px(1.0)).max(px(0.0)))),

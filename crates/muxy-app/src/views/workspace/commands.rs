@@ -49,9 +49,9 @@ use available::{
     can_remove_project, can_rename_project, can_resize_down, can_resize_left, can_resize_right,
     can_resize_up, can_reveal_project, can_switch_worktree, can_toggle_worktrees,
     float_in_all_projects, float_in_project, has_browser, has_detached_tab, has_floats,
-    has_hidden_worktrees, has_listed_tab, has_other_project, has_other_tab, has_pane, has_session,
-    has_split, has_tab, has_terminal, has_titled_tab, has_workspaces, in_float,
-    pane_can_leave_window, project_available, project_present, tips_shown,
+    has_hidden_worktrees, has_listed_tab, has_pane, has_session, has_split, has_tab, has_terminal,
+    has_titled_tab, has_workspaces, in_float, pane_can_leave_window, project_available,
+    project_present, tips_shown,
 };
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
@@ -85,6 +85,7 @@ struct CommandDef {
     keywords: Option<&'static str>,
     feature: Option<Feature>,
     available: Option<fn(&AppModel) -> bool>,
+    leads_elsewhere: Option<fn(&AppModel, &App) -> bool>,
     visible: Option<fn(&AppModel) -> bool>,
     terminal: Option<fn() -> TerminalAction>,
     palette: Palette,
@@ -109,6 +110,7 @@ const fn unbound<A: Action + Default>(palette_id: &'static str, label: Label) ->
         keywords: None,
         feature: None,
         available: None,
+        leads_elsewhere: None,
         visible: None,
         terminal: None,
         palette: Palette::Listed,
@@ -141,6 +143,11 @@ impl CommandDef {
 
     const fn feature(mut self, feature: Feature) -> Self {
         self.feature = Some(feature);
+        self
+    }
+
+    const fn leads_elsewhere(mut self, leads: fn(&AppModel, &App) -> bool) -> Self {
+        self.leads_elsewhere = Some(leads);
         self
     }
 
@@ -199,7 +206,10 @@ impl CommandDef {
         let handler: Handler = Rc::new(move |_, window, cx| window.dispatch_action(boxed(), cx));
         let command = Command::new(self.palette_id, self.palette_title(model), handler)
             .keywords(self.search_words())
-            .disabled(self.available.is_some_and(|available| !available(model)));
+            .disabled(
+                self.available.is_some_and(|available| !available(model))
+                    || self.leads_elsewhere.is_some_and(|leads| !leads(model, cx)),
+            );
         match self.shortcut_label(model, cx) {
             Some(shortcut) => command.shortcut(shortcut),
             None => command,
@@ -292,19 +302,19 @@ static COMMANDS: &[CommandDef] = &[
         }
     }),
     row::<NextProject>(ShortcutId::NextProject, Label::Key(tr_key!("Next Project")))
-        .available(has_other_project)
+        .leads_elsewhere(AppModel::can_cycle_projects)
         .run(|model, _, cx| model.cycle_project(true, cx)),
     row::<PreviousProject>(
         ShortcutId::PreviousProject,
         Label::Key(tr_key!("Previous Project")),
     )
-    .available(has_other_project)
+    .leads_elsewhere(AppModel::can_cycle_projects)
     .run(|model, _, cx| model.cycle_project(false, cx)),
     row::<NextTab>(ShortcutId::NextTab, Label::Key(tr_key!("Next Tab")))
-        .available(has_other_tab)
+        .leads_elsewhere(AppModel::can_cycle_tabs)
         .run(|model, _, cx| model.cycle_tab(true, cx)),
     row::<PreviousTab>(ShortcutId::PreviousTab, Label::Key(tr_key!("Previous Tab")))
-        .available(has_other_tab)
+        .leads_elsewhere(AppModel::can_cycle_tabs)
         .run(|model, _, cx| model.cycle_tab(false, cx)),
     row::<ToggleSidebar>(
         ShortcutId::ToggleSidebar,

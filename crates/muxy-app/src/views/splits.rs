@@ -286,11 +286,8 @@ fn zoomed_frame(
 ) -> AnyElement {
     let radius = model.metrics.radius_lg();
     let background = model.theme.bg;
-    let row = model
-        .buttons_over_panes()
-        .filter(|_| tab.window.is_none())
-        .map(|row| row.height);
-    Stack::new(&model.style())
+    let header_above = model.header_above_frame(pane);
+    let frame = Stack::new(&model.style())
         .test_selector(|| "zoomed-pane-frame".into())
         .relative()
         .fill()
@@ -301,17 +298,8 @@ fn zoomed_frame(
             BorderWidth::px(f32::from(model.metrics.spacing7())),
         )
         .border_paint(background)
-        .when_some(row, |frame, height| {
-            frame
-                .border_width(Sides::TOP, BorderWidth::px(f32::from(height)))
-                .child(
-                    super::titlebar::background(&model.style(), "zoomed-titlebar")
-                        .absolute()
-                        .top(-height)
-                        .left(Length::ZERO)
-                        .right(Length::ZERO)
-                        .height(height),
-                )
+        .when(header_above, |frame| {
+            frame.border_width(Sides::TOP, BorderWidth::px(0.0))
         })
         .child(
             Drawing::new(&model.style(), move |bounds, drawing| {
@@ -338,6 +326,29 @@ fn zoomed_frame(
                 .shadow(muxy_ui::Elevation::Elevated)
                 .clip(true)
                 .child(pane_element(pane, tab, model, cx)),
+        );
+    if !header_above {
+        return frame.into_any_element();
+    }
+    let group = SharedString::from(format!("zoomed-pane-{pane}"));
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .group(group.clone())
+        .fill()
+        .min_width(Length::ZERO)
+        .min_height(Length::ZERO)
+        .children(
+            tab.panes
+                .iter()
+                .find(|candidate| candidate.id == pane)
+                .map(|pane| header::header(pane, tab, group, model, cx)),
+        )
+        .child(
+            Stack::new(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
+                .child(frame),
         )
         .into_any_element()
 }
@@ -563,7 +574,7 @@ fn pane_element(
         .min_height(Length::ZERO)
         .children(actions)
         .when_some(
-            pane.filter(|pane| model.pane_header_shown(pane, tab)),
+            pane.filter(|pane| model.pane_header_shown(pane, tab) && !model.header_above_frame(id)),
             |element, pane| element.child(header::header(pane, tab, group, model, cx)),
         )
         .child(

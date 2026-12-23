@@ -118,12 +118,12 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn can_cycle_tabs(&self) -> bool {
-        if self.tab_view() {
-            listed_tabs(&self.tab_rows(|_, _| true, false)).len() >= 2
-        } else {
-            self.strip_tabs().len() >= 2
+    pub(crate) fn can_cycle_tabs(&self, cx: &App) -> bool {
+        if !self.tab_view() {
+            return self.strip_tabs().len() >= 2;
         }
+        self.neighboring_tab(true, cx)
+            .is_some_and(|tab| Some(tab) != self.active_tab())
     }
 
     pub(super) fn neighboring_tab(&self, forward: bool, cx: &App) -> Option<TabId> {
@@ -162,12 +162,14 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn can_cycle_projects(&self) -> bool {
-        if self.tab_view() {
-            self.projects_in(&self.tab_rows(|_, _| true, false)).len() >= 2
-        } else {
-            self.navigation_projects().len() >= 2
+    pub(crate) fn can_cycle_projects(&self, cx: &App) -> bool {
+        if !self.tab_view() {
+            return self.navigation_projects().len() >= 2;
         }
+        let current = self.state.current_project().map(Project::root_id);
+        self.numbered_projects(cx)
+            .iter()
+            .any(|project| Some(project.root) != current)
     }
 
     pub(crate) fn projects_in(&self, rows: &[TabListRow<'_>]) -> Vec<NumberedProject> {

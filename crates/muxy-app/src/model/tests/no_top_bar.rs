@@ -100,24 +100,37 @@ fn pane_headers_stay_clear_of_the_window_controls(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn a_zoomed_pane_stays_clear_of_the_window_controls(cx: &mut TestAppContext) {
-    let (mut state, _, _) = state();
-    let first = state.window().active_pane.expect("pane");
-    state.split_pane(first, Direction::Right).expect("split");
-    let (view, cx) = open(state, |appearance| appearance.sidebar_expanded = false, cx);
-    view.update(cx, |model, cx| {
-        model.focus_pane(first, cx);
-        model.toggle_zoom_pane(cx);
-    });
-    redraw(cx);
-    let controls = cx.debug_bounds("titlebar-navigation").expect("controls");
-    let header = bounds(cx, format!("pane-header-{first}")).expect("header");
-    assert!(header.top() >= controls.bottom());
-    let position = point(controls.right() + px(40.0), controls.center().y);
-    press(cx, position);
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| assert_eq!(model.window_moves_begun, 1));
-    release(cx, position);
+fn a_zoomed_pane_has_its_header_in_the_top_row(cx: &mut TestAppContext) {
+    for (sidebar, headers) in [(false, true), (true, true), (false, false)] {
+        let (mut state, _, _) = state();
+        let first = state.window().active_pane.expect("pane");
+        let second = state.split_pane(first, Direction::Right).expect("split");
+        let (view, cx) = open(
+            state,
+            |appearance| {
+                appearance.sidebar_expanded = sidebar;
+                appearance.pane_headers = headers;
+            },
+            cx,
+        );
+        view.update(cx, |model, cx| {
+            model.focus_pane(second, cx);
+            model.toggle_zoom_pane(cx);
+        });
+        redraw(cx);
+        let controls = cx.debug_bounds("titlebar-navigation").expect("controls");
+        let header = bounds(cx, format!("pane-header-{second}")).expect("header");
+        let handle = bounds(cx, format!("pane-handle-{second}")).expect("handle");
+        let frame = cx.debug_bounds("zoomed-pane-frame").expect("frame");
+        assert_eq!(header.top(), px(0.0));
+        assert_eq!(frame.top(), header.bottom());
+        assert!(handle.left() >= controls.right());
+        let position = point(handle.right() + px(40.0), controls.center().y);
+        press(cx, position);
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| assert_eq!(model.window_moves_begun, 1));
+        release(cx, position);
+    }
 }
 
 #[muxy_ui::test]

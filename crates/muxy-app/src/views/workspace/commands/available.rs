@@ -76,14 +76,6 @@ pub(super) fn has_session(model: &AppModel) -> bool {
         .is_some_and(|pane| model.state.pane_session(pane).is_some())
 }
 
-pub(super) fn has_other_project(model: &AppModel) -> bool {
-    model.can_cycle_projects()
-}
-
-pub(super) fn has_other_tab(model: &AppModel) -> bool {
-    model.can_cycle_tabs()
-}
-
 pub(super) fn can_add_worktree(model: &AppModel) -> bool {
     model.new_worktree_target().is_some()
 }
