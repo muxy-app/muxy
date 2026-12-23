@@ -232,7 +232,7 @@ jobs:
           views=$(gh api graphql -f owner="$OWNER" -F project="$PROJECT" -f query='
             query($owner: String!, $project: Int!) {
               organization(login: $owner) { projectV2(number: $project) { views(first: 100) { nodes { id name } } } }
-            }' --jq '.data.organization.projectV2.views.nodes[] | select(.name | test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$")) | [.name, .id] | @tsv' | sort -V | cut -f2)
+            }' --jq '.data.organization.projectV2.views.nodes[] | select(.name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | [.name, .id] | @tsv' | sort -V | cut -f2)
           if [[ $(grep -c . <<< "$views") != 2 ]]; then
             echo "Error: the roadmap needs exactly two views that are named after a version" >&2
             exit 1
