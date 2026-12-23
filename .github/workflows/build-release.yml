@@ -232,7 +232,10 @@ jobs:
     steps:
       - name: Install what GitHub's machines have and a bare container lacks
         if: matrix.arch == 'arm64' && inputs.linux_runner == 'vm'
-        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils docker.io
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils docker.io
+          useradd --create-home package-check
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
@@ -255,6 +258,7 @@ jobs:
           bash scripts/build-desktop-release-linux.sh "$ARCH" "$VERSION"
       - name: Verify install, helpers, leases and uninstall without a display
         run: >-
+          ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'runuser -u package-check --' || '' }}
           python3 scripts/verify-desktop-linux.py
           "$PACKAGE_DIR/muxy-desktop-$VERSION-linux-$ARCH.tar.gz" --version "$VERSION"
       - name: Verify APT dependencies, package lifecycle, AppImage and the user-local installer
