@@ -656,7 +656,13 @@ impl Screens<'_> {
         self.overlay("command-palette", AppModel::toggle_command_palette);
         self.overlay("theme-picker", AppModel::open_theme_picker);
         self.overlay("tab-menu", |model, window, cx| {
-            model.open_tab_menu(tab, point(px(318.), px(26.)), window, cx);
+            model.open_tab_menu(
+                tab,
+                crate::views::tab_menu::Order::Across,
+                point(px(318.), px(26.)),
+                window,
+                cx,
+            );
         });
         self.overlay("worktree-picker", AppModel::toggle_worktree_switcher);
         self.overlay("session-picker", |model, _, cx| {

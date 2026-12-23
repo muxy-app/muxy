@@ -77,11 +77,11 @@ pub(super) fn has_session(model: &AppModel) -> bool {
 }
 
 pub(super) fn has_other_project(model: &AppModel) -> bool {
-    model.navigation_projects().len() >= 2
+    model.can_cycle_projects()
 }
 
 pub(super) fn has_other_tab(model: &AppModel) -> bool {
-    model.navigation_tabs().len() >= 2
+    model.can_cycle_tabs()
 }
 
 pub(super) fn can_add_worktree(model: &AppModel) -> bool {

@@ -1,4 +1,5 @@
 use muxy_app_core::settings::{Appearance, HostFilter, SidebarView};
+use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{
     AgentActivity, AgentProvider, AgentState, GitAction, OperationId, ProgressState, ServerPath,
     SessionProgress, TerminalProgress, WorktreeAction, WorktreeIntent,
@@ -363,4 +364,153 @@ fn the_sidebar_button_reports_other_tabs_while_the_sidebar_is_hidden(cx: &mut Te
     assert!(!dot(cx), "work goes on");
     view.update(cx, |model, cx| work(model, 2, ProgressState::Error, cx));
     assert!(dot(cx));
+}
+
+fn choose_tab(number: usize, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(ShortcutId::TABS[number - 1].definition().keys[0]);
+    redraw(cx);
+}
+
+fn choose_project(number: usize, cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(ShortcutId::PROJECTS[number - 1].definition().keys[0]);
+    redraw(cx);
+}
+
+fn active(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<TabId> {
+    view.read_with(cx, |model, _| model.active_tab())
+}
+
+#[muxy_ui::test]
+fn numbers_and_steps_go_through_the_visible_tabs_of_all_projects(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    let [muxy, login, vito] = view.read_with(cx, |model, _| {
+        [places.muxy, places.login, places.vito].map(|project| first_tab(model, project))
+    });
+    choose_tab(2, cx);
+    assert_eq!(active(&view, cx), Some(login));
+    let step = |forward, cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| model.cycle_tab(forward, cx));
+        redraw(cx);
+        active(&view, cx)
+    };
+    assert_eq!(step(true, cx), Some(vito));
+    assert_eq!(step(true, cx), Some(muxy));
+
+    view.update(cx, |model, cx| {
+        model.set_group_folded(places.login, true, cx);
+    });
+    redraw(cx);
+    choose_tab(2, cx);
+    assert_eq!(active(&view, cx), Some(vito));
+    assert_eq!(step(false, cx), Some(muxy));
+
+    view.update(cx, |model, cx| {
+        model.set_group_folded(places.muxy, true, cx);
+        model.set_group_folded(places.login, false, cx);
+    });
+    redraw(cx);
+    assert_eq!(step(true, cx), Some(login), "on from the folded tab");
+
+    filter(cx);
+    write("vito", cx);
+    choose_tab(1, cx);
+    assert_eq!(active(&view, cx), Some(vito));
+}
+
+#[muxy_ui::test]
+fn nine_is_the_ninth_tab_also_with_tab_groups(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    let tabs = view.update(cx, |model, cx| {
+        for _ in 0..9 {
+            model.state.open_terminal_tab(places.vito).expect("tab");
+        }
+        let tabs = model.navigation_tabs(cx);
+        let last = *tabs.last().expect("last");
+        let first = first_tab(model, places.vito);
+        model.drop_tab(
+            last,
+            crate::views::tab_strip::TabDrop::Split {
+                beside: first,
+                edge: Direction::Right,
+            },
+            None,
+            cx,
+        );
+        assert!(
+            model
+                .state
+                .project(places.vito)
+                .is_some_and(|project| project.groups().is_some())
+        );
+        model.navigation_tabs(cx)
+    });
+    assert_eq!(tabs.len(), 12);
+    redraw(cx);
+    choose_tab(9, cx);
+    assert_eq!(active(&view, cx), Some(tabs[8]));
+    choose_tab(1, cx);
+    assert_eq!(active(&view, cx), Some(tabs[0]));
+}
+
+#[muxy_ui::test]
+fn project_numbers_count_only_projects_in_the_list(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    let current =
+        |cx: &VisualTestContext| view.read_with(cx, |model, _| model.state.current_project_id());
+    choose_project(1, cx);
+    assert_eq!(current(cx), Some(places.muxy));
+    choose_project(2, cx);
+    assert_eq!(current(cx), Some(places.vito));
+
+    view.update(cx, |model, cx| {
+        let tab = first_tab(model, places.muxy);
+        model.state.close_tab(places.muxy, tab).expect("close");
+        cx.notify();
+    });
+    redraw(cx);
+    choose_project(1, cx);
+    assert_eq!(
+        current(cx),
+        Some(places.login),
+        "only its worktree has tabs"
+    );
+
+    view.update(cx, |model, cx| {
+        let tab = first_tab(model, places.login);
+        model.state.close_tab(places.login, tab).expect("close");
+        model.select_project(places.muxy, cx);
+    });
+    redraw(cx);
+    choose_project(1, cx);
+    assert_eq!(current(cx), Some(places.vito));
+
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_view = SidebarView::Projects;
+        cx.notify();
+    });
+    redraw(cx);
+    choose_project(1, cx);
+    assert_eq!(
+        current(cx),
+        Some(places.muxy),
+        "the Projects view counts all"
+    );
+}
+
+#[muxy_ui::test]
+fn the_projects_view_counts_the_tabs_of_the_open_project(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(
+        |appearance| appearance.sidebar_view = SidebarView::Projects,
+        cx,
+    );
+    let tabs = view.update(cx, |model, cx| {
+        model.new_tab_in(places.vito, cx);
+        model.strip_tabs()
+    });
+    assert_eq!(tabs.len(), 2);
+    redraw(cx);
+    choose_tab(1, cx);
+    assert_eq!(active(&view, cx), Some(tabs[0]));
+    view.update(cx, |model, cx| model.cycle_tab(false, cx));
+    assert_eq!(active(&view, cx), Some(tabs[1]));
 }

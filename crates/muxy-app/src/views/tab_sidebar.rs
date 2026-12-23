@@ -24,6 +24,8 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
     let rows = model.tab_list(cx);
     let focus = model.list_focus(window, cx);
     let mut children = Vec::with_capacity(rows.len());
+    let numbers = model.projects_in(&rows);
+    let mut tabs = 0;
     let mut previous = None;
     for row in &rows {
         let (kind, element) = match row {
@@ -31,13 +33,21 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
                 Kind::Server,
                 super::sidebar::server_heading(*server, model, cx),
             ),
-            TabListRow::Group(group) => (Kind::Label, label(group, focus, model, cx)),
+            TabListRow::Group(group) => {
+                let number = numbers
+                    .iter()
+                    .position(|project| project.label == group.project.id);
+                (Kind::Label, label(group, number, focus, model, cx))
+            }
             TabListRow::Creating {
                 parent,
                 name,
                 index,
             } => (Kind::Label, creating(parent, name, *index, model)),
-            TabListRow::Tab(tab) => (Kind::Tab, tab_row(tab, focus, model, cx)),
+            TabListRow::Tab(tab) => {
+                tabs += 1;
+                (Kind::Tab, tab_row(tab, tabs - 1, focus, model, cx))
+            }
         };
         children.push(
             Stack::block(&model.style())
@@ -117,7 +127,9 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         match row {
-            ListRow::Tab(tab) => self.open_tab_menu(tab, position, window, cx),
+            ListRow::Tab(tab) => {
+                self.open_tab_menu(tab, super::tab_menu::Order::Down, position, window, cx);
+            }
             ListRow::Project(id) | ListRow::Worktree(id) => {
                 if let Some(project) = self.state.project(id) {
                     let items = self.project_menu(project);
@@ -186,6 +198,7 @@ fn interactive(
 
 fn label(
     group: &TabGroupRow<'_>,
+    number: Option<usize>,
     focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -246,6 +259,7 @@ fn label(
             &project.name,
             server.as_deref(),
             group.count,
+            number.and_then(|index| hint(&ShortcutId::PROJECTS, index, model)),
             model,
         ))
         .child(
@@ -281,7 +295,7 @@ fn creating(parent: &Project, name: &str, index: usize, model: &AppModel) -> Any
             Stack::description,
         )
         .test_selector(move || selector.to_string())
-        .child(label_text(Some(parent), name, None, 0, model))
+        .child(label_text(Some(parent), name, None, 0, None, model))
         .child(navigation::row_end(style).child(status_slot(format!("tab-{id}"), status, model)))
         .into_any_element()
 }
@@ -302,6 +316,7 @@ fn label_text(
     name: &str,
     server: Option<&str>,
     count: usize,
+    hint: Option<Stack>,
     model: &AppModel,
 ) -> Stack {
     let style = &model.style();
@@ -326,7 +341,13 @@ fn label_text(
                 .truncate()
                 .child(text),
         )
-        .when(count > 0, |text| {
+        .map(|text| {
+            if let Some(hint) = hint {
+                return text.child(hint);
+            }
+            if count == 0 {
+                return text;
+            }
             text.child(
                 Stack::block(style)
                     .fixed()
@@ -334,6 +355,24 @@ fn label_text(
                     .child(count.to_string()),
             )
         })
+}
+
+fn hint(shortcuts: &[ShortcutId], index: usize, model: &AppModel) -> Option<Stack> {
+    let shortcut = *shortcuts.get(index)?;
+    let label = model
+        .shortcut_hints
+        .label(shortcut, &model.settings.keymap)?;
+    let style = &model.style();
+    Some(
+        Stack::block(style)
+            .fixed()
+            .test_selector(move || format!("list-shortcut-{shortcut:?}"))
+            .child(muxy_ui::shortcuts::KeyHint::new(
+                style,
+                label,
+                model.metrics.icon_md(),
+            )),
+    )
 }
 
 fn tab_count(count: usize) -> SharedString {
@@ -415,6 +454,7 @@ fn fold_button(
 
 fn tab_row(
     tab: &Tab,
+    index: usize,
     focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -466,13 +506,12 @@ fn tab_row(
         );
     interactive(row, key, focus, model, cx)
         .child(row_actions(key, &spoken, model, cx))
-        .child(navigation::row_slot(style).child(tab_icon::tab_icon(
-            tab,
-            Place::Sidebar,
-            colors.icon,
-            model,
-            cx,
-        )))
+        .child(
+            navigation::row_slot(style).child(match hint(&ShortcutId::TABS, index, model) {
+                Some(hint) => hint.into_any_element(),
+                None => tab_icon::tab_icon(tab, Place::Sidebar, colors.icon, model, cx),
+            }),
+        )
         .child(
             Stack::block(style)
                 .flexible()

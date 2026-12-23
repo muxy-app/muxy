@@ -568,6 +568,8 @@
 "Close Tab" = "Close Tab";
 "Close Tab?" = "Close Tab?";
 "Close Tabs" = "Close Tabs";
+"Close Tabs Above" = "Close Tabs Above";
+"Close Tabs Below" = "Close Tabs Below";
 "Close Tabs to the Left" = "Close Tabs to the Left";
 "Close Tabs to the Right" = "Close Tabs to the Right";
 "Close Window" = "Close Window";
@@ -1384,8 +1386,10 @@
 "Move Down" = "Move Down";
 "Move Pane to New Tab" = "Move Pane to New Tab";
 "Move Pane to New Window" = "Move Pane to New Window";
+"Move Tab Down" = "Move Tab Down";
 "Move Tab Left" = "Move Tab Left";
 "Move Tab Right" = "Move Tab Right";
+"Move Tab Up" = "Move Tab Up";
 "Move Tab to Main Window" = "Move Tab to Main Window";
 "Move Tab to New Window" = "Move Tab to New Window";
 "Move Up" = "Move Up";
@@ -1448,6 +1452,8 @@
 "New Group…" = "New Group…";
 "New Home Tab" = "New Home Tab";
 "New Tab" = "New Tab";
+"New Tab Above" = "New Tab Above";
+"New Tab Below" = "New Tab Below";
 "New Tab in %@" = "New Tab in %@";
 "New Tab in Project…" = "New Tab in Project…";
 "New Tab on %@" = "New Tab on %@";

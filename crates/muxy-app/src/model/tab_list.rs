@@ -1,4 +1,4 @@
-use muxy_app_core::{Project, ProjectId, ServerId, Tab, TabId};
+use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId, Tab, TabId};
 use muxy_ui::runtime::{App, Context};
 
 use super::AppModel;
@@ -24,9 +24,33 @@ pub(crate) enum TabListRow<'a> {
     Tab(&'a Tab),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct NumberedProject {
+    pub(crate) root: ProjectId,
+    pub(crate) label: ProjectId,
+    pub(crate) target: ProjectId,
+}
+
+fn listed_tabs(rows: &[TabListRow<'_>]) -> Vec<TabId> {
+    rows.iter()
+        .filter_map(|row| match row {
+            TabListRow::Tab(tab) => Some(tab.id),
+            _ => None,
+        })
+        .collect()
+}
+
 impl AppModel {
     pub(crate) fn tab_list(&self, cx: &App) -> Vec<TabListRow<'_>> {
-        let filtering = self.sidebar_filter.active();
+        self.tab_rows(|project, tab| self.tab_matches(project, tab, cx), true)
+    }
+
+    fn tab_rows(
+        &self,
+        matches: impl Fn(&Project, &Tab) -> bool,
+        folds: bool,
+    ) -> Vec<TabListRow<'_>> {
+        let folds = folds && !self.sidebar_filter.active();
         let mut rows = Vec::new();
         for group in self.sidebar_groups() {
             let start = rows.len();
@@ -39,7 +63,7 @@ impl AppModel {
                 for (place, parent) in places {
                     let tabs: Vec<_> = place
                         .listed_tabs()
-                        .filter(|tab| self.tab_matches(place, tab, cx))
+                        .filter(|tab| matches(place, tab))
                         .collect();
                     let hidden = if parent.is_none() {
                         self.hidden_terminals(place.id)
@@ -52,7 +76,7 @@ impl AppModel {
                     {
                         continue;
                     }
-                    let folded = !filtering
+                    let folded = folds
                         && !tabs.is_empty()
                         && self.appearance.sidebar_folded.contains(&place.id);
                     rows.push(TabListRow::Group(TabGroupRow {
@@ -83,6 +107,110 @@ impl AppModel {
             }
         }
         rows
+    }
+
+    pub(crate) fn navigation_tabs(&self, cx: &App) -> Vec<TabId> {
+        if self.tab_view() {
+            listed_tabs(&self.tab_list(cx))
+        } else {
+            self.strip_tabs()
+        }
+    }
+
+    pub(crate) fn can_cycle_tabs(&self) -> bool {
+        if self.tab_view() {
+            listed_tabs(&self.tab_rows(|_, _| true, false)).len() >= 2
+        } else {
+            self.strip_tabs().len() >= 2
+        }
+    }
+
+    pub(super) fn neighboring_tab(&self, forward: bool, cx: &App) -> Option<TabId> {
+        let visible = self.navigation_tabs(cx);
+        let all = if self.tab_view() {
+            listed_tabs(&self.tab_rows(|_, _| true, false))
+        } else {
+            visible.clone()
+        };
+        let current = all.iter().position(|tab| Some(*tab) == self.active_tab());
+        let count = all.len();
+        let start = current.unwrap_or(if forward { count.checked_sub(1)? } else { 0 });
+        (1..=count)
+            .map(|step| {
+                if forward {
+                    all[(start + step) % count]
+                } else {
+                    all[(start + count - step) % count]
+                }
+            })
+            .find(|tab| visible.contains(tab))
+    }
+
+    pub(crate) fn numbered_projects(&self, cx: &App) -> Vec<NumberedProject> {
+        if self.tab_view() {
+            self.projects_in(&self.tab_list(cx))
+        } else {
+            self.navigation_projects()
+                .into_iter()
+                .map(|project| NumberedProject {
+                    root: project,
+                    label: project,
+                    target: project,
+                })
+                .collect()
+        }
+    }
+
+    pub(crate) fn can_cycle_projects(&self) -> bool {
+        if self.tab_view() {
+            self.projects_in(&self.tab_rows(|_, _| true, false)).len() >= 2
+        } else {
+            self.navigation_projects().len() >= 2
+        }
+    }
+
+    pub(crate) fn projects_in(&self, rows: &[TabListRow<'_>]) -> Vec<NumberedProject> {
+        let mut projects: Vec<(NumberedProject, bool)> = Vec::new();
+        for row in rows {
+            let TabListRow::Group(group) = row else {
+                continue;
+            };
+            let id = group.project.id;
+            let root = group.project.root_id();
+            let has_tabs = group.count > 0;
+            if let Some((known, found)) =
+                projects.last_mut().filter(|(known, _)| known.root == root)
+            {
+                if has_tabs && !*found {
+                    known.target = id;
+                    *found = true;
+                }
+                continue;
+            }
+            let project = NumberedProject {
+                root,
+                label: id,
+                target: id,
+            };
+            projects.push((project, has_tabs));
+        }
+        projects
+            .into_iter()
+            .map(|(project, _)| project)
+            .filter(|project| {
+                self.state
+                    .project(project.target)
+                    .is_some_and(|target| target.status() == ProjectStatus::Available)
+            })
+            .collect()
+    }
+
+    pub(crate) fn tabs_run_down(&self) -> bool {
+        self.tab_view()
+            && self
+                .state
+                .current_project()
+                .is_none_or(|project| project.groups().is_none())
     }
 
     pub(crate) fn tab_matches(&self, project: &Project, tab: &Tab, cx: &App) -> bool {

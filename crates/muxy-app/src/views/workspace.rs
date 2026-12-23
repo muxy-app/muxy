@@ -337,16 +337,16 @@ pub(crate) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>
             cx.listener(|model, _, _, cx| model.navigate(true, cx)),
         )
         .on_action(cx.listener(|model, action: &SelectProject, _, cx| {
-            if let Some(project) = model.navigation_projects().get(action.index).copied() {
+            if let Some(project) = model.numbered_projects(cx).get(action.index).copied() {
                 model.show_main_window(cx);
-                model.select_project(project, cx);
+                model.select_project(project.target, cx);
             }
         }))
         .on_action(cx.listener(|model, action: &SelectTab, _, cx| {
             if model.surface() != Surface::Main {
                 return;
             }
-            if let Some(tab) = model.navigation_tabs().get(action.index) {
+            if let Some(tab) = model.navigation_tabs(cx).get(action.index) {
                 model.select_tab(*tab, cx);
             }
         }))

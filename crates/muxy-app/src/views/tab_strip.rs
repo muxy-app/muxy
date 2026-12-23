@@ -418,7 +418,7 @@ fn tab_cell(
     };
     let shortcut = ShortcutId::TABS
         .get(index)
-        .filter(|_| shortcuts)
+        .filter(|_| shortcuts && !model.tab_view())
         .and_then(|id| model.shortcut_hints.label(*id, &model.settings.keymap));
     let size = style.metrics.icon_md();
     let glyph = if let Some(label) = shortcut {
@@ -456,7 +456,13 @@ fn tab_cell(
             MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
-                model.open_tab_menu(id, event.position, window, cx);
+                model.open_tab_menu(
+                    id,
+                    super::tab_menu::Order::Across,
+                    event.position,
+                    window,
+                    cx,
+                );
             }),
         )
         .on_press(
@@ -486,7 +492,7 @@ fn tab_cell(
             SharedString::from(format!("tab-actions-{id}")),
             tr!("Actions for %@", &spoken),
             cx.listener(move |model, position, window, cx| {
-                model.open_tab_menu(id, *position, window, cx);
+                model.open_tab_menu(id, super::tab_menu::Order::Across, *position, window, cx);
             }),
         ))
         .when(!tab.pinned, |cell| {

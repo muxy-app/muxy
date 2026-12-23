@@ -1170,16 +1170,17 @@ impl AppModel {
     }
 
     pub(crate) fn cycle_project(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let projects = self.navigation_projects();
+        let projects = self.numbered_projects(cx);
         if projects.is_empty() {
             return;
         }
-        let current = self.state.current_project();
+        let current = self
+            .state
+            .current_project()
+            .map(muxy_app_core::Project::root_id);
         let next = projects
             .iter()
-            .position(|id| {
-                current.is_some_and(|current| *id == current.id || Some(*id) == current.parent_id)
-            })
+            .position(|project| Some(project.root) == current)
             .map_or(0, |index| {
                 if forward {
                     (index + 1) % projects.len()
@@ -1187,7 +1188,18 @@ impl AppModel {
                     (index + projects.len() - 1) % projects.len()
                 }
             });
-        let target = self.preferred_worktree(projects[next]);
+        let project = projects[next];
+        let preferred = self.preferred_worktree(project.root);
+        let target = if self.tab_view()
+            && self
+                .state
+                .project(preferred)
+                .is_none_or(|preferred| preferred.listed_tabs().next().is_none())
+        {
+            project.target
+        } else {
+            preferred
+        };
         self.select_project(target, cx);
     }
 
@@ -1581,18 +1593,9 @@ impl AppModel {
         if self.surface() != tab_windows::Surface::Main {
             return;
         }
-        let tabs = self.navigation_tabs();
-        if tabs.is_empty() {
-            return;
+        if let Some(tab) = self.neighboring_tab(forward, cx) {
+            self.select_tab(tab, cx);
         }
-        let current = tabs.iter().position(|tab| Some(*tab) == self.active_tab());
-        let next = match (current, forward) {
-            (Some(current), true) => (current + 1) % tabs.len(),
-            (Some(current), false) => (current + tabs.len() - 1) % tabs.len(),
-            (None, true) => 0,
-            (None, false) => tabs.len() - 1,
-        };
-        self.select_tab(tabs[next], cx);
     }
 
     pub(crate) fn move_tab(&mut self, from: TabId, to: TabId, cx: &mut Context<Self>) {

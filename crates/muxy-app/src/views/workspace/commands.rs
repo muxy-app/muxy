@@ -61,6 +61,10 @@ pub(crate) const SERVERS_PAGE: &str = ALL[ShortcutId::ShowServers as usize].id;
 #[derive(Clone, Copy)]
 enum Label {
     Key(&'static str),
+    Placed {
+        across: &'static str,
+        down: &'static str,
+    },
     WithAppName(&'static str),
     None,
 }
@@ -167,7 +171,7 @@ impl CommandDef {
 
     fn title(&self) -> SharedString {
         match self.label {
-            Label::Key(key) => translate(key),
+            Label::Key(key) | Label::Placed { across: key, .. } => translate(key),
             Label::WithAppName(key) => {
                 muxy_core::l10n::format(key, &[muxy_core::l10n::Arg::from(crate::app_name())])
                     .into()
@@ -176,9 +180,16 @@ impl CommandDef {
         }
     }
 
+    fn palette_title(&self, model: &AppModel) -> SharedString {
+        match self.label {
+            Label::Placed { down, .. } if model.tabs_run_down() => translate(down),
+            _ => self.title(),
+        }
+    }
+
     fn search_words(&self) -> &'static str {
         self.keywords.unwrap_or(match self.label {
-            Label::Key(key) | Label::WithAppName(key) => key,
+            Label::Key(key) | Label::WithAppName(key) | Label::Placed { across: key, .. } => key,
             Label::None => "",
         })
     }
@@ -186,7 +197,7 @@ impl CommandDef {
     fn palette_command(&self, model: &AppModel, cx: &App) -> Command<Handler> {
         let boxed = self.boxed;
         let handler: Handler = Rc::new(move |_, window, cx| window.dispatch_action(boxed(), cx));
-        let command = Command::new(self.palette_id, self.title(), handler)
+        let command = Command::new(self.palette_id, self.palette_title(model), handler)
             .keywords(self.search_words())
             .disabled(self.available.is_some_and(|available| !available(model)));
         match self.shortcut_label(model, cx) {
@@ -717,19 +728,28 @@ static COMMANDS: &[CommandDef] = &[
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Other, cx)),
     row::<CloseTabsToTheLeft>(
         ShortcutId::CloseTabsToTheLeft,
-        Label::Key(tr_key!("Close Tabs to the Left")),
+        Label::Placed {
+            across: tr_key!("Close Tabs to the Left"),
+            down: tr_key!("Close Tabs Above"),
+        },
     )
     .available(can_close_tabs_to_the_left)
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Left, cx)),
     row::<CloseTabsToTheRight>(
         ShortcutId::CloseTabsToTheRight,
-        Label::Key(tr_key!("Close Tabs to the Right")),
+        Label::Placed {
+            across: tr_key!("Close Tabs to the Right"),
+            down: tr_key!("Close Tabs Below"),
+        },
     )
     .available(can_close_tabs_to_the_right)
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Right, cx)),
     row::<NewTabToTheLeft>(
         ShortcutId::NewTabToTheLeft,
-        Label::Key(tr_key!("New Tab to the Left")),
+        Label::Placed {
+            across: tr_key!("New Tab to the Left"),
+            down: tr_key!("New Tab Above"),
+        },
     )
     .available(has_listed_tab)
     .run(|model, _, cx| {
@@ -739,7 +759,10 @@ static COMMANDS: &[CommandDef] = &[
     }),
     row::<NewTabToTheRight>(
         ShortcutId::NewTabToTheRight,
-        Label::Key(tr_key!("New Tab to the Right")),
+        Label::Placed {
+            across: tr_key!("New Tab to the Right"),
+            down: tr_key!("New Tab Below"),
+        },
     )
     .available(has_listed_tab)
     .run(|model, _, cx| {
@@ -749,14 +772,20 @@ static COMMANDS: &[CommandDef] = &[
     }),
     row::<MoveTabLeft>(
         ShortcutId::MoveTabLeft,
-        Label::Key(tr_key!("Move Tab Left")),
+        Label::Placed {
+            across: tr_key!("Move Tab Left"),
+            down: tr_key!("Move Tab Up"),
+        },
     )
     .keywords("Move Tab Left Reorder Previous")
     .available(can_move_tab_left)
     .run(|model, _, cx| model.move_active_tab(false, cx)),
     row::<MoveTabRight>(
         ShortcutId::MoveTabRight,
-        Label::Key(tr_key!("Move Tab Right")),
+        Label::Placed {
+            across: tr_key!("Move Tab Right"),
+            down: tr_key!("Move Tab Down"),
+        },
     )
     .keywords("Move Tab Right Reorder Next")
     .available(can_move_tab_right)

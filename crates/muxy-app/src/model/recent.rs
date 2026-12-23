@@ -72,7 +72,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn navigation_tabs(&self) -> Vec<TabId> {
+    pub(crate) fn strip_tabs(&self) -> Vec<TabId> {
         let Some(project) = self.state.current_project() else {
             return Vec::new();
         };

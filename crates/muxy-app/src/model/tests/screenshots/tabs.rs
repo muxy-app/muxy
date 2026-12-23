@@ -565,6 +565,8 @@ fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context
             let remote = model.known_servers()[1];
             model.disconnect_remote_servers(&[remote], cx);
         }
+        "list-cmd" => model.shortcut_hints.show(Modifiers::command()),
+        "list-ctrl" => model.shortcut_hints.show(Modifiers::control()),
         _ => {}
     }
     cx.notify();
@@ -628,6 +630,8 @@ fn render_tabs() {
             ("list-trees", CASE),
             ("list-none", FEW),
             ("list-off", CASE),
+            ("list-cmd", MANY),
+            ("list-ctrl", MANY),
         ] {
             if wanted(name) {
                 with_screens(&folder, scheme, rows, |screens, fixture| {
