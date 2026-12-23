@@ -197,7 +197,9 @@ impl AppModel {
         };
         let id = project.id;
         match action {
-            UNHIDE => self.set_worktree_hidden(id, false, cx),
+            UNHIDE if project.status() == ProjectStatus::Available => {
+                self.set_worktree_hidden(id, false, cx);
+            }
             REMOVE => {
                 self.dismiss_overlay(cx);
                 self.start_worktree_removal(id, cx);

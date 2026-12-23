@@ -1,6 +1,7 @@
 use super::worktrees::{Sent, announce, connected, pruning_fixture};
 use super::*;
 use crate::views::menu::{Command, Item};
+use crate::views::session_picker::LISTING_RETRIES;
 use muxy_client::ClientError;
 use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{ErrorCode, ErrorReply, Feature, ProjectSession, SessionStatus};
@@ -326,6 +327,86 @@ fn the_project_counts_terminals_in_hidden_worktrees_while_they_run(cx: &mut Test
     });
     redraw(cx);
     assert!(cx.debug_bounds(mark).is_none());
+}
+
+#[muxy_ui::test]
+fn a_failed_terminal_count_is_asked_for_again_a_few_times(cx: &mut TestAppContext) {
+    let (state, root, [hidden, ..], _directory) = pruning_fixture();
+    let (view, cx, mut sent) = connected(state, cx);
+    let mut asked = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        sent.take()
+            .iter()
+            .filter(|work| matches!(work, Work::ProjectSessions { project } if *project == hidden))
+            .count()
+    };
+    let fail = |cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            model.receive_session_page(hidden, Err(ClientError::VersionUnsupported), cx);
+        });
+    };
+    let change = |revision, cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            model.receive_event(
+                ServerId::local(),
+                ClientEvent::SessionsChanged { revision },
+                cx,
+            );
+        });
+    };
+    view.update(cx, |model, cx| {
+        announce(model, vec![Feature::HIDDEN_WORKTREES], cx);
+        apply_hidden(model, &[hidden], cx);
+        list_terminals(model, hidden, 1, &[1], cx);
+    });
+    asked(cx);
+    change(5, cx);
+    assert_eq!(asked(cx), 1);
+    for delay in LISTING_RETRIES {
+        fail(cx);
+        assert_eq!(asked(cx), 0, "not at once");
+        cx.executor().advance_clock(delay);
+        assert_eq!(asked(cx), 1);
+    }
+    fail(cx);
+    cx.executor().advance_clock(LISTING_RETRIES[2] * 10);
+    assert_eq!(asked(cx), 0, "it gives up");
+
+    change(6, cx);
+    assert_eq!(asked(cx), 1);
+    fail(cx);
+    cx.executor().advance_clock(LISTING_RETRIES[0]);
+    assert_eq!(asked(cx), 1, "a later change starts over");
+    view.update(cx, |model, cx| {
+        assert!(model.hidden_terminals(root).is_some());
+        list_terminals(model, hidden, 6, &[], cx);
+        assert_eq!(model.hidden_terminals(root), None);
+    });
+    cx.executor().advance_clock(LISTING_RETRIES[2] * 10);
+    assert_eq!(asked(cx), 0, "an answer ends the retries");
+}
+
+#[muxy_ui::test]
+fn return_does_not_unhide_a_worktree_whose_folder_is_gone(cx: &mut TestAppContext) {
+    let (state, root, [hidden, ..], _directory) = pruning_fixture();
+    let (view, cx, mut sent) = connected(state, cx);
+    view.update(cx, |model, cx| {
+        announce(model, vec![Feature::HIDDEN_WORKTREES], cx);
+        apply_hidden(model, &[hidden], cx);
+        let folder = &model.state.project(hidden).expect("worktree").directory;
+        std::fs::remove_dir_all(folder).expect("delete the folder");
+        model.open_hidden_worktrees(root, cx);
+    });
+    cx.run_until_parked();
+    sent.take();
+    cx.simulate_keystrokes("enter");
+    assert_eq!(requests(&mut sent), []);
+    assert!(hidden_picker(&view, cx).is_some());
+    cx.simulate_keystrokes("alt-enter");
+    assert!(
+        hidden_picker(&view, cx).is_none(),
+        "removing still works without the folder"
+    );
 }
 
 #[muxy_ui::test]

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use super::overlays::Overlay;
 use crate::l10n::tr;
@@ -11,6 +12,12 @@ use muxy_ui::picker::{
 };
 use muxy_ui::runtime::{self, Context};
 
+pub(crate) const LISTING_RETRIES: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+    Duration::from_secs(30),
+];
+
 #[derive(Default)]
 pub(crate) struct ExistingSessions {
     projects: HashMap<ProjectId, Listing>,
@@ -22,6 +29,7 @@ struct Listing {
     revision: Option<u64>,
     pending: bool,
     error: Option<String>,
+    failures: usize,
 }
 
 pub(crate) struct SessionPicker {
@@ -155,6 +163,30 @@ impl AppModel {
             let listing = self.existing_sessions.projects.entry(project).or_default();
             listing.pending = true;
             listing.error = None;
+            listing.failures = 0;
+        }
+    }
+
+    fn retry_listing_after(project: ProjectId, delay: Duration, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(delay).await;
+            let _ = this.update(cx, |model, cx| model.retry_listing(project, cx));
+        })
+        .detach();
+    }
+
+    fn retry_listing(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        let failed = self
+            .existing_sessions
+            .projects
+            .get(&project)
+            .is_some_and(|listing| listing.error.is_some() && !listing.pending);
+        if failed
+            && self.sessions_revision(project).is_some()
+            && self.send_session_request(project, Work::ProjectSessions { project }, cx)
+            && let Some(listing) = self.existing_sessions.projects.get_mut(&project)
+        {
+            listing.pending = true;
         }
     }
 
@@ -171,6 +203,7 @@ impl AppModel {
             Ok(page) => {
                 listing.revision = Some(page.revision);
                 listing.error = None;
+                listing.failures = 0;
                 self.adopt_sessions(project, &page.sessions, cx);
                 if let Some(listing) = self.existing_sessions.projects.get_mut(&project) {
                     listing.entries = page.sessions;
@@ -179,6 +212,11 @@ impl AppModel {
             Err(error) => {
                 listing.revision = Some(current);
                 listing.error = Some(error.to_string());
+                let delay = LISTING_RETRIES.get(listing.failures).copied();
+                listing.failures += 1;
+                if let Some(delay) = delay {
+                    Self::retry_listing_after(project, delay, cx);
+                }
             }
         }
         self.refresh_existing_sessions(cx);
