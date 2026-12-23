@@ -77,7 +77,9 @@ app running:
 - Bare entries and ones whose folder is gone are not added.
 - A removed worktree keeps its entry while it has terminals, saved terminal
   history, or tabs in any desktop app. An app that is closed still counts, for
-  up to 30 days.
+  up to 30 days. Older desktop apps don't tell the server about their tabs:
+  while one is connected, every removed worktree stays, and once it closes, its
+  tabs no longer count.
 - A locked worktree keeps its entry until it is unlocked.
 - If the folder that holds a worktree is gone too, the entry stays as missing
   until Git forgets the worktree (`git worktree prune`), because the disk may

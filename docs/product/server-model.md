@@ -79,7 +79,8 @@ repository and files.
 
 The server also keeps each project's [worktrees](./product-model.md#worktrees)
 in step with Git. Every 2 seconds it looks at the repository's worktree records
-and runs Git only when they changed. A folder that is slow to answer holds up
+and folders, and runs Git only when they or the project's worktrees in Muxy
+changed, or to retry after a failure. A folder that is slow to answer holds up
 only its own project.
 
 ## AI activity

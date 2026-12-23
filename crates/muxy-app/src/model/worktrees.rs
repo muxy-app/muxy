@@ -8,10 +8,12 @@ use muxy_protocol::{
     WorktreeAction, WorktreeIntent,
 };
 use muxy_ui::runtime::Context;
-use muxy_ui::task::then;
+use muxy_ui::task::{after, then};
 
 use super::{AppModel, Work, git::Repository};
 use crate::l10n::tr;
+
+pub(super) const TAB_REPORT_RETRY: std::time::Duration = std::time::Duration::from_secs(10);
 
 pub(crate) struct Creation {
     pub(crate) parent: ProjectId,
@@ -272,6 +274,24 @@ impl AppModel {
             self.save_appearance(cx);
             cx.notify();
         }
+    }
+
+    pub(super) fn worktree_tabs_rejected(
+        server: ServerId,
+        error: &ClientError,
+        cx: &mut Context<Self>,
+    ) {
+        crate::diagnostics::event(
+            "worktrees.tabs",
+            format_args!("server={server:?} error={error}"),
+        );
+        after(cx, TAB_REPORT_RETRY, move |model, cx| {
+            if let Some(runtime) = model.servers.get_mut(server) {
+                runtime.worktree_tabs = None;
+            }
+            model.report_worktree_tabs(cx);
+        })
+        .detach();
     }
 
     pub(super) fn report_worktree_tabs(&mut self, cx: &mut Context<Self>) {

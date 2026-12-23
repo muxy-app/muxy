@@ -439,7 +439,7 @@ impl Registry {
         Ok(true)
     }
 
-    fn open_worktree_tabs(&self) -> Option<HashSet<ProjectId>> {
+    pub(super) fn open_worktree_tabs(&self) -> Option<HashSet<ProjectId>> {
         let mut open = HashSet::new();
         for connection in self.live_connections() {
             match connection.worktree_tabs() {

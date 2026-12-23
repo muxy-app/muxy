@@ -10,7 +10,7 @@ mod storage;
 #[cfg(test)]
 mod tests;
 mod worktrees;
-pub(crate) use worktrees::WorktreeRoot;
+pub(crate) use worktrees::{WorktreeRoot, WorktreeUse};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

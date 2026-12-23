@@ -1,4 +1,4 @@
-use super::{Catalog, ServerError, State, expiry, unknown};
+use super::{Catalog, ServerError, State, expiry};
 use muxy_protocol::{OperationId, ProjectDescriptor, ProjectId, ProjectKind, WorktreeAction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -28,9 +28,16 @@ pub(crate) struct WorktreeChild {
     pub(crate) kept: bool,
 }
 
+#[derive(Debug, Default)]
+pub(crate) struct WorktreeUse {
+    pub(crate) open: HashSet<ProjectId>,
+    pub(crate) replaced: Option<ProjectId>,
+}
+
 impl WorktreeRoot {
     fn matches(&self, other: &Self) -> bool {
         self.directory == other.directory
+            && self.preparing == other.preparing
             && self.children.len() == other.children.len()
             && self
                 .children
@@ -39,6 +46,12 @@ impl WorktreeRoot {
                 .all(|((id, child), (other_id, other))| {
                     id == other_id && child.directory == other.directory
                 })
+    }
+}
+
+impl TabReport {
+    fn current(&self, now: u64) -> bool {
+        now.saturating_sub(self.seen) < TABS_MILLIS
     }
 }
 
@@ -93,12 +106,17 @@ impl State {
         roots
     }
 
-    fn used_projects(&self, open: Option<&HashSet<ProjectId>>) -> Option<HashSet<ProjectId>> {
+    pub(super) fn used_projects(
+        &self,
+        open: Option<&HashSet<ProjectId>>,
+    ) -> Option<HashSet<ProjectId>> {
+        let now = expiry::now_millis();
         let mut used = open?.clone();
         used.extend(self.sessions.values().map(|session| session.info.project));
         used.extend(
             self.worktree_tabs
                 .values()
+                .filter(|report| report.current(now))
                 .flat_map(|report| &report.worktrees),
         );
         Some(used)
@@ -108,7 +126,7 @@ impl State {
         let projects = &self.projects;
         self.worktree_tabs.retain(|_, report| {
             report.worktrees.retain(|id| projects.contains_key(id));
-            !report.worktrees.is_empty() && now.saturating_sub(report.seen) < TABS_MILLIS
+            !report.worktrees.is_empty() && report.current(now)
         });
     }
 }
@@ -162,10 +180,6 @@ impl Catalog {
             && state
                 .used_projects(Some(open))
                 .is_some_and(|used| !used.contains(&id))
-    }
-
-    pub(crate) fn release_worktree(&self, id: ProjectId) -> Result<(), ServerError> {
-        self.update(|state| state.projects.remove(&id).map(drop).ok_or_else(unknown))
     }
 
     pub(crate) fn save_worktree_tabs(
@@ -223,5 +237,20 @@ mod tests {
         assert_eq!(state.worktree_tabs[&app].worktrees, BTreeSet::from([kept]));
         state.expire_worktree_tabs(TABS_MILLIS);
         assert!(state.worktree_tabs.is_empty());
+    }
+
+    #[test]
+    fn a_tab_report_stops_counting_after_thirty_days_without_any_other_change() {
+        let mut state = State::fresh(Path::new("/tmp"));
+        let now = expiry::now_millis();
+        for (seen, counts) in [(now, true), (now - TABS_MILLIS, false)] {
+            let report = TabReport {
+                worktrees: BTreeSet::from([state.home]),
+                seen,
+            };
+            state.worktree_tabs = BTreeMap::from([(OperationId::new(), report)]);
+            let used = state.used_projects(Some(&HashSet::new())).expect("known");
+            assert_eq!(used.contains(&state.home), counts);
+        }
     }
 }

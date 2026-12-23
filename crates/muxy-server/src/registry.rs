@@ -237,10 +237,11 @@ impl Registry {
         if !self.catalog.has_project_receipt(intent.operation) {
             self.git.operations.check_mutation(&intent.mutation)?;
         }
-        if let Some(replaced) = replaced {
-            self.catalog.release_worktree(replaced)?;
-        }
-        if !self.catalog.begin_mutation(intent)? {
+        let worktrees = crate::catalog::WorktreeUse {
+            open: self.reported_worktree_tabs(),
+            replaced,
+        };
+        if !self.catalog.begin_mutation_among(intent, &worktrees)? {
             self.resume_cleanup()?;
         }
         Ok(self.catalog.revision())

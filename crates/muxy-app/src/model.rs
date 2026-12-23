@@ -2906,6 +2906,9 @@ impl AppModel {
                 self.receive_creation_cancelled(server, operation, result, cx);
             }
             Update::Catalog(result) => self.receive_catalog(server, result, cx),
+            Update::WorktreeTabsRejected(error) => {
+                Self::worktree_tabs_rejected(server, &error, cx);
+            }
             Update::RestoreSessions(result) if local => self.receive_restore_sessions(result, cx),
             Update::ProjectMutated { operation, result } => {
                 self.receive_project_mutation(server, operation, result, cx);
@@ -3733,7 +3736,7 @@ pub(crate) mod tests {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     mod updates;
     mod window_title;
-    mod worktrees;
+    pub(in crate::model) mod worktrees;
 
     use std::io;
     use std::time::Duration;

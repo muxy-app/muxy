@@ -560,6 +560,7 @@ pub enum Update {
         result: Result<muxy_app_core::project_layouts::Config, String>,
     },
     Catalog(Result<muxy_protocol::CatalogPage, ClientError>),
+    WorktreeTabsRejected(ClientError),
     RestoreSessions(Result<Vec<SessionInfo>, ClientError>),
     ProjectMutated {
         operation: muxy_protocol::OperationId,
@@ -1104,6 +1105,7 @@ fn rejected(work: Work, error: ClientError) -> Update {
             result: Err(error),
         },
         Work::ReadCatalog => Update::Catalog(Err(error)),
+        Work::WorktreeTabs { .. } => Update::WorktreeTabsRejected(error),
         Work::ReadRestoreSessions => Update::RestoreSessions(Err(error)),
         Work::MutateProject(intent) => Update::ProjectMutated {
             operation: intent.operation,
@@ -1410,7 +1412,12 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         }
         Work::EndAll(referenced) => return Some(Update::EndedAll(end_all(client, referenced))),
         Work::Detach(channel) => finished_if_gone(client.detach(channel)),
-        Work::WorktreeTabs { app, worktrees } => client.report_worktree_tabs(app, worktrees),
+        Work::WorktreeTabs { app, worktrees } => {
+            return client
+                .report_worktree_tabs(app, worktrees)
+                .err()
+                .map(Update::WorktreeTabsRejected);
+        }
         Work::Colors(colors) => client.set_terminal_colors(colors),
         Work::SessionColors(session, colors) => match client.set_session_colors(session, colors) {
             Err(ClientError::Server(reply))

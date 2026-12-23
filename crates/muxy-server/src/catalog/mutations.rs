@@ -1,9 +1,17 @@
-use super::{Catalog, Receipt, ServerError, State, bad, unknown};
+use super::{Catalog, Receipt, ServerError, State, WorktreeUse, bad, unknown};
 use muxy_protocol::{ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 impl Catalog {
     pub(crate) fn begin_mutation(&self, intent: &ProjectIntent) -> Result<bool, ServerError> {
+        self.begin_mutation_among(intent, &WorktreeUse::default())
+    }
+
+    pub(crate) fn begin_mutation_among(
+        &self,
+        intent: &ProjectIntent,
+        worktrees: &WorktreeUse,
+    ) -> Result<bool, ServerError> {
         let receipt = self.lock().receipts.get(&intent.operation).cloned();
         if let Some(receipt) = receipt {
             self.ensure_durable()?;
@@ -39,7 +47,13 @@ impl Catalog {
                     "Project has an active worktree operation; retry when it completes",
                 ));
             }
-            let result = state.apply_mutation(&intent.mutation, &ended);
+            let replaced = worktrees.replaced.and_then(|id| state.projects.remove(&id));
+            let result = state.apply_mutation(&intent.mutation, &ended, &worktrees.open);
+            if result.is_err()
+                && let Some(project) = replaced
+            {
+                state.projects.insert(project.id, project);
+            }
             state.receipts.insert(
                 intent.operation,
                 Receipt {
@@ -97,6 +111,7 @@ impl State {
         &mut self,
         mutation: &ProjectMutation,
         ended_pending: &BTreeSet<SessionId>,
+        open: &HashSet<ProjectId>,
     ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
@@ -155,7 +170,7 @@ impl State {
                 }
             }
             ProjectMutation::PruneWorktree(id) => {
-                if self.can_prune_worktree(*id) {
+                if self.can_prune_worktree(*id, open) {
                     self.projects.remove(id);
                 }
                 Ok(())
@@ -178,7 +193,7 @@ impl State {
         })
     }
 
-    fn can_prune_worktree(&self, id: ProjectId) -> bool {
+    fn can_prune_worktree(&self, id: ProjectId, open: &HashSet<ProjectId>) -> bool {
         let Some(project) = self.projects.get(&id) else {
             return false;
         };
@@ -193,14 +208,9 @@ impl State {
                 .as_path()
                 .try_exists()
                 .is_ok_and(|exists| !exists)
-            && !self
-                .sessions
-                .values()
-                .any(|session| session.info.project == id)
-            && !self
-                .worktree_tabs
-                .values()
-                .any(|report| report.worktrees.contains(&id))
+            && self
+                .used_projects(Some(open))
+                .is_some_and(|used| !used.contains(&id))
     }
 }
 

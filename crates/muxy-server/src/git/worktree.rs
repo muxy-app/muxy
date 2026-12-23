@@ -28,9 +28,8 @@ impl Registry {
             .child_at(parent.id, &directory)
             .filter(|id| *id != project.id);
         if registered.is_some_and(|id| {
-            !self
-                .catalog
-                .worktree_unused(id, &self.reported_worktree_tabs())
+            self.open_worktree_tabs()
+                .is_none_or(|open| !self.catalog.worktree_unused(id, &open))
         }) {
             return Err(error("Worktree is already registered under this parent"));
         }
@@ -121,30 +120,31 @@ impl Registry {
             | WorktreeAction::CheckoutPullRequest { project, .. } => (*project, None),
             WorktreeAction::Remove { .. } => (owner, Some(path(&parent.directory)?)),
         };
-        let (_reservation, _slot) = {
+        let needs_slot = previous.is_none() && removal.is_none();
+        let reserved = {
             let _operation = self.session_operation();
             self.catalog.project(repository.id)?;
             if previous.as_ref().is_none_or(|receipt| !receipt.applied) {
                 self.catalog.project(owner)?;
             }
-            let slot = if previous.is_none() && removal.is_none() {
-                Some(self.catalog.reserve_worktree_slot(parent.id)?)
-            } else {
-                None
-            };
-            let reservation = self
-                .git
-                .operations
-                .reserve(vec![owner, repository.id, project], removal)?;
-            (reservation, slot)
+            let slot = needs_slot
+                .then(|| self.catalog.reserve_worktree_slot(parent.id))
+                .transpose();
+            slot.and_then(|slot| {
+                let projects = vec![owner, repository.id, project];
+                let reservation = self.git.operations.reserve(projects, removal)?;
+                Ok((reservation, slot))
+            })
         };
-        if let Some(receipt) = previous {
-            return self.finish_worktree_attempt(receipt);
-        }
-        if let WorktreeAction::Register { directory, .. } = &intent.action
+        if previous.is_none()
+            && let WorktreeAction::Register { directory, .. } = &intent.action
             && let Some(registered) = self.catalog.child_at(repository.id, &path(directory)?)
         {
             return self.catalog.project(registered).map(GitReply::Project);
+        }
+        let _reserved = reserved?;
+        if let Some(receipt) = previous {
+            return self.finish_worktree_attempt(receipt);
         }
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
         if let Err(cause) = self.catalog.save_git(receipt.clone()) {

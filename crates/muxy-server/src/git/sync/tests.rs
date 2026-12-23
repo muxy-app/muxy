@@ -132,6 +132,14 @@ fn children(registry: &Registry, project: ProjectId) -> Vec<ProjectDescriptor> {
         .collect()
 }
 
+struct Finish<'a>(&'a std::sync::atomic::AtomicBool);
+
+impl Drop for Finish<'_> {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
 fn until(mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(20);
     while !done() {
@@ -396,6 +404,7 @@ fn worktrees_created_in_muxy_and_with_git_at_once_are_each_registered_once() {
                 setup.round();
             }
         });
+        let _finish = Finish(&done);
         for index in 0..4 {
             let folder = setup.folder(&format!("muxy-{index}"));
             let reply = setup.worktree(WorktreeAction::Create {
@@ -408,7 +417,6 @@ fn worktrees_created_in_muxy_and_with_git_at_once_are_each_registered_once() {
             expected.push(folder);
             expected.push(setup.add(&format!("git-{index}")));
         }
-        done.store(true, std::sync::atomic::Ordering::Release);
     });
     setup.round();
     let mut folders: Vec<_> = setup
@@ -474,8 +482,12 @@ fn an_interrupted_registration_is_left_to_finish_under_its_own_identity() {
         .registry
         .prepare_worktree_receipt(setup.project, &intent, &parent)
         .unwrap();
+    let root = setup.registry.worktree_root(setup.project).unwrap();
+    let listed = read::worktrees(&setup.repository.path).unwrap();
+    let earlier = setup.registry.git.sync.plan(&root, &listed).unwrap();
     catalog.save_git(receipt).unwrap();
     setup.round();
+    assert!(!setup.registry.apply_worktree_plan(&root, &earlier).unwrap());
     assert_eq!(setup.children(), []);
     setup.registry.resume_git();
     setup.round();
@@ -520,6 +532,50 @@ fn an_older_app_that_also_syncs_finds_every_worktree_registered() {
         })
         .unwrap();
     assert!(setup.child(&folder).is_some(), "another app has a tab");
+}
+
+#[test]
+fn a_tab_reported_before_its_worktree_is_registered_keeps_it_from_an_older_app() {
+    let setup = Setup::new();
+    let (folder, project) = (setup.add("feature"), ProjectId::new());
+    let desktop = setup.connect();
+    setup
+        .registry
+        .report_worktree_tabs(&desktop, OperationId::new(), &BTreeSet::from([project]))
+        .unwrap();
+    let registered = setup.worktree(WorktreeAction::Register {
+        project,
+        directory: ServerPath::from(folder.as_path()),
+    });
+    assert!(registered.is_ok());
+    setup.git(&["worktree", "remove", "--", folder.to_str().unwrap()]);
+    setup
+        .registry
+        .mutate_project(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::PruneWorktree(project),
+        })
+        .unwrap();
+    assert!(setup.child(&folder).is_some());
+}
+
+#[test]
+fn a_registration_survives_a_restore_that_fails_or_might_drop_an_older_apps_tabs() {
+    let setup = Setup::new();
+    let other = add_project(&setup.registry, &std::env::temp_dir());
+    setup.add_registered("feature");
+    let registered = setup.children();
+    let restored = |id| ProjectDescriptor {
+        id,
+        ..registered[0].clone()
+    };
+    assert!(create(&setup.registry, restored(other)).is_err());
+    assert_eq!(setup.children(), registered);
+
+    let older = setup.connect();
+    older.identify(ClientKind::Desktop);
+    assert!(create(&setup.registry, restored(ProjectId::new())).is_err());
+    assert_eq!(setup.children(), registered);
 }
 
 #[test]

@@ -350,6 +350,26 @@ fn resizing_or_detaching_a_session_that_already_ended_shows_no_error() -> TestRe
 }
 
 #[test]
+fn a_tab_report_the_server_or_the_full_queue_refuses_is_handed_back() -> TestResult {
+    let client = answering_every_request_with(ErrorReply {
+        code: ErrorCode::PersistenceFailed,
+        message: "disk full".to_owned(),
+    })?;
+    let target = Target::Local(PathBuf::from("/nonexistent"));
+    let report = || Work::WorktreeTabs {
+        app: muxy_protocol::OperationId::new(),
+        worktrees: Vec::new(),
+    };
+    for update in [
+        perform(report(), &client, &target),
+        Some(rejected(report(), ClientError::Timeout)),
+    ] {
+        assert!(matches!(update, Some(Update::WorktreeTabsRejected(_))));
+    }
+    Ok(())
+}
+
+#[test]
 fn terminal_requests_lost_with_the_connection_show_no_error() -> TestResult {
     let client = answering_every_request_with(ErrorReply {
         code: ErrorCode::BadSize,

@@ -95,7 +95,8 @@ fn listed_worktrees_skip_the_main_checkout_leftovers_and_the_projects_own_folder
     ));
 }
 
-pub(super) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfile::TempDir) {
+pub(in crate::model) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfile::TempDir)
+{
     let (mut state, root) = registered_current_project();
     let directory = tempfile::tempdir().expect("worktrees");
     let children = [(); 3].map(|()| ProjectId::new());
@@ -227,6 +228,34 @@ fn the_server_hears_which_worktrees_have_tabs_whenever_that_changes(cx: &mut Tes
         assert_eq!(reports(model, cx), [(app, Vec::new())]);
         assert_eq!(model.state.app_identity(ServerId::local()), Some(app));
     });
+}
+
+#[muxy_ui::test]
+fn a_refused_tab_report_is_sent_again_after_a_pause(cx: &mut TestAppContext) {
+    let (mut state, _, [worktree, ..], _directory) = pruning_fixture();
+    state.open_terminal_tab(worktree).expect("tab");
+    let (view, cx, mut sent) = connected(state, cx);
+    let mut reports = || {
+        sent.take()
+            .iter()
+            .filter(|work| {
+                matches!(work, Work::WorktreeTabs { worktrees, .. } if *worktrees == [worktree])
+            })
+            .count()
+    };
+    view.update(cx, |model, cx| {
+        announce(model, vec![muxy_protocol::Feature::WORKTREE_SYNC], cx);
+        assert_eq!(reports(), 1);
+        let refused = Update::WorktreeTabsRejected(muxy_client::ClientError::Timeout);
+        let generation = model.generation(ServerId::local());
+        model.receive(local(generation, refused), cx);
+        model.changed(cx);
+        assert_eq!(reports(), 0, "not at once");
+    });
+    cx.executor()
+        .advance_clock(crate::model::worktrees::TAB_REPORT_RETRY);
+    cx.run_until_parked();
+    assert_eq!(reports(), 1);
 }
 
 #[muxy_ui::test]

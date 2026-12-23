@@ -76,9 +76,9 @@ impl AppModel {
             self.preferred_worktree(project.id)
         };
         if !self
-            .move_destinations(source)
-            .iter()
-            .any(|(id, _)| *id == target)
+            .state
+            .project(target)
+            .is_some_and(|target| self.accepts_tabs_from(source, target))
         {
             return Err(format!("cannot move into project {identifier}"));
         }
