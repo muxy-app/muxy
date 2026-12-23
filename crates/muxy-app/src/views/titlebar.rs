@@ -309,10 +309,20 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
 }
 
 pub(crate) fn traffic_light_position(metrics: Metrics, scale_factor: f32) -> Point<Pixels> {
-    const INSET: f32 = 9.0;
-    let growth = metrics.title_bar_height() - Metrics::new(1.0).title_bar_height();
-    let y = INSET + f32::from(growth) / 2.0;
-    point(px(INSET), px((y * scale_factor).round() / scale_factor))
+    #[cfg(target_os = "macos")]
+    let button_height = muxy_ui::traffic_lights::button_height();
+    #[cfg(not(target_os = "macos"))]
+    let button_height = 14.0;
+    centered_traffic_lights(metrics, scale_factor, button_height)
+}
+
+fn centered_traffic_lights(
+    metrics: Metrics,
+    scale_factor: f32,
+    button_height: f32,
+) -> Point<Pixels> {
+    let y = (f32::from(metrics.title_bar_height()) - button_height) / 2.0;
+    point(px(9.0), px((y * scale_factor).round() / scale_factor))
 }
 
 pub(crate) fn initial_traffic_lights(
@@ -378,20 +388,27 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
 #[cfg(test)]
 mod traffic_light_tests {
     use super::*;
+    use muxy_app_core::settings::InterfaceSize;
 
     #[test]
     fn traffic_lights_stay_centered_as_the_title_bar_grows() {
-        for (multiplier, scale_factor, y) in [
-            (1.0, 2.0, 9.0),
-            (1.12, 2.0, 11.0),
-            (1.24, 2.0, 13.0),
-            (1.40, 2.0, 15.5),
-            (1.40, 1.0, 15.0),
+        for size in [
+            InterfaceSize::Regular,
+            InterfaceSize::Large,
+            InterfaceSize::ExtraLarge,
+            InterfaceSize::Huge,
         ] {
-            assert_eq!(
-                traffic_light_position(Metrics::new(multiplier), scale_factor),
-                point(px(9.0), px(y)),
-            );
+            let metrics = Metrics::new(size.multiplier());
+            let center = f32::from(metrics.title_bar_height()) / 2.0;
+            for button_height in [14.0, 16.0] {
+                for scale_factor in [1.0, 2.0] {
+                    let position = centered_traffic_lights(metrics, scale_factor, button_height);
+                    let top = f32::from(position.y) * scale_factor;
+                    assert!((top - top.round()).abs() < 0.001);
+                    let lights = f32::from(position.y) + button_height / 2.0;
+                    assert!((lights - center).abs() * scale_factor <= 0.501);
+                }
+            }
         }
     }
 }
