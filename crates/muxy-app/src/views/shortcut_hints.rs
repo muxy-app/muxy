@@ -19,7 +19,7 @@ pub(crate) struct ShortcutHints {
 }
 
 impl ShortcutHints {
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn show(&mut self, modifiers: Modifiers) {
         self.modifiers = modifiers;
         self.visible = true;

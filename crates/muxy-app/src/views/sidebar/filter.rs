@@ -206,7 +206,7 @@ impl AppModel {
         input
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn type_sidebar_filter(&mut self, text: &str, cx: &mut Context<Self>) {
         let input = self.sidebar_filter_input(cx);
         input.update(cx, |input, cx| input.replace_selection(text, cx));
