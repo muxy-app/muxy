@@ -197,6 +197,10 @@ impl State {
                 .sessions
                 .values()
                 .any(|session| session.info.project == id)
+            && !self
+                .worktree_tabs
+                .values()
+                .any(|report| report.worktrees.contains(&id))
     }
 }
 

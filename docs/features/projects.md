@@ -65,7 +65,10 @@ removes its projects.
 
 For Git projects, worktrees appear under their project and have their own
 tabs. Turn them on with **Worktrees → Show Worktrees** in the project menu.
-Worktrees created outside Muxy show up on their own.
+Worktrees created outside Muxy show up on their own within a few seconds, and
+ones removed outside Muxy go away. A worktree with open tabs or terminals
+stays until you close them. Right after an update, this starts once the new
+[server](server.md) replaces the old one, which waits for your terminals to end.
 
 **Switch Worktree…** (`Cmd+Opt+W`) lists the current project and its
 worktrees: the current one first, then the most recently used, so `Down` and

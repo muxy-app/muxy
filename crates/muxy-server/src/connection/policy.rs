@@ -27,6 +27,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::WriteServerSettings(_)
         | RequestBody::Exec(_)
         | RequestBody::CancelExec(_)
+        | RequestBody::ReportWorktreeTabs { .. }
         | RequestBody::IdentifyClient(ClientKind::Desktop | ClientKind::Tui | ClientKind::Cli) => {
             desktop_only(device)
         }

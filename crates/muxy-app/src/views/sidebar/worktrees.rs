@@ -20,7 +20,15 @@ impl AppModel {
         !self.state.server_requires_project(id) && !self.appearance.hidden_worktrees.contains(&id)
     }
 
+    pub(crate) fn hidden_worktree(&self, project: &Project) -> bool {
+        project.tabs.is_empty()
+            && project
+                .parent_id
+                .is_some_and(|parent| !self.worktrees_visible(parent))
+    }
+
     pub(crate) fn toggle_worktree_visibility(&mut self, id: ProjectId, cx: &mut Context<Self>) {
+        self.git.unchecked_worktrees.remove(&id);
         if !self.appearance.hidden_worktrees.remove(&id) {
             self.appearance.hidden_worktrees.insert(id);
         }
@@ -35,7 +43,6 @@ impl AppModel {
                 self.select_project(id, cx);
             }
         }
-        self.worktrees_toggled(id, cx);
         cx.notify();
     }
 

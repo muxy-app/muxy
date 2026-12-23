@@ -3,14 +3,17 @@ use crate::{Registry, catalog::GitReceipt};
 use muxy_core::files::FileId;
 use muxy_core::sync::Unpoison;
 use muxy_protocol::{
-    GitReply, ProjectDescriptor, ProjectId, ProjectIntent, ProjectKind, ProjectMutation,
-    ServerPath, WorktreeAction, WorktreeIntent, WorktreeRemoval,
+    GitReply, GitWorktree, ProjectDescriptor, ProjectId, ProjectIntent, ProjectKind,
+    ProjectMutation, ServerPath, WorktreeAction, WorktreeIntent, WorktreeRemoval,
 };
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 impl Registry {
-    pub(crate) fn validate_worktree_registration(&self, project: &ProjectDescriptor) -> Result<()> {
+    pub(crate) fn validate_worktree_registration(
+        &self,
+        project: &ProjectDescriptor,
+    ) -> Result<Option<ProjectId>> {
         let parent = self.catalog.project(
             project
                 .parent_id
@@ -20,18 +23,22 @@ impl Registry {
             return Err(error("Invalid worktree parent"));
         }
         let directory = path(&project.directory)?;
-        if self
+        let registered = self
             .catalog
             .child_at(parent.id, &directory)
-            .is_some_and(|id| id != project.id)
-        {
+            .filter(|id| *id != project.id);
+        if registered.is_some_and(|id| {
+            !self
+                .catalog
+                .worktree_unused(id, &self.reported_worktree_tabs())
+        }) {
             return Err(error("Worktree is already registered under this parent"));
         }
         let entry = validate_member(&path(&parent.directory)?, &directory)?;
         if entry.primary {
             return Err(error("Cannot register the primary worktree as a child"));
         }
-        Ok(())
+        Ok(registered)
     }
 
     pub(super) fn inspect_removal(&self, project: &ProjectDescriptor) -> Result<WorktreeRemoval> {
@@ -134,6 +141,11 @@ impl Registry {
         if let Some(receipt) = previous {
             return self.finish_worktree_attempt(receipt);
         }
+        if let WorktreeAction::Register { directory, .. } = &intent.action
+            && let Some(registered) = self.catalog.child_at(repository.id, &path(directory)?)
+        {
+            return self.catalog.project(registered).map(GitReply::Project);
+        }
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
         if let Err(cause) = self.catalog.save_git(receipt.clone()) {
             if self.catalog.git_receipt(intent.operation).is_none() {
@@ -144,7 +156,7 @@ impl Registry {
         self.finish_worktree_attempt(receipt)
     }
 
-    fn prepare_worktree_receipt(
+    pub(super) fn prepare_worktree_receipt(
         &self,
         owner: ProjectId,
         intent: &WorktreeIntent,
@@ -212,18 +224,13 @@ impl Registry {
                 if entry.primary || same_folder(&parent_directory, &directory_path) {
                     return Err(error("This worktree is already the parent project"));
                 }
-                let folder = directory_path.file_name().map(OsStr::to_string_lossy);
                 Self::new_worktree_receipt(
                     owner,
                     intent,
                     parent,
                     *project,
                     directory,
-                    entry
-                        .branch
-                        .as_deref()
-                        .or(folder.as_deref())
-                        .unwrap_or("Detached worktree"),
+                    &worktree_name(&entry, &directory_path),
                 )?
             }
             WorktreeAction::Remove { expected } => {
@@ -280,25 +287,16 @@ impl Registry {
     ) -> Result<GitReceipt> {
         let canonical = muxy_core::files::canonicalize(&path(directory)?).map_err(error)?;
         let identity = FileId::of_link(&canonical).map_err(error)?;
-        let project = ProjectDescriptor {
+        let project = worktree_project(
             id,
-            directory: server_path(&canonical)?,
-            home: false,
-            name: intent
+            (parent.id, &parent.color),
+            &canonical,
+            intent
                 .options
                 .as_ref()
                 .and_then(|options| options.name.as_deref())
-                .unwrap_or(name)
-                .into(),
-            icon: None,
-            logo: None,
-            color: parent.color.clone(),
-            kind: Some(ProjectKind::Worktree),
-            parent_id: Some(parent.id),
-        };
-        project
-            .validate()
-            .map_err(|_| error("Invalid worktree project"))?;
+                .unwrap_or(name),
+        )?;
         Ok(GitReceipt {
             owner,
             intent: intent.clone(),
@@ -586,6 +584,39 @@ impl Registry {
             }
         }
     }
+}
+
+pub(super) fn worktree_name(entry: &GitWorktree, directory: &Path) -> String {
+    let folder = directory.file_name().map(OsStr::to_string_lossy);
+    entry
+        .branch
+        .as_deref()
+        .or(folder.as_deref())
+        .unwrap_or("Detached worktree")
+        .into()
+}
+
+pub(super) fn worktree_project(
+    id: ProjectId,
+    (parent, color): (ProjectId, &str),
+    directory: &Path,
+    name: &str,
+) -> Result<ProjectDescriptor> {
+    let project = ProjectDescriptor {
+        id,
+        directory: server_path(directory)?,
+        home: false,
+        name: name.into(),
+        icon: None,
+        logo: None,
+        color: color.into(),
+        kind: Some(ProjectKind::Worktree),
+        parent_id: Some(parent),
+    };
+    project
+        .validate()
+        .map_err(|_| error("Invalid worktree project"))?;
+    Ok(project)
 }
 
 fn remove_registered(repository: &Path, target: &Path) -> Result<()> {

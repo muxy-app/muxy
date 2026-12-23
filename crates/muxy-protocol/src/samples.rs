@@ -945,6 +945,17 @@ fn close_samples() -> Vec<Message> {
             id: RequestId(99),
             body: ReplyBody::SessionMoved,
         },
+        Message::Request {
+            id: RequestId(99),
+            body: RequestBody::ReportWorktreeTabs {
+                app: operation,
+                worktrees: vec![crate::ProjectId::from_u128(1)],
+            },
+        },
+        Message::Reply {
+            id: RequestId(99),
+            body: ReplyBody::WorktreeTabsReported,
+        },
     ]
 }
 

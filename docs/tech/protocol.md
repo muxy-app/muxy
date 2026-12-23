@@ -68,6 +68,29 @@ treat the value as an unknown SF Symbol and show their fallback. Updated apps
 draw an `sf:` value as its matching Orbit icon. With no match, macOS draws the
 SF Symbol and other platforms show the project's initial.
 
+## Worktrees
+
+The server registers worktrees made outside Muxy and removes entries of ones
+that are gone, then sends the usual "changed" notice. Servers that do this
+list the `WORKTREE_SYNC` feature. On such a server:
+
+- A desktop app reports which worktree projects have tabs in it, when it
+  connects and when that changes. The report carries a permanent ID of the app,
+  so the server keeps those entries while the app is closed.
+- A connected desktop app that has not reported keeps every entry in place.
+- Registering a worktree that is already registered returns its project
+  instead of an error, so an older app that still registers and prunes on its
+  own changes nothing.
+- An older app sends no report. Once it is closed, the server only knows about
+  its terminals, not its other tabs.
+
+Older servers don't list the feature and never look for changes themselves.
+Updated apps don't do it for them: with such a server, worktrees made or
+removed outside Muxy stop appearing or disappearing until a newer server runs.
+After an update, the app replaces this computer's server only once no terminals
+are left, so this can last a while. A server on another computer needs its own
+update.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

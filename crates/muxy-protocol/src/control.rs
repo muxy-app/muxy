@@ -238,6 +238,13 @@ pub enum RequestBody {
     ListEntries(#[n(0)] ServerPath),
     #[n(56)]
     ShareImages,
+    #[n(57)]
+    ReportWorktreeTabs {
+        #[n(0)]
+        app: crate::OperationId,
+        #[n(1)]
+        worktrees: Vec<crate::ProjectId>,
+    },
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]
@@ -371,6 +378,8 @@ pub enum ReplyBody {
     Entries(#[n(0)] Vec<crate::PathEntry>),
     #[n(49)]
     ImagesShared,
+    #[n(50)]
+    WorktreeTabsReported,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]

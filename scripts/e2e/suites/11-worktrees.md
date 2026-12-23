@@ -116,14 +116,14 @@ is enough.
 
 ## T11.7 Registering a worktree that exists
 
-`alpha` is added by the CLI and never selected, so the app doesn't find the
-worktree first.
+The server may register the worktree by itself first; the results are the same.
 
 1. Run `$E g $VM muxy project add '~/e2e/alpha'`.
 2. Run `$E g $VM git '~/e2e/alpha' worktree add -b reg-branch '~/e2e/reg-wt'`.
 3. Run `$E g $VM muxy worktree register alpha '~/e2e/reg-wt'`. Check: it prints
    a project named `reg-branch`.
-4. Run the same command again. Check: refused (already registered).
+4. Run the same command again. Check: it prints the same project ID, and
+   `$E g $VM muxy worktree list alpha` lists `reg-branch` once.
 5. Run `$E g $VM muxy worktree register alpha '~/e2e/beta'`. Check: refused (not
    a registered Git worktree).
 6. Run `$E g $VM muxy project delete alpha --yes`.
@@ -320,3 +320,19 @@ The app checks folders when its window becomes active, so this restarts it.
 2. Run `$E g $VM muxy worktree list gamma`. Check: the `pre-made` and `topic`
    lines each start with a project id.
 3. **Shot** `t11-18-sidebar`. Check: the `gamma` row ends with a `>` chevron.
+
+## T11.19 Made and deleted outside Muxy with the app closed
+
+1. Run `$E g $VM quit`.
+2. Run `$E g $VM git '~/e2e/gamma' worktree add -b no-app '~/.muxy/worktrees/outside/no-app'`.
+   Wait: `sleep 5`.
+3. Run `$E g $VM muxy project list`. Check: a `no-app` line.
+4. Run `$E g $VM muxy session create no-app -- 'echo kept-$((40+2))'`, then
+   `$E g $VM wait 'kept-42'`. Note the session's ID.
+5. Run `$E g $VM git '~/e2e/gamma' worktree remove --force '~/.muxy/worktrees/outside/no-app'`.
+   Wait: `sleep 5`.
+6. Run `$E g $VM muxy project list`. Check: the `no-app` line is still there,
+   because its terminal is saved.
+7. Run `$E g $VM muxy session discard <id> --yes`. Wait: `sleep 5`.
+8. Run `$E g $VM muxy project list`. Check: no `no-app` line.
+9. Run `$E g $VM launch`.

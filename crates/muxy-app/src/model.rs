@@ -2186,6 +2186,7 @@ impl AppModel {
             }
         }
         self.sync_session_names(cx);
+        self.report_worktree_tabs(cx);
     }
 
     fn sync_session_names(&mut self, cx: &mut Context<Self>) {
@@ -2914,6 +2915,7 @@ impl AppModel {
                     runtime.info = Some(info.clone());
                     runtime.features = features;
                 }
+                self.report_worktree_tabs(cx);
                 if local {
                     self.receive_server_info(info, cx);
                 } else {

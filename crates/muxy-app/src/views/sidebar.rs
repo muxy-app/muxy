@@ -65,11 +65,10 @@ pub(crate) fn register_commands(
                 return projects;
             };
             let model = model.read(cx);
-            for project in model
-                .state
-                .projects()
-                .iter()
-                .filter(|project| model.project_shown(project))
+            for project in
+                model.state.projects().iter().filter(|project| {
+                    model.project_shown(project) && !model.hidden_worktree(project)
+                })
             {
                 let id = project.id;
                 let handler: Handler = Rc::new(move |model, _, cx| model.select_project(id, cx));

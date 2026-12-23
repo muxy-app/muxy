@@ -10,6 +10,7 @@ mod parse;
 mod processes;
 mod read;
 mod snapshot;
+mod sync;
 #[cfg(test)]
 mod tests;
 pub(crate) mod watch;
@@ -59,6 +60,7 @@ pub(crate) struct Git {
     hook_config: Option<PathBuf>,
     pub(crate) operations: operations::Operations,
     pub(crate) watches: crate::watch::Shared,
+    sync: Arc<sync::Sync>,
 }
 impl Git {
     fn lock_for(&self, path: &Path) -> Result<Arc<RwLock<()>>> {
@@ -256,7 +258,13 @@ impl Registry {
             | GitAction::DeleteRemoteBranch(_)
             | GitAction::CreateTag { .. } => mutate::apply(directory, action),
             GitAction::Worktrees => {
+                let root = self.worktree_root(project.id);
                 let mut worktrees = read::worktrees(directory)?;
+                if let Some(root) = root
+                    && let Err(error) = self.sync_listed_worktrees(&root, &worktrees)
+                {
+                    log::warn!("listed worktrees not registered: {error}");
+                }
                 for worktree in &mut worktrees {
                     worktree.registered = path(&worktree.directory)
                         .ok()

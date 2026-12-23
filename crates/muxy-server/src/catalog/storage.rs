@@ -1,4 +1,4 @@
-use super::{Creation, GitReceipt, Membership, Receipt, State, expiry};
+use super::{Creation, GitReceipt, Membership, Receipt, State, expiry, worktrees::TabReport};
 use muxy_protocol::{
     ErrorCode, ErrorReply, GitReply, OperationId, ProjectDescriptor, ProjectId, ProjectIntent,
     ProjectKind, ProjectMutation, ProjectPatch, ServerIdentity, ServerPath, SessionId, SessionInfo,
@@ -107,6 +107,8 @@ pub(super) struct StoredState {
     closes: BTreeMap<OperationId, (SessionId, bool)>,
     #[serde(default)]
     finished: expiry::Finished,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    worktree_tabs: BTreeMap<OperationId, TabReport>,
 }
 
 fn readable_records<'de, D, T>(deserializer: D) -> Result<BTreeMap<OperationId, T>, D::Error>
@@ -335,6 +337,7 @@ impl TryFrom<&State> for StoredState {
                 .collect(),
             closes: state.closes.clone(),
             finished: state.finished.clone(),
+            worktree_tabs: state.worktree_tabs.clone(),
         })
     }
 }
@@ -383,6 +386,7 @@ impl From<StoredState> for State {
                 .collect(),
             closes: stored.closes,
             finished: stored.finished,
+            worktree_tabs: stored.worktree_tabs,
         }
     }
 }

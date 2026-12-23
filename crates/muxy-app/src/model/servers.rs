@@ -32,6 +32,7 @@ pub(crate) struct Runtime {
     pub(super) password_login: bool,
     pub(super) catalog: catalog::Synchronization,
     pub(super) references: Option<Vec<SessionId>>,
+    pub(super) worktree_tabs: Option<Vec<muxy_protocol::ProjectId>>,
     pub(super) names_asked: BTreeMap<SessionId, Option<String>>,
     pub(super) discarding: HashSet<SessionId>,
     pub(super) sessions_revision: u64,
@@ -63,6 +64,7 @@ impl Runtime {
             password_login: false,
             catalog: catalog::Synchronization::default(),
             references: None,
+            worktree_tabs: None,
             names_asked: BTreeMap::new(),
             discarding: HashSet::new(),
             sessions_revision: 0,
@@ -537,6 +539,7 @@ impl AppModel {
         runtime.activity.loaded = false;
         runtime.activity.pending = false;
         runtime.references = None;
+        runtime.worktree_tabs = None;
         runtime.sessions_revision = 0;
         runtime.discarding.clear();
         self.forget_pane_completions(server);

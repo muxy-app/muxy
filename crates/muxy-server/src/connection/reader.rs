@@ -459,6 +459,7 @@ pub(super) fn ordered_request(
         RequestBody::SyncSessionReferences { .. }
         | RequestBody::CloseSession { .. }
         | RequestBody::MoveSession { .. }
+        | RequestBody::ReportWorktreeTabs { .. }
         | RequestBody::DiscardSession(_)
         | RequestBody::CancelCreation(_)
         | RequestBody::ReadCatalog { .. }
@@ -654,6 +655,10 @@ fn project_request(
         RequestBody::MoveSession { session, project } => {
             registry.move_session(session, project)?;
             ReplyBody::SessionMoved
+        }
+        RequestBody::ReportWorktreeTabs { app, worktrees } => {
+            registry.report_worktree_tabs(connection, app, &worktrees.into_iter().collect())?;
+            ReplyBody::WorktreeTabsReported
         }
         RequestBody::DiscardSession(session) => {
             registry.discard(session)?;

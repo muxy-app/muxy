@@ -222,6 +222,13 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
                 Ok(())
             }
         }
+        RequestBody::ReportWorktreeTabs { worktrees, .. } => {
+            if worktrees.len() > crate::MAX_PROJECTS {
+                Err(ErrorCode::BadRequest)
+            } else {
+                Ok(())
+            }
+        }
         RequestBody::MutateProject(intent) => intent.mutation.validate(),
         RequestBody::WriteServerSettings(settings) => settings.validate(),
         RequestBody::Search {
@@ -441,6 +448,7 @@ fn validate_reply(body: &ReplyBody) -> Result<(), ErrorCode> {
         | ReplyBody::ClientIdentified(_)
         | ReplyBody::SessionClosed
         | ReplyBody::SessionMoved
+        | ReplyBody::WorktreeTabsReported
         | ReplyBody::CreationCancelled
         | ReplyBody::ServerSettingsWritten
         | ReplyBody::ServerBusy

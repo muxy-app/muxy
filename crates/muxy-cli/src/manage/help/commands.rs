@@ -137,7 +137,7 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "worktree register",
         "<project> <directory> [--json]",
-        "Register an existing Git worktree as a project.",
+        "Register an existing Git worktree as a project, or print its project if it has one. The server also does this by itself within a few seconds.",
     ),
     (
         "worktree remove",

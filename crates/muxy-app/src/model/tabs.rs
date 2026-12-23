@@ -223,6 +223,7 @@ impl AppModel {
             .filter(|candidate| {
                 candidate.id != project
                     && candidate.status() == ProjectStatus::Available
+                    && !self.hidden_worktree(candidate)
                     && self.state.can_move_into(project, candidate.id)
             })
             .fold(Vec::new(), |mut found, candidate| {
