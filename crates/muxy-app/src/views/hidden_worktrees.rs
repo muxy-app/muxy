@@ -47,7 +47,11 @@ impl AppModel {
             .state
             .projects()
             .iter()
-            .filter(|project| project.hidden && project.parent_id == Some(parent))
+            .filter(|project| {
+                project.parent_id == Some(parent)
+                    && project.hidden
+                    && !(self.tab_view() && self.state.current_project_id() == Some(project.id))
+            })
             .map(|project| self.running_terminals(project.id))
             .filter(|count| *count > 0)
             .collect();

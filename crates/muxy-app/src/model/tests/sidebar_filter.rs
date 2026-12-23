@@ -7,14 +7,14 @@ use muxy_ui::runtime::{Modifiers, TestAppContext, VisualTestContext, point, px};
 use super::*;
 use crate::views::workspace::ToggleSidebar;
 
-struct Places {
-    muxy: ProjectId,
-    login: ProjectId,
-    vito: ProjectId,
+pub(super) struct Places {
+    pub(super) muxy: ProjectId,
+    pub(super) login: ProjectId,
+    pub(super) vito: ProjectId,
     _directory: tempfile::TempDir,
 }
 
-fn places() -> (AppState, Places) {
+pub(super) fn places() -> (AppState, Places) {
     let mut state = state_with_project();
     let muxy = state.current_project_id().expect("project");
     let vito = state
@@ -74,7 +74,7 @@ fn places() -> (AppState, Places) {
     (state, places)
 }
 
-fn open(
+pub(super) fn open(
     change: impl FnOnce(&mut muxy_app_core::settings::Appearance),
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, Places, &mut VisualTestContext) {
@@ -88,17 +88,17 @@ fn open(
     (view, places, cx)
 }
 
-fn filter(cx: &mut VisualTestContext) {
+pub(super) fn filter(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(ShortcutId::FilterSidebar.definition().keys[0]);
     redraw(cx);
 }
 
-fn write(text: &str, cx: &mut VisualTestContext) {
+pub(super) fn write(text: &str, cx: &mut VisualTestContext) {
     cx.simulate_input(text);
     redraw(cx);
 }
 
-fn press(keys: &str, cx: &mut VisualTestContext) {
+pub(super) fn press(keys: &str, cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(keys);
     redraw(cx);
 }
@@ -130,7 +130,10 @@ fn elsewhere(cx: &mut VisualTestContext) {
     settled(cx);
 }
 
-fn typed_reaches_the_terminal(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn typed_reaches_the_terminal(
+    view: &Entity<AppModel>,
+    cx: &mut VisualTestContext,
+) -> bool {
     cx.update(|window, cx| {
         let model = view.read(cx);
         let pane = model.active_pane().expect("active pane");

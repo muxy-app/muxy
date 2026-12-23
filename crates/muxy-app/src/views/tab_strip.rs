@@ -514,7 +514,7 @@ pub(super) fn tint(tab: &Tab) -> Option<Color> {
     color::hex(tab.color.as_ref()?.as_str())
 }
 
-fn tab_description(
+pub(super) fn tab_description(
     pinned: bool,
     status: super::tab_activity::Status,
     bell: bool,

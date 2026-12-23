@@ -139,6 +139,10 @@ pub(crate) enum SettingsEvent {
 }
 
 #[derive(Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent facts the settings pages read"
+)]
 pub(crate) struct Snapshot {
     pub(crate) settings: Settings,
     pub(crate) agents_panel: bool,

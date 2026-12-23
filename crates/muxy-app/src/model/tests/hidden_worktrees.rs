@@ -7,7 +7,7 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_protocol::{ErrorCode, ErrorReply, Feature, ProjectSession, SessionStatus};
 use muxy_ui::picker::Picker;
 
-fn apply_hidden(model: &mut AppModel, hidden: &[ProjectId], cx: &mut Context<AppModel>) {
+pub(super) fn apply_hidden(model: &mut AppModel, hidden: &[ProjectId], cx: &mut Context<AppModel>) {
     let revision = model.servers.local.catalog.dirty.max(1) + 1;
     let projects = model
         .state

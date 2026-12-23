@@ -20,6 +20,9 @@ impl AppModel {
         let id = project.id;
         let parent = project.root_id();
         let switched = previous.is_none_or(|previous| previous.0 != id);
+        if previous.is_some_and(|previous| previous != selected) {
+            self.reveal_in_tab_list(id, selected.1, cx);
+        }
         if clear_focus {
             self.appearance.sidebar_focus = false;
         }

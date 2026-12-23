@@ -14,6 +14,15 @@ pub(crate) enum Place {
     Sidebar,
 }
 
+impl Place {
+    fn logo_color(self, foreground: Color, model: &AppModel) -> Color {
+        match self {
+            Self::Strip => model.theme.fg,
+            Self::Sidebar => foreground,
+        }
+    }
+}
+
 pub(super) fn rings(tab: &Tab, model: &AppModel, cx: &App) -> bool {
     tab.panes.iter().any(|pane| {
         model
@@ -30,7 +39,7 @@ pub(super) fn tab_icon(
     cx: &App,
 ) -> AnyElement {
     let style = model.style();
-    let behind = behind(tab, foreground, model, cx);
+    let behind = behind(tab, place, foreground, model, cx);
     let size = style.metrics.scaled(if behind.is_some() {
         tabs::STACK_FRONT
     } else {
@@ -90,7 +99,7 @@ pub(crate) fn front(
     if let Some(agent) = pane.and_then(|pane| model.pane_agent(pane.id)) {
         let provider = agent.provider;
         return (
-            tab_activity::agent_icon(provider, model),
+            tab_activity::agent_icon(provider, place.logo_color(foreground, model)),
             format!("tab-provider-{}-{provider:?}", tab.id),
         );
     }
@@ -105,7 +114,13 @@ pub(crate) fn front(
     }
 }
 
-pub(crate) fn behind(tab: &Tab, foreground: Color, model: &AppModel, cx: &App) -> Option<Behind> {
+pub(crate) fn behind(
+    tab: &Tab,
+    place: Place,
+    foreground: Color,
+    model: &AppModel,
+    cx: &App,
+) -> Option<Behind> {
     let shown = tab.displayed_pane(model.state.shown_pane(tab))?.id;
     match tab.panes.len() {
         0 | 1 => None,
@@ -113,17 +128,17 @@ pub(crate) fn behind(tab: &Tab, foreground: Color, model: &AppModel, cx: &App) -
             .panes
             .iter()
             .find(|pane| pane.id != shown)
-            .map(|pane| Behind::Pane(pane_icon(pane, foreground, model, cx))),
+            .map(|pane| Behind::Pane(pane_icon(pane, place, foreground, model, cx))),
         count => Some(Behind::Count(count, foreground)),
     }
 }
 
-fn pane_icon(pane: &Pane, foreground: Color, model: &AppModel, cx: &App) -> PaneIcon {
+fn pane_icon(pane: &Pane, place: Place, foreground: Color, model: &AppModel, cx: &App) -> PaneIcon {
     if let Some(page) = model.page_icon(pane, foreground, cx) {
         return page;
     }
     if let Some(agent) = model.pane_agent(pane.id) {
-        return tab_activity::agent_icon(agent.provider, model);
+        return tab_activity::agent_icon(agent.provider, place.logo_color(foreground, model));
     }
     match pane.content {
         PaneContent::Settings => PaneIcon::tinted(Icon::Settings, foreground),

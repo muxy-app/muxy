@@ -8,7 +8,7 @@ use muxy_app_core::{
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{self, AnyElement, IntoElement, Pixels, SharedString};
+use muxy_ui::runtime::{self, AnyElement, Color, IntoElement, Pixels, SharedString};
 use muxy_ui::tabs::PaneIcon;
 use muxy_ui::{Align, Justify, Length, Paint, Stack};
 
@@ -125,6 +125,45 @@ fn hidden_worktrees_status(parent: ProjectId, model: &AppModel) -> Status {
     scope_status(parent, hidden, model)
 }
 
+pub(super) fn group_status(project: &Project, model: &AppModel) -> Status {
+    if model.worktree_removing(project.id) {
+        return Status::Busy(REMOVING);
+    }
+    let hidden = model
+        .worktree_children(project.id)
+        .into_iter()
+        .filter(|worktree| model.hidden_worktree(worktree));
+    panes_status(
+        project.id,
+        hidden
+            .flat_map(|worktree| &worktree.tabs)
+            .chain(project.listed_tabs())
+            .flat_map(|tab| &tab.panes),
+        model,
+    )
+}
+
+pub(super) fn hidden_tabs_status(model: &AppModel) -> Status {
+    let shown = model.active_tab();
+    let rank = |status: &Status| match status {
+        Status::Blocked => 3,
+        Status::Progress(progress) if progress.state == ProgressState::Error => 2,
+        Status::Completed => 1,
+        _ => 0,
+    };
+    model
+        .state
+        .projects()
+        .iter()
+        .filter(|project| model.project_shown(project) && model.state.is_listed(project))
+        .flat_map(Project::listed_tabs)
+        .filter(|tab| Some(tab.id) != shown)
+        .map(|tab| tab_status(tab, model))
+        .filter(|status| rank(status) > 0)
+        .max_by_key(rank)
+        .unwrap_or(Status::None)
+}
+
 pub(super) fn worktree_status(id: ProjectId, model: &AppModel) -> Status {
     if model.worktree_removing(id) {
         return Status::Busy(REMOVING);
@@ -169,14 +208,22 @@ fn worktree_work(id: ProjectId, model: &AppModel) -> Option<Status> {
 }
 
 fn scope_status(id: ProjectId, within: impl Fn(&Project) -> bool, model: &AppModel) -> Status {
-    let panes: Vec<_> = model
+    let panes = model
         .state
         .projects()
         .iter()
         .filter(|project| within(project))
         .flat_map(|project| &project.tabs)
-        .flat_map(|tab| &tab.panes)
-        .collect();
+        .flat_map(|tab| &tab.panes);
+    panes_status(id, panes, model)
+}
+
+fn panes_status<'a>(
+    id: ProjectId,
+    panes: impl Iterator<Item = &'a Pane>,
+    model: &AppModel,
+) -> Status {
+    let panes: Vec<_> = panes.collect();
     let sessions: Vec<_> = panes.iter().filter_map(|pane| pane.session()).collect();
     let completion = panes.iter().any(|pane| model.pane_completed(pane.id));
     resolve(
@@ -447,15 +494,15 @@ fn progress_circle(
 }
 
 pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppModel) -> AnyElement {
-    agent_icon(provider, model)
+    agent_icon(provider, model.theme.fg)
         .whole(&model.style(), size)
         .into_any_element()
 }
 
-pub(super) fn agent_icon(provider: AgentProvider, model: &AppModel) -> PaneIcon {
+pub(super) fn agent_icon(provider: AgentProvider, color: Color) -> PaneIcon {
     match crate::assets::agent_icon_path(provider) {
-        None => PaneIcon::tinted(Icon::Terminal, model.theme.fg),
+        None => PaneIcon::tinted(Icon::Terminal, color),
         Some(path) if provider == AgentProvider::Claude => PaneIcon::Logo(path),
-        Some(path) => PaneIcon::Tinted(path, model.theme.fg),
+        Some(path) => PaneIcon::Tinted(path, color),
     }
 }

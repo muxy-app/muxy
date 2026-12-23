@@ -21,7 +21,7 @@ use muxy_app_core::{
 };
 use muxy_ui::runtime::{
     self, AccessibleAction, AnyElement, Bounds, Color, Context, DragMoveEvent, FluentBuilder,
-    FontWeight, IntoElement, Pixels, Point, Role, SharedString, Window, px,
+    FontWeight, IntoElement, KeyDownEvent, Pixels, Point, Role, SharedString, Window, px,
 };
 
 use super::{
@@ -41,7 +41,7 @@ use muxy_ui::navigation::{self, State};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
 use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
-use crate::model::{AppModel, project_icons};
+use crate::model::{AppModel, ServerStatus, project_icons};
 use filter::{ListFocus, ListRow};
 
 pub(crate) fn register_commands(
@@ -238,7 +238,11 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             }))
             .into_any_element();
     }
-    let contents = project_list(model, window, cx);
+    let contents = if model.tab_view() {
+        super::tab_sidebar::list(model, window, cx)
+    } else {
+        project_list(model, window, cx)
+    };
     Stack::new(&model.style())
         .direction(Direction::Column)
         .id("workspace-sidebar")
@@ -255,6 +259,12 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
         }))
         .on_action(cx.listener(|model, _: &Dismiss, window, cx| {
             model.leave_list(window, cx);
+        }))
+        .on_key_down(cx.listener(|model, event: &KeyDownEvent, window, cx| {
+            let key = &event.keystroke;
+            if model.press_list_key(&key.key, key.modifiers.shift, window, cx) {
+                cx.stop_propagation();
+            }
         }))
         .fixed()
         .width(px(model.sidebar_panel_width()))
@@ -685,7 +695,7 @@ impl AppModel {
         self.open_menu(items, position, window, cx);
     }
 
-    fn project_source_items(&self, server: ServerId) -> Vec<Item> {
+    pub(super) fn project_source_items(&self, server: ServerId) -> Vec<Item> {
         let mut items = vec![Item::action(tr!("Folder…"), Command::AddProject(server))];
         let removed = self.restorable_projects(server);
         if !removed.is_empty() {
@@ -924,7 +934,11 @@ fn add_project_id(server: ServerId) -> SharedString {
     }
 }
 
-fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+pub(super) fn server_heading(
+    server: ServerId,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
     let name = SharedString::from(model.server_label(server));
@@ -969,6 +983,7 @@ fn server_heading(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>
                 .child(name.clone()),
         )
         .child(server_menu_button(server, &name, group, model, cx))
+        .children(server_state(server, status, model))
         .into_any_element()
 }
 
@@ -1018,7 +1033,7 @@ fn server_menu_button(
     .into_any_element()
 }
 
-fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
+pub(super) fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     if let Some(remote) = model
         .remote_servers()
         .into_iter()
@@ -1029,22 +1044,32 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     translate(model.status_of(server).label())
 }
 
-fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
-    if server.is_local() || !model.sidebar_wide() || model.state.server_identity(server).is_some() {
+fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Option<Stack> {
+    let state = model.status_of(server);
+    if state == ServerStatus::Connected {
         return None;
     }
-
-    let status = server_status_label(server, model);
-    let id = format!("sidebar-server-note-{server}");
+    let failed = model
+        .remote_servers()
+        .into_iter()
+        .find(|remote| remote.entry.id == server)
+        .is_some_and(|remote| remote.error.is_some());
+    let style = &model.style();
     Some(
-        Stack::block(&model.style())
-            .test_selector(move || id.clone())
-            .padding_on(Sides::HORIZONTAL, Space::S2)
+        Stack::new(style)
+            .test_selector(move || format!("sidebar-server-state-{server}"))
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
+            .padding_on(Sides::RIGHT, Space::S4)
             .text_style(TextStyle::FOOTNOTE)
-            .text_paint(Paint::FgDim)
-            .truncate()
-            .child(status)
-            .into_any_element(),
+            .text_paint(Paint::FgMuted)
+            .child(muxy_ui::activity::lamp(
+                style,
+                muxy_ui::activity::LampSize::Small,
+                super::remote_servers::status_tone(state, failed, model),
+            ))
+            .child(status),
     )
 }
 
@@ -1277,12 +1302,6 @@ fn grouped_rows(
         if filtering {
             continue;
         }
-        if group.heading
-            && let Some(note) = server_note(group.server, model)
-        {
-            rows.push(note);
-            ids.push(None);
-        }
         if !model.appearance.sidebar_focus || !wide {
             rows.push(add_project_row(group.server, model, cx));
             ids.push(None);
@@ -1378,9 +1397,7 @@ fn project_row(
         .when(!state.open, |row| row.tooltip(name.clone()))
     };
     row.accessibility_id(format!("project-row-{}", project.name))
-        .when(focus.holds(ListRow::Project(id)), |row| {
-            row.track_focus(&model.sidebar_filter.focus)
-        })
+        .map(|row| filter::held(row, focus.holds(ListRow::Project(id)), model))
         .label(name.clone())
         .level(project_level(project))
         .when_some(expanded, Stack::expanded)

@@ -535,6 +535,41 @@ pub(super) fn with_screens(
     }
 }
 
+fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context<AppModel>) {
+    model.appearance.sidebar_view = muxy_app_core::settings::SidebarView::Tabs;
+    let folded: &[u128] = match name {
+        "list-edge" => &[TABS, WEB, BACK, SVC],
+        "list-many" => &[ORBIT, BACK],
+        _ => &[],
+    };
+    model
+        .appearance
+        .sidebar_folded
+        .extend(folded.iter().map(|id| ProjectId::from_u128(*id)));
+    match name {
+        "list-many" => {
+            model.hovered_row = Some(crate::views::sidebar::filter::ListRow::Tab(fixture.tabs[2]));
+        }
+        "list-trees" => {
+            model.hovered_row = Some(crate::views::sidebar::filter::ListRow::Project(
+                ProjectId::from_u128(TABS),
+            ));
+        }
+        "list-none" => {
+            for tab in &fixture.tabs {
+                let project = model.tab_project(*tab).expect("project").id;
+                model.state.close_tab(project, *tab).expect("close");
+            }
+        }
+        "list-off" => {
+            let remote = model.known_servers()[1];
+            model.disconnect_remote_servers(&[remote], cx);
+        }
+        _ => {}
+    }
+    cx.notify();
+}
+
 #[test]
 #[ignore = "Renders with Core Text and Metal on macOS"]
 fn render_tabs() {
@@ -581,6 +616,23 @@ fn render_tabs() {
                         screens.update(AppModel::open_host_filter);
                         screens.capture("filter-menu");
                     }
+                });
+            }
+        }
+        for (name, rows) in [
+            ("list-many", MANY),
+            ("list-split", SPLIT),
+            ("list-edge", EDGE),
+            ("list-colors", COLORS),
+            ("list-pages", PAGES),
+            ("list-trees", CASE),
+            ("list-none", FEW),
+            ("list-off", CASE),
+        ] {
+            if wanted(name) {
+                with_screens(&folder, scheme, rows, |screens, fixture| {
+                    screens.update(|model, _, cx| prepare(model, name, fixture, cx));
+                    screens.capture(name);
                 });
             }
         }

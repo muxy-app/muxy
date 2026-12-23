@@ -146,6 +146,7 @@ pub struct Appearance {
     pub sidebar_hosts: HostFilter,
     pub sidebar_footer_visible: bool,
     pub sidebar_focus: bool,
+    pub sidebar_folded: std::collections::BTreeSet<crate::ProjectId>,
     pub sidebar_project_order: ProjectOrder,
     pub extension_sidebar: String,
     pub language: String,
@@ -206,6 +207,7 @@ impl Default for Appearance {
             sidebar_hosts: HostFilter::default(),
             sidebar_footer_visible: true,
             sidebar_focus: false,
+            sidebar_folded: std::collections::BTreeSet::new(),
             sidebar_project_order: ProjectOrder::default(),
             extension_sidebar: String::new(),
             language: String::new(),
@@ -282,6 +284,7 @@ impl Appearance {
                 if key != "sidebar_servers_expanded"
                     && key != "hidden_worktrees"
                     && key != "agents_panel_collapsed"
+                    && key != "sidebar_folded"
                     && previous_values.get(key) != Some(value)
                 {
                     changes.insert(key.clone(), value.clone());
@@ -317,6 +320,15 @@ impl Appearance {
             target.insert(
                 "agents_panel_collapsed".into(),
                 toml::Value::try_from(&saved.agents_panel_collapsed)?,
+            );
+            merge_set(
+                &mut saved.sidebar_folded,
+                &self.sidebar_folded,
+                &previous.sidebar_folded,
+            );
+            target.insert(
+                "sidebar_folded".into(),
+                toml::Value::try_from(&saved.sidebar_folded)?,
             );
             for (server, expanded) in &self.sidebar_servers_expanded {
                 if previous.sidebar_servers_expanded.get(server) != Some(expanded) {
@@ -381,7 +393,7 @@ mod tests {
     }
 
     #[test]
-    fn two_windows_folding_agents_panel_projects_keep_each_others_folds() -> Result<()> {
+    fn two_windows_folding_projects_keep_each_others_folds() -> Result<()> {
         let first = crate::ProjectId::new();
         let second = crate::ProjectId::new();
         let directory = std::env::temp_dir().join(format!("muxy-agents-panel-folds-{first}"));
@@ -390,15 +402,20 @@ mod tests {
         initial.save(&path)?;
         let mut one = initial.clone();
         one.agents_panel_collapsed.insert(first);
+        one.sidebar_folded.insert(first);
         one.save_changes(&initial, &path)?;
         let mut two = initial.clone();
         two.agents_panel_collapsed.insert(second);
+        two.sidebar_folded.insert(second);
         let saved = two.save_changes(&initial, &path)?;
         assert_eq!(saved.agents_panel_collapsed, [first, second].into());
+        assert_eq!(saved.sidebar_folded, [first, second].into());
         let previous_one = one.clone();
         one.agents_panel_collapsed.remove(&first);
+        one.sidebar_folded.remove(&first);
         let saved = one.save_changes(&previous_one, &path)?;
         assert_eq!(saved.agents_panel_collapsed, [second].into());
+        assert_eq!(saved.sidebar_folded, [second].into());
         assert_eq!(Appearance::load(&path)?, saved);
         fs::remove_dir_all(directory)?;
         Ok(())

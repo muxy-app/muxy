@@ -51,6 +51,7 @@ mod servers;
 pub(crate) use server_status::ServerStatus;
 mod session_links;
 pub(crate) mod sidebar_peek;
+pub(crate) mod tab_list;
 pub(crate) mod tab_windows;
 mod tabs;
 mod terminal_areas;
@@ -134,6 +135,7 @@ struct CloseRequest {
 )]
 pub(crate) struct AppModel {
     pub(crate) extensions: extensions::Runtime,
+    pub(crate) hovered_row: Option<crate::views::sidebar::filter::ListRow>,
     pub(crate) sidebar_view: Entity<crate::views::cached::CachedView<Self>>,
     pub(crate) webviews: webviews::Webviews,
     pub(crate) browsers: browsers::Browsers,
@@ -732,6 +734,7 @@ impl AppModel {
                     .parent()
                     .unwrap_or_else(|| std::path::Path::new(".")),
             ),
+            hovered_row: None,
             sidebar_view: crate::views::cached::CachedView::new(
                 |model, window, cx| crate::views::sidebar::sidebar(model, window, cx),
                 cx,
@@ -3745,6 +3748,7 @@ pub(crate) mod tests {
     mod splits;
     mod support;
     mod tab_groups;
+    mod tab_list;
     mod tab_menu;
     mod tab_sidebar;
     mod tab_windows;

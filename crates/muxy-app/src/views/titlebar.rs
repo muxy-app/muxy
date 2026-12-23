@@ -12,6 +12,7 @@ use muxy_ui::{
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::views::tab_activity::{self, Status};
 
 #[cfg(target_os = "linux")]
 pub(crate) mod frame;
@@ -283,7 +284,20 @@ pub(crate) fn navigation(
 }
 
 fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let hidden = model.sidebar_width() <= 0.0 && !model.sidebar_peek_open();
+    let status = if hidden {
+        tab_activity::hidden_tabs_status(model)
+    } else {
+        Status::None
+    };
+    let color = match status {
+        Status::Blocked => Some(model.theme.warning),
+        Status::Progress(_) => Some(model.theme.danger),
+        Status::Completed => Some(model.theme.accent),
+        _ => None,
+    };
     Stack::block(&model.style())
+        .relative()
         .test_selector(|| "sidebar-toggle".into())
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
@@ -296,6 +310,10 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 true,
             )
             .tooltip(model.tooltip(tr!("Toggle Sidebar"), ShortcutId::ToggleSidebar))
+            .when_some(
+                tab_activity::activity_description(status),
+                Stack::description,
+            )
             .expanded(if model.appearance.sidebar_auto_hide {
                 model.sidebar_peek_open()
             } else {
@@ -306,6 +324,17 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 model.toggle_sidebar(window, cx);
             })),
         )
+        .children(color.map(|color| {
+            muxy_ui::activity::lamp(
+                &model.style(),
+                muxy_ui::activity::LampSize::ExtraSmall,
+                color,
+            )
+            .test_selector(|| "sidebar-toggle-dot".into())
+            .absolute()
+            .top(Length::scaled(2.0))
+            .right(Length::scaled(1.0))
+        }))
 }
 
 pub(crate) fn traffic_light_position(metrics: Metrics, scale_factor: f32) -> Point<Pixels> {

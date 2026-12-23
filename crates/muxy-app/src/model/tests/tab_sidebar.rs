@@ -45,7 +45,7 @@ fn the_active_pane_is_in_front_and_three_panes_show_a_number(cx: &mut TestAppCon
         let layers = |model: &AppModel, cx: &runtime::App| {
             let tab = &first_project(&model.state).tabs[0];
             let (front, _) = front(tab, Place::Sidebar, color, model, cx);
-            (front, behind(tab, color, model, cx))
+            (front, behind(tab, Place::Sidebar, color, model, cx))
         };
         assert!(matches!(
             layers(model, cx),
@@ -111,7 +111,7 @@ fn the_tab_view_has_no_icon_bar(cx: &mut TestAppContext) {
     view.update_in(cx, AppModel::toggle_sidebar);
     view.read_with(cx, |model, _| {
         assert!(model.sidebar_natural_width() <= 0.0);
-        assert!(model.settings.appearance.sidebar_view == SidebarView::Tabs);
+        assert_eq!(model.settings.appearance.sidebar_view, SidebarView::Tabs);
     });
     view.update(cx, |model, cx| {
         model.change_preference(Change::SidebarAutoHide(true), cx);

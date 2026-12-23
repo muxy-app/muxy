@@ -170,7 +170,7 @@ pub(super) fn disclosure(
     .into_any_element()
 }
 
-pub(super) fn hidden_terminals_mark(
+pub(in crate::views) fn hidden_terminals_mark(
     project: &Project,
     hidden: HiddenTerminals,
     model: &AppModel,
@@ -286,9 +286,7 @@ fn row(
     };
     navigation::tree_child_row(&model.style(), source.clone(), state)
         .accessibility_id(format!("worktree-row-{}", project.name))
-        .when(focus.holds(ListRow::Worktree(id)), |row| {
-            row.track_focus(&model.sidebar_filter.focus)
-        })
+        .map(|row| filter::held(row, focus.holds(ListRow::Worktree(id)), model))
         .label(project.name.clone())
         .level(2)
         .when_some(

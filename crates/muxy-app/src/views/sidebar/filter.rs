@@ -1,21 +1,25 @@
+use std::cell::Cell;
 use std::ops::Range;
+use std::rc::Rc;
 use std::time::Duration;
 
 use muxy_app_core::{Project, ProjectId, TabId};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime::{
-    AnyElement, AppContext as _, Context, Entity, FluentBuilder, FocusHandle, Focusable,
-    IntoElement, MouseButton, Point, Subscription, Window,
+    AnyElement, App, AppContext as _, Bounds, Context, Entity, FluentBuilder, FocusHandle,
+    Focusable, FontWeight, IntoElement, MouseButton, Pixels, Point, Role, Subscription, Window,
 };
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::{
-    Align, Justify, Length, Paint, Radius, ScrollState, Sides, Space, Span, Stack, Text, TextStyle,
+    Align, Identified, Justify, Length, LiveRegion, Measure, Paint, Radius, ScrollState, Sides,
+    Space, Span, Stack, Text, TextStyle,
     icon::Icon,
     navigation::{self, State},
 };
 
 use crate::l10n::{tr, tr_key};
 use crate::model::AppModel;
+use crate::model::tab_list::TabListRow;
 use muxy_core::shortcuts::ShortcutId;
 
 const GROW: Duration = Duration::from_millis(180);
@@ -68,6 +72,7 @@ impl Words {
 pub(crate) enum ListRow {
     Project(ProjectId),
     Worktree(ProjectId),
+    Tab(TabId),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -97,6 +102,7 @@ pub(crate) struct SidebarFilter {
     reveals: bool,
     motion: Option<VisibilityMotion>,
     selected: Option<ListRow>,
+    anchor: Rc<Cell<Option<Bounds<Pixels>>>>,
     shown: Option<(Option<ProjectId>, Option<TabId>)>,
 }
 
@@ -113,6 +119,7 @@ impl SidebarFilter {
             reveals: false,
             motion: None,
             selected: None,
+            anchor: Rc::default(),
             shown: None,
         }
     }
@@ -123,6 +130,10 @@ impl SidebarFilter {
 
     pub(crate) fn active(&self) -> bool {
         !self.words.is_empty()
+    }
+
+    pub(crate) fn matches(&self, text: &str) -> bool {
+        self.words.hit(text)
     }
 
     fn typing(&self, window: &Window, cx: &Context<AppModel>) -> bool {
@@ -181,7 +192,7 @@ impl AppModel {
                     cx.notify();
                 }
                 InputEvent::Submitted => {
-                    if let Some(row) = model.first_match() {
+                    if let Some(row) = model.first_match(cx) {
                         model.show_list_row(row, cx);
                         model.focus_owner.return_to_pane();
                     }
@@ -258,8 +269,12 @@ impl AppModel {
     }
 
     pub(crate) fn settle_sidebar_filter(&mut self, window: &Window, cx: &mut Context<Self>) {
+        let focus = &self.sidebar_filter.focus;
+        let held = focus.is_focused(window)
+            || self.overlay.is_some()
+            || self.focus_owner.returns_to(focus);
         if let Some(row) = self.sidebar_filter.selected
-            && !(self.sidebar_filter.focus.is_focused(window) && self.list_rows().contains(&row))
+            && !(held && self.list_rows(cx).contains(&row))
         {
             self.sidebar_filter.selected = None;
             if self.sidebar_filter.focus.is_focused(window) {
@@ -280,10 +295,17 @@ impl AppModel {
         {
             return;
         }
+        let tab = self
+            .tab_view()
+            .then(|| self.active_tab().and_then(|id| self.tab(id)))
+            .flatten();
         let hidden = self
             .state
             .current_project()
-            .is_some_and(|project| !self.sidebar_filter.words.hit(&self.place_name(project)));
+            .is_some_and(|project| match tab {
+                Some(tab) => !self.tab_matches(project, tab, cx),
+                None => !self.sidebar_filter.matches(&self.place_name(project)),
+            });
         if hidden {
             self.close_sidebar_filter(cx);
         }
@@ -323,7 +345,18 @@ impl AppModel {
             || self.sidebar_filter.active() && !self.project_matches(project)
     }
 
-    fn list_rows(&self) -> Vec<ListRow> {
+    fn list_rows(&self, cx: &App) -> Vec<ListRow> {
+        if self.tab_view() {
+            return self
+                .tab_list(cx)
+                .into_iter()
+                .filter_map(|row| match row {
+                    TabListRow::Group(group) => Some(ListRow::Project(group.project.id)),
+                    TabListRow::Tab(tab) => Some(ListRow::Tab(tab.id)),
+                    TabListRow::Server(_) | TabListRow::Creating { .. } => None,
+                })
+                .collect();
+        }
         let mut rows = Vec::new();
         for project in self
             .sidebar_projects()
@@ -345,25 +378,26 @@ impl AppModel {
         rows
     }
 
-    fn first_match(&self) -> Option<ListRow> {
+    fn first_match(&self, cx: &App) -> Option<ListRow> {
         if !self.sidebar_filter.active() {
             return None;
         }
-        self.list_rows().into_iter().find(|row| match row {
+        self.list_rows(cx).into_iter().find(|row| match row {
+            ListRow::Project(_) if self.tab_view() => false,
             ListRow::Project(id) => self
                 .state
                 .project(*id)
                 .is_some_and(|project| self.project_matches(project)),
-            ListRow::Worktree(_) => true,
+            ListRow::Worktree(_) | ListRow::Tab(_) => true,
         })
     }
 
-    pub(super) fn list_focus(&self, window: &Window, cx: &Context<Self>) -> ListFocus {
+    pub(crate) fn list_focus(&self, window: &Window, cx: &Context<Self>) -> ListFocus {
         ListFocus {
             first: self
                 .sidebar_filter
                 .typing(window, cx)
-                .then(|| self.first_match())
+                .then(|| self.first_match(cx))
                 .flatten(),
             row: self.sidebar_filter.selected,
         }
@@ -375,7 +409,7 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let rows = self.list_rows();
+        let rows = self.list_rows(cx);
         let current = self
             .sidebar_filter
             .focus
@@ -408,8 +442,54 @@ impl AppModel {
     pub(super) fn open_list_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(row) = self.sidebar_filter.selected {
             self.show_list_row(row, cx);
-            self.focus_active(window, cx);
+            if !(self.tab_view() && matches!(row, ListRow::Project(_))) {
+                self.focus_active(window, cx);
+            }
         }
+    }
+
+    pub(super) fn press_list_key(
+        &mut self,
+        key: &str,
+        shift: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self.sidebar_filter.focus.is_focused(window) {
+            return false;
+        }
+        let Some(row) = self.sidebar_filter.selected else {
+            return false;
+        };
+        match (key, row) {
+            ("menu" | "f10", _) if key == "menu" || shift => {
+                let position = self
+                    .sidebar_filter
+                    .anchor
+                    .get()
+                    .map_or_else(Point::default, |row| row.bottom_left());
+                self.open_list_row_menu(row, position, window, cx);
+            }
+            ("left" | "right", ListRow::Project(id)) if self.tab_view() => {
+                if !self.sidebar_filter.active() && self.press_folds(id) {
+                    self.set_group_folded(id, key == "left", cx);
+                }
+            }
+            ("left", ListRow::Tab(tab)) => {
+                self.sidebar_filter.selected = self
+                    .tab_project(tab)
+                    .map(|project| ListRow::Project(project.id));
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    fn press_folds(&self, project: ProjectId) -> bool {
+        self.state
+            .project(project)
+            .is_some_and(|project| project.listed_tabs().next().is_some())
     }
 
     pub(super) fn leave_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -420,23 +500,58 @@ impl AppModel {
 
     fn show_list_row(&mut self, row: ListRow, cx: &mut Context<Self>) {
         match row {
+            ListRow::Tab(id) => self.select_tab(id, cx),
+            ListRow::Project(id) if self.tab_view() => self.press_group(id, cx),
             ListRow::Project(id) => self.select_project(self.preferred_worktree(id), cx),
             ListRow::Worktree(id) => self.select_project(id, cx),
         }
     }
 }
 
-pub(crate) fn matched_text(text: &str, model: &AppModel) -> Text {
-    let style = &model.style();
-    let mut line = Text::new(style, "");
-    let mut end = 0;
-    for range in model.sidebar_filter.words.found_in(text) {
-        line = line
-            .span(Span::new(text[end..range.start].to_owned()))
-            .span(Span::new(text[range.clone()].to_owned()).background(model.theme.fg_alpha(0.15)));
-        end = range.end;
+pub(crate) fn held(row: Stack<Identified>, held: bool, model: &AppModel) -> Stack<Identified> {
+    if !held {
+        return row;
     }
-    line.span(Span::new(text[end..].to_owned()))
+    let anchor = model.sidebar_filter.anchor.clone();
+    row.track_focus(&model.sidebar_filter.focus).child(
+        Measure::new(&model.style(), move |bounds| anchor.set(Some(bounds)))
+            .into_element()
+            .inset(Sides::ALL, Length::ZERO),
+    )
+}
+
+pub(crate) fn matched_text(text: &str, model: &AppModel) -> Text {
+    matched_parts([(text, None, true)], model)
+}
+
+pub(crate) fn matched_parts<const COUNT: usize>(
+    parts: [(&str, Option<FontWeight>, bool); COUNT],
+    model: &AppModel,
+) -> Text {
+    let mut line = Text::new(&model.style(), "");
+    for (text, weight, searched) in parts {
+        let part = |text: &str| {
+            let span = Span::new(text.to_owned());
+            match weight {
+                Some(weight) => span.weight(weight),
+                None => span,
+            }
+        };
+        let found = if searched {
+            model.sidebar_filter.words.found_in(text)
+        } else {
+            Vec::new()
+        };
+        let mut end = 0;
+        for range in found {
+            line = line
+                .span(part(&text[end..range.start]))
+                .span(part(&text[range.clone()]).background(model.theme.fg_alpha(0.15)));
+            end = range.end;
+        }
+        line = line.span(part(&text[end..]));
+    }
+    line
 }
 
 pub(super) fn no_match(
@@ -460,6 +575,10 @@ pub(super) fn no_projects_match(model: &AppModel, cx: &Context<AppModel>) -> Any
         tr!("No projects match “%@”", typed(model, cx).as_str()),
         model,
     )
+}
+
+pub(crate) fn no_tabs_match(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
+    no_match(tr!("No tabs match “%@”", typed(model, cx).as_str()), model)
 }
 
 fn typed(model: &AppModel, cx: &Context<AppModel>) -> String {
@@ -547,6 +666,18 @@ pub(super) fn field(
         )
         .map(|field| match &model.sidebar_filter.input {
             Some(input) => field
+                .when(model.tab_view() && filled, |field| {
+                    field.child(
+                        Stack::block(style)
+                            .id("sidebar-filter-matches")
+                            .role(Role::Status)
+                            .live_region(LiveRegion::Polite)
+                            .label(crate::views::tab_sidebar::matches(model, cx))
+                            .test_selector(|| "sidebar-filter-matches".into())
+                            .absolute()
+                            .size(Length::scaled(1.0)),
+                    )
+                })
                 .child(
                     Stack::block(style)
                         .flexible()
