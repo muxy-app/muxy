@@ -1071,6 +1071,14 @@ impl<S: StackState> Stack<S> {
         self
     }
 
+    pub fn over_scroll_bars(self) -> Self {
+        #[cfg(target_os = "macos")]
+        let this = self.child(crate::press_area::over_scroll_bars());
+        #[cfg(not(target_os = "macos"))]
+        let this = self;
+        this
+    }
+
     pub fn flex_layout(mut self, direction: Direction) -> Self {
         self.element = self.element.flex();
         self.direction(direction)

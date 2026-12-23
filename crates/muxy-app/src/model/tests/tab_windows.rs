@@ -642,6 +642,42 @@ fn shell_drag_split_ignores_other_windows_and_ends_on_lost_release(cx: &mut Test
     });
 }
 
+#[cfg(target_os = "macos")]
+#[muxy_ui::test]
+fn dividers_claim_their_presses_in_every_window(cx: &mut TestAppContext) {
+    fn divider_takes_press(cx: &mut VisualTestContext, selector: &'static str) -> bool {
+        let grip = cx.debug_bounds(selector).expect("divider");
+        let beside_scroll_bar = grip.center() - point(px(3.), px(3.));
+        cx.simulate_mouse_move(beside_scroll_bar, None, Modifiers::none());
+        let window = cx.update(|window, _| window.window_handle().window_id());
+        muxy_ui::press_area::takes_press(window, beside_scroll_bar)
+    }
+
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    let [main, detached] = [(); 2].map(|()| {
+        let tab = state.open_terminal_tab(project).expect("tab");
+        let pane = state.window().active_pane.expect("pane");
+        state.split_pane(pane, Direction::Right).expect("split");
+        tab
+    });
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.move_tab_to_window(detached, None, None, cx);
+        model.enter_surface(Surface::Main);
+        model.select_tab(main, cx);
+    });
+    cx.run_until_parked();
+    let handle = view.read_with(cx, |model, _| {
+        let id = model.state.tab_windows().next().expect("window").2.id;
+        model.tab_windows.handle(id).expect("handle")
+    });
+    let mut second = VisualTestContext::from_window(handle.into(), cx);
+    assert!(divider_takes_press(cx, "split-divider-[]"));
+    assert!(divider_takes_press(&mut second, "split-divider-[]"));
+}
+
 #[derive(Clone, Copy)]
 enum ResizeEnd {
     MainDeactivated,

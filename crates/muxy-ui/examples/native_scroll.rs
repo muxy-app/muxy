@@ -4,6 +4,11 @@
 mod appkit;
 
 #[cfg(target_os = "macos")]
+#[allow(unreachable_pub, dead_code)]
+#[path = "../src/press_area.rs"]
+mod press_area;
+
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code, unreachable_pub, dead_code)]
 mod adapter {
     include!("../src/native_scroll.rs");
@@ -75,6 +80,7 @@ mod adapter {
             ))
             .ok_or("scrollbar is not hittable")?;
         assert!(hit.isKindOfClass(NSScroller::class()));
+        verify_press_area(&native);
         assert!(positions.borrow().is_empty());
         let clip = native.view.contentView();
         let maximum = native.document.frame().size.height - clip.bounds().size.height;
@@ -107,7 +113,7 @@ mod adapter {
         window.close();
         writeln!(
             io::stdout(),
-            "AppKit native probe: overlay scrollers preferred over the system setting; NSScrollView + NSScroller present; fractional positions 12.5 and 128.5 preserved; native wheel, thumb drag, and track click moved content; content growth kept position; native scrollbar hit testing, reserved width after reset, bottom reset, empty-content grow/shrink in both scrollbar styles, hide, and detach passed"
+            "AppKit native probe: overlay scrollers preferred over the system setting; NSScrollView + NSScroller present; fractional positions 12.5 and 128.5 preserved; native wheel, thumb drag, and track click moved content; content growth kept position; native scrollbar hit testing, presses left to dividers, reserved width after reset, bottom reset, empty-content grow/shrink in both scrollbar styles, hide, and detach passed"
         )?;
         Ok(())
     }
@@ -128,6 +134,45 @@ mod adapter {
             NSScroller::preferredScrollerStyle(mtm),
             NSScrollerStyle::Overlay
         );
+    }
+
+    fn verify_press_area(native: &NativeScrollView) {
+        use std::rc::Rc;
+
+        use gpui::{point, px, size};
+
+        let id = WindowId::from(1);
+        native.set_window(id);
+        let frame = native.view.frame();
+        let takes = |x: f64, y: f64| {
+            native
+                .view
+                .hitTest(NSPoint::new(
+                    frame.origin.x + frame.size.width - x,
+                    frame.origin.y + frame.size.height - y,
+                ))
+                .is_some()
+        };
+        let area = |window, x, y, width, height| {
+            Rc::new(crate::press_area::PressArea {
+                window,
+                bounds: Bounds::new(point(px(x), px(y)), size(px(width), px(height))),
+            })
+        };
+        let beside = area(id, 615.5, 20.0, 10.0, 400.0);
+        beside.set_hovered(true);
+        assert!(!takes(3.0, 30.0), "the divider beside the scroll bar");
+        assert!(takes(8.0, 30.0), "the rest of the scroll bar");
+        beside.set_hovered(false);
+        assert!(takes(3.0, 30.0), "the pointer is not on the divider");
+        let below = area(id, 20.0, 415.5, 600.0, 10.0);
+        below.set_hovered(true);
+        assert!(!takes(8.0, 398.0), "the divider below the scroll bar");
+        assert!(takes(8.0, 390.0), "above the divider");
+        assert!(takes(8.0, 2.0), "the other end of the scroll bar");
+        let elsewhere = area(WindowId::from(2), 20.0, 20.0, 600.0, 400.0);
+        elsewhere.set_hovered(true);
+        assert!(takes(3.0, 30.0), "a divider in another window");
     }
 
     fn verify_empty_resize(native: &NativeScrollView) -> Result<(), Box<dyn std::error::Error>> {
