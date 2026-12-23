@@ -499,14 +499,10 @@ impl AppModel {
         self.fit_sidebar_to_window(window, actions_width, cx);
 
         let sidebar_width = self.sidebar_width();
-        let header = if self
-            .state
-            .current_project()
-            .is_some_and(|project| project.groups().is_some())
-        {
-            group_titlebar(self, sidebar_width, actions)
-        } else {
+        let header = if self.tabs_in_top_row() {
             tab_strip::tab_strip(self, sidebar_width, window, (actions, actions_width), cx)
+        } else {
+            group_titlebar(self, sidebar_width, actions)
         };
         let content = super::splits::render(self, window, cx).unwrap_or_else(|| empty(self, cx));
         let content = self.webview_panel_content(content, window, cx);

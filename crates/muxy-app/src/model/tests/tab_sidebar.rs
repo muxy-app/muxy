@@ -105,6 +105,16 @@ fn choosing_tabs_from_the_icon_bar_opens_the_sidebar(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn the_tabs_leave_the_top_row_while_the_sidebar_lists_them(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(|appearance| appearance.sidebar_expanded = true, cx);
+    redraw(cx);
+    assert!(cx.debug_bounds("tab-strip").is_none());
+    show(&view, SidebarView::Projects, cx);
+    redraw(cx);
+    assert!(cx.debug_bounds("tab-strip").is_some());
+}
+
+#[muxy_ui::test]
 fn the_tab_view_has_no_icon_bar(cx: &mut TestAppContext) {
     let (view, cx) = open_view(|appearance| appearance.sidebar_expanded = true, cx);
     let wide = view.read_with(cx, |model, _| model.sidebar_natural_width());
@@ -158,7 +168,14 @@ fn an_extension_sidebar_brings_back_the_projects_layout(cx: &mut TestAppContext)
     view.update(cx, |model, _| {
         assert!(model.extension_sidebar_active());
         assert!(!model.tab_view());
+    });
+    redraw(cx);
+    assert!(cx.debug_bounds("tab-strip").is_some());
+    view.update(cx, |model, cx| {
         model.appearance.extension_sidebar.clear();
         assert!(model.tab_view());
+        cx.notify();
     });
+    redraw(cx);
+    assert!(cx.debug_bounds("tab-strip").is_none());
 }

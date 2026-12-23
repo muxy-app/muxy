@@ -8,6 +8,14 @@ impl AppModel {
         self.appearance.sidebar_view == SidebarView::Tabs && !self.extension_sidebar_active()
     }
 
+    pub(crate) fn tabs_in_top_row(&self) -> bool {
+        !self.tab_view()
+            && self
+                .state
+                .current_project()
+                .is_none_or(|project| project.groups().is_none())
+    }
+
     pub(crate) fn show_sidebar_view(
         &mut self,
         view: SidebarView,
