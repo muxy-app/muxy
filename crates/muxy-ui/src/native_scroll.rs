@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::fmt;
 
-use gpui::{Bounds, Pixels};
+use gpui::{Bounds, Pixels, WindowId};
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
@@ -34,6 +34,7 @@ pub struct ScrollGeometry {
 
 struct ScrollState {
     callback: Box<dyn Fn(ScrollPosition)>,
+    window: Cell<Option<WindowId>>,
     updating: Cell<bool>,
     revision: Cell<u64>,
     sequence: Cell<u64>,
@@ -75,7 +76,7 @@ define_class!(
         #[unsafe(method_id(hitTest:))]
         fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
             let hit: Option<Retained<NSView>> = unsafe { msg_send![super(self), hitTest: point] };
-            hit.filter(|view| view.isKindOfClass(NSScroller::class()))
+            hit.filter(|view| view.isKindOfClass(NSScroller::class()) && !self.yields(point))
         }
 
         #[unsafe(method(reflectScrolledClipView:))]
@@ -91,6 +92,14 @@ define_class!(
 );
 
 impl ScrollView {
+    fn yields(&self, point: NSPoint) -> bool {
+        self.ivars().window.get().is_some_and(|window| {
+            unsafe { self.superview() }.is_some_and(|parent| {
+                crate::press_area::takes_press(window, crate::appkit::point_in(&parent, point))
+            })
+        })
+    }
+
     fn position(&self) -> ScrollPosition {
         let bounds = self.contentView().bounds();
         ScrollPosition {
@@ -112,7 +121,9 @@ pub struct NativeScrollView {
 impl NativeScrollView {
     pub fn new(window: &gpui::Window, callback: impl Fn(ScrollPosition) + 'static) -> Option<Self> {
         MainThreadMarker::new()?;
-        Self::in_window(crate::appkit::ns_window(window).ok()?, callback)
+        let native = Self::in_window(crate::appkit::ns_window(window).ok()?, callback)?;
+        native.set_window(window.window_handle().window_id());
+        Some(native)
     }
 
     #[allow(
@@ -127,6 +138,7 @@ impl NativeScrollView {
         let parent = window.contentView()?;
         let allocated = ScrollView::alloc(mtm).set_ivars(ScrollState {
             callback: Box::new(callback),
+            window: Cell::default(),
             updating: Cell::new(true),
             revision: Cell::new(u64::MAX),
             sequence: Cell::new(0),
@@ -159,10 +171,15 @@ impl NativeScrollView {
         })
     }
 
+    fn set_window(&self, window: WindowId) {
+        self.view.ivars().window.set(Some(window));
+    }
+
     pub fn move_to_window(&mut self, window: &gpui::Window) -> Result<(), String> {
         let parent = crate::appkit::ns_window(window)?
             .contentView()
             .ok_or("native window has no content view")?;
+        self.set_window(window.window_handle().window_id());
         if std::ptr::eq(Retained::as_ptr(&parent), Retained::as_ptr(&self.parent)) {
             return Ok(());
         }

@@ -382,6 +382,7 @@ fn split(
         .test_selector(move || selector.clone())
         .absolute()
         .block_mouse_except_scroll()
+        .over_scroll_bars()
         .cursor(resize_cursor(axis))
         .when(!model.webviews.panes.is_empty(), |hit| {
             hit.child(model.webview_grip(None, resize_cursor(axis)))
