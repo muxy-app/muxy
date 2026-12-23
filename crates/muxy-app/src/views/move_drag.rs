@@ -816,11 +816,7 @@ pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
             let Some(tab) = model.tab(tab) else {
                 return fallback(None);
             };
-            let shown = tab.displayed_pane(model.state.shown_pane(tab));
-            let base = model
-                .webview_glyph(tab, size, color, cx)
-                .unwrap_or_else(|| fallback(shown));
-            super::tab_activity::glyph(tab, model, size, base)
+            super::tab_icon::tab_icon(tab, super::tab_icon::Place::Strip, color, model, cx)
         }
     }
 }

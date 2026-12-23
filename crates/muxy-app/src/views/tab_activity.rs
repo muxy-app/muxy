@@ -7,7 +7,9 @@ use muxy_app_core::{
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::activity::{LampSize, lamp};
-use muxy_ui::runtime::{self, AnyElement, FluentBuilder, IntoElement, Pixels, SharedString};
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, AnyElement, IntoElement, Pixels, SharedString};
+use muxy_ui::tabs::PaneIcon;
 use muxy_ui::{Align, Justify, Length, Paint, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,15 +211,6 @@ pub(super) fn icon(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyEleme
     }
 }
 
-pub(super) fn glyph(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyElement) -> AnyElement {
-    let fallback = if tab.pinned {
-        fallback
-    } else {
-        icon(tab, model, size, fallback)
-    };
-    decorated("tab", tab.id, tab_status(tab, model), fallback, size, model)
-}
-
 pub(super) fn pane_glyph(
     pane: &Pane,
     model: &AppModel,
@@ -261,33 +254,36 @@ fn decorated(
     size: Pixels,
     model: &AppModel,
 ) -> AnyElement {
-    let dot = match status {
-        Status::Blocked => Some(model.theme.warning),
-        Status::Completed | Status::Unread(_) => Some(model.theme.accent),
-        _ => None,
-    };
-    let completion = format!("{kind}-completion-{id}");
-    Stack::new(&model.style())
+    let glyph = Stack::new(&model.style())
         .align(Align::Center)
         .relative()
         .fixed()
         .justify(Justify::Center)
         .size(size)
-        .child(if matches!(status, Status::Progress(_)) {
-            status_glyph(format!("{kind}-{id}"), status, size, model)
-        } else {
-            icon
-        })
-        .when_some(dot, |glyph, color| {
-            glyph.child(
-                lamp(&model.style(), LampSize::ExtraSmall, color)
-                    .test_selector(move || completion.clone())
-                    .absolute()
-                    .top(Length::scaled(-3.0))
-                    .right(Length::scaled(-3.0)),
-            )
-        })
-        .into_any_element()
+        .child(icon);
+    with_lamp(glyph, (kind, id), status, false, model).into_any_element()
+}
+
+pub(super) fn with_lamp(
+    glyph: Stack,
+    (kind, id): (&str, impl std::fmt::Display),
+    status: Status,
+    stacked: bool,
+    model: &AppModel,
+) -> Stack {
+    let color = match status {
+        Status::Blocked => model.theme.warning,
+        Status::Completed | Status::Unread(_) => model.theme.accent,
+        _ => return glyph,
+    };
+    let completion = format!("{kind}-completion-{id}");
+    glyph.child(
+        lamp(&model.style(), LampSize::ExtraSmall, color)
+            .test_selector(move || completion.clone())
+            .absolute()
+            .top(Length::scaled(if stacked { 3.0 } else { -3.0 }))
+            .right(Length::scaled(-3.0)),
+    )
 }
 
 pub(crate) type Spinners = muxy_ui::activity::Spinners<{ cfg!(test) }>;
@@ -453,11 +449,15 @@ fn progress_circle(
 }
 
 pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppModel) -> AnyElement {
-    let style = &model.style();
-    let image = match crate::assets::agent_icon_path(provider) {
-        None => muxy_ui::Image::icon(style, muxy_ui::icon::Icon::Terminal, Paint::Fg),
-        Some(path) if provider == AgentProvider::Claude => muxy_ui::Image::asset(style, path),
-        Some(path) => muxy_ui::Image::svg(style, path, Paint::Fg),
-    };
-    image.size(size).into_any_element()
+    agent_icon(provider, model)
+        .whole(&model.style(), size)
+        .into_any_element()
+}
+
+pub(super) fn agent_icon(provider: AgentProvider, model: &AppModel) -> PaneIcon {
+    match crate::assets::agent_icon_path(provider) {
+        None => PaneIcon::tinted(Icon::Terminal, model.theme.fg),
+        Some(path) if provider == AgentProvider::Claude => PaneIcon::Logo(path),
+        Some(path) => PaneIcon::Tinted(path, model.theme.fg),
+    }
 }

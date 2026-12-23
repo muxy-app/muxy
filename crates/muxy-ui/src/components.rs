@@ -105,9 +105,13 @@ impl RenderOnce for IconGlyph {
 }
 
 fn svg_layer(icon: Icon, size: gpui::Length, color: Hsla) -> gpui::Div {
+    svg_path_layer(icon.path(), size, color)
+}
+
+fn svg_path_layer(path: SharedString, size: gpui::Length, color: Hsla) -> gpui::Div {
     div().flex_none().size(size).child(
         gpui::svg()
-            .path(icon.path())
+            .path(path)
             .size_full()
             .flex_none()
             .text_color(color),
@@ -326,6 +330,7 @@ pub struct SymbolGlyph {
     size: Pixels,
     color: Hsla,
     hover: Option<(SharedString, Hsla)>,
+    cut: bool,
 }
 
 impl SymbolGlyph {
@@ -336,7 +341,14 @@ impl SymbolGlyph {
             size,
             color,
             hover: None,
+            cut: false,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn cut(mut self, cut: bool) -> Self {
+        self.cut = cut;
+        self
     }
 
     #[must_use]
@@ -356,8 +368,10 @@ impl RenderOnce for SymbolGlyph {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let scale = window.scale_factor();
         let layer = |color| {
-            symbol_layer(&self.symbol, self.size, color, scale)
-                .or_else(|| symbol_layer(self.fallback.as_ref()?, self.size, color, scale))
+            symbol_layer(&self.symbol, self.size, color, scale, self.cut)
+                .or_else(|| {
+                    symbol_layer(self.fallback.as_ref()?, self.size, color, scale, self.cut)
+                })
                 .unwrap_or_else(|| div().flex_none().size(self.size))
         };
         let base = layer(self.color);
@@ -434,17 +448,34 @@ impl RenderOnce for TemplateGlyph {
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))
                 .into_any_element();
         }
-        symbol_layer(&self.fallback, self.size, self.color, window.scale_factor())
-            .unwrap_or_else(|| div().flex_none().size(self.size))
-            .into_any_element()
+        symbol_layer(
+            &self.fallback,
+            self.size,
+            self.color,
+            window.scale_factor(),
+            false,
+        )
+        .unwrap_or_else(|| div().flex_none().size(self.size))
+        .into_any_element()
     }
 }
 
-fn symbol_layer(symbol: &SharedString, size: Pixels, color: Hsla, scale: f32) -> Option<gpui::Div> {
+fn symbol_layer(
+    symbol: &SharedString,
+    size: Pixels,
+    color: Hsla,
+    scale: f32,
+    cut: bool,
+) -> Option<gpui::Div> {
     if let Some(icon) = Icon::from_symbol(symbol) {
-        return Some(svg_layer(icon, size.into(), color));
+        let path = if cut {
+            crate::icon::cut::path(&icon.path())
+        } else {
+            icon.path()
+        };
+        return Some(svg_path_layer(path, size.into(), color));
     }
-    native_symbol_layer(symbol, size, color, scale)
+    native_symbol_layer(symbol, size, color, scale, cut)
 }
 
 #[cfg(target_os = "macos")]
@@ -453,8 +484,9 @@ fn native_symbol_layer(
     size: Pixels,
     color: Hsla,
     scale: f32,
+    cut: bool,
 ) -> Option<gpui::Div> {
-    let glyph = crate::icon::tinted_symbol(symbol, size, color, scale)?;
+    let glyph = crate::icon::tinted_symbol(symbol, size, color, scale, cut)?;
     Some(
         div().flex_none().w(glyph.width).h(glyph.height).child(
             gpui::img(glyph.image)
@@ -471,6 +503,7 @@ fn native_symbol_layer(
     _size: Pixels,
     _color: Hsla,
     _scale: f32,
+    _cut: bool,
 ) -> Option<gpui::Div> {
     None
 }

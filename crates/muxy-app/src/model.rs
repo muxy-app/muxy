@@ -3741,6 +3741,7 @@ pub(crate) mod tests {
     mod support;
     mod tab_groups;
     mod tab_menu;
+    mod tab_sidebar;
     mod tab_windows;
     mod tips;
     #[cfg(any(target_os = "macos", target_os = "linux"))]

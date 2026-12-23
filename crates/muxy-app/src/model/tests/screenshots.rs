@@ -1,3 +1,4 @@
+mod tabs;
 mod terminal;
 mod web;
 

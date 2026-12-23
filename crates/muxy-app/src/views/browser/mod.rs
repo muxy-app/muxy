@@ -108,6 +108,7 @@ pub(crate) struct BrowserView {
     pub(crate) profile: Profile,
     pub(crate) page: Page,
     pub(crate) favicon: Option<Arc<runtime::RenderImage>>,
+    pub(crate) cut_favicon: Option<Arc<runtime::RenderImage>>,
     pub(crate) zoom: f64,
     pub(crate) engine: SearchEngine,
     address: Entity<TextInput>,
@@ -190,6 +191,7 @@ impl BrowserView {
                     ..Page::default()
                 },
                 favicon: None,
+                cut_favicon: None,
                 zoom: 1.0,
                 engine: setup.engine,
                 address,
@@ -711,6 +713,7 @@ impl BrowserView {
         image: Option<Arc<runtime::RenderImage>>,
         cx: &mut Context<Self>,
     ) {
+        self.cut_favicon = image.as_deref().and_then(muxy_ui::icon::cut::bitmap);
         self.favicon = image;
         cx.notify();
     }

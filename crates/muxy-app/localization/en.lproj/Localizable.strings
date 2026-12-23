@@ -82,6 +82,8 @@
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
 "%lld Changes" = "%lld Changes";
 "%lld Existing Terminals" = "%lld Existing Terminals";
+"%lld Panes" = "%lld Panes";
+"%lld Panes: %@" = "%lld Panes: %@";
 "%lld Servers" = "%lld Servers";
 "%lld connecting" = "%lld connecting";
 "%lld failing" = "%lld failing";

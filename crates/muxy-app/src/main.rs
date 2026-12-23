@@ -61,6 +61,7 @@ mod views {
     pub(crate) mod splits;
     pub(crate) mod status_bar;
     pub(crate) mod tab_activity;
+    pub(crate) mod tab_icon;
     pub(crate) mod tab_menu;
     pub(crate) mod tab_strip;
     pub(crate) mod tab_window;
