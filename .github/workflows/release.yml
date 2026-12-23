@@ -210,27 +210,36 @@ jobs:
     env:
       NEXT: v${{ inputs.next_beta_version }}
     steps:
-      - name: Create the next release's milestone if it is missing
+      - name: Create the milestones of the next two releases if they are missing
+        id: milestones
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          IFS=. read -r major minor _ <<< "${NEXT#v}"
+          after="v$major.$((minor + 1)).0"
+          echo "after=$after" >> "$GITHUB_OUTPUT"
           milestones=$(gh api --paginate "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq '.[].title')
-          grep -Fxq "$NEXT" <<< "$milestones" || gh api "repos/$GITHUB_REPOSITORY/milestones" -f title="$NEXT" --jq .html_url
-      - name: Point the roadmap's next release view at it
+          for version in "$NEXT" "$after"; do
+            grep -Fxq "$version" <<< "$milestones" || gh api "repos/$GITHUB_REPOSITORY/milestones" -f title="$version" --jq .html_url
+          done
+      - name: Point the roadmap's two version views at them
         env:
           GH_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
           OWNER: muxy-app
           PROJECT: "2"
+          AFTER: ${{ steps.milestones.outputs.after }}
         run: |
-          view=$(gh api graphql -f owner="$OWNER" -F project="$PROJECT" -f query='
+          views=$(gh api graphql -f owner="$OWNER" -F project="$PROJECT" -f query='
             query($owner: String!, $project: Int!) {
               organization(login: $owner) { projectV2(number: $project) { views(first: 100) { nodes { id name } } } }
-            }' --jq '[.data.organization.projectV2.views.nodes[] | select(.name | startswith("Next release"))] | first | .id // empty')
-          if [[ -z "$view" ]]; then
-            echo "Error: the roadmap has no view whose name starts with \"Next release\"" >&2
+            }' --jq '.data.organization.projectV2.views.nodes[] | select(.name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | [.name, .id] | @tsv' | sort -V | cut -f2)
+          if [[ $(grep -c . <<< "$views") != 2 ]]; then
+            echo "Error: the roadmap needs exactly two views that are named after a version" >&2
             exit 1
           fi
-          gh api graphql -f view="$view" -f name="Next release: $NEXT" -f filter="milestone:$NEXT" -f query='
-            mutation($view: ID!, $name: String!, $filter: String!) {
-              updateProjectV2View(input: {viewId: $view, name: $name, filter: $filter}) { clientMutationId }
-            }' --silent
+          paste <(printf '%s\n' "$NEXT" "$AFTER") <(echo "$views") | while read -r version view; do
+            gh api graphql -f view="$view" -f name="$version" -f filter="milestone:$version" -f query='
+              mutation($view: ID!, $name: String!, $filter: String!) {
+                updateProjectV2View(input: {viewId: $view, name: $name, filter: $filter}) { clientMutationId }
+              }' --silent
+          done
