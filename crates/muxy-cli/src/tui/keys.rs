@@ -1,11 +1,12 @@
 use muxy_app_core::Direction;
+use muxy_protocol::ProjectId;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{focused_pane, scroll, to_terminal};
 use crate::input::Input;
 use crate::state::Result;
 use crate::ui::{self, Mode, Overlay, Ui};
-use crate::worker::{Action, Closing, Worker, lock};
+use crate::worker::{Action, Closing, Shared, Worker, lock};
 
 pub(super) fn key(key: KeyEvent, worker: &Worker, ui: &mut Ui) -> Result {
     if ui.overlay != Overlay::None {
@@ -81,7 +82,7 @@ fn prefix(key: KeyEvent, worker: &Worker, ui: &mut Ui) -> Result {
                     .as_ref()
                     .zip(shared.state.as_ref())
                     .and_then(|(catalog, state)| {
-                        ui::project_choices(catalog, "")
+                        ui::project_choices(catalog, state.active, "")
                             .iter()
                             .position(|entry| Some(entry.project.id) == state.active)
                     })
@@ -297,10 +298,9 @@ pub(super) fn clamp_selection(worker: &Worker, ui: &mut Ui) {
     let count = {
         let shared = lock(&worker.shared);
         match &ui.overlay {
-            Overlay::Projects { filter, .. } => shared
-                .catalog
-                .as_ref()
-                .map_or(0, |catalog| ui::project_choices(catalog, filter).len()),
+            Overlay::Projects { filter, .. } => shared.catalog.as_ref().map_or(0, |catalog| {
+                ui::project_choices(catalog, active(&shared), filter).len()
+            }),
             Overlay::Sessions(_) => shared.sessions.len(),
             _ => return,
         }
@@ -310,12 +310,16 @@ pub(super) fn clamp_selection(worker: &Worker, ui: &mut Ui) {
     }
 }
 
+fn active(shared: &Shared) -> Option<ProjectId> {
+    shared.state.as_ref()?.active
+}
+
 pub(super) fn choose(worker: &Worker, ui: &mut Ui) -> Result {
     let action = {
         let shared = lock(&worker.shared);
         match &ui.overlay {
             Overlay::Projects { filter, selected } => shared.catalog.as_ref().and_then(|catalog| {
-                let choices = ui::project_choices(catalog, filter);
+                let choices = ui::project_choices(catalog, active(&shared), filter);
                 choices
                     .get((*selected).min(choices.len().saturating_sub(1)))
                     .map(|entry| Action::Open(entry.project.id))

@@ -49,10 +49,14 @@ impl Catalog {
             }
             let replaced = worktrees.replaced.and_then(|id| state.projects.remove(&id));
             let result = state.apply_mutation(&intent.mutation, &ended, &worktrees.open);
-            if result.is_err()
-                && let Some(project) = replaced
-            {
-                state.projects.insert(project.id, project);
+            if let Some(replaced) = replaced {
+                if result.is_err() {
+                    state.projects.insert(replaced.id, replaced);
+                } else if let ProjectMutation::Create(project) = &intent.mutation
+                    && let Some(project) = state.projects.get_mut(&project.id)
+                {
+                    project.hidden |= replaced.hidden;
+                }
             }
             state.receipts.insert(
                 intent.operation,

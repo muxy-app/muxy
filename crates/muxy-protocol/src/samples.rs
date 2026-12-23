@@ -807,6 +807,7 @@ fn catalog_sample(project: &crate::ProjectDescriptor) -> Message {
                 ProjectDescriptor {
                     id: child,
                     directory: ServerPath::from("/tmp/feature"),
+                    hidden: true,
                     ..project.clone()
                 },
             ],
@@ -831,6 +832,7 @@ fn project_samples() -> Vec<Message> {
         color: "#808080".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let operation = OperationId::from_u128(2);
     let mut samples = vec![
@@ -955,6 +957,13 @@ fn close_samples() -> Vec<Message> {
         Message::Reply {
             id: RequestId(99),
             body: ReplyBody::WorktreeTabsReported,
+        },
+        Message::Request {
+            id: RequestId(99),
+            body: RequestBody::SetWorktreeHidden {
+                project: crate::ProjectId::from_u128(1),
+                hidden: true,
+            },
         },
     ]
 }

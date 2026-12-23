@@ -69,12 +69,15 @@ pub(crate) fn append_page(
     Ok(())
 }
 
+fn running(session: &ProjectSession) -> bool {
+    matches!(
+        session.status,
+        SessionStatus::Live | SessionStatus::Starting
+    )
+}
+
 fn available(session: &ProjectSession) -> bool {
-    !session.attached
-        && matches!(
-            session.status,
-            SessionStatus::Live | SessionStatus::Starting
-        )
+    !session.attached && running(session)
 }
 
 impl Client {
@@ -217,11 +220,29 @@ impl Client {
         }
     }
 
+    pub fn set_worktree_hidden(
+        &self,
+        project: ProjectId,
+        hidden: bool,
+    ) -> Result<u64, ClientError> {
+        match self.request(RequestBody::SetWorktreeHidden { project, hidden })? {
+            ReplyBody::ProjectMutated { revision } => Ok(revision),
+            body => Err(ClientError::UnexpectedReply(Box::new(body))),
+        }
+    }
+
     pub fn available_project_sessions(
         &self,
         project: ProjectId,
     ) -> Result<ProjectSessions, ClientError> {
         self.all_project_sessions(project, available)
+    }
+
+    pub fn running_project_sessions(
+        &self,
+        project: ProjectId,
+    ) -> Result<ProjectSessions, ClientError> {
+        self.all_project_sessions(project, running)
     }
 
     pub fn all_project_sessions(
@@ -340,6 +361,26 @@ mod tests {
         assert_eq!(listing.revision, 2);
         assert_eq!(listing.sessions, [first, third]);
         assert_eq!(fake.answered().len(), 4);
+    }
+
+    #[test]
+    fn running_terminals_include_attached_ones_but_not_ended_ones() {
+        let fake = Fake::start();
+        let project = ProjectId::new();
+        let attached = session(project, 1, true);
+        let detached = session(project, 2, false);
+        let mut ended = session(project, 3, false);
+        ended.status = SessionStatus::Ended;
+        fake.queue(page(
+            1,
+            vec![attached.clone(), detached.clone(), ended],
+            None,
+        ));
+        let listing = fake
+            .client
+            .running_project_sessions(project)
+            .expect("listing");
+        assert_eq!(listing.sessions, [attached, detached]);
     }
 
     #[test]

@@ -42,6 +42,11 @@ muxy help session send  # help for one subcommand
 - `project list`, `session list`, and `worktree list` accept `--quiet` (`-q`)
   for one ID per line. Worktree lists omit unregistered worktrees in this mode.
   `--quiet` cannot be combined with `--json`.
+- `project list` and `worktree list` leave out
+  [hidden worktrees](projects.md#hiding-a-worktree) and print how many on
+  standard error. `worktree list <project> --hidden` lists only those, also when
+  their folder is gone. Other commands accept a hidden worktree by name, folder
+  or ID as usual.
 - Ending or discarding a session and deleting a project or worktree need
   `--yes`.
 - A project can be named by its ID, its name if unique, or its folder.
@@ -58,7 +63,7 @@ muxy help session send  # help for one subcommand
 | `muxy server start\|status\|stop` | Starts, inspects, or stops the server. `stop` refuses while terminals run; add `--force` to end them. |
 | `muxy project list\|inspect\|add\|rename\|set-color\|set-icon\|delete` | Manages projects. Deleting ends its terminals but keeps files on disk. |
 | `muxy session list\|inspect\|rename\|create\|send\|send-keys\|read-screen\|history\|search\|wait\|end\|discard\|show\|link` | Creates and names terminals, inspects live or saved sessions, sends input, reads output, waits for text or exit, shows a terminal in the desktop app, and prints a [link](#session-links) that opens it. |
-| `muxy worktree list\|create\|checkout-pr\|register\|remove` | Manages Git worktree projects, including checking out pull requests. |
+| `muxy worktree list\|create\|checkout-pr\|register\|hide\|unhide\|remove` | Manages Git worktree projects, including checking out pull requests. |
 | `muxy settings get\|set` | Reads or changes [server settings](server.md#settings). |
 | `muxy config list\|get\|set\|unset\|reload` | Reads or changes the desktop app's settings on this computer and applies them to the running app. See [App settings](#app-settings). |
 | `muxy activity list\|ack` | Reads or clears [AI agent](ai-agents.md) activity. |

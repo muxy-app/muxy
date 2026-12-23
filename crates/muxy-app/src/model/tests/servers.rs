@@ -29,6 +29,7 @@ pub(super) fn descriptor(id: ProjectId, directory: &str, name: &str) -> ProjectD
         color: "#808080".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     }
 }
 

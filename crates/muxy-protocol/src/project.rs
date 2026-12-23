@@ -107,6 +107,10 @@ pub struct ProjectDescriptor {
     pub kind: Option<ProjectKind>,
     #[n(8)]
     pub parent_id: Option<ProjectId>,
+    #[n(9)]
+    #[cbor(default)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 pub const PROJECT_COLORS: [&str; 12] = [
@@ -150,6 +154,7 @@ impl ProjectDescriptor {
             color: color.into(),
             kind: None,
             parent_id: None,
+            hidden: false,
         }
     }
 
@@ -310,7 +315,9 @@ impl ProjectMutation {
     pub fn validate(&self) -> Result<(), ErrorCode> {
         match self {
             Self::Create(project)
-                if project.home || matches!(project.kind, Some(ProjectKind::Unrecognized(_))) =>
+                if project.home
+                    || matches!(project.kind, Some(ProjectKind::Unrecognized(_)))
+                    || (project.hidden && project.kind != Some(ProjectKind::Worktree)) =>
             {
                 Err(ErrorCode::BadRequest)
             }

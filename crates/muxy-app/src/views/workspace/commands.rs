@@ -15,16 +15,16 @@ use super::{
     CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateExtension,
     DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt,
     EqualizeSplits, ExistingTerminals, Find, FindNext, FindPrevious, FloatPane, FocusNextPane,
-    FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HideApp,
-    HideOthers, IncreaseFontSize, InsertPath, InstallCommandLineTool, ManageExtensions, Minimize,
-    MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow,
-    MoveTabToNewWindow, NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab,
-    NewTabInProject, NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject,
-    NextPrompt, NextTab, OpenAbout, OpenConfiguration, OpenKeyboardShortcuts,
-    OpenProjectInDefaultApp, OpenSettings, PreviousProject, PreviousPrompt, PreviousTab, Quit,
-    ReloadConfiguration, RemoveProject, RenameProject, RenameTab, ResetFontSize, ResetTabTitle,
-    ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom,
-    ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
+    FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HiddenWorktrees,
+    HideApp, HideOthers, HideWorktree, IncreaseFontSize, InsertPath, InstallCommandLineTool,
+    ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight,
+    MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack, NavigateForward, NewBrowserTab,
+    NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft, NewTabToTheRight, NewWorkspace,
+    NewWorktree, NextProject, NextPrompt, NextTab, OpenAbout, OpenConfiguration,
+    OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings, PreviousProject, PreviousPrompt,
+    PreviousTab, Quit, ReloadConfiguration, RemoveProject, RenameProject, RenameTab, ResetFontSize,
+    ResetTabTitle, ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RevealProject,
+    ScrollToBottom, ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
     ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowServers, ShowTip,
     ShowWelcomeTour, SplitDown, SplitLeft, SplitRight, SplitUp, SwitchProject, SwitchWorkspace,
     SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
@@ -43,14 +43,14 @@ mod tests;
 
 use available::{
     browser_enabled, can_add_worktree, can_close_other_tabs, can_close_tabs_to_the_left,
-    can_close_tabs_to_the_right, can_float_pane, can_go_back, can_go_forward, can_move_tab_left,
-    can_move_tab_right, can_open_browser, can_open_project_in_app, can_remove_project,
-    can_rename_project, can_resize_down, can_resize_left, can_resize_right, can_resize_up,
-    can_reveal_project, can_switch_worktree, can_toggle_worktrees, float_in_all_projects,
-    float_in_project, has_browser, has_detached_tab, has_floats, has_listed_tab, has_other_project,
-    has_other_tab, has_pane, has_session, has_split, has_tab, has_terminal, has_titled_tab,
-    has_workspaces, in_float, pane_can_leave_window, project_available, project_present,
-    tips_shown,
+    can_close_tabs_to_the_right, can_float_pane, can_go_back, can_go_forward, can_hide_worktree,
+    can_move_tab_left, can_move_tab_right, can_open_browser, can_open_project_in_app,
+    can_remove_project, can_rename_project, can_resize_down, can_resize_left, can_resize_right,
+    can_resize_up, can_reveal_project, can_switch_worktree, can_toggle_worktrees,
+    float_in_all_projects, float_in_project, has_browser, has_detached_tab, has_floats,
+    has_hidden_worktrees, has_listed_tab, has_other_project, has_other_tab, has_pane, has_session,
+    has_split, has_tab, has_terminal, has_titled_tab, has_workspaces, in_float,
+    pane_can_leave_window, project_available, project_present, tips_shown,
 };
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
@@ -833,6 +833,27 @@ static COMMANDS: &[CommandDef] = &[
             && let Some(parent) = model.current_parent_project()
         {
             model.toggle_worktree_visibility(parent, cx);
+        }
+    }),
+    row::<HideWorktree>(
+        ShortcutId::HideWorktree,
+        Label::Key(tr_key!("Hide Worktree")),
+    )
+    .available(can_hide_worktree)
+    .run(|model, _, cx| {
+        if let Some(worktree) = model.hideable_worktree() {
+            model.set_worktree_hidden(worktree, true, cx);
+        }
+    }),
+    row::<HiddenWorktrees>(
+        ShortcutId::HiddenWorktrees,
+        Label::Key(tr_key!("Hidden Worktrees…")),
+    )
+    .keywords("Hidden Worktrees Show Unhide")
+    .available(has_hidden_worktrees)
+    .run(|model, _, cx| {
+        if let Some(parent) = model.current_parent_project() {
+            model.open_hidden_worktrees(parent, cx);
         }
     }),
     row::<OpenProjectInDefaultApp>(

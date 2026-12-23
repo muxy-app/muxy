@@ -370,6 +370,31 @@ fn a_tab_report_the_server_or_the_full_queue_refuses_is_handed_back() -> TestRes
 }
 
 #[test]
+fn a_worktree_that_could_not_be_hidden_is_handed_back_with_the_reason() -> TestResult {
+    let client = answering_every_request_with(ErrorReply {
+        code: ErrorCode::PersistenceFailed,
+        message: "disk full".to_owned(),
+    })?;
+    let target = Target::Local(PathBuf::from("/nonexistent"));
+    let worktree = muxy_protocol::ProjectId::new();
+    let hide = || Work::HideWorktree {
+        project: worktree,
+        hidden: true,
+    };
+    for update in [
+        perform(hide(), &client, &target),
+        Some(rejected(hide(), ClientError::Timeout)),
+    ] {
+        assert!(matches!(
+            update,
+            Some(Update::WorktreeHidden { project, hidden: true, result: Err(_) })
+                if project == worktree
+        ));
+    }
+    Ok(())
+}
+
+#[test]
 fn terminal_requests_lost_with_the_connection_show_no_error() -> TestResult {
     let client = answering_every_request_with(ErrorReply {
         code: ErrorCode::BadSize,

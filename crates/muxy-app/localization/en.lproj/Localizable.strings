@@ -92,7 +92,10 @@
 "%lld passed" = "%lld passed";
 "%lld programs are still running in this tab: %@. Closing the tab ends them." = "%lld programs are still running in this tab: %@. Closing the tab ends them.";
 "%lld running" = "%lld running";
+"%lld running terminals" = "%lld running terminals";
 "%lld selected" = "%lld selected";
+"%lld terminals are running in %lld hidden worktrees" = "%lld terminals are running in %lld hidden worktrees";
+"%lld terminals are running in a hidden worktree" = "%lld terminals are running in a hidden worktree";
 "%lld unread notifications" = "%lld unread notifications";
 "%lld updates available" = "%lld updates available";
 "%lld working" = "%lld working";
@@ -106,6 +109,8 @@
 "+ New Worktree" = "+ New Worktree";
 "1 Change" = "1 Change";
 "1 Existing Terminal" = "1 Existing Terminal";
+"1 running terminal" = "1 running terminal";
+"1 terminal is running in a hidden worktree" = "1 terminal is running in a hidden worktree";
 "1 unread notification" = "1 unread notification";
 "1 update available" = "1 update available";
 "A Git action is already pending" = "A Git action is already pending";
@@ -243,6 +248,7 @@
 "Another installation of the muxy command is in progress" = "Another installation of the muxy command is in progress";
 "Another pane shows this terminal too. Move both together." = "Another pane shows this terminal too. Move both together.";
 "Another update is in progress. Muxy will retry when it finishes." = "Another update is in progress. Muxy will retry when it finishes.";
+"Any terminals in it keep running. Find it under Worktrees → Hidden Worktrees… in the project’s menu." = "Any terminals in it keep running. Find it under Worktrees → Hidden Worktrees… in the project’s menu.";
 "Aperture" = "Aperture";
 "App" = "App";
 "App %@" = "App %@";
@@ -1088,10 +1094,12 @@
 "Height in pixels for a new workspace window when no saved bounds exist." = "Height in pixels for a new workspace window when no saved bounds exist.";
 "Help" = "Help";
 "Hidden" = "Hidden";
+"Hidden Worktrees…" = "Hidden Worktrees…";
 "Hide" = "Hide";
 "Hide %@" = "Hide %@";
 "Hide Menu Bar Item" = "Hide Menu Bar Item";
 "Hide Others" = "Hide Others";
+"Hide Worktree" = "Hide Worktree";
 "Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
 "Hiding apps is not available on this platform." = "Hiding apps is not available on this platform.";
@@ -1952,6 +1960,7 @@
 "Search folders on %@ or enter a path…" = "Search folders on %@ or enter a path…";
 "Search folders or enter a path…" = "Search folders or enter a path…";
 "Search fonts…" = "Search fonts…";
+"Search hidden worktrees…" = "Search hidden worktrees…";
 "Search icons…" = "Search icons…";
 "Search languages…" = "Search languages…";
 "Search openers…" = "Search openers…";
@@ -2409,6 +2418,8 @@
 "Unexpected backup entry: %@" = "Unexpected backup entry: %@";
 "Unexpected update download location" = "Unexpected update download location";
 "Ungrouped" = "Ungrouped";
+"Unhide" = "Unhide";
+"Unhide Worktree" = "Unhide Worktree";
 "Uninstall" = "Uninstall";
 "Uninstall “%@”?" = "Uninstall “%@”?";
 "Uninstalling…" = "Uninstalling…";
@@ -2662,8 +2673,10 @@
 "form next control" = "form next control";
 "form previous control" = "form previous control";
 "from %@" = "from %@";
+"hidden worktrees" = "hidden worktrees";
 "hide app" = "hide app";
 "hide others" = "hide others";
+"hide worktree" = "hide worktree";
 "host, address, or ~/.ssh/config alias" = "host, address, or ~/.ssh/config alias";
 "increase font size" = "increase font size";
 "insert path" = "insert path";
@@ -2840,6 +2853,7 @@
 "untrusted marketplace download URL" = "untrusted marketplace download URL";
 "untrusted marketplace picture URL" = "untrusted marketplace picture URL";
 "zoom" = "zoom";
+"“%@” is hidden" = "“%@” is hidden";
 "“%@” is still running in the Quick Terminal. Closing it ends the program." = "“%@” is still running in the Quick Terminal. Closing it ends the program.";
 "“Remember” saves the rule: %@" = "“Remember” saves the rule: %@";
 "…and %lld more" = "…and %lld more";

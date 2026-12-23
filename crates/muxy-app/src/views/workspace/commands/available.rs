@@ -199,6 +199,16 @@ pub(super) fn can_toggle_worktrees(model: &AppModel) -> bool {
         && model.tracks_worktrees(parent)
 }
 
+pub(super) fn can_hide_worktree(model: &AppModel) -> bool {
+    model.hideable_worktree().is_some()
+}
+
+pub(super) fn has_hidden_worktrees(model: &AppModel) -> bool {
+    model
+        .current_parent_project()
+        .is_some_and(|parent| !model.hidden_worktrees(parent).is_empty())
+}
+
 pub(super) fn can_open_project_in_app(model: &AppModel) -> bool {
     model.project_apps_directory().is_some() && model.default_project_app().is_some()
 }

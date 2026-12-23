@@ -91,6 +91,18 @@ After an update, the app replaces this computer's server only once no terminals
 are left, so this can last a while. A server on another computer needs its own
 update.
 
+A worktree's project record can carry a hidden mark, which clients use to leave
+it out of their lists. Servers that keep it list the `HIDDEN_WORKTREES`
+feature.
+
+- A client sets or clears the mark with its own request, sent only while
+  connected. It is not one of the project edits an app queues offline, because
+  an older version of the app could not read such an edit in its saved state.
+- Setting it on a main checkout or an ordinary project is refused, and so is
+  clearing it when Git no longer has the worktree.
+- Older apps ignore the mark and list the worktree. An older server that saves
+  the project list drops it.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

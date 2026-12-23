@@ -47,6 +47,7 @@ fn project(path: &Path) -> ProjectDescriptor {
         directory: ServerPath::from(path),
         kind: None,
         parent_id: None,
+        hidden: false,
     }
 }
 fn intent(mutation: ProjectMutation) -> ProjectIntent {

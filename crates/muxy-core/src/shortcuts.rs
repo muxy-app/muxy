@@ -269,6 +269,8 @@ pub enum ShortcutId {
     ApplyLayout,
     ToggleProjectFocus,
     ToggleWorktrees,
+    HideWorktree,
+    HiddenWorktrees,
     OpenProjectInDefaultApp,
     NewWorkspace,
     ResizePaneLeft,
@@ -1724,6 +1726,18 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "toggle_worktrees",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "hide_worktree",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "hidden_worktrees",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],

@@ -154,7 +154,7 @@ fn project_rows<'a>(
     catalog: &CatalogPage,
     width: usize,
 ) -> Vec<Row<'a>> {
-    projects::tree(catalog)
+    projects::tree(catalog, state.active)
         .into_iter()
         .map(|entry| {
             let project = entry.project;
@@ -192,16 +192,22 @@ fn project_rows<'a>(
             }
             let mut lines = vec![Line::from(first)];
             if !entry.worktree {
-                lines.push(Line::styled(
-                    format!(
-                        "  {}",
-                        truncate(
-                            &projects::display_path(catalog, &project.directory),
-                            width.saturating_sub(4)
-                        )
-                    ),
-                    theme::muted(),
-                ));
+                let hidden = shared
+                    .hidden_terminals
+                    .get(&project.id)
+                    .map(|count| format!("{count} hidden"));
+                let reserved = hidden.as_ref().map_or(0, |hidden| hidden.len() + 1);
+                let room = width.saturating_sub(4 + reserved);
+                let mut text = format!(
+                    "  {}",
+                    truncate(&projects::display_path(catalog, &project.directory), room)
+                );
+                if let Some(hidden) = hidden {
+                    let used = Span::raw(&text).width() + hidden.len() + 2;
+                    text.push_str(&" ".repeat(width.saturating_sub(used)));
+                    text.push_str(&hidden);
+                }
+                lines.push(Line::styled(text, theme::muted()));
             }
             Row {
                 project: project.id,

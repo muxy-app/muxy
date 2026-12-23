@@ -146,6 +146,8 @@ struct StoredProject {
     color: String,
     kind: Option<StoredKind>,
     parent_id: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -403,6 +405,7 @@ impl From<&ProjectDescriptor> for StoredProject {
             color: project.color.clone(),
             kind: project.kind.map(StoredKind::from),
             parent_id: project.parent_id,
+            hidden: project.hidden,
         }
     }
 }
@@ -419,6 +422,7 @@ impl From<StoredProject> for ProjectDescriptor {
             color: project.color,
             kind: project.kind.map(ProjectKind::from),
             parent_id: project.parent_id,
+            hidden: project.hidden,
         }
     }
 }

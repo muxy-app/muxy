@@ -161,7 +161,7 @@ fn the_app_leaves_registering_and_pruning_to_the_server(cx: &mut TestAppContext)
     )));
 }
 
-fn announce(
+pub(super) fn announce(
     model: &mut AppModel,
     features: Vec<muxy_protocol::Feature>,
     cx: &mut Context<AppModel>,
@@ -336,7 +336,7 @@ fn a_missing_worktree_kept_for_its_tabs_can_still_be_removed() {
     std::fs::remove_dir_all(&state.project(gone).expect("worktree").directory).expect("delete");
     state.refresh_project_statuses();
     let project = state.project(gone).expect("kept for its tab");
-    let commands: Vec<_> = crate::views::project_menu::worktree_items(project, false)
+    let commands: Vec<_> = crate::views::project_menu::worktree_items(project, false, None)
         .iter()
         .filter_map(crate::views::menu::Item::command)
         .collect();
@@ -824,7 +824,7 @@ fn worktree_switcher_refreshes_catalog_without_losing_query_or_selection(cx: &mu
     );
     open_worktree_switcher(&view, cx);
     view.update(cx, |model, cx| {
-        model.appearance.hidden_worktrees.insert(root);
+        model.appearance.worktrees_off.insert(root);
         cx.notify();
     });
     cx.run_until_parked();

@@ -1,7 +1,7 @@
 # S11 Worktrees end to end
 
 Everything a Git worktree goes through: found, created from the app and the
-CLI, worked in, switched to, renamed, removed, lost, and hidden. S07 has the
+CLI, worked in, switched to, renamed, hidden, removed, and lost. S07 has the
 short version; this suite goes deep.
 
 Start: run `$E g $VM reset`. The `gamma` fixture is a Git repository with a
@@ -266,7 +266,7 @@ The app checks folders when its window becomes active, so this restarts it.
    `gamma` row is selected.
 9. Run `$E g $VM muxy session list`. Check: no line's folder ends in `/e2e/custom-wt`.
 
-## T11.16 Hiding worktrees
+## T11.16 Turning a project's worktrees off
 
 1. Click the `pre-made` row: `$E click-element $VM pre-made --role item`. Wait: `sleep 1`.
 2. Right-click the `gamma` row at the top of its group (with the letter tile):
@@ -283,7 +283,7 @@ The app checks folders when its window becomes active, so this restarts it.
 4. Press palette `$E press $VM palette`, `$E type $VM 'new worktree'`.
    **Shot** `t11-16-palette`. Check: "New Worktree…" is greyed out. `$E key $VM Escape`.
 5. Run `$E g $VM muxy worktree list gamma`. Check: `pre-made` is still listed
-   with its project id (hiding doesn't remove).
+   with its project id (this only changes the app's sidebar).
 6. Open the `gamma` row's menu: `$E click-element $VM gamma --right --role item`.
    If it fails with "has no place on screen" (Wayland can't place a selected row),
    take **Shot** `t11-16-row-2`, find the `gamma` row with the letter tile, and right-click
@@ -340,3 +340,46 @@ The app checks folders when its window becomes active, so this restarts it.
 7. Run `$E g $VM muxy session discard <id> --yes`. Wait: `sleep 5`.
 8. Run `$E g $VM muxy project list`. Check: no `no-app` line.
 9. Run `$E g $VM launch`.
+
+## T11.20 Hiding one worktree
+
+1. Run `$E g $VM muxy worktree list gamma`. Check: a `topic` line that starts
+   with a project id, and no message about hidden worktrees.
+2. If the `gamma` row shows `>`, click it: `$E click-element $VM 'Expand Worktrees'`.
+   Click the `topic` row: `$E click-element $VM topic --role item`, wait `sleep 1`,
+   press new tab `$E press $VM new-tab`, wait `sleep 3`,
+   `$E type $VM 'echo hide-$((40+2))'`, `$E key $VM Return`,
+   `$E g $VM wait 'hide-42'`.
+3. Right-click the row: `$E click-element $VM topic --right --role item`. **Shot**
+   `t11-20-menu`. Check: "Hide Worktree" just above "Remove Worktree and Files…".
+   Click it: `$E click-element $VM 'Hide Worktree'`. Wait: `sleep 1`.
+4. **Shot** `t11-20-hidden`. Check: the `topic` row is gone, the PRIMARY `gamma`
+   row is selected, a message says `topic` is hidden and where to find it, and the
+   `gamma` project row has a small terminal icon.
+5. Run `$E g $VM muxy session list`. Check: the line whose folder ends in
+   `/e2e/gamma.topic` is still `Live`.
+6. Run `$E g $VM muxy worktree list gamma`. Check: no `topic` line, and a message
+   that 1 hidden worktree was left out. Run it again with `--hidden`. Check: only
+   the `topic` line.
+7. Press palette `$E press $VM palette`, `$E type $VM 'hidden'`. Check: "Hidden
+   Worktrees…" is listed. `$E key $VM Return`. **Shot** `t11-20-list`. Check: one
+   row, `topic`, with "1 running terminal", and "Unhide" and "Remove Worktree and
+   Files…" at the bottom. `$E key $VM Escape`.
+8. Press sidebar toggle `$E press $VM sidebar`. **Shot** `t11-20-collapsed`.
+   Check: the `gamma` tile has the terminal icon at its bottom right corner. Press
+   `$E press $VM sidebar` again.
+9. Run `$E g $VM quit`, then `$E g $VM launch`. Wait: `sleep 3`. **Shot**
+   `t11-20-restarted`. Check: still no `topic` row, and the terminal icon is back.
+10. End the terminal: run `$E g $VM muxy session list`, note the ID of the line
+    whose folder ends in `/e2e/gamma.topic`, then
+    `$E g $VM muxy session end <id> --yes`. Wait: `sleep 2`. **Shot**
+    `t11-20-ended`. Check: the terminal icon is gone.
+11. Unhide it: press palette `$E press $VM palette`, `$E type $VM 'hidden'`, `$E key $VM Return`,
+    `sleep 1`, `$E key $VM Return`. Wait: `sleep 1`. **Shot** `t11-20-shown`.
+    Check: the list closed and the `topic` row is back.
+12. Run `$E g $VM muxy worktree hide gamma`. Check: refused (a project can't be
+    hidden).
+13. Run `$E g $VM muxy worktree hide topic`. Wait: `sleep 2`. **Shot**
+    `t11-20-cli`. Check: the `topic` row is gone. Run
+    `$E g $VM muxy worktree unhide topic`. Wait: `sleep 2`. Check with **Shot**
+    `t11-20-cli-shown`: it is back.

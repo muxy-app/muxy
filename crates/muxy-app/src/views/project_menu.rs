@@ -1,4 +1,5 @@
 use muxy_app_core::{AppState, Project, ProjectId, ProjectStatus, WorkspaceId};
+use muxy_protocol::Feature;
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask};
 use muxy_ui::runtime::{AsyncApp, Context};
 
@@ -10,7 +11,7 @@ use crate::model::{AppModel, git::Repository};
 pub(crate) fn items(
     state: &AppState,
     project: &Project,
-    worktrees: Option<bool>,
+    worktrees: Option<Vec<Item>>,
     focus: Item,
 ) -> Vec<Item> {
     let id = project.id;
@@ -34,10 +35,8 @@ pub(crate) fn items(
         ),
         Item::submenu(tr!("Workspaces"), workspace_items(state, id)),
     ]);
-    if let Some(visible) = worktrees {
-        items.push(
-            Item::submenu(tr!("Worktrees"), worktree_toggle_items(id, visible)).separated_if(true),
-        );
+    if let Some(worktrees) = worktrees {
+        items.push(Item::submenu(tr!("Worktrees"), worktrees).separated_if(true));
     }
     items.extend(path_items(project));
     if removable {
@@ -112,7 +111,11 @@ pub(crate) fn workspace_items(state: &AppState, project: ProjectId) -> Vec<Item>
     items
 }
 
-pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
+pub(crate) fn worktree_items(
+    project: &Project,
+    primary: bool,
+    visibility: Option<Item>,
+) -> Vec<Item> {
     let id = project.id;
     if project.status() != ProjectStatus::Available {
         return if primary {
@@ -136,13 +139,15 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
     }
     items.extend(path_items(project));
     if !primary {
+        let separate = visibility.is_none();
+        items.extend(visibility.map(|item| item.separated_if(true)));
         items.push(
             Item::action(
                 tr!("Remove Worktree and Files…"),
                 Command::RemoveWorktree(id),
             )
             .destructive()
-            .separated_if(true),
+            .separated_if(separate),
         );
     }
     items
@@ -166,7 +171,7 @@ impl AppModel {
 
     pub(crate) fn project_menu(&self, project: &Project) -> Vec<Item> {
         if project.parent_id.is_some() {
-            return worktree_items(project, false);
+            return self.worktree_menu(project, false);
         }
         let repository = self.tracks_worktrees(project.id);
         let focus = if self.appearance.sidebar_focus {
@@ -186,9 +191,38 @@ impl AppModel {
         items(
             &self.state,
             project,
-            repository.then(|| self.worktrees_visible(project.id)),
+            repository.then(|| self.worktree_section_items(project)),
             focus,
         )
+    }
+
+    fn worktree_section_items(&self, project: &Project) -> Vec<Item> {
+        let mut items = worktree_toggle_items(project.id, self.worktrees_visible(project.id));
+        if self.server_supports(project.server_id, Feature::HIDDEN_WORKTREES) {
+            let separate = items.len() == 1;
+            items.push(
+                Item::action(
+                    tr!("Hidden Worktrees…"),
+                    Command::HiddenWorktrees(project.id),
+                )
+                .enabled(!self.hidden_worktrees(project.id).is_empty())
+                .separated_if(separate),
+            );
+        }
+        items
+    }
+
+    pub(crate) fn worktree_menu(&self, project: &Project, primary: bool) -> Vec<Item> {
+        let visibility = self.offers_hiding(project).then(|| {
+            let label = if project.hidden {
+                tr!("Unhide Worktree")
+            } else {
+                tr!("Hide Worktree")
+            };
+            Item::action(label, Command::HideWorktree(project.id, !project.hidden))
+                .enabled(self.can_change_hidden(project))
+        });
+        worktree_items(project, primary, visibility)
     }
 
     pub(crate) fn confirm_remove_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {

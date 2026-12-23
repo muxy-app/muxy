@@ -335,6 +335,111 @@ fn a_worktree_with_tabs_stays_while_its_app_is_closed_and_after_a_restart() {
 }
 
 #[test]
+fn a_hidden_worktree_keeps_its_identity_and_stays_hidden_through_rounds_and_a_restart() {
+    let profile = std::env::temp_dir().join(format!("muxy-sync-{}", OperationId::new()));
+    let mut setup = Setup::with(persistent(&profile));
+    let (folder, project) = setup.add_registered("feature");
+    setup.registry.set_worktree_hidden(project, true).unwrap();
+    setup.registry = Arc::new(memory());
+    setup.registry = Arc::new(persistent(&profile));
+    setup.round();
+    setup.add_registered("other");
+    let child = setup.child(&folder).unwrap();
+    assert_eq!((child.id, child.hidden), (project, true));
+    assert_eq!(setup.children().len(), 2);
+    assert_eq!(
+        setup.worktree(WorktreeAction::Register {
+            project: ProjectId::new(),
+            directory: ServerPath::from(folder.as_path()),
+        }),
+        Ok(GitReply::Project(child))
+    );
+    setup.registry.set_worktree_hidden(project, false).unwrap();
+    let child = setup.child(&folder).unwrap();
+    assert_eq!((child.id, child.hidden), (project, false));
+    remove(&profile);
+}
+
+#[test]
+fn a_hidden_worktree_removed_with_git_goes_and_comes_back_shown_under_a_new_identity() {
+    let setup = Setup::new();
+    let (folder, project) = setup.add_registered("feature");
+    setup.registry.set_worktree_hidden(project, true).unwrap();
+    setup.git(&["worktree", "remove", "--", folder.to_str().unwrap()]);
+    setup.round();
+    assert!(setup.child(&folder).is_none());
+    setup.git(&["worktree", "add", folder.to_str().unwrap(), "feature"]);
+    setup.round();
+    setup.round();
+    let child = setup.child(&folder).unwrap();
+    assert!(child.id != project && !child.hidden);
+}
+
+#[test]
+fn a_hidden_worktree_that_is_gone_but_used_stays_hidden_until_it_exists_again() {
+    let setup = Setup::new();
+    let (folder, project) = setup.add_registered("feature");
+    let desktop = setup.connect();
+    setup
+        .registry
+        .report_worktree_tabs(&desktop, OperationId::new(), &BTreeSet::from([project]))
+        .unwrap();
+    setup.registry.set_worktree_hidden(project, true).unwrap();
+    setup.git(&["worktree", "remove", "--", folder.to_str().unwrap()]);
+    setup.round();
+    assert!(setup.registry.set_worktree_hidden(project, false).is_err());
+    fs::create_dir_all(&folder).unwrap();
+    assert!(
+        setup.registry.set_worktree_hidden(project, false).is_err(),
+        "a plain folder is not the worktree"
+    );
+    assert!(setup.child(&folder).unwrap().hidden);
+    fs::remove_dir(&folder).unwrap();
+    setup.git(&["worktree", "add", folder.to_str().unwrap(), "feature"]);
+    setup.round();
+    let child = setup.child(&folder).unwrap();
+    assert_eq!((child.id, child.hidden), (project, true));
+    setup.registry.set_worktree_hidden(project, false).unwrap();
+    assert!(!setup.child(&folder).unwrap().hidden);
+}
+
+#[test]
+fn only_worktrees_can_be_hidden() {
+    let setup = Setup::new();
+    assert!(
+        setup
+            .registry
+            .set_worktree_hidden(setup.project, true)
+            .is_err()
+    );
+    let hidden = ProjectDescriptor {
+        hidden: true,
+        ..ProjectDescriptor::new(ServerPath::from(std::env::temp_dir()), [])
+    };
+    assert!(create(&setup.registry, hidden).is_err());
+    let page = setup.registry.read_catalog(None, None).unwrap();
+    assert!(page.projects.iter().all(|project| !project.hidden));
+}
+
+#[test]
+fn a_worktree_restored_from_a_backup_is_hidden_if_the_backup_or_the_server_hid_it() {
+    for (saved, registered) in [(true, false), (false, true)] {
+        let setup = Setup::new();
+        let (_, project) = setup.add_registered("feature");
+        let mut restored = setup.children().remove(0);
+        restored.id = ProjectId::new();
+        restored.hidden = saved;
+        setup
+            .registry
+            .set_worktree_hidden(project, registered)
+            .unwrap();
+        create(&setup.registry, restored.clone()).unwrap();
+        restored.hidden = true;
+        assert_eq!(setup.children(), [restored]);
+    }
+}
+
+#[test]
 fn a_reconnected_app_keeps_its_newest_tabs_whichever_connection_closes_last() {
     for closes_last in 0..2 {
         let setup = Setup::new();

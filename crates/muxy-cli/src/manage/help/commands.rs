@@ -121,8 +121,18 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "worktree list",
-        "<project> [--json | --quiet]",
-        "List Git worktrees. --quiet (-q) prints registered project IDs only, omitting unregistered worktrees.",
+        "<project> [--hidden] [--json | --quiet]",
+        "List Git worktrees. Hidden ones are left out and counted on standard error; --hidden lists only those. --quiet (-q) prints registered project IDs only, omitting unregistered worktrees.",
+    ),
+    (
+        "worktree hide",
+        "<worktree-project> [--json]",
+        "Leave a worktree out of project and worktree lists in every app. Its files, tabs and running terminals stay.",
+    ),
+    (
+        "worktree unhide",
+        "<worktree-project> [--json]",
+        "Show a hidden worktree again. Fails if its folder no longer exists.",
     ),
     (
         "worktree create",

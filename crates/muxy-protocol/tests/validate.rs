@@ -423,6 +423,10 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
                 body: RequestBody::ReportWorktreeTabs { .. },
                 ..
             } => ("ReportWorktreeTabs", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::SetWorktreeHidden { .. },
+                ..
+            } => ("SetWorktreeHidden", ChannelKind::Control),
             Message::Reply {
                 body: ReplyBody::WorktreeTabsReported,
                 ..
@@ -702,6 +706,7 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
             "MoveSession",
             "SessionMoved",
             "ReportWorktreeTabs",
+            "SetWorktreeHidden",
             "WorktreeTabsReported",
             "ReadCatalog",
             "MutateProject",

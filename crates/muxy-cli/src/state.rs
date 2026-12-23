@@ -91,7 +91,12 @@ impl State {
             .active
             .is_none_or(|active| !catalog.projects.iter().any(|project| project.id == active))
         {
-            self.active = catalog.projects.first().map(|project| project.id);
+            self.active = catalog
+                .projects
+                .iter()
+                .find(|project| !project.hidden)
+                .or_else(|| catalog.projects.first())
+                .map(|project| project.id);
         }
         if let Some(active) = self.active {
             self.open(active, catalog)?;
@@ -708,6 +713,7 @@ mod tests {
                 directory: ServerPath(b"/tmp".to_vec()),
                 kind: None,
                 parent_id: None,
+                hidden: false,
             }],
         }
     }
@@ -725,6 +731,26 @@ mod tests {
         format!("{number:032x}")
             .parse()
             .map_err(|error: <PaneId as std::str::FromStr>::Err| error.to_string())
+    }
+
+    #[test]
+    fn losing_the_open_project_does_not_open_a_hidden_worktree() -> Result {
+        let mut catalog = catalog();
+        let mut state = State::new(&catalog);
+        state.reconcile(&catalog)?;
+        let mut hidden = catalog.projects.remove(0);
+        let mut shown = hidden.clone();
+        hidden.id = ProjectId::new();
+        hidden.hidden = true;
+        shown.id = ProjectId::new();
+        let expected = shown.id;
+        catalog.projects = vec![hidden, shown];
+        catalog.revision += 1;
+
+        state.reconcile(&catalog)?;
+
+        assert_eq!(state.active, Some(expected));
+        Ok(())
     }
 
     #[test]

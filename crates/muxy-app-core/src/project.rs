@@ -85,6 +85,8 @@ pub struct Project {
     pub directory: PathBuf,
     pub kind: Option<ProjectKind>,
     pub parent_id: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub tabs: Vec<Tab>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) groups: Option<crate::TabGroups>,

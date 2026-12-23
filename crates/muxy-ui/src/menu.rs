@@ -144,6 +144,12 @@ impl<C: Copy, const NESTED: bool> Item<C, NESTED> {
         matches!(self.kind, Kind::Heading)
     }
 
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn is_enabled(&self) -> bool {
+        !self.disabled
+    }
+
     pub fn command(&self) -> Option<C> {
         match self.kind {
             Kind::Action(command) => Some(command),

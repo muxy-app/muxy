@@ -76,6 +76,12 @@ impl Command {
             Self::Worktrees(id) if model.current_parent_project() == Some(id) => {
                 Some(ShortcutId::ToggleWorktrees)
             }
+            Self::HideWorktree(id, true) if current_id == Some(id) => {
+                Some(ShortcutId::HideWorktree)
+            }
+            Self::HiddenWorktrees(id) if model.current_parent_project() == Some(id) => {
+                Some(ShortcutId::HiddenWorktrees)
+            }
             Self::FocusProject(None) => Some(ShortcutId::ToggleProjectFocus),
             Self::FocusProject(Some(id)) if model.current_parent_project() == Some(id) => {
                 Some(ShortcutId::ToggleProjectFocus)
