@@ -605,6 +605,12 @@ fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context
                 _ => {}
             }
         }
+        "list-hidden" => {
+            use crate::model::tests::hidden_worktrees::{apply_hidden, list_terminals};
+            let hidden = [HIDE, BACK].map(ProjectId::from_u128);
+            apply_hidden(model, &hidden, cx);
+            list_terminals(model, hidden[1], 5, &[900], cx);
+        }
         "list-cmd" => model.shortcut_hints.show(Modifiers::command()),
         "list-ctrl" => model.shortcut_hints.show(Modifiers::control()),
         _ => {}
@@ -671,6 +677,8 @@ fn render_tabs() {
             ("list-trees", CASE),
             ("list-none", FEW),
             ("list-off", CASE),
+            ("list-hit", MANY),
+            ("list-hidden", CASE),
             ("list-cmd", MANY),
             ("list-ctrl", MANY),
             ("list-plus", CASE),
@@ -690,6 +698,13 @@ fn render_tabs() {
             if wanted(name) {
                 with_screens(&folder, scheme, rows, |screens, fixture| {
                     screens.update(|model, _, cx| prepare(model, name, fixture, cx));
+                    if name == "list-hit" {
+                        screens.update(AppModel::open_sidebar_filter);
+                        screens.update(|model, _, cx| model.type_sidebar_filter("mux", cx));
+                        screens.draw();
+                        screens.cx.advance_clock(Duration::from_millis(400));
+                        screens.update(|_, _, cx| cx.notify());
+                    }
                     if name == "list-plus" {
                         screens.update(AppModel::toggle_new_tab_list);
                     }
