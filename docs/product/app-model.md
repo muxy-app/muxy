@@ -13,10 +13,10 @@ How people use Muxy: the apps, navigation, settings, and updates.
 Every project knows which server it lives on. The desktop app works with every
 server at once: the sidebar lists each server under its own heading, **Local
 Server** first, then the other computers' servers in
-the order of the Servers popover. A heading shows how its server is doing, with
-a dot left of its name in the colors of the Servers popover: accent when
-connected, amber while connecting or restarting, red after an error, and dim
-when offline. The **Servers** filter at the bottom of the sidebar shows **All
+the order of the Servers popover. A heading shows a dot and the state at its
+right in the colors of the Servers popover while its server isn't connected:
+amber while connecting or restarting, red after an error, and dim when offline.
+The **Servers** filter at the bottom of the sidebar shows **All
 Servers**, **Online Servers**, or the servers you tick; each app remembers it in
 `settings.toml`. With ticked servers, opening something in a hidden one shows
 it, and ticking a server whose projects aren't known yet connects to it.
@@ -67,8 +67,8 @@ Settings has one page for each part of servers:
   the screen; a copied link stays valid until it is used or expires.
   `muxy mobile` does the same without the desktop app.
 
-**Add Project** (the row below each shown server's projects, or the sidebar
-header's filter menu in **Focus Current Project**) offers **Folder…** on that server and its
+**Add Project** (the row below each shown server's projects, or the view button's
+menu at the bottom left of the sidebar in **Focus Current Project**) offers **Folder…** on that server and its
 **Recently Removed** projects. ⌘O does the same on the current project's
 server. ⌘O searches folders, saved projects first, and completes typed paths
 with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog
@@ -104,10 +104,11 @@ flowchart LR
     SIDEBAR --> PROJECT["Project"] --> TAB["Tab"] --> PANE["Focused pane"]
 ```
 
-- The sidebar shows **All projects** by default. Pick a workspace to filter it
-  from the sidebar header (**Settings → Appearance → Show sidebar header**) or
-  the command palette.
+- The sidebar shows **All Projects** by default. Pick a workspace to filter it
+  from the view button at its bottom left or the command palette.
   Worktrees appear under their parent.
+- It lists projects, or the open tabs of all projects grouped by project. See
+  [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
 - One project order applies under every filter.
 - Picking a project shows its tabs.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a

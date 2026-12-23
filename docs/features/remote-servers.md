@@ -70,9 +70,9 @@ Each heading shows how its server is doing and has the server's menu. A shown
 server's projects are followed by its **Add Project** row. With only this
 computer shown, there are no headings.
 
-The filter at the bottom left of the sidebar picks the workspace and the servers
-shown. Its **Workspaces** section lists **All Projects**, each workspace and
-**Focus Current Project**, the same choices as the sidebar header. Its
+The view button at the bottom left of the sidebar picks the view, the workspace,
+the servers shown and the project order. Its **Workspaces** section lists **All Projects**, each workspace and
+**Focus Current Project**. Its
 **Servers** section lists only this computer, which stays shown, until there is
 another server. Then it offers:
 
