@@ -30,6 +30,7 @@ struct Listing {
     pending: bool,
     error: Option<String>,
     failures: usize,
+    retry: Option<runtime::Task<()>>,
 }
 
 pub(crate) struct SessionPicker {
@@ -164,15 +165,8 @@ impl AppModel {
             listing.pending = true;
             listing.error = None;
             listing.failures = 0;
+            listing.retry = None;
         }
-    }
-
-    fn retry_listing_after(project: ProjectId, delay: Duration, cx: &mut Context<Self>) {
-        cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(delay).await;
-            let _ = this.update(cx, |model, cx| model.retry_listing(project, cx));
-        })
-        .detach();
     }
 
     fn retry_listing(&mut self, project: ProjectId, cx: &mut Context<Self>) {
@@ -212,11 +206,13 @@ impl AppModel {
             Err(error) => {
                 listing.revision = Some(current);
                 listing.error = Some(error.to_string());
-                let delay = LISTING_RETRIES.get(listing.failures).copied();
+                listing.retry = LISTING_RETRIES.get(listing.failures).map(|delay| {
+                    cx.spawn(async move |this, cx| {
+                        cx.background_executor().timer(*delay).await;
+                        let _ = this.update(cx, |model, cx| model.retry_listing(project, cx));
+                    })
+                });
                 listing.failures += 1;
-                if let Some(delay) = delay {
-                    Self::retry_listing_after(project, delay, cx);
-                }
             }
         }
         self.refresh_existing_sessions(cx);

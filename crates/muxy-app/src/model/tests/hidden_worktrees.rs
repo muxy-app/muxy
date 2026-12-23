@@ -377,9 +377,21 @@ fn a_failed_terminal_count_is_asked_for_again_a_few_times(cx: &mut TestAppContex
     fail(cx);
     cx.executor().advance_clock(LISTING_RETRIES[0]);
     assert_eq!(asked(cx), 1, "a later change starts over");
+    fail(cx);
+    cx.executor().advance_clock(LISTING_RETRIES[1] / 2);
+    change(7, cx);
+    assert_eq!(asked(cx), 1);
+    fail(cx);
+    cx.executor().advance_clock(LISTING_RETRIES[0]);
+    assert_eq!(asked(cx), 1);
+    fail(cx);
+    cx.executor().advance_clock(LISTING_RETRIES[1] / 2);
+    assert_eq!(asked(cx), 0, "the earlier failure's timer is gone");
+    cx.executor().advance_clock(LISTING_RETRIES[1] / 2);
+    assert_eq!(asked(cx), 1);
     view.update(cx, |model, cx| {
         assert!(model.hidden_terminals(root).is_some());
-        list_terminals(model, hidden, 6, &[], cx);
+        list_terminals(model, hidden, 7, &[], cx);
         assert_eq!(model.hidden_terminals(root), None);
     });
     cx.executor().advance_clock(LISTING_RETRIES[2] * 10);
