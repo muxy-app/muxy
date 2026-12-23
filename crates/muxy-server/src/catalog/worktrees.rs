@@ -239,9 +239,28 @@ mod tests {
         let published = catalog.lock().worktree_tabs.contains_key(&app);
         set_permissions(&folder, Permissions::from_mode(0o700)).expect("readable");
         assert!(published, "the report replaced the file");
-        assert_eq!(saves, [false, false]);
         assert!(catalog.save_worktree_tabs(app, &tabs).is_ok());
         std::fs::remove_dir_all(&folder).expect("removed");
+        if !rustix::process::geteuid().is_root() {
+            assert_eq!(saves, [false, false]);
+        }
+    }
+
+    #[test]
+    fn an_unchanged_tab_report_is_renewed_once_it_is_a_day_old() {
+        let state = State::fresh(Path::new("/tmp"));
+        let catalog = Catalog::from_state(state, None, std::sync::Arc::default());
+        let (app, worktrees) = (OperationId::new(), BTreeSet::from([catalog.lock().home]));
+        let now = expiry::now_millis();
+        for (age, renewed) in [(DAY_MILLIS / 2, false), (DAY_MILLIS, true)] {
+            let report = TabReport {
+                worktrees: worktrees.clone(),
+                seen: now - age,
+            };
+            catalog.lock().worktree_tabs.insert(app, report);
+            catalog.save_worktree_tabs(app, &worktrees).expect("saved");
+            assert_eq!(catalog.lock().worktree_tabs[&app].seen >= now, renewed);
+        }
     }
 
     #[test]
