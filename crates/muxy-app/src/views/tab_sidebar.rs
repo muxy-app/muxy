@@ -287,7 +287,8 @@ fn label(
         model.place_name(project),
         server.as_deref().unwrap_or_default()
     ));
-    let shows_actions = model.hovered_row == Some(key) || focus.holds(key) || state.open;
+    let hovered = model.hovered_row == Some(key) && model.tab_drag.lifted().is_none();
+    let shows_actions = hovered || focus.holds(key) || state.open;
     let selector = source.clone();
     let row = navigation::list_label(style, source, state)
         .accessibility_id(format!("tab-group-{}", project.name))

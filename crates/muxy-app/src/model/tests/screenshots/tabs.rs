@@ -679,6 +679,8 @@ fn render_tabs() {
             ("list-off", CASE),
             ("list-hit", MANY),
             ("list-hidden", CASE),
+            ("list-drag-row", CASE),
+            ("list-drag-label", CASE),
             ("list-cmd", MANY),
             ("list-ctrl", MANY),
             ("list-plus", CASE),
@@ -722,6 +724,16 @@ fn render_tabs() {
                         if name != "top-news" {
                             screens.update(AppModel::open_top_bar_menu);
                         }
+                    }
+                    if name.starts_with("list-drag") {
+                        screens.draw();
+                        let onto = if name == "list-drag-row" {
+                            format!("tab-row-{}", fixture.tabs[4])
+                        } else {
+                            format!("tab-group-project-{}", ProjectId::from_u128(HIDE))
+                        };
+                        screens.drag_in_list(fixture.tabs[1], &onto, name);
+                        return;
                     }
                     screens.capture(name);
                 });

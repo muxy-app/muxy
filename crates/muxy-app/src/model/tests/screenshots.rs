@@ -1125,6 +1125,37 @@ impl Screens<'_> {
         }
     }
 
+    fn drag_in_list(&mut self, tab: TabId, onto: &str, name: &str) {
+        let rows = self
+            .window
+            .update(&mut self.cx, |model, _, _| {
+                model.tab_drag.rows.borrow().clone()
+            })
+            .expect("rows");
+        let from = rows
+            .iter()
+            .find(|(id, _)| *id == tab)
+            .expect("row")
+            .1
+            .center();
+        let to = self
+            .visual
+            .debug_bounds(onto.to_owned().leak())
+            .expect("target");
+        self.visual
+            .simulate_mouse_down(from, runtime::MouseButton::Left, Modifiers::none());
+        for at in [
+            from + point(px(8.), px(0.)),
+            to.origin + point(px(90.), px(5.)),
+        ] {
+            self.visual
+                .simulate_mouse_move(at, runtime::MouseButton::Left, Modifiers::none());
+        }
+        std::thread::sleep(Duration::from_millis(170));
+        self.capture(name);
+        self.update(|model, _, cx| model.cancel_titlebar_drag(cx));
+    }
+
     fn drag_ghost(&mut self) {
         let at = self
             .window
