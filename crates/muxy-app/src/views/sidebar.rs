@@ -1,8 +1,9 @@
 use muxy_ui::{
     Align, ClickInfo, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space,
-    Spacer, Stack, TextStyle,
+    Stack, TextStyle,
 };
 mod background;
+pub(crate) mod filter;
 mod island;
 mod resize;
 pub(super) mod worktrees;
@@ -35,10 +36,13 @@ use muxy_desktop_core::picker::path_service::natural_compare;
 use muxy_ui::color::{Rgb, contrasting_foreground};
 use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::Checkmark;
 use muxy_ui::navigation::{self, State};
+use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
 use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
 use crate::model::{AppModel, project_icons};
+use filter::{ListFocus, ListRow};
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
@@ -54,6 +58,7 @@ pub(crate) fn register_commands(
 
     register_placed(registry, model, ShortcutId::AddProject, cx);
     register_placed(registry, model, ShortcutId::NewTabInProject, cx);
+    register_menu_commands(registry, model);
     let has_workspaces = !model.state.workspaces().is_empty();
     let app = model;
     let model = cx.weak_entity();
@@ -144,6 +149,43 @@ pub(crate) fn register_commands(
     ));
 }
 
+fn register_menu_commands(
+    registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
+    model: &AppModel,
+) {
+    use super::command_palette::Handler;
+    use muxy_ui::command_palette::{Command as Entry, Registry};
+
+    registry.register(
+        Entry::list("sort-projects", tr!("Sort Projects…"), |_| {
+            let mut orders = Registry::default();
+            for (index, (title, order)) in sort_choices().into_iter().enumerate() {
+                let handler: Handler =
+                    Rc::new(move |model, _, cx| model.set_project_order(order, cx));
+                orders.register(Entry::new(index.to_string(), title, handler));
+            }
+            orders
+        })
+        .keywords("Sort Projects Order Sidebar"),
+    );
+    if let Some(workspace) = model.state.active_workspace() {
+        let id = workspace.id;
+        let rename: Handler = Rc::new(move |model, window, cx| {
+            let position = model.editor_position(window);
+            model.open_workspace_editor(id, position, window, cx);
+        });
+        let delete: Handler = Rc::new(move |model, _, cx| model.delete_workspace(id, cx));
+        registry.register(
+            Entry::new("rename-workspace", tr!("Rename Workspace…"), rename)
+                .keywords("Rename Workspace"),
+        );
+        registry.register(
+            Entry::new("delete-workspace", tr!("Delete Workspace"), delete)
+                .keywords("Delete Workspace"),
+        );
+    }
+}
+
 pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     model.move_drag.zones.clear(
@@ -178,11 +220,24 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             }))
             .into_any_element();
     }
-    let header = header(model, cx);
-    let contents = project_list(model, cx);
+    let contents = project_list(model, window, cx);
     Stack::new(&model.style())
         .direction(Direction::Column)
+        .id("workspace-sidebar")
         .test_selector(|| "workspace-sidebar".into())
+        .key_context(muxy_ui::picker::KEY_CONTEXT)
+        .on_action(cx.listener(|model, _: &SelectNext, window, cx| {
+            model.move_list_selection(true, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &SelectPrevious, window, cx| {
+            model.move_list_selection(false, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &Confirm, window, cx| {
+            model.open_list_selection(window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &Dismiss, window, cx| {
+            model.leave_list(window, cx);
+        }))
         .fixed()
         .width(px(model.sidebar_panel_width()))
         .height(Length::FULL)
@@ -199,14 +254,14 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
                         .height(top_inset(model))
                         .fixed(),
                 )
-                .child(header)
                 .child(contents)
                 .children(super::agents_panel::collapsed_button(model, cx)),
         )
         .children(super::agents_panel::docked(model, window, cx))
-        .when(model.appearance.sidebar_footer_visible, |sidebar| {
-            sidebar.child(footer(model, cx))
-        })
+        .when(
+            model.appearance.sidebar_footer_visible || model.sidebar_filter.is_open(),
+            |sidebar| sidebar.child(footer(model, window, cx)),
+        )
         .into_any_element()
 }
 
@@ -218,29 +273,77 @@ fn top_inset(model: &AppModel) -> Pixels {
     }
 }
 
-fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    Stack::new(&model.style())
+const FOOTER_INSET: f32 = 6.0;
+const FOOTER_STEP: f32 = 34.0;
+
+fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
+    let wide = model.sidebar_wide();
+    let shown = model.appearance.sidebar_footer_visible;
+    let servers = model.supports(Feature::SshRemotes);
+    let buttons = if servers { 3.0 } else { 2.0 };
+    let width = model.sidebar_panel_width() / model.metrics.multiplier();
+    let room = width - FOOTER_INSET * 2.0 - FOOTER_STEP * (buttons + 1.0);
+    let grown = if shown {
+        filter::progress(model, window)
+    } else {
+        1.0
+    };
+    let field = wide && grown > 0.0;
+    let between = |start: f32, end: f32| start + (end - start) * grown;
+    Stack::block(&model.style())
         .fixed()
-        .align(Align::Center)
         .padding_on(Sides::BOTTOM, Space::S3)
-        .when(model.appearance.sidebar_expanded, |footer| {
-            footer
-                .gap(Space::S1)
-                .padding_on(Sides::HORIZONTAL, Space::S3)
-        })
-        .when(!model.appearance.sidebar_expanded, |footer| {
-            footer.direction(Direction::Column).gap(Space::S3)
-        })
         .background(model.sidebar_background())
-        .child(host_filter_button(model, cx))
-        .when(model.appearance.sidebar_expanded, |footer| {
-            footer.child(Spacer::new(&model.style()))
-        })
-        .child(extensions_button(model, cx))
-        .when(model.supports(Feature::SshRemotes), |footer| {
-            footer.child(super::remote_servers::section(model, cx))
-        })
-        .child(settings_button(model, cx))
+        .child(
+            Stack::new(&model.style())
+                .relative()
+                .align(Align::Center)
+                .when(wide, |footer| {
+                    footer
+                        .height(footer_button_size(model))
+                        .gap(Space::S1)
+                        .padding_on(Sides::HORIZONTAL, Space::S3)
+                })
+                .when(!wide, |footer| {
+                    footer.direction(Direction::Column).gap(Space::S3)
+                })
+                .when(!field || grown < 1.0, |footer| {
+                    footer
+                        .child(faded(grown, host_filter_button(model, cx), model))
+                        .child(
+                            Stack::new(&model.style())
+                                .min_width(Length::ZERO)
+                                .when(wide, Stack::flexible)
+                                .opacity(1.0 - grown)
+                                .child(filter::button(room, model, cx)),
+                        )
+                        .child(faded(grown, extensions_button(model, cx), model))
+                        .when(servers, |footer| {
+                            let section = super::remote_servers::section(model, cx);
+                            footer.child(faded(grown, section.into_any_element(), model))
+                        })
+                        .child(faded(grown, settings_button(model, cx), model))
+                })
+                .when(field, |footer| {
+                    footer.child(filter::field(
+                        between(FOOTER_INSET + FOOTER_STEP, FOOTER_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP * buttons, FOOTER_INSET),
+                        model,
+                        cx,
+                    ))
+                }),
+        )
+        .into_any_element()
+}
+
+fn faded(grown: f32, button: AnyElement, model: &AppModel) -> AnyElement {
+    if grown <= 0.0 {
+        return button;
+    }
+    Stack::block(&model.style())
+        .fixed()
+        .opacity(1.0 - grown)
+        .child(button)
         .into_any_element()
 }
 
@@ -269,7 +372,7 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
 }
 
 pub(super) fn footer_button_size(model: &AppModel) -> Pixels {
-    if model.appearance.sidebar_expanded {
+    if model.sidebar_wide() {
         model.metrics.control_large()
     } else {
         collapsed_item_size(model)
@@ -360,7 +463,7 @@ fn settings_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
 
 fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let style = &model.style();
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let id = add_project_id(server);
     let state = State::open(model.menu_opened_from(&id));
     let size = tile_size(model);
@@ -498,28 +601,29 @@ impl AppModel {
         let filter = self.appearance.sidebar_hosts;
         let offered = self.host_filter_offered();
         let mut items = vec![Item::heading(tr!("Workspaces"))];
-        items.extend(
-            workspace_choices(self)
-                .into_iter()
-                .map(|item| item.checkmark(muxy_ui::menu::Checkmark::Trailing)),
+        items.extend(workspace_items(self));
+        items.extend(focus_items(self));
+        items.push(
+            Item::submenu(tr!("Sort Projects"), sort_items(self))
+                .separated_if(!self.appearance.sidebar_focus && current_parent(self).is_none()),
         );
         items.push(Item::heading(tr!("Servers")).separated_if(true));
         if offered {
             items.extend([
                 Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
-                    .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                    .checkmark(Checkmark::Trailing)
                     .checked_if(filter == HostFilter::All),
                 Item::action(
                     tr!("Online Servers"),
                     Command::HostFilter(HostFilter::Online),
                 )
-                .checkmark(muxy_ui::menu::Checkmark::Trailing)
+                .checkmark(Checkmark::Trailing)
                 .checked_if(filter == HostFilter::Online),
             ]);
         }
         for (index, server) in self.known_servers().into_iter().enumerate() {
             let item = Item::action(self.server_label(server), Command::ToggleHost(server))
-                .checkmark(muxy_ui::menu::Checkmark::Checkbox)
+                .checkmark(Checkmark::Checkbox)
                 .checked_if(self.server_shown(server))
                 .enabled(offered);
             items.push(item.separated_if(offered && index == 0));
@@ -617,7 +721,7 @@ impl AppModel {
     }
 
     pub(crate) fn sidebar_natural_width(&self) -> f32 {
-        if self.appearance.sidebar_expanded {
+        if self.sidebar_wide() {
             f32::from(self.expanded_sidebar_width())
         } else if self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons {
             f32::from(self.metrics.sidebar_collapsed_width())
@@ -706,6 +810,12 @@ impl AppModel {
             .collect();
         self.sort_projects(&mut parents);
         parents
+    }
+
+    pub(crate) fn set_project_order(&mut self, order: ProjectOrder, cx: &mut Context<Self>) {
+        self.appearance.sidebar_project_order = order;
+        self.save_appearance(cx);
+        cx.notify();
     }
 
     pub(crate) fn sort_projects(&self, projects: &mut [&Project]) {
@@ -893,10 +1003,7 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
 }
 
 fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
-    if server.is_local()
-        || !model.appearance.sidebar_expanded
-        || model.state.server_identity(server).is_some()
-    {
+    if server.is_local() || !model.sidebar_wide() || model.state.server_identity(server).is_some() {
         return None;
     }
 
@@ -914,168 +1021,81 @@ fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
     )
 }
 
-fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    if !model.appearance.sidebar_expanded || !model.appearance.sidebar_header_visible {
-        return muxy_ui::empty();
-    }
-    Stack::new(&model.style())
-        .align(Align::Center)
-        .gap(Space::S2)
-        .padding_on(Sides::HORIZONTAL, Space::S3)
-        .padding_on(Sides::TOP, Space::S2)
-        .child(project_filter(model, cx))
-        .child(project_sort(model, cx))
-        .child(agents_panel_toggle(model, cx))
-        .into_any_element()
-}
-
-fn project_filter(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
-    const ID: &str = "sidebar-project-filter";
-    let style = &model.style();
-    let source = SharedString::from(ID);
-    let state = State::open(model.menu_opened_from(&source));
-    let label = tr!(
-        "Workspace Filter: %@",
-        model.sidebar_filter_label().as_ref()
-    );
-    navigation::header_button(style, ID, label, state)
-        .flexible()
-        .min_width(Length::ZERO)
-        .justify(Justify::SpaceBetween)
-        .padding_on(Sides::HORIZONTAL, Space::S4)
-        .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
-            model.open_menu_from(&source, filter_items(model), event.position, window, cx);
-        }))
-        .child(
-            Stack::block(style)
-                .flexible()
-                .min_width(Length::ZERO)
-                .truncate()
-                .child(model.sidebar_filter_label()),
-        )
-        .child(navigation::tile_glyph(
-            style,
-            ID,
-            Icon::ChevronDown,
-            Length::ICON_XS,
-            state,
-        ))
-}
-
-fn project_sort(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
-    const ID: &str = "sidebar-project-sort";
-    let style = &model.style();
-    let source = SharedString::from(ID);
-    let state = State::open(model.menu_opened_from(&source));
-    navigation::header_button(style, ID, tr!("Sort Projects"), state)
-        .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
-            let items = [
-                (tr!("Manual Order"), ProjectOrder::Manual),
-                (tr!("Name (A–Z)"), ProjectOrder::Name),
-                (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
-                (tr!("Recently Active"), ProjectOrder::RecentlyActive),
-                (tr!("Date Added"), ProjectOrder::DateAdded),
-            ]
-            .into_iter()
-            .map(|(title, order)| {
-                Item::action(title, Command::SortProjects(order))
-                    .checked_if(model.appearance.sidebar_project_order == order)
-            })
-            .collect();
-            model.open_menu_from(&source, items, event.position, window, cx);
-        }))
-        .child(navigation::tile_glyph(
-            style,
-            ID,
-            Icon::ArrowUpDown,
-            Length::ICON_SM,
-            state,
-        ))
-}
-
 fn current_parent(model: &AppModel) -> Option<ProjectId> {
     let project = model.state.current_project()?;
     Some(project.root_id())
 }
 
-fn workspace_choices(model: &AppModel) -> Vec<Item> {
+fn workspace_items(model: &AppModel) -> Vec<Item> {
     let focused = model.appearance.sidebar_focus;
     let active = model.state.active_workspace().map(|workspace| workspace.id);
-    let mut items = vec![
-        Item::action(tr!("All Projects"), Command::SelectWorkspace(None))
-            .checked_if(!focused && active.is_none()),
-    ];
-    items.extend(model.state.workspaces().iter().map(|workspace| {
-        Item::action(
-            workspace.name.clone(),
-            Command::SelectWorkspace(Some(workspace.id)),
-        )
-        .checked_if(!focused && active == Some(workspace.id))
-    }));
+    let choices = std::iter::once((tr!("All Projects"), None)).chain(
+        model
+            .state
+            .workspaces()
+            .iter()
+            .map(|workspace| (workspace.name.clone().into(), Some(workspace.id))),
+    );
+    let mut items: Vec<_> = choices
+        .map(|(name, id)| {
+            Item::action(name, Command::SelectWorkspace(id))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(!focused && active == id)
+        })
+        .collect();
+    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
+    if let Some(id) = active {
+        items.extend([
+            Item::action(tr!("Rename Workspace…"), Command::RenameWorkspace(id)),
+            Item::action(tr!("Delete Workspace"), Command::DeleteWorkspace(id)),
+        ]);
+    }
+    items
+}
+
+fn focus_items(model: &AppModel) -> Vec<Item> {
+    let focused = model.appearance.sidebar_focus;
+    let mut items = Vec::new();
     if let Some(parent) = current_parent(model) {
         items.push(
             Item::action(
                 tr!("Focus Current Project"),
                 Command::FocusProject(Some(parent)),
             )
+            .checkmark(Checkmark::Trailing)
             .checked_if(focused)
             .separated_if(true),
         );
     }
-    items
-}
-
-fn filter_items(model: &AppModel) -> Vec<Item> {
-    let focused = model.appearance.sidebar_focus;
-    let active = model.state.active_workspace().map(|workspace| workspace.id);
-    let mut items = workspace_choices(model);
     if focused {
         let server = model.status_server();
         items.push(
             Item::submenu(tr!("Add Project"), model.project_source_items(server))
-                .separated_if(true),
+                .separated_if(items.is_empty()),
         );
-    }
-    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
-    if let Some(id) = active {
-        items.push(Item::action(
-            tr!("Rename Workspace…"),
-            Command::RenameWorkspace(id),
-        ));
-        items.push(Item::action(
-            tr!("Delete Workspace"),
-            Command::DeleteWorkspace(id),
-        ));
     }
     items
 }
 
-fn agents_panel_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
-    const ID: &str = "agents-panel-toggle";
-    let style = &model.style();
-    let label = if model.appearance.agents_panel_visible {
-        tr!("Hide agents panel")
-    } else {
-        tr!("Show agents panel")
-    };
-    let state = State::default();
-    navigation::header_button(style, ID, label, state)
-        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_activate(cx.listener(|model, _, window, cx| {
-            cx.stop_propagation();
-            if model.appearance.agents_panel_visible {
-                model.hide_agents_panel(window, cx);
-            } else {
-                model.toggle_agents_panel(window, cx);
-            }
-        }))
-        .child(navigation::tile_glyph(
-            style,
-            ID,
-            Icon::Grid,
-            Length::ICON_SM,
-            state,
-        ))
+fn sort_choices() -> [(SharedString, ProjectOrder); 5] {
+    [
+        (tr!("Manual Order"), ProjectOrder::Manual),
+        (tr!("Name (A–Z)"), ProjectOrder::Name),
+        (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
+        (tr!("Recently Active"), ProjectOrder::RecentlyActive),
+        (tr!("Date Added"), ProjectOrder::DateAdded),
+    ]
+}
+
+fn sort_items(model: &AppModel) -> Vec<Item> {
+    sort_choices()
+        .into_iter()
+        .map(|(title, order)| {
+            Item::action(title, Command::SortProjects(order))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(model.appearance.sidebar_project_order == order)
+        })
+        .collect()
 }
 
 struct DraggedProject {
@@ -1112,79 +1132,85 @@ impl ProjectRows {
     }
 }
 
-fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let wide = model.appearance.sidebar_expanded;
+fn project_list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
+    let wide = model.sidebar_wide();
     let targets = Rc::new(RefCell::new(ProjectRows::default()));
     let measured = targets.clone();
     let moving = targets.clone();
-    let (rows, ids) = grouped_rows(model, cx);
-    Scroll::new(&model.style(), "projects-scroll")
-        .block()
-        .role(Role::Tree)
-        .accessibility_id("projects-scroll")
-        .label(tr!("Projects"))
-        .test_selector(|| "projects-scroll".into())
-        .flexible()
-        .min_height(Length::ZERO)
-        .on_drag_move(cx.listener(
-            move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
-                if event.event.pressed_button != Some(runtime::MouseButton::Left) {
-                    cx.stop_active_drag(window);
-                    return;
-                }
-                let target = event
-                    .bounds
-                    .contains(&event.event.position)
-                    .then(|| moving.borrow().at(event.event.position))
-                    .flatten();
-                let drag = event.dragged_item().downcast_ref::<DraggedProject>();
-                if let Some(drag) = drag {
-                    drag.move_to(target, model, cx);
-                }
-            },
-        ))
-        .on_drop(
-            cx.listener(move |model, drag: &DraggedProject, window, cx| {
-                drag.move_to(targets.borrow().at(window.mouse_position()), model, cx);
+    let (rows, ids) = grouped_rows(model, window, cx);
+    Scroll::with_state(
+        &model.style(),
+        "projects-scroll",
+        &model.sidebar_filter.scroll,
+    )
+    .block()
+    .role(Role::Tree)
+    .accessibility_id("projects-scroll")
+    .label(tr!("Projects"))
+    .test_selector(|| "projects-scroll".into())
+    .flexible()
+    .min_height(Length::ZERO)
+    .on_drag_move(cx.listener(
+        move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
+            if event.event.pressed_button != Some(runtime::MouseButton::Left) {
+                cx.stop_active_drag(window);
+                return;
+            }
+            let target = event
+                .bounds
+                .contains(&event.event.position)
+                .then(|| moving.borrow().at(event.event.position))
+                .flatten();
+            let drag = event.dragged_item().downcast_ref::<DraggedProject>();
+            if let Some(drag) = drag {
+                drag.move_to(target, model, cx);
+            }
+        },
+    ))
+    .on_drop(
+        cx.listener(move |model, drag: &DraggedProject, window, cx| {
+            drag.move_to(targets.borrow().at(window.mouse_position()), model, cx);
+        }),
+    )
+    .child(
+        Stack::new(&model.style())
+            .direction(Direction::Column)
+            .padding_on(Sides::HORIZONTAL, if wide { Space::S3 } else { Space::S4 })
+            .gap(if wide { Space::S2 } else { Space::S3 })
+            .padding_on(Sides::TOP, Space::S2)
+            .padding_on(Sides::BOTTOM, Space::S3)
+            .when(!wide, |row| row.align(Align::Center))
+            .children(rows)
+            .measure_children(move |bounds| {
+                measured.borrow_mut().0 = ids
+                    .iter()
+                    .zip(bounds.iter().copied())
+                    .filter_map(|(id, bounds)| id.map(|id| (id, bounds)))
+                    .collect();
             }),
-        )
-        .child(
-            Stack::new(&model.style())
-                .direction(Direction::Column)
-                .padding_on(Sides::HORIZONTAL, if wide { Space::S3 } else { Space::S4 })
-                .gap(if wide { Space::S2 } else { Space::S3 })
-                .padding_on(
-                    Sides::TOP,
-                    if wide && model.appearance.sidebar_header_visible {
-                        Space::S5
-                    } else {
-                        Space::S2
-                    },
-                )
-                .padding_on(Sides::BOTTOM, Space::S3)
-                .when(!wide, |row| row.align(Align::Center))
-                .children(rows)
-                .measure_children(move |bounds| {
-                    measured.borrow_mut().0 = ids
-                        .iter()
-                        .zip(bounds.iter().copied())
-                        .filter_map(|(id, bounds)| id.map(|id| (id, bounds)))
-                        .collect();
-                }),
-        )
-        .into_any_element()
+    )
+    .into_any_element()
 }
 
 fn grouped_rows(
     model: &AppModel,
+    window: &Window,
     cx: &mut Context<AppModel>,
 ) -> (Vec<AnyElement>, Vec<Option<ProjectId>>) {
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let shortcuts = model.navigation_projects();
     let mut rows = Vec::new();
     let mut ids = Vec::new();
     let mut index = 0;
-    for (position, group) in model.sidebar_groups().into_iter().enumerate() {
+    let filtering = model.sidebar_filter.active();
+    let focus = model.list_focus(window, cx);
+    let groups = model.sidebar_groups().into_iter().filter_map(|mut group| {
+        group
+            .projects
+            .retain(|project| model.project_listed(project));
+        (!filtering || !group.projects.is_empty()).then_some(group)
+    });
+    for (position, group) in groups.enumerate() {
         if group.heading && wide {
             rows.push(
                 Stack::block(&model.style())
@@ -1198,12 +1224,15 @@ fn grouped_rows(
         }
         for project in group.projects {
             let shortcut = shortcuts.iter().take(9).position(|id| *id == project.id);
-            rows.push(worktrees::group(project, index, shortcut, model, cx));
+            rows.push(worktrees::group(project, index, shortcut, focus, model, cx));
             ids.push(
                 (project.parent_id.is_none() && project.status() == ProjectStatus::Available)
                     .then_some(project.id),
             );
             index += 1;
+        }
+        if filtering {
+            continue;
         }
         if group.heading
             && let Some(note) = server_note(group.server, model)
@@ -1216,6 +1245,10 @@ fn grouped_rows(
             ids.push(None);
         }
     }
+    if filtering && rows.is_empty() {
+        rows.push(filter::no_projects_match(model, cx));
+        ids.push(None);
+    }
     (rows, ids)
 }
 
@@ -1227,12 +1260,13 @@ fn project_row(
     project: &Project,
     index: usize,
     shortcut: Option<usize>,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let id = project.id;
     let missing = project.status() == ProjectStatus::Missing;
     let active = model
@@ -1276,7 +1310,7 @@ fn project_row(
         activity,
         hidden.map(HiddenTerminals::description),
     );
-    let expanded = has_worktrees.then(|| wide && model.expanded_worktrees.contains(&id));
+    let expanded = has_worktrees.then(|| wide && model.worktree_list_open(project));
     let drag = DraggedProject {
         id,
         last_target: Cell::new(None),
@@ -1284,6 +1318,7 @@ fn project_row(
     let state = State {
         current: active,
         open: model.menu_opened_from(&group),
+        highlighted: focus.highlights(ListRow::Project(id)),
         disabled: missing,
         ..State::default()
     };
@@ -1300,6 +1335,9 @@ fn project_row(
         .when(!state.open, |row| row.tooltip(name.clone()))
     };
     row.accessibility_id(format!("project-row-{}", project.name))
+        .when(focus.holds(ListRow::Project(id)), |row| {
+            row.track_focus(&model.sidebar_filter.focus)
+        })
         .label(name.clone())
         .level(project_level(project))
         .when_some(expanded, Stack::expanded)
@@ -1353,7 +1391,7 @@ fn project_row(
                     .min_width(Length::ZERO)
                     .truncate()
                     .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                    .child(name),
+                    .child(filter::matched_text(&name, model)),
             )
         })
         .when(dimmed, |row| {
@@ -1493,7 +1531,7 @@ fn remote_description(project: &Project, model: &AppModel) -> Option<SharedStrin
 }
 
 pub(super) fn tile_size(model: &AppModel) -> Pixels {
-    if model.appearance.sidebar_expanded {
+    if model.sidebar_wide() {
         model.metrics.control_small()
     } else {
         model.metrics.icon_xxl()

@@ -16,6 +16,8 @@ use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::hidden_worktrees::HiddenTerminals;
 
+use super::filter::{self, ListFocus, ListRow};
+
 impl AppModel {
     pub(crate) fn worktrees_visible(&self, id: ProjectId) -> bool {
         !self.state.server_requires_project(id) && !self.appearance.worktrees_off.contains(&id)
@@ -128,7 +130,7 @@ pub(super) fn disclosure(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = project.id;
-    let expanded = model.expanded_worktrees.contains(&id);
+    let expanded = model.worktree_list_open(project);
     let style = &model.style();
     let key = SharedString::from(format!("project-worktrees-toggle-{id}"));
     let state = State::default();
@@ -177,7 +179,7 @@ pub(super) fn hidden_terminals_mark(
     let id = project.id;
     let style = &model.style();
     let m = model.metrics;
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let key = SharedString::from(format!("hidden-terminals-{id}"));
     let state = State::default();
     let size = if wide { m.control_small() } else { m.icon_lg() };
@@ -215,8 +217,8 @@ pub(super) fn hidden_terminals_mark(
 }
 
 pub(super) fn listed(project: &Project, model: &AppModel) -> bool {
-    model.appearance.sidebar_expanded
-        && model.expanded_worktrees.contains(&project.id)
+    model.sidebar_wide()
+        && model.worktree_list_open(project)
         && model.has_worktrees(project)
         && project.status() == ProjectStatus::Available
 }
@@ -225,21 +227,29 @@ pub(super) fn group(
     project: &Project,
     index: usize,
     shortcut: Option<usize>,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let mut group = Stack::new(&model.style())
         .direction(Direction::Column)
-        .child(super::project_row(project, index, shortcut, model, cx));
+        .child(super::project_row(
+            project, index, shortcut, focus, model, cx,
+        ));
     if listed(project, model) {
         let mut worktrees = Stack::new(&model.style())
             .direction(Direction::Column)
             .gap(Space::scaled(1.0))
             .padding_on(Sides::TOP, Space::S1)
             .padding_on(Sides::BOTTOM, Space::S2)
-            .child(row(project, true, model, cx));
-        for child in model.listed_worktrees(project.id) {
-            worktrees = worktrees.child(row(child, false, model, cx));
+            .when(model.project_matches(project), |list| {
+                list.child(row(project, true, focus, model, cx))
+            });
+        for child in model.matching_worktrees(project) {
+            worktrees = worktrees.child(row(child, false, focus, model, cx));
+        }
+        if model.sidebar_filter.active() {
+            return group.child(worktrees).into_any_element();
         }
         for (index, creation) in model.worktree_creations(project.id).enumerate() {
             worktrees = worktrees.child(creating_row(&creation.name, project.id, index, model));
@@ -256,6 +266,7 @@ pub(super) fn group(
 fn row(
     project: &Project,
     primary: bool,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -269,11 +280,15 @@ fn row(
     let state = State {
         current: active,
         open: model.menu_opened_from(&source),
+        highlighted: focus.highlights(ListRow::Worktree(id)),
         disabled: unavailable,
         ..State::default()
     };
     navigation::tree_child_row(&model.style(), source.clone(), state)
         .accessibility_id(format!("worktree-row-{}", project.name))
+        .when(focus.holds(ListRow::Worktree(id)), |row| {
+            row.track_focus(&model.sidebar_filter.focus)
+        })
         .label(project.name.clone())
         .level(2)
         .when_some(
@@ -343,7 +358,7 @@ fn row(
                     Stack::block(&model.style())
                         .min_width(Length::ZERO)
                         .truncate()
-                        .child(project.name.clone()),
+                        .child(filter::matched_text(&project.name, model)),
                 )
                 .when(primary, |label| {
                     label.child(controls::compact_tag(&model.style(), tr!("PRIMARY")))

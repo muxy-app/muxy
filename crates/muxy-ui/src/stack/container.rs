@@ -235,6 +235,17 @@ macro_rules! interactions {
             self
         }
 
+        pub fn on_release_outside(
+            mut self,
+            button: MouseButton,
+            handler: impl Fn(&(), &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self
+                .element
+                .on_mouse_up_out(button, move |_, window, cx| handler(&(), window, cx));
+            self
+        }
+
         pub fn on_scroll(
             mut self,
             handler: impl Fn(&ScrollInfo, &mut Window, &mut App) + 'static,

@@ -36,7 +36,6 @@ pub(crate) enum Change {
     TopBarButtons(bool),
     MenuBar(bool),
     Tips(bool),
-    SidebarHeader(bool),
     SidebarFooter(bool),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
@@ -765,10 +764,6 @@ impl AppModel {
                 if !value {
                     self.hide_tip(cx);
                 }
-            }
-            Change::SidebarHeader(value) => {
-                settings.appearance.sidebar_header_visible = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::SidebarFooter(value) => {
                 settings.appearance.sidebar_footer_visible = value;
@@ -1526,7 +1521,6 @@ fn change_id(change: &Change) -> &str {
         Change::TopBarButtons(_) => "top-bar-buttons",
         Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
-        Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",

@@ -23,6 +23,7 @@ pub struct State {
     pub current: bool,
     pub child_current: bool,
     pub open: bool,
+    pub highlighted: bool,
     pub disabled: bool,
 }
 

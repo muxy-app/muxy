@@ -14,22 +14,23 @@ use super::{
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
     CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateExtension,
     DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt,
-    EqualizeSplits, ExistingTerminals, Find, FindNext, FindPrevious, FloatPane, FocusNextPane,
-    FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HiddenWorktrees,
-    HideApp, HideOthers, HideWorktree, IncreaseFontSize, InsertPath, InstallCommandLineTool,
-    ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight,
-    MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack, NavigateForward, NewBrowserTab,
-    NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft, NewTabToTheRight, NewWorkspace,
-    NewWorktree, NextProject, NextPrompt, NextTab, OpenAbout, OpenConfiguration,
-    OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings, PreviousProject, PreviousPrompt,
-    PreviousTab, Quit, ReloadConfiguration, RemoveProject, RenameProject, RenameTab, ResetFontSize,
-    ResetTabTitle, ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RevealProject,
-    ScrollToBottom, ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
-    ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowServers, ShowTip,
-    ShowWelcomeTour, SplitDown, SplitLeft, SplitRight, SplitUp, SwitchProject, SwitchWorkspace,
-    SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
-    ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
-    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
+    EqualizeSplits, ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious, FloatPane,
+    FocusNextPane, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane,
+    HiddenWorktrees, HideApp, HideOthers, HideWorktree, IncreaseFontSize, InsertPath,
+    InstallCommandLineTool, ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow,
+    MoveTabLeft, MoveTabRight, MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack,
+    NavigateForward, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft,
+    NewTabToTheRight, NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab, OpenAbout,
+    OpenConfiguration, OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings,
+    PreviousProject, PreviousPrompt, PreviousTab, Quit, ReloadConfiguration, RemoveProject,
+    RenameProject, RenameTab, ResetFontSize, ResetTabTitle, ResizePaneDown, ResizePaneLeft,
+    ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal,
+    SelectCommandOutput, ShowAll, ShowFloatingTerminalInAllProjects,
+    ShowFloatingTerminalInItsProject, ShowServers, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft,
+    SplitRight, SplitUp, SwitchProject, SwitchWorkspace, SwitchWorktree, ToggleAgentSessions,
+    ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer, ToggleFloatingTerminals,
+    ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar, ToggleTabPin,
+    ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
 use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
@@ -299,6 +300,13 @@ static COMMANDS: &[CommandDef] = &[
         Label::Key(tr_key!("Toggle Sidebar")),
     )
     .run(AppModel::toggle_sidebar),
+    row::<FilterSidebar>(
+        ShortcutId::FilterSidebar,
+        Label::Key(tr_key!("Filter Sidebar")),
+    )
+    .keywords("Filter Sidebar Search Projects Tabs")
+    .available(|model| !model.extension_sidebar_active())
+    .run(AppModel::open_sidebar_filter),
     row::<ToggleAgentsPanel>(
         ShortcutId::ToggleAgentsPanel,
         Label::Key(tr_key!("Toggle Agents Panel")),

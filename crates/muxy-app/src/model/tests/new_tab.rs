@@ -771,11 +771,10 @@ fn a_focused_sidebar_offers_add_project_in_its_filter_menu_instead_of_a_row(
 ) {
     let (mut boot, _requests) = stub_boot(state_with_project());
     boot.settings.appearance.sidebar_expanded = true;
-    boot.settings.appearance.sidebar_header_visible = true;
     boot.settings.appearance.sidebar_focus = true;
     let (_view, window) = launch(boot, cx);
     assert!(window.debug_bounds("add-project").is_none());
-    click(window, "sidebar-project-filter");
+    click(window, "sidebar-host-filter");
     click(window, "menu-label-Add Project");
     assert!(window.debug_bounds("menu-label-Folder…").is_some());
 }

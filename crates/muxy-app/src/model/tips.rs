@@ -30,7 +30,7 @@ pub(crate) const TIPS: &[&str] = &[
         "By default, ⌘⇧P opens the command palette. Choose Switch Project… to jump to any project or worktree by name."
     ),
     tr_key!(
-        "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one."
+        "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one."
     ),
     tr_key!(
         "In a Git project, right-click the project and choose Worktrees → Show Worktrees, then New Worktree…, to work on a branch in its own folder with its own tabs."

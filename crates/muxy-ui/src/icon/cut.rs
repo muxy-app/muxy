@@ -1,3 +1,4 @@
+use std::fmt::Write;
 use std::sync::Arc;
 
 use gpui::{RenderImage, SharedString};
@@ -30,9 +31,10 @@ pub(crate) fn svg(bytes: &[u8]) -> Option<Vec<u8>> {
     let radius = side * RADIUS;
     let mut cut = String::with_capacity(text.len() + 320);
     cut.push_str(&text[..start]);
-    cut.push_str(&format!(
+    let _ = write!(
+        cut,
         r##"<mask id="muxy-cut" maskUnits="userSpaceOnUse" x="{x}" y="{y}" width="{width}" height="{height}"><rect x="{x}" y="{y}" width="{width}" height="{height}" fill="#fff" stroke="none"/><circle cx="{center_x}" cy="{center_y}" r="{radius}" fill="#000" stroke="none"/></mask><g mask="url(#muxy-cut)">"##
-    ));
+    );
     cut.push_str(&text[start..end]);
     cut.push_str("</g>");
     cut.push_str(&text[end..]);
@@ -89,11 +91,11 @@ pub fn bitmap(image: &RenderImage) -> Option<Arc<RenderImage>> {
         source
     };
     let (width, height) = (icon.width() as f32, icon.height() as f32);
-    let side = width.max(height);
+    let extent = width.max(height);
     let offset = CENTER - 0.5;
     for (x, y, pixel) in icon.enumerate_pixels_mut() {
-        let dx = (x as f32 + 0.5 - width / 2.0) / side - offset;
-        let dy = (y as f32 + 0.5 - height / 2.0) / side - offset;
+        let dx = (x as f32 + 0.5 - width / 2.0) / extent - offset;
+        let dy = (y as f32 + 0.5 - height / 2.0) / extent - offset;
         let distance = dx.hypot(dy);
         let kept = ((distance - RADIUS) / SOFT_EDGE + 0.5).clamp(0.0, 1.0);
         pixel.0[3] = (f32::from(pixel.0[3]) * kept).round() as u8;
@@ -141,7 +143,8 @@ mod tests {
             let side = usize::try_from(whole.0).expect("small");
             let mut kept = [0_u32; 2];
             for (index, (before, after)) in whole.1.iter().zip(&cut.1).enumerate() {
-                let at = |pixel: usize| (pixel as f32 + 0.5) / side as f32 - CENTER;
+                let place = |pixel: usize| f32::from(u16::try_from(pixel).expect("small"));
+                let at = |pixel: usize| (place(pixel) + 0.5) / place(side) - CENTER;
                 let distance = at(index % side).hypot(at(index / side));
                 if distance > RADIUS + 0.05 {
                     kept[0] += u32::from(*before);

@@ -187,9 +187,7 @@ impl menu::Host<Command> for AppModel {
                 );
             }
             Command::SortProjects(order) => {
-                self.appearance.sidebar_project_order = order;
-                self.save_appearance(cx);
-                cx.notify();
+                self.set_project_order(order, cx);
             }
             Command::NewWorktree(id) => {
                 self.open_git_form(id, true, cx);

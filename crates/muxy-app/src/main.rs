@@ -428,6 +428,7 @@ fn menus() -> Vec<Menu> {
         menu_item(EnhancePrompt),
         MenuItem::separator(),
         menu_item(ToggleSidebar),
+        menu_item(views::workspace::FilterSidebar),
         menu_item(ToggleAgentsPanel),
         menu_item(ToggleAgentSessions),
         menu_item(ToggleFloatingTerminals),

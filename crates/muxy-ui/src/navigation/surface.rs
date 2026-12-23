@@ -60,7 +60,10 @@ pub(super) fn interactive(
     state: State,
     fill: Fill,
 ) -> Stateful<Div> {
-    let fills = fill.states(&style.theme, state);
+    let mut fills = fill.states(&style.theme, state);
+    if state.highlighted && !state.current {
+        fills.rest = Fill::Selection.states(&style.theme, State::default()).hover;
+    }
     let element = element.aria_disabled(state.disabled);
     if state.disabled {
         return element.bg(fills.rest).opacity(DISABLED);

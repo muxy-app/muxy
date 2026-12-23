@@ -229,7 +229,7 @@ pub(super) struct Fixture {
     sessions: Vec<(ServerId, ProjectId, SessionId, PaneKind, Option<Mark>)>,
 }
 
-fn server_page(identity: u128, remote: bool) -> muxy_protocol::CatalogPage {
+fn server_page(identity: u128, remote: bool, worktree: &str) -> muxy_protocol::CatalogPage {
     let mut page = servers::page(identity, &[]);
     page.home_directory = ServerPath(b"/usr".to_vec());
     let listed: Vec<_> = if remote {
@@ -245,7 +245,15 @@ fn server_page(identity: u128, remote: bool) -> muxy_protocol::CatalogPage {
             color: color.into(),
             parent_id: parent.map(ProjectId::from_u128),
             kind: parent.map(|_| ProjectKind::Worktree),
-            ..servers::descriptor(ProjectId::from_u128(id), "/usr/share", name)
+            ..servers::descriptor(
+                ProjectId::from_u128(id),
+                if parent.is_some() {
+                    worktree
+                } else {
+                    "/usr/share"
+                },
+                name,
+            )
         });
     }
     if !remote {
@@ -272,11 +280,11 @@ fn webview(state: &mut AppState, project: ProjectId, title: &str) -> (TabId, Pan
         .expect("page")
 }
 
-fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
+fn build(rows: &[Row], remote: ServerId, worktree: &str) -> (AppState, Fixture) {
     let mut state = AppState::bootstrap().expect("state");
     for (server, page) in [
-        (ServerId::local(), server_page(1, false)),
-        (remote, server_page(2, true)),
+        (ServerId::local(), server_page(1, false, worktree)),
+        (remote, server_page(2, true, worktree)),
     ] {
         state.apply_catalog(server, &page).expect("catalog");
     }
@@ -287,7 +295,7 @@ fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
     let mut next = 1;
     for row in rows {
         let project = ProjectId::from_u128(row.project);
-        let paged = |kind: &PaneKind| matches!(kind, PaneKind::Ext | PaneKind::File);
+        let paged = |kind: &PaneKind| matches!(kind, Ext | File);
         let mut order: Vec<usize> = (0..row.panes.len()).collect();
         order.sort_by_key(|index| !paged(&row.panes[*index]));
         let mut opened: Option<(TabId, PaneId)> = None;
@@ -295,12 +303,12 @@ fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
         for index in order {
             let kind = row.panes[index];
             let pane = match (opened, kind) {
-                (None, PaneKind::Ext | PaneKind::File) => {
+                (None, Ext | File) => {
                     let (tab, pane) = webview(&mut state, project, row.title);
                     opened = Some((tab, pane));
                     pane
                 }
-                (None, PaneKind::Web) => {
+                (None, Web) => {
                     let (tab, pane) = state
                         .open_browser(
                             project,
@@ -324,7 +332,7 @@ fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
                     opened = Some((tab, pane));
                     pane
                 }
-                (Some((_, first)), PaneKind::Web) => state
+                (Some((_, first)), Web) => state
                     .split_browser(first, muxy_app_core::browser::BrowserPane::default(), true)
                     .expect("browser"),
                 (Some((_, first)), _) => state.split_pane(first, Direction::Right).expect("split"),
@@ -332,7 +340,7 @@ fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
             if index == 0 {
                 front = Some(pane);
             }
-            if !matches!(kind, PaneKind::Ext | PaneKind::File | PaneKind::Web) {
+            if !matches!(kind, Ext | File | Web) {
                 let session = SessionId::new(next).expect("session");
                 next += 1;
                 state
@@ -372,9 +380,9 @@ fn build(rows: &[Row], remote: ServerId) -> (AppState, Fixture) {
 
 fn provider(kind: PaneKind) -> Option<AgentProvider> {
     match kind {
-        PaneKind::Claude => Some(AgentProvider::Claude),
-        PaneKind::Codex => Some(AgentProvider::Codex),
-        PaneKind::OpenCode => Some(AgentProvider::OpenCode),
+        Claude => Some(AgentProvider::Claude),
+        Codex => Some(AgentProvider::Codex),
+        OpenCode => Some(AgentProvider::OpenCode),
         _ => None,
     }
 }
@@ -397,16 +405,16 @@ fn report(model: &mut AppModel, fixture: &Fixture, cx: &mut Context<AppModel>) {
                     project: *project,
                     provider: provider(*kind)?,
                     state: match mark {
-                        Some(Mark::Need) => AgentState::Blocked,
-                        Some(Mark::Work | Mark::Percent(_)) => AgentState::Working,
-                        Some(Mark::Done) | None => AgentState::Idle,
+                        Some(Need) => AgentState::Blocked,
+                        Some(Work | Percent(_)) => AgentState::Working,
+                        Some(Done) | None => AgentState::Idle,
                     },
                     title: None,
                 })
             })
             .collect();
         let events = own()
-            .filter(|session| session.4 == Some(Mark::Done))
+            .filter(|session| session.4 == Some(Done))
             .map(|(_, project, session, kind, _)| ActivityEvent {
                 id: session.get(),
                 session: *session,
@@ -431,8 +439,8 @@ fn report(model: &mut AppModel, fixture: &Fixture, cx: &mut Context<AppModel>) {
         );
         for (_, _, session, kind, mark) in own() {
             let percent = match mark {
-                Some(Mark::Percent(percent)) => Some(*percent),
-                Some(Mark::Work) if provider(*kind).is_none() => None,
+                Some(Percent(percent)) => Some(*percent),
+                Some(Work) if provider(*kind).is_none() => None,
                 _ => continue,
             };
             model.receive_progress(
@@ -463,7 +471,11 @@ pub(super) fn with_screens(
 ) {
     let mut cx = runtime::headless_app(Arc::new(crate::assets::BUNDLED));
     let remote = ServerId::new();
-    let (state, fixture) = build(rows, remote);
+    let worktree = folder.join("worktree");
+    std::fs::create_dir_all(&worktree).expect("worktree");
+    std::fs::write(worktree.join(".git"), "gitdir: /usr/share").expect("marker");
+    let worktree = worktree.to_string_lossy().into_owned();
+    let (state, fixture) = build(rows, remote, &worktree);
     let (mut boot, _requests, _remotes) =
         remote_boot(state, vec![servers::entry(remote, "Build server")]);
     boot.settings.appearance.agents_panel_visible = false;
@@ -495,8 +507,8 @@ pub(super) fn with_screens(
         model.dark = scheme == "dark";
         model.refresh_theme(cx);
         for (server, page) in [
-            (ServerId::local(), server_page(1, false)),
-            (remote, server_page(2, true)),
+            (ServerId::local(), server_page(1, false, &worktree)),
+            (remote, server_page(2, true, &worktree)),
         ] {
             if !server.is_local() {
                 model.connect_on_demand(server, cx);
@@ -534,6 +546,44 @@ fn render_tabs() {
             .is_none_or(|only| name.contains(only.as_str()))
     };
     for scheme in ["dark", "light"] {
+        for (name, text) in [
+            ("filter-rest", None),
+            ("filter-open", Some("")),
+            ("filter-hit", Some("hid mux")),
+            ("filter-none", Some("nowhere at all")),
+        ] {
+            if wanted(name) {
+                with_screens(&folder, scheme, MANY, |screens, _| {
+                    if let Some(text) = text {
+                        screens.update(AppModel::open_sidebar_filter);
+                        screens.update(|model, _, cx| model.type_sidebar_filter(text, cx));
+                        screens.draw();
+                        screens.cx.advance_clock(Duration::from_millis(400));
+                        screens.update(|_, _, cx| cx.notify());
+                    }
+                    screens.capture(name);
+                    if name == "filter-rest" {
+                        screens.update(|model, _, cx| {
+                            model.appearance.sidebar_expanded_width = Some(160.0);
+                            cx.notify();
+                        });
+                        screens.capture("filter-slim");
+                        screens.update(|model, _, cx| {
+                            model.appearance.sidebar_expanded = false;
+                            cx.notify();
+                        });
+                        screens.capture("filter-icons");
+                        screens.update(|model, _, cx| {
+                            model.appearance.sidebar_expanded = true;
+                            model.appearance.sidebar_expanded_width = None;
+                            cx.notify();
+                        });
+                        screens.update(AppModel::open_host_filter);
+                        screens.capture("filter-menu");
+                    }
+                });
+            }
+        }
         for (name, rows) in [
             ("strip-split", SPLIT),
             ("strip-edge", EDGE),

@@ -61,6 +61,7 @@ muxy_ui::actions!(
         NextProject,
         AddProject,
         ToggleSidebar,
+        FilterSidebar,
         ToggleAgentsPanel,
         ToggleAgentSessions,
         ToggleFullScreen,
@@ -246,6 +247,14 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let widened = self.sidebar_wide() && !self.appearance.sidebar_expanded;
+        if self.sidebar_filter.is_open() {
+            self.close_sidebar_filter(cx);
+            if widened && !self.appearance.sidebar_auto_hide {
+                self.focus_active(window, cx);
+                return;
+            }
+        }
         if !self.appearance.sidebar_auto_hide {
             self.flip_sidebar(window, cx);
             return;
@@ -427,6 +436,7 @@ impl AppModel {
         if !self.sidebar_auto_hides() {
             self.reset_sidebar_peek();
         }
+        self.settle_sidebar_filter(window, cx);
         self.note_window_hover(window.is_window_hovered(), cx);
         let pending = self.tab_drag.pending();
         self.tab_drag

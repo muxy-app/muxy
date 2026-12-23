@@ -307,6 +307,7 @@ impl<S: StackState> Stack<S> {
             .is_some_and(|region| region.handle.is_none());
         let (focus, scroll) = window.with_element_state::<RevealState, _>(id, |state, _| {
             let mut state = state.unwrap_or_default();
+            state.focused &= reveals;
             if owns_focus && state.focus.is_none() {
                 state.focus = Some(cx.focus_handle());
             }

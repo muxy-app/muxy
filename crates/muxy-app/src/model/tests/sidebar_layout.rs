@@ -161,21 +161,6 @@ fn dragging_a_project_reorders_it_without_selecting_it(cx: &mut TestAppContext) 
 }
 
 #[muxy_ui::test]
-fn the_sidebar_header_stays_hidden_until_settings_show_it(cx: &mut TestAppContext) {
-    let (state, _, _) = three_projects();
-    let (view, cx) = open(state, cx);
-    assert!(cx.debug_bounds("sidebar-project-filter").is_none());
-    assert!(cx.debug_bounds("agents-panel-toggle").is_none());
-
-    view.update(cx, |model, cx| {
-        model.change_preference(crate::model::preferences::Change::SidebarHeader(true), cx);
-    });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("sidebar-project-filter").is_some());
-    assert!(cx.debug_bounds("agents-panel-toggle").is_some());
-}
-
-#[muxy_ui::test]
 fn the_footer_filter_switches_workspace_on_a_single_server(cx: &mut TestAppContext) {
     let (mut state, [member, ..], _) = three_projects();
     let work = state.create_workspace("Work").expect("workspace");

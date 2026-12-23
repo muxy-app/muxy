@@ -169,6 +169,7 @@ pub(crate) struct AppModel {
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
     pub(crate) servers_page: crate::views::servers_page::ServersPage,
@@ -296,6 +297,7 @@ impl AppModel {
             });
         }
         self.refresh_quick_terminal(cx);
+        self.sync_sidebar_filter_style(cx);
         if let Some(input) = self.agent_sessions.input.as_ref() {
             input.update(cx, |input, cx| {
                 input.set_style(
@@ -779,6 +781,7 @@ impl AppModel {
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
             host_filter_anchor: Rc::default(),
+            sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
             servers_page: crate::views::servers_page::ServersPage::new(metrics),
@@ -3735,6 +3738,7 @@ pub(crate) mod tests {
     mod session_names;
     mod session_ownership;
     mod session_show;
+    mod sidebar_filter;
     mod sidebar_layout;
     mod sidebar_peek;
     mod splits;

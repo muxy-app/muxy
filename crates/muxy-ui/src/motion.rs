@@ -6,7 +6,11 @@ pub struct VisibilityMotion {
     duration: Duration,
     from: f32,
     target: f32,
+    curve: [f32; 4],
 }
+
+const EASE_IN_OUT: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
+const EMPHASIZED: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 
 impl std::fmt::Debug for VisibilityMotion {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -27,7 +31,14 @@ impl VisibilityMotion {
             duration,
             from: 0.0,
             target: 1.0,
+            curve: EASE_IN_OUT,
         }
+    }
+
+    #[must_use]
+    pub fn emphasized(mut self) -> Self {
+        self.curve = EMPHASIZED;
+        self
     }
 
     pub fn hide(&mut self) {
@@ -46,7 +57,7 @@ impl VisibilityMotion {
         let progress = (self.clock.now().duration_since(self.started).as_secs_f32()
             / self.duration.as_secs_f32())
         .min(1.0);
-        self.from + (self.target - self.from) * ease_in_out(progress)
+        self.from + (self.target - self.from) * eased(self.curve, progress)
     }
 
     pub fn sample(&self, window: &gpui::Window) -> f32 {
@@ -57,23 +68,25 @@ impl VisibilityMotion {
     }
 }
 
-fn ease_in_out(progress: f32) -> f32 {
+fn eased([x1, y1, x2, y2]: [f32; 4], progress: f32) -> f32 {
     let mut low = 0.0;
     let mut high = 1.0;
     for _ in 0..16 {
         let time = f32::midpoint(low, high);
-        let inverse = 1.0 - time;
-        let x = 3.0 * inverse * inverse * time * 0.42
-            + 3.0 * inverse * time * time * 0.58
-            + time * time * time;
-        if x < progress {
+        if bezier(x1, x2, time) < progress {
             low = time;
         } else {
             high = time;
         }
     }
-    let time = f32::midpoint(low, high);
-    3.0 * (1.0 - time) * time * time + time * time * time
+    bezier(y1, y2, f32::midpoint(low, high))
+}
+
+fn bezier(first: f32, second: f32, time: f32) -> f32 {
+    let inverse = 1.0 - time;
+    3.0 * inverse * inverse * time * first
+        + 3.0 * inverse * time * time * second
+        + time * time * time
 }
 
 #[derive(Clone, Copy, Debug)]

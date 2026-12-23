@@ -299,7 +299,7 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
             .expanded(if model.appearance.sidebar_auto_hide {
                 model.sidebar_peek_open()
             } else {
-                model.appearance.sidebar_expanded
+                model.sidebar_wide()
             })
             .on_accessible_click(cx.listener(|model, _, window, cx| {
                 cx.stop_propagation();

@@ -390,11 +390,8 @@ fields! {
             "tips", tr_key!("Show tips"),
                 tr_key!("Show a Muxy tip from time to time in the bottom-right corner of the window.")
                 => Toggle(|s| s.settings.appearance.tips_visible, Change::Tips);
-            "sidebar-header", tr_key!("Show sidebar header"),
-                tr_key!("Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.")
-                => Toggle(|s| s.settings.appearance.sidebar_header_visible, Change::SidebarHeader);
             "sidebar-footer", tr_key!("Show sidebar footer"),
-                tr_key!("Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.")
+                tr_key!("Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette.")
                 => Toggle(|s| s.settings.appearance.sidebar_footer_visible, Change::SidebarFooter);
             WorktreeToggle::AutoExpand.id(), tr_key!("Expand worktrees when switching projects"),
                 tr_key!("Reveal worktrees when selecting a project.")

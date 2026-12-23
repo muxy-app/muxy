@@ -94,12 +94,10 @@ pub(super) fn agent_status(agent: &RunningAgent, model: &AppModel) -> Status {
 }
 
 pub(super) fn project_status(id: ProjectId, model: &AppModel) -> Status {
-    let worktrees_shown = model.appearance.sidebar_expanded
-        && model.expanded_worktrees.contains(&id)
-        && model
-            .state
-            .project(id)
-            .is_some_and(|project| model.has_worktrees(project));
+    let worktrees_shown = model.sidebar_wide()
+        && model.state.project(id).is_some_and(|project| {
+            model.worktree_list_open(project) && model.has_worktrees(project)
+        });
     if worktrees_shown {
         return hidden_worktrees_status(id, model);
     }

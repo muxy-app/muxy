@@ -520,6 +520,7 @@
 "Clear After Sending" = "Clear After Sending";
 "Clear Data" = "Clear Data";
 "Clear Data for %@" = "Clear Data for %@";
+"Clear Filter" = "Clear Filter";
 "Clear Screen" = "Clear Screen";
 "Clear after sending" = "Clear after sending";
 "Clear all" = "Clear all";
@@ -985,6 +986,7 @@
 "Fill padding with the background color, or extend the color of the nearest cells." = "Fill padding with the background color, or extend the color of the nearest cells.";
 "Film" = "Film";
 "Filter" = "Filter";
+"Filter Sidebar" = "Filter Sidebar";
 "Filter layouts…" = "Filter layouts…";
 "Filter providers" = "Filter providers";
 "Filter terminals or owners…" = "Filter terminals or owners…";
@@ -1102,7 +1104,6 @@
 "Hide Menu Bar Item" = "Hide Menu Bar Item";
 "Hide Others" = "Hide Others";
 "Hide Worktree" = "Hide Worktree";
-"Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
 "Hiding apps is not available on this platform." = "Hiding apps is not available on this platform.";
 "Highlighter" = "Highlighter";
@@ -1500,6 +1501,7 @@
 "No pending updates." = "No pending updates.";
 "No permissions requested." = "No permissions requested.";
 "No projects" = "No projects";
+"No projects match “%@”" = "No projects match “%@”";
 "No providers selected" = "No providers selected";
 "No proxy for" = "No proxy for";
 "No remote servers yet" = "No remote servers yet";
@@ -2086,13 +2088,11 @@
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
 "Show sidebar footer" = "Show sidebar footer";
-"Show sidebar header" = "Show sidebar header";
 "Show status bar" = "Show status bar";
-"Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette." = "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.";
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
-"Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
+"Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette." = "Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette.";
 "Show tips" = "Show tips";
 "Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";
@@ -2121,6 +2121,7 @@
 "Some history exceeds the scan limit." = "Some history exceeds the scan limit.";
 "Sort" = "Sort";
 "Sort Projects" = "Sort Projects";
+"Sort Projects…" = "Sort Projects…";
 "Sort extensions" = "Sort extensions";
 "Source Control" = "Source Control";
 "Spark" = "Spark";
@@ -2255,6 +2256,7 @@
 "The extension was updated but could not be enabled: %@" = "The extension was updated but could not be enabled: %@";
 "The extension's files changed while checking them. Publish again." = "The extension's files changed while checking them. Publish again.";
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";
+"The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one." = "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one.";
 "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching." = "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching.";
 "The folder operation was cancelled." = "The folder operation was cancelled.";
 "The image is empty." = "The image is empty.";
@@ -2404,7 +2406,6 @@
 "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours." = "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.";
 "Turn off to leave the text for you to finish." = "Turn off to leave the text for you to finish.";
 "Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
-"Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
 "Umbrella" = "Umbrella";
 "Unassign" = "Unassign";
@@ -2569,7 +2570,6 @@
 "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys." = "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys.";
 "Working, waiting, or done" = "Working, waiting, or done";
 "Works while Muxy is focused." = "Works while Muxy is focused.";
-"Workspace Filter: %@" = "Workspace Filter: %@";
 "Workspace: %@, Servers: %@" = "Workspace: %@, Servers: %@";
 "Workspaces" = "Workspaces";
 "Worktree created, but its location preference could not be saved: %@" = "Worktree created, but its location preference could not be saved: %@";
@@ -2662,6 +2662,7 @@
 "failed to install %@ shortcut recorder" = "failed to install %@ shortcut recorder";
 "failed to install Carbon event handler (%lld)" = "failed to install Carbon event handler (%lld)";
 "failed to register Carbon hotkey (%lld)" = "failed to register Carbon hotkey (%lld)";
+"filter sidebar" = "filter sidebar";
 "find" = "find";
 "find next" = "find next";
 "find previous" = "find previous";
