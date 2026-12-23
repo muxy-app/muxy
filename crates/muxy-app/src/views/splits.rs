@@ -13,7 +13,7 @@ use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, 
 use muxy_ui::drag::Pointer;
 use muxy_ui::runtime::{
     AnyElement, Bounds, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Pixels,
-    Point, Role, SharedString, Window, WindowId, px,
+    Point, Role, SharedString, Size, Window, WindowId, px,
 };
 
 use super::terminal::pane::PaneEvent;
@@ -118,6 +118,11 @@ pub(crate) fn render(
     Some(
         split_container(model, cx)
             .child(content)
+            .child(Measure::bounds_changes(
+                &model.style(),
+                model.main_content.clone(),
+                cx.entity_id(),
+            ))
             .move_drag(
                 move |source, cx| {
                     owner.upgrade().is_some_and(|entity| {
@@ -281,6 +286,10 @@ fn zoomed_frame(
 ) -> AnyElement {
     let radius = model.metrics.radius_lg();
     let background = model.theme.bg;
+    let row = model
+        .buttons_over_panes()
+        .filter(|_| tab.window.is_none())
+        .map(|row| row.height);
     Stack::new(&model.style())
         .test_selector(|| "zoomed-pane-frame".into())
         .relative()
@@ -292,6 +301,18 @@ fn zoomed_frame(
             BorderWidth::px(f32::from(model.metrics.spacing7())),
         )
         .border_paint(background)
+        .when_some(row, |frame, height| {
+            frame
+                .border_width(Sides::TOP, BorderWidth::px(f32::from(height)))
+                .child(
+                    super::titlebar::background(&model.style(), "zoomed-titlebar")
+                        .absolute()
+                        .top(-height)
+                        .left(Length::ZERO)
+                        .right(Length::ZERO)
+                        .height(height),
+                )
+        })
         .child(
             Drawing::new(&model.style(), move |bounds, drawing| {
                 drawing.outline(
@@ -415,17 +436,41 @@ fn split(
             .height(grip)
             .width(Length::FULL),
     };
-    SplitPane::new(
+    let row = match owner {
+        SplitOwner::Tab(tab) if model.tab(tab).is_some_and(|tab| tab.window.is_none()) => {
+            model.buttons_over_panes()
+        }
+        _ => None,
+    };
+    SplitPane::with_divider(
         &model.style(),
         split_axis(axis),
         ratio,
         Paint::BorderSolid,
         children,
         move |bounds| measured.set(bounds),
+        move |line| below_buttons(line, axis, row),
     )
     .into_element()
     .child(hit)
     .into_any_element()
+}
+
+fn below_buttons(
+    mut line: Bounds<Pixels>,
+    axis: Axis,
+    row: Option<Size<Pixels>>,
+) -> Bounds<Pixels> {
+    if let Some(row) = row
+        && axis == Axis::Horizontal
+        && line.top() < row.height
+        && line.left() < row.width
+    {
+        let cut = (row.height - line.top()).min(line.size.height);
+        line.origin.y += cut;
+        line.size.height -= cut;
+    }
+    line
 }
 
 fn split_axis(axis: Axis) -> SplitAxis {
@@ -518,10 +563,7 @@ fn pane_element(
         .min_height(Length::ZERO)
         .children(actions)
         .when_some(
-            pane.filter(|pane| {
-                model.appearance.pane_headers
-                    && matches!(pane.content, PaneContent::Terminal { .. })
-            }),
+            pane.filter(|pane| model.pane_header_shown(pane, tab)),
             |element, pane| element.child(header::header(pane, tab, group, model, cx)),
         )
         .child(

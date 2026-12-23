@@ -565,7 +565,40 @@ fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context
             let remote = model.known_servers()[1];
             model.disconnect_remote_servers(&[remote], cx);
         }
-        "bar-hidden" => model.appearance.sidebar_expanded = false,
+        "bar-shown" => model.appearance.tab_view_top_bar = true,
+        "bar-hidden" => {
+            model.appearance.tab_view_top_bar = true;
+            model.appearance.sidebar_expanded = false;
+        }
+        name if name.starts_with("top-") => {
+            model.appearance.sidebar_expanded = name == "top-shown";
+            let tab = model.active_tab().expect("tab");
+            match name {
+                "top-narrow" => {
+                    model.state.set_ratio(tab, &[], 0.12).expect("ratio");
+                }
+                "top-zoom" => model.toggle_zoom_pane(cx),
+                "top-pages" => {
+                    let tabs = model.navigation_tabs(cx);
+                    model.select_tab(tabs[1], cx);
+                }
+                "top-empty" => {
+                    let project = model.state.current_project_id().expect("project");
+                    let tabs: Vec<_> = model
+                        .state
+                        .current_project()
+                        .expect("project")
+                        .tabs
+                        .iter()
+                        .map(|tab| tab.id)
+                        .collect();
+                    for tab in tabs {
+                        model.state.close_tab(project, tab).expect("close");
+                    }
+                }
+                _ => {}
+            }
+        }
         "list-cmd" => model.shortcut_hints.show(Modifiers::command()),
         "list-ctrl" => model.shortcut_hints.show(Modifiers::control()),
         _ => {}
@@ -636,6 +669,12 @@ fn render_tabs() {
             ("list-plus", CASE),
             ("bar-shown", CASE),
             ("bar-hidden", CASE),
+            ("top-shown", SPLIT),
+            ("top-split", SPLIT),
+            ("top-narrow", SPLIT),
+            ("top-zoom", SPLIT),
+            ("top-pages", PAGES),
+            ("top-empty", CASE),
         ] {
             if wanted(name) {
                 with_screens(&folder, scheme, rows, |screens, fixture| {

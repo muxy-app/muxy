@@ -388,7 +388,8 @@ impl AppModel {
                 } else {
                     px(0.0)
                 };
-                let below_header = self.appearance.pane_headers;
+                let below_header = self.appearance.pane_headers
+                    || (zoomed.contains(id) && self.header_over_zoomed(*id));
                 if pane.corner_radius != radius || pane.below_header != below_header {
                     pane.corner_radius = radius;
                     pane.below_header = below_header;
@@ -499,10 +500,19 @@ impl AppModel {
         self.fit_sidebar_to_window(window, actions_width, cx);
 
         let sidebar_width = self.sidebar_width();
-        let header = if self.tabs_in_top_row() {
-            tab_strip::tab_strip(self, sidebar_width, window, (actions, actions_width), cx)
+        let header = if self.main_top_bar_hidden() {
+            None
+        } else if self.tabs_in_top_row() {
+            let actions = (actions, actions_width);
+            Some(tab_strip::tab_strip(
+                self,
+                sidebar_width,
+                window,
+                actions,
+                cx,
+            ))
         } else {
-            group_titlebar(self, sidebar_width, actions)
+            Some(group_titlebar(self, sidebar_width, actions))
         };
         let content = super::splits::render(self, window, cx).unwrap_or_else(|| empty(self, cx));
         let content = self.webview_panel_content(content, window, cx);
@@ -534,22 +544,29 @@ impl AppModel {
                     .flexible()
                     .min_width(Length::ZERO)
                     .min_height(Length::ZERO)
-                    .child(
-                        Stack::new(&self.style())
-                            .direction(Direction::Column)
-                            .fixed()
-                            .background(Paint::Bg)
-                            .map(|column| {
-                                titlebar::top_corners(column, window, sidebar_width <= 0.0, true)
-                            })
-                            .child(header)
-                            .child(
-                                Stack::block(&self.style())
-                                    .height(Length::px(1.0))
-                                    .fixed()
-                                    .background(Paint::Border),
-                            ),
-                    )
+                    .when_some(header, |column, header| {
+                        column.child(
+                            Stack::new(&self.style())
+                                .direction(Direction::Column)
+                                .fixed()
+                                .background(Paint::Bg)
+                                .map(|column| {
+                                    titlebar::top_corners(
+                                        column,
+                                        window,
+                                        sidebar_width <= 0.0,
+                                        true,
+                                    )
+                                })
+                                .child(header)
+                                .child(
+                                    Stack::block(&self.style())
+                                        .height(Length::px(1.0))
+                                        .fixed()
+                                        .background(Paint::Border),
+                                ),
+                        )
+                    })
                     .child(
                         Stack::block(&self.style())
                             .test_selector(|| "workspace-content".into())
@@ -702,8 +719,19 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
     };
     Stack::new(style)
         .direction(Direction::Column)
+        .relative()
         .background(Paint::Bg)
         .fill()
+        .when(model.main_top_bar_hidden(), |page| {
+            page.child(
+                titlebar::background(style, "empty-titlebar")
+                    .absolute()
+                    .top(Length::ZERO)
+                    .left(Length::ZERO)
+                    .right(Length::ZERO)
+                    .height(Length::scaled(32.0)),
+            )
+        })
         .align(Align::Center)
         .justify(Justify::Center)
         .child(empty_state::message(

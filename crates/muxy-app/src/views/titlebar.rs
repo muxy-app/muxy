@@ -174,6 +174,10 @@ pub(crate) fn begin_window_move(
     if !model.window_can_move() {
         return;
     }
+    #[cfg(test)]
+    {
+        model.window_moves_begun += 1;
+    }
     #[cfg(target_os = "macos")]
     if let Some(drag) = &model.window_drag {
         drag.begin();
@@ -226,6 +230,7 @@ pub(crate) fn navigation(
     let theme = &model.theme;
     let toggle = sidebar_toggle(model, cx);
     let arrows = model.appearance.top_bar_buttons_visible;
+    let over = model.main_top_bar_hidden() && sidebar_width < navigation_width(model);
     background(&model.style(), "titlebar-navigation")
         .occlude(true)
         .absolute()
@@ -236,13 +241,15 @@ pub(crate) fn navigation(
         .align(Align::Center)
         .justify(Justify::End)
         .padding_on(Sides::RIGHT, Space::S4)
-        .background(if model.sidebar_docks_expanded() {
+        .background(if model.sidebar_docks_expanded() || over {
             muxy_ui::color::transparent_black()
         } else {
             theme.bg
         })
-        .border_width(Sides::RIGHT, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
+        .when(!over, |bar| {
+            bar.border_width(Sides::RIGHT, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+        })
         .map(|bar| top_corners(bar, window, true, false))
         .map(|bar| {
             if cfg!(target_os = "linux") {
@@ -276,7 +283,11 @@ pub(crate) fn navigation(
                         bar.child(
                             Stack::new(&model.style())
                                 .align(Align::Center)
-                                .gap(Space::S1)
+                                .gap(if model.tab_view() {
+                                    Space::px(0.0)
+                                } else {
+                                    Space::S1
+                                })
                                 .when(arrows, |group| {
                                     group
                                         .child(arrow(model, false, cx))
@@ -377,7 +388,7 @@ fn toggle_inset(m: Metrics) -> Pixels {
     }
 }
 
-pub(super) fn navigation_width(model: &AppModel) -> f32 {
+pub(crate) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);
@@ -387,9 +398,9 @@ pub(super) fn navigation_width(model: &AppModel) -> f32 {
             + if plus { button } else { px(0.0) }
     } else {
         let buttons = match (arrows, plus) {
-            (true, true) => m.spacing4() + button * 3.0 + m.spacing1() * 2.0,
+            (true, true) => m.spacing3() + button * 3.0,
             (true, false) => m.spacing4() + button * 2.0 + m.spacing1(),
-            (false, true) => m.spacing4() + button,
+            (false, true) => m.spacing3() + button,
             (false, false) => px(0.0),
         };
         toggle_inset(m) + button + buttons + m.spacing4()

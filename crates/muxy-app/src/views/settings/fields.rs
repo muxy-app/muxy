@@ -375,6 +375,9 @@ fields! {
             "open-in-app-button", tr_key!("Show Open in App button"),
                 tr_key!("Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.")
                 => Toggle(|s| s.settings.appearance.open_in_app_button, Change::OpenInAppButton);
+            "tab-view-top-bar", tr_key!("Show top bar"),
+                tr_key!("Show the project's name and the top bar's buttons above your tabs when the sidebar lists tabs. Projects with tab groups always show it.")
+                => Toggle(|s| s.settings.appearance.tab_view_top_bar, Change::TabViewTopBar), if |s| cfg!(target_os = "macos") && s.settings.appearance.sidebar_view == SidebarView::Tabs;
             "top-bar-buttons", tr_key!("Show top bar buttons"),
                 tr_key!("Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.")
                 => Toggle(|s| s.settings.appearance.top_bar_buttons_visible, Change::TopBarButtons);

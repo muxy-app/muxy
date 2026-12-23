@@ -35,6 +35,7 @@ pub(crate) enum Change {
     PaneHeaders(bool),
     OpenInAppButton(bool),
     TopBarButtons(bool),
+    TabViewTopBar(bool),
     MenuBar(bool),
     Tips(bool),
     SidebarFooter(bool),
@@ -769,6 +770,10 @@ impl AppModel {
             }
             Change::TopBarButtons(value) => {
                 settings.appearance.top_bar_buttons_visible = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::TabViewTopBar(value) => {
+                settings.appearance.tab_view_top_bar = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::MenuBar(value) => {
@@ -1537,6 +1542,7 @@ fn change_id(change: &Change) -> &str {
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
+        Change::TabViewTopBar(_) => "tab-view-top-bar",
         Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
         Change::SidebarFooter(_) => "sidebar-footer",

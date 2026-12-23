@@ -8,6 +8,16 @@ impl AppModel {
         self.appearance.sidebar_view == SidebarView::Tabs && !self.extension_sidebar_active()
     }
 
+    pub(crate) fn main_top_bar_hidden(&self) -> bool {
+        cfg!(target_os = "macos")
+            && self.tab_view()
+            && !self.appearance.tab_view_top_bar
+            && self
+                .state
+                .current_project()
+                .is_none_or(|project| project.groups().is_none())
+    }
+
     pub(crate) fn tabs_in_top_row(&self) -> bool {
         !self.tab_view()
             && self

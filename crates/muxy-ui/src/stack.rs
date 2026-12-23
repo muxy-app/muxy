@@ -1352,6 +1352,18 @@ impl Measure {
         })
     }
 
+    pub fn bounds_changes(
+        style: &Style,
+        known: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+        owner: gpui::EntityId,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, _, cx| {
+            if known.replace(Some(bounds)) != Some(bounds) {
+                cx.notify(owner);
+            }
+        })
+    }
+
     pub fn reveal(
         style: &Style,
         focus: FocusHandle,

@@ -216,6 +216,7 @@ pub(crate) struct AppModel {
     pub(crate) shown_selection: Option<(ProjectId, Option<TabId>)>,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
     #[cfg(target_os = "macos")]
+    pub(crate) main_content: Rc<std::cell::Cell<Option<runtime::Bounds<runtime::Pixels>>>>,
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
     #[cfg(test)]
     pub(crate) window_moves_begun: usize,
@@ -831,6 +832,7 @@ impl AppModel {
             move_drag: crate::views::move_drag::MoveDragState::default(),
             layout_drag: crate::views::splits::drag::LayoutDragState::default(),
             #[cfg(target_os = "macos")]
+            main_content: Rc::default(),
             window_drag: muxy_ui::window_drag::WindowDrag::new(window),
             #[cfg(test)]
             window_moves_begun: 0,
@@ -3735,6 +3737,8 @@ pub(crate) mod tests {
     mod navigation;
     mod new_tab;
     mod new_tab_list;
+    #[cfg(target_os = "macos")]
+    mod no_top_bar;
     mod onboarding;
     mod pane_titles;
     mod preferences;

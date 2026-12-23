@@ -13,6 +13,7 @@ use muxy_ui::{
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::model::tab_windows::Carrier;
 
 #[derive(Clone, Copy)]
 enum Perform {
@@ -155,7 +156,7 @@ fn press_header(
         if let Some(carried) = edges.carries
             && event.click_count == 1
         {
-            model.begin_tab_window_move(carried, window);
+            carry(model, carried, window, cx);
         } else if let Some(float) = edges.floats {
             model.enter_float(float, cx);
             model.begin_floating_drag(
@@ -169,6 +170,16 @@ fn press_header(
             cx.stop_propagation();
         }
     })
+}
+
+fn carry(model: &mut AppModel, carried: Carrier, window: &mut Window, cx: &mut Context<AppModel>) {
+    match carried {
+        Carrier::Tab(carried) => model.begin_tab_window_move(carried, window),
+        Carrier::Main => {
+            let start = super::super::titlebar::BeginWindowMove;
+            super::super::titlebar::begin_window_move(model, &start, window, cx);
+        }
+    }
 }
 
 fn open_menu(
