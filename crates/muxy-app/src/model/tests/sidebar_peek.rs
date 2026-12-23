@@ -487,8 +487,7 @@ fn toggle_sidebar_on_a_hidden_collapsed_sidebar_expands_it_into_the_island(
     assert!(view.read_with(cx, |model, _| model.sidebar_wide()));
 }
 
-#[muxy_ui::test]
-fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
+pub(super) fn with_extension_sidebar() -> (Boot, tempfile::TempDir) {
     let root = tempfile::tempdir().expect("directory");
     let directory = root.path().join("extensions/workspace-nav");
     std::fs::create_dir_all(&directory).expect("extension");
@@ -509,6 +508,12 @@ fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContex
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.state_path = root.path().join("state.json");
     boot.settings.appearance.extension_sidebar = "workspace-nav".into();
+    (boot, root)
+}
+
+#[muxy_ui::test]
+fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
+    let (boot, _root) = with_extension_sidebar();
     let (view, cx) = open_boot(boot, FLOATING, cx);
     let shown = |cx: &VisualTestContext| {
         view.read_with(cx, |model, _| {

@@ -27,6 +27,7 @@ pub(crate) enum Command {
     DeleteWorkspace(muxy_app_core::WorkspaceId),
     ToggleWorkspaceMember(muxy_app_core::WorkspaceId, muxy_app_core::ProjectId),
     SortProjects(muxy_app_core::settings::ProjectOrder),
+    SidebarView(muxy_app_core::settings::SidebarView),
     Worktrees(muxy_app_core::ProjectId),
     NewWorktree(muxy_app_core::ProjectId),
     NewProjectTab(muxy_app_core::ProjectId),
@@ -186,6 +187,7 @@ impl menu::Host<Command> for AppModel {
                     cx,
                 );
             }
+            Command::SidebarView(view) => return self.show_sidebar_view(view, window, cx),
             Command::SortProjects(order) => {
                 self.set_project_order(order, cx);
             }

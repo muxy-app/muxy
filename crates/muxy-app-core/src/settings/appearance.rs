@@ -28,6 +28,14 @@ pub enum ProjectOrder {
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum SidebarView {
+    #[default]
+    Projects,
+    Tabs,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SidebarCollapsedStyle {
     #[default]
     Icons,
@@ -112,6 +120,7 @@ pub struct Appearance {
     pub dark_theme: String,
     pub light_theme: String,
     pub interface_size: InterfaceSize,
+    pub sidebar_view: SidebarView,
     pub sidebar_expanded: bool,
     pub sidebar_expanded_width: Option<f32>,
     pub sidebar_collapsed_style: SidebarCollapsedStyle,
@@ -141,6 +150,7 @@ pub struct Appearance {
     pub extension_sidebar: String,
     pub language: String,
     pub agents_panel_visible: bool,
+    pub agents_panel_in_tab_view: bool,
     pub agents_panel_detached: bool,
     pub agents_panel_dock: AgentsPanelDock,
     pub agents_panel_right_width: Option<f32>,
@@ -171,6 +181,7 @@ impl Default for Appearance {
             dark_theme: "Muxy".into(),
             light_theme: "Muxy Light".into(),
             interface_size: InterfaceSize::default(),
+            sidebar_view: SidebarView::default(),
             sidebar_expanded: false,
             sidebar_expanded_width: None,
             sidebar_collapsed_style: SidebarCollapsedStyle::default(),
@@ -199,6 +210,7 @@ impl Default for Appearance {
             extension_sidebar: String::new(),
             language: String::new(),
             agents_panel_visible: true,
+            agents_panel_in_tab_view: false,
             agents_panel_detached: false,
             agents_panel_dock: AgentsPanelDock::default(),
             agents_panel_right_width: None,

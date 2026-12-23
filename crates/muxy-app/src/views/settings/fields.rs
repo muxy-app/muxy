@@ -11,8 +11,8 @@ use crate::model::preferences::{
 };
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
-    InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, TerminalColor,
-    TerminalSettings,
+    InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, SidebarView,
+    TerminalColor, TerminalSettings,
 };
 use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
@@ -355,6 +355,11 @@ fields! {
                     Large => ("large", tr_key!("Large")),
                     ExtraLarge => ("extra_large", tr_key!("Extra Large")),
                     Huge => ("huge", tr_key!("Huge")); Some(tr_key!("Interface size")));
+            "sidebar-view", tr_key!("Sidebar view"),
+                tr_key!("List your projects, or your open tabs grouped by project.")
+                => segments!(|s| s.settings.appearance.sidebar_view, SidebarView,
+                    Projects => ("projects", tr_key!("Projects")),
+                    Tabs => ("tabs", tr_key!("Tabs")); None);
             "sidebar", tr_key!("Expand sidebar"),
                 tr_key!("Show project names alongside their icons in the workspace sidebar.")
                 => Toggle(|s| s.settings.appearance.sidebar_expanded, Change::Sidebar);
@@ -380,7 +385,7 @@ fields! {
                 tr_key!("Show project icons or hide the sidebar when it is collapsed.")
                 => segments!(|s| s.settings.appearance.sidebar_collapsed_style, SidebarCollapsedStyle,
                     Icons => ("icons", tr_key!("Icons")),
-                    Hidden => ("hidden", tr_key!("Hidden")); None);
+                    Hidden => ("hidden", tr_key!("Hidden")); None), if |s| s.settings.appearance.sidebar_view == SidebarView::Projects;
             "extension-sidebar", tr_key!("Active sidebar"),
                 tr_key!("Show an enabled extension's sidebar in place of the built-in one.")
                 => DescribedPicker(PickerKind::ExtensionSidebar, appearance::sidebar);
@@ -409,7 +414,7 @@ fields! {
         tr_key!("Agents Panel") => {
             "agents-panel", tr_key!("Show agents panel"),
                 tr_key!("Show the agents panel, or its button when the sidebar is collapsed.")
-                => Toggle(|s| s.settings.appearance.agents_panel_visible, Change::AgentsPanel);
+                => Toggle(|s| s.agents_panel, Change::AgentsPanel);
             "agents-panel-grouping", tr_key!("Agents panel rows"),
                 tr_key!("List each agent and open its pane, or each project and worktree running agents and open it.")
                 => segments!(|s| s.settings.appearance.agents_panel_grouping, AgentsPanelGrouping,

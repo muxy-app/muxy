@@ -17,7 +17,7 @@ use std::rc::Rc;
 
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
-    settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle},
+    settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle, SidebarView},
 };
 use muxy_ui::runtime::{
     self, AccessibleAction, AnyElement, Bounds, Color, Context, DragMoveEvent, FluentBuilder,
@@ -168,6 +168,24 @@ fn register_menu_commands(
         })
         .keywords("Sort Projects Order Sidebar"),
     );
+    if !model.extension_sidebar_active() {
+        for (key, title, view) in [
+            (
+                "sidebar-projects",
+                tr!("Show Projects in Sidebar"),
+                SidebarView::Projects,
+            ),
+            (
+                "sidebar-tabs",
+                tr!("Show Tabs in Sidebar"),
+                SidebarView::Tabs,
+            ),
+        ] {
+            let show: Handler =
+                Rc::new(move |model, window, cx| model.show_sidebar_view(view, window, cx));
+            registry.register(Entry::new(key, title, show).keywords("Sidebar View Projects Tabs"));
+        }
+    }
     if let Some(workspace) = model.state.active_workspace() {
         let id = workspace.id;
         let rename: Handler = Rc::new(move |model, window, cx| {
@@ -349,8 +367,14 @@ fn faded(grown: f32, button: AnyElement, model: &AppModel) -> AnyElement {
 
 fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-host-filter";
+    let view = if model.tab_view() {
+        tr!("Tabs")
+    } else {
+        tr!("Projects")
+    };
     let label = tr!(
-        "Workspace: %@, Servers: %@",
+        "View: %@, Workspace: %@, Servers: %@",
+        view.as_ref(),
         model.sidebar_filter_label().as_ref(),
         model.host_filter_label().as_ref()
     );
@@ -600,7 +624,8 @@ impl AppModel {
     pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let filter = self.appearance.sidebar_hosts;
         let offered = self.host_filter_offered();
-        let mut items = vec![Item::heading(tr!("Workspaces"))];
+        let mut items = view_items(self);
+        items.push(Item::heading(tr!("Workspaces")).separated_if(true));
         items.extend(workspace_items(self));
         items.extend(focus_items(self));
         items.push(
@@ -723,7 +748,9 @@ impl AppModel {
     pub(crate) fn sidebar_natural_width(&self) -> f32 {
         if self.sidebar_wide() {
             f32::from(self.expanded_sidebar_width())
-        } else if self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons {
+        } else if self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons
+            && !self.tab_view()
+        {
             f32::from(self.metrics.sidebar_collapsed_width())
         } else {
             0.0
@@ -1024,6 +1051,22 @@ fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
 fn current_parent(model: &AppModel) -> Option<ProjectId> {
     let project = model.state.current_project()?;
     Some(project.root_id())
+}
+
+fn view_items(model: &AppModel) -> Vec<Item> {
+    let mut items = vec![Item::heading(tr!("View"))];
+    items.extend(
+        [
+            (tr!("Projects"), SidebarView::Projects),
+            (tr!("Tabs"), SidebarView::Tabs),
+        ]
+        .map(|(name, view)| {
+            Item::action(name, Command::SidebarView(view))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(model.appearance.sidebar_view == view)
+        }),
+    );
+    items
 }
 
 fn workspace_items(model: &AppModel) -> Vec<Item> {

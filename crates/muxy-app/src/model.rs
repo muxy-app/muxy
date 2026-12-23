@@ -21,6 +21,7 @@ pub(crate) mod focus;
 pub(crate) mod git;
 mod insert_path;
 mod language;
+mod layout;
 mod links;
 mod menu_bar;
 pub(crate) mod onboarding;

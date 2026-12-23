@@ -22,6 +22,7 @@ pub(crate) enum Change {
     ExtensionSidebar(String),
     Language(String),
     Worktrees(WorktreeToggle, bool),
+    SidebarView(muxy_app_core::settings::SidebarView),
     SidebarCollapsedStyle(muxy_app_core::settings::SidebarCollapsedStyle),
     InterfaceSize(muxy_app_core::settings::InterfaceSize),
     AgentsPanel(bool),
@@ -420,6 +421,7 @@ impl AppModel {
             quick_shortcut_status: self.quick_shortcut_status(),
             capabilities: self.capabilities.clone(),
             settings,
+            agents_panel: self.agents_panel_enabled(),
             terminal: self.terminal.clone(),
             server: self.server_preferences.document.clone(),
             server_update: self.server_update_description(),
@@ -673,6 +675,17 @@ impl AppModel {
                 }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::SidebarView(view) => {
+                self.close_sidebar_filter(cx);
+                settings.appearance.sidebar_view = view;
+                if view == muxy_app_core::settings::SidebarView::Tabs
+                    && self.appearance.sidebar_view != view
+                    && self.sidebar_width() > 0.0
+                {
+                    settings.appearance.sidebar_expanded = true;
+                }
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::Sidebar(value) => {
                 settings.appearance.sidebar_expanded = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -690,9 +703,13 @@ impl AppModel {
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::AgentsPanel(value) => {
-                settings.appearance.agents_panel_visible = value;
+                if self.tab_view() {
+                    settings.appearance.agents_panel_in_tab_view = value;
+                } else {
+                    settings.appearance.agents_panel_visible = value;
+                }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-                if !settings.appearance.agents_panel_visible {
+                if !value {
                     self.agents_panel.drag = None;
                     self.focus_owner.request_active_pane();
                     if matches!(self.overlay, Some(Overlay::Agents)) {
@@ -1508,6 +1525,7 @@ fn change_id(change: &Change) -> &str {
         Change::Language(_) => "app-language",
         Change::Worktrees(toggle, _) => toggle.id(),
         Change::AgentsPanelOption(toggle, _) => toggle.id(),
+        Change::SidebarView(_) => "sidebar-view",
         Change::SidebarCollapsedStyle(_) => "sidebar-collapsed-style",
         Change::InterfaceSize(_) => "interface-size",
         Change::AgentsPanel(_) => "agents-panel",

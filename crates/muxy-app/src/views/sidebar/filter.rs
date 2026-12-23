@@ -134,7 +134,9 @@ impl SidebarFilter {
 
 impl AppModel {
     pub(crate) fn sidebar_wide(&self) -> bool {
-        self.appearance.sidebar_expanded || self.sidebar_filter.widens
+        self.appearance.sidebar_expanded
+            || self.sidebar_filter.widens
+            || self.tab_view() && self.appearance.sidebar_auto_hide
     }
 
     pub(crate) fn open_sidebar_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {

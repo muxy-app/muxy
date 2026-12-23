@@ -1269,6 +1269,7 @@
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
+"List your projects, or your open tabs grouped by project." = "List your projects, or your open tabs grouped by project.";
 "Listening on port %lld" = "Listening on port %lld";
 "Little to set up" = "Little to set up";
 "Load Unpacked…" = "Load Unpacked…";
@@ -2061,6 +2062,8 @@
 "Show Open in App button" = "Show Open in App button";
 "Show Pairing Code" = "Show Pairing Code";
 "Show Project in File Manager" = "Show Project in File Manager";
+"Show Projects in Sidebar" = "Show Projects in Sidebar";
+"Show Tabs in Sidebar" = "Show Tabs in Sidebar";
 "Show Welcome Tour" = "Show Welcome Tour";
 "Show Worktrees" = "Show Worktrees";
 "Show a Muxy tip from time to time in the bottom-right corner of the window." = "Show a Muxy tip from time to time in the bottom-right corner of the window.";
@@ -2103,6 +2106,7 @@
 "Shrink" = "Shrink";
 "Shuffle" = "Shuffle";
 "Sidebar" = "Sidebar";
+"Sidebar view" = "Sidebar view";
 "Signal" = "Signal";
 "Signpost" = "Signpost";
 "Size" = "Size";
@@ -2516,6 +2520,7 @@
 "Vibrancy of the glass background." = "Vibrancy of the glass background.";
 "Video" = "Video";
 "View" = "View";
+"View: %@, Workspace: %@, Servers: %@" = "View: %@, Workspace: %@, Servers: %@";
 "Violet" = "Violet";
 "Voicemail" = "Voicemail";
 "Volume" = "Volume";
@@ -2570,7 +2575,6 @@
 "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys." = "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys.";
 "Working, waiting, or done" = "Working, waiting, or done";
 "Works while Muxy is focused." = "Works while Muxy is focused.";
-"Workspace: %@, Servers: %@" = "Workspace: %@, Servers: %@";
 "Workspaces" = "Workspaces";
 "Worktree created, but its location preference could not be saved: %@" = "Worktree created, but its location preference could not be saved: %@";
 "Worktree created, but setup failed" = "Worktree created, but setup failed";
