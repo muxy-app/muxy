@@ -37,6 +37,12 @@ on:
         default: github
         type: choice
         options: [github, vm]
+      linux_runner:
+        description: "Where the arm64 Linux jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
 
 permissions:
   contents: read
@@ -115,6 +121,7 @@ jobs:
       build_number: ${{ needs.prepare.outputs.build_number }}
       macos_runner: ${{ inputs.macos_runner }}
       windows_runner: ${{ inputs.windows_runner }}
+      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   release:
