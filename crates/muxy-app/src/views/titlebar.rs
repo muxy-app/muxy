@@ -265,17 +265,26 @@ pub(crate) fn navigation(
                     bar.child(arrow(model, false, cx))
                         .child(arrow(model, true, cx))
                 })
+                .when(model.tab_view(), |bar| {
+                    bar.child(super::new_tab_list::button(model, cx))
+                })
             } else {
                 bar.justify(Justify::SpaceBetween)
                     .padding_on(Sides::LEFT, Space::px(f32::from(toggle_inset(m))))
                     .child(toggle)
-                    .when(arrows, |bar| {
+                    .when(arrows || model.tab_view(), |bar| {
                         bar.child(
                             Stack::new(&model.style())
                                 .align(Align::Center)
                                 .gap(Space::S1)
-                                .child(arrow(model, false, cx))
-                                .child(arrow(model, true, cx)),
+                                .when(arrows, |group| {
+                                    group
+                                        .child(arrow(model, false, cx))
+                                        .child(arrow(model, true, cx))
+                                })
+                                .when(model.tab_view(), |group| {
+                                    group.child(super::new_tab_list::button(model, cx))
+                                }),
                         )
                     })
             }
@@ -372,15 +381,18 @@ pub(super) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);
+    let plus = model.tab_view();
     let width = if cfg!(target_os = "linux") {
         m.sidebar_collapsed_width() + m.scaled(52.0) - if arrows { px(0.0) } else { button * 2.0 }
+            + if plus { button } else { px(0.0) }
     } else {
-        let arrows = if arrows {
-            m.spacing4() + button * 2.0 + m.spacing1()
-        } else {
-            px(0.0)
+        let buttons = match (arrows, plus) {
+            (true, true) => m.spacing4() + button * 3.0 + m.spacing1() * 2.0,
+            (true, false) => m.spacing4() + button * 2.0 + m.spacing1(),
+            (false, true) => m.spacing4() + button,
+            (false, false) => px(0.0),
         };
-        toggle_inset(m) + button + arrows + m.spacing4()
+        toggle_inset(m) + button + buttons + m.spacing4()
     };
     f32::from(width)
 }

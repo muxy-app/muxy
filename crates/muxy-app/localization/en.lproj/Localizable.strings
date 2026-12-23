@@ -1456,6 +1456,7 @@
 "New Tab Below" = "New Tab Below";
 "New Tab in %@" = "New Tab in %@";
 "New Tab in Project…" = "New Tab in Project…";
+"New Tab in…" = "New Tab in…";
 "New Tab on %@" = "New Tab on %@";
 "New Tab to the Left" = "New Tab to the Left";
 "New Tab to the Right" = "New Tab to the Right";
@@ -1988,6 +1989,7 @@
 "Search or enter address" = "Search or enter address";
 "Search projects, folders or enter a path…" = "Search projects, folders or enter a path…";
 "Search projects, or folders on %@…" = "Search projects, or folders on %@…";
+"Search projects…" = "Search projects…";
 "Search providers…" = "Search providers…";
 "Search servers…" = "Search servers…";
 "Search sessions…" = "Search sessions…";

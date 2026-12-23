@@ -632,10 +632,14 @@ fn render_tabs() {
             ("list-off", CASE),
             ("list-cmd", MANY),
             ("list-ctrl", MANY),
+            ("list-plus", CASE),
         ] {
             if wanted(name) {
                 with_screens(&folder, scheme, rows, |screens, fixture| {
                     screens.update(|model, _, cx| prepare(model, name, fixture, cx));
+                    if name == "list-plus" {
+                        screens.update(AppModel::toggle_new_tab_list);
+                    }
                     screens.capture(name);
                 });
             }

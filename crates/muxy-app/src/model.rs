@@ -172,6 +172,7 @@ pub(crate) struct AppModel {
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
@@ -330,6 +331,11 @@ impl AppModel {
         }
         self.sync_preferences(cx);
         if let Some(Overlay::ExtensionAgent(open)) = &self.overlay {
+            let (theme, metrics) = (self.theme.clone(), self.metrics);
+            open.picker
+                .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+        }
+        if let Some(Overlay::NewTab(open)) = &self.overlay {
             let (theme, metrics) = (self.theme.clone(), self.metrics);
             open.picker
                 .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
@@ -661,6 +667,7 @@ impl AppModel {
             model.sync_pane_focus(cx);
             model.update_worktree_switcher(cx);
             model.update_hidden_worktrees(cx);
+            model.update_new_tab_list(cx);
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
             model.sync_menu_bar();
@@ -785,6 +792,7 @@ impl AppModel {
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
             host_filter_anchor: Rc::default(),
+            new_tab_anchor: Rc::default(),
             sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
@@ -3726,6 +3734,7 @@ pub(crate) mod tests {
     mod menu_bar;
     mod navigation;
     mod new_tab;
+    mod new_tab_list;
     mod onboarding;
     mod pane_titles;
     mod preferences;

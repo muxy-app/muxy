@@ -340,28 +340,57 @@ pub fn title_button(
     enabled: bool,
 ) -> Stack<Identified> {
     let theme = &style.theme;
-    let fills = Fills::new(theme);
     let glyph = IconGlyph::new(icon, style.length(size), theme.fg_muted);
-    let element = h_flex().id(id).group(id);
-    let (element, glyph) = if enabled {
-        (
-            state_surface(style, element, Radius::SM, None, fills.hover, fills.pressed),
-            glyph.hover_in_group(id, theme.fg),
-        )
+    let glyph = if enabled {
+        glyph.hover_in_group(id, theme.fg)
     } else {
-        (element.opacity(DISABLED), glyph)
+        glyph
+    };
+    title_surface(style, id, enabled).label(name).child(glyph)
+}
+
+fn title_surface(style: &Style, id: &'static str, enabled: bool) -> Stack<Identified> {
+    let fills = Fills::new(&style.theme);
+    let element = h_flex().id(id).group(id);
+    let element = if enabled {
+        state_surface(style, element, Radius::SM, None, fills.hover, fills.pressed)
+    } else {
+        element.opacity(DISABLED)
     };
     Stack::from_element(style, element)
         .role(Role::Button)
         .accessibility_id(id)
-        .label(name)
         .disabled(!enabled)
         .test_selector(|| id.into())
         .fixed()
         .justify(Justify::Center)
         .size(Length::scaled(22.0))
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(glyph)
+}
+
+pub fn title_menu_button(
+    style: &Style,
+    id: &'static str,
+    name: impl Into<SharedString>,
+    icon: Icon,
+    open: bool,
+) -> Stack<Identified> {
+    let glyph = |style: &Style| {
+        let size = style.length(Length::ICON_MD);
+        let color = if open {
+            style.theme.fg
+        } else {
+            style.theme.fg_muted
+        };
+        IconGlyph::new(icon, size, color).hover_in_group(id, style.theme.fg)
+    };
+    let button = title_surface(style, id, true).child(glyph(style));
+    let button = if open {
+        button.background(Fills::new(&style.theme).hover)
+    } else {
+        button
+    };
+    button.label(name).expanded(open)
 }
 
 pub fn caption_button(

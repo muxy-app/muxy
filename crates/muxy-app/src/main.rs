@@ -86,6 +86,7 @@ mod views {
         pub(crate) mod swipe;
     }
     pub(crate) mod hidden_worktrees;
+    pub(crate) mod new_tab_list;
     pub(crate) mod webview;
     pub(crate) mod workspace;
     pub(crate) mod worktree_picker;

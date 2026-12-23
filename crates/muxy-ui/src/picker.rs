@@ -336,6 +336,39 @@ pub enum PickerLeading {
     Text(SharedString),
     Asset(SharedString),
     Swatch(Hsla),
+    Drawn(PickerDrawing),
+}
+
+type DrawLeading = Rc<dyn Fn(Pixels, &App) -> AnyElement>;
+
+#[derive(Clone)]
+pub struct PickerDrawing {
+    key: SharedString,
+    draw: DrawLeading,
+}
+
+impl PickerDrawing {
+    pub fn new(
+        key: impl Into<SharedString>,
+        draw: impl Fn(Pixels, &App) -> AnyElement + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            draw: Rc::new(draw),
+        }
+    }
+}
+
+impl PartialEq for PickerDrawing {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl std::fmt::Debug for PickerDrawing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("PickerDrawing").field(&self.key).finish()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -392,6 +425,10 @@ pub enum PickerSelectionStyle {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent states of one row"
+)]
 pub struct PickerRow {
     pub id: SharedString,
     pub title: SharedString,
@@ -402,6 +439,7 @@ pub struct PickerRow {
     pub badge: Option<SharedString>,
     pub actions: Vec<PickerAction>,
     pub swatches: Vec<Hsla>,
+    pub nested: bool,
     pub current: bool,
     pub selected: bool,
     pub selection_style: PickerSelectionStyle,
@@ -420,6 +458,7 @@ impl PickerRow {
             badge: None,
             actions: Vec::new(),
             swatches: Vec::new(),
+            nested: false,
             current: false,
             selected: false,
             selection_style: PickerSelectionStyle::Checkmark,
@@ -703,6 +742,7 @@ pub struct PickerConfig {
     pub footer_actions: Vec<PickerAction>,
     pub footer_style: PickerFooterStyle,
     pub width: Option<f32>,
+    pub height: Option<f32>,
     pub compact: bool,
     pub completion_on_tab: bool,
     pub confirm_on_click: bool,
@@ -718,6 +758,7 @@ impl PickerConfig {
             footer_actions: Vec::new(),
             footer_style: PickerFooterStyle::Standard,
             width: None,
+            height: None,
             compact: false,
             completion_on_tab: false,
             confirm_on_click: true,
@@ -1116,6 +1157,9 @@ impl Picker {
     fn geometry(&self, layout: PickerLayout, window: &Window) -> PickerGeometry {
         let viewport = window.viewport_size();
         let mut metrics = PickerMetrics::default().scaled(self.metrics);
+        if let Some(height) = self.config.height {
+            metrics.popover_height = f32::from(self.metrics.scaled(height));
+        }
         let mut width = self.config.width.map(|width| self.metrics.scaled(width));
         if let Some((anchor, mode)) = &self.dropdown
             && let Some(bounds) = anchor.get()
@@ -1161,7 +1205,12 @@ impl Picker {
         f32::from(self.metrics.scaled(logical_height - borders)) + borders
     }
 
-    fn render_leading(leading: &PickerLeading, color: Hsla, metrics: Metrics) -> AnyElement {
+    fn render_leading(
+        leading: &PickerLeading,
+        color: Hsla,
+        metrics: Metrics,
+        cx: &App,
+    ) -> AnyElement {
         match leading {
             PickerLeading::Icon(icon) => {
                 IconGlyph::new(*icon, metrics.icon_md(), color).into_any_element()
@@ -1190,6 +1239,7 @@ impl Picker {
                 .rounded(metrics.radius_sm())
                 .bg(*color)
                 .into_any_element(),
+            PickerLeading::Drawn(drawing) => (drawing.draw)(metrics.icon_md(), cx),
         }
     }
 
@@ -1266,6 +1316,9 @@ impl Picker {
                 let content =
                     popover::menu_row(&self.theme, metrics, element_id, !row.disabled, false)
                         .px(row_inset)
+                        .when(row.nested, |row| {
+                            row.pl(row_inset + metrics.icon_md() + metrics.scaled(layout.item_gap))
+                        })
                         .gap(metrics.scaled(layout.item_gap))
                         .rounded(metrics.scaled(layout.row_radius))
                         .when(marked || highlighted, |row| row.bg(fill))
@@ -1347,8 +1400,12 @@ impl Picker {
                     );
                 }
                 if let Some(leading) = &row.leading {
-                    content =
-                        content.child(Self::render_leading(leading, self.theme.fg_muted, metrics));
+                    content = content.child(Self::render_leading(
+                        leading,
+                        self.theme.fg_muted,
+                        metrics,
+                        cx,
+                    ));
                 }
                 content = content.child(
                     h_flex()
@@ -1538,7 +1595,7 @@ impl Picker {
                                     ))
                                 })
                                 .when_some(action.icon, |element, icon| {
-                                    element.child(Self::render_leading(&icon, color, metrics))
+                                    element.child(Self::render_leading(&icon, color, metrics, cx))
                                 })
                                 .when(!icon_only, |element| {
                                     element
@@ -1833,6 +1890,7 @@ impl Picker {
                 &icon,
                 self.theme.fg_muted,
                 self.metrics,
+                cx,
             ))
         })
         .when(action.icon_only, |button| {
@@ -2216,6 +2274,7 @@ mod gpui_regression_tests {
                         footer_style: PickerFooterStyle::Standard,
 
                         width: None,
+                        height: None,
                         compact: false,
                         completion_on_tab,
                         confirm_on_click: false,

@@ -10,6 +10,7 @@ use crate::views::workspace::ToggleSidebar;
 pub(super) struct Places {
     pub(super) muxy: ProjectId,
     pub(super) login: ProjectId,
+    pub(super) docs: ProjectId,
     pub(super) vito: ProjectId,
     _directory: tempfile::TempDir,
 }
@@ -32,7 +33,8 @@ pub(super) fn places() -> (AppState, Places) {
         }
     }
     let login = ProjectId::new();
-    for (id, name) in [(login, "fix-login"), (ProjectId::new(), "docs")] {
+    let docs = ProjectId::new();
+    for (id, name) in [(login, "fix-login"), (docs, "docs")] {
         let path = directory.path().join(name);
         std::fs::create_dir(&path).expect("worktree");
         std::fs::write(path.join(".git"), "gitdir: /tmp/unused").expect("marker");
@@ -68,6 +70,7 @@ pub(super) fn places() -> (AppState, Places) {
     let places = Places {
         muxy,
         login,
+        docs,
         vito,
         _directory: directory,
     };
