@@ -25,6 +25,12 @@ on:
         required: false
         default: ""
         type: string
+      macos_runner:
+        description: "Where the macOS jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
 
 permissions:
   contents: read
@@ -97,6 +103,7 @@ jobs:
       version: ${{ inputs.version }}
       source: ${{ needs.prepare.outputs.source }}
       build_number: ${{ needs.prepare.outputs.build_number }}
+      macos_runner: ${{ inputs.macos_runner }}
     secrets: inherit
 
   release:
