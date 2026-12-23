@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: github
+      linux_runner:
+        description: Where the arm64 Linux jobs run, github for GitHub's machines, vm for containers in copies of the release VM template
+        required: false
+        type: string
+        default: github
 
 permissions:
   contents: read
@@ -42,7 +47,8 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || matrix.runner }}
+    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && 'ubuntu:22.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -75,6 +81,9 @@ jobs:
       DEVELOPER_DIR: ${{ matrix.platform == 'macos' && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/${{ matrix.directory }}
     steps:
+      - name: Install what GitHub's machines have and a bare container lacks
+        if: matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
@@ -203,7 +212,8 @@ jobs:
 
   linux-desktop:
     name: Build (Linux desktop, ${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'ubuntu:24.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -220,6 +230,9 @@ jobs:
       ARCH: ${{ matrix.arch }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/linux-desktop-${{ matrix.arch }}
     steps:
+      - name: Install what GitHub's machines have and a bare container lacks
+        if: matrix.arch == 'arm64' && inputs.linux_runner == 'vm'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils docker.io
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
