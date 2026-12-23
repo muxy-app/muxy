@@ -45,6 +45,7 @@ struct Zone {
     owner: Owner,
     window: WindowId,
     bounds: Bounds<Pixels>,
+    reach: Pixels,
     kind: ZoneKind,
 }
 
@@ -116,6 +117,20 @@ impl Zones {
             .find(|zone| matches!(zone.kind, ZoneKind::Tab { .. }))
             .or_else(|| hits().find(|zone| matches!(zone.kind, ZoneKind::Project(_))))
             .or_else(|| hits().find(|zone| matches!(zone.kind, ZoneKind::Strip(_))))
+            .or_else(|| {
+                let distance = |zone: &Zone| {
+                    let bounds = zone.bounds;
+                    f32::from((bounds.top() - position.y).max(position.y - bounds.bottom()))
+                };
+                map.zones
+                    .iter()
+                    .filter(|zone| {
+                        zone.window == window
+                            && zone.reach > px(0.0)
+                            && zone.bounds.dilate(zone.reach).contains(&position)
+                    })
+                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            })
             .copied()
     }
 
@@ -134,12 +149,23 @@ impl Zones {
 }
 
 pub(crate) fn zone(style: &Style, zones: &Zones, owner: Owner, kind: ZoneKind) -> Measure {
+    zone_reaching(px(0.0), style, zones, owner, kind)
+}
+
+pub(crate) fn zone_reaching(
+    reach: Pixels,
+    style: &Style,
+    zones: &Zones,
+    owner: Owner,
+    kind: ZoneKind,
+) -> Measure {
     let zones = zones.clone();
     Measure::drop_zone(style, move |window, bounds| {
         zones.add(Zone {
             owner,
             window,
             bounds,
+            reach,
             kind,
         });
     })

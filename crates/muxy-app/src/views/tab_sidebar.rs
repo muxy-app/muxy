@@ -23,6 +23,8 @@ use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_list::{TabGroupRow, TabListRow};
 
+const ZONE_REACH: f32 = 5.0;
+
 pub(crate) mod drag;
 
 pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
@@ -117,7 +119,8 @@ fn slot(
         slides,
         Source::List,
     )
-    .child(move_drag::zone(
+    .child(move_drag::zone_reaching(
+        model.metrics.scaled(ZONE_REACH),
         style,
         &model.move_drag.zones,
         Owner::Sidebar,
@@ -316,7 +319,8 @@ fn label(
         && model.appearance.sidebar_project_order == ProjectOrder::Manual;
     interactive(row, key, focus, model, cx)
         .when(available, |row| {
-            row.child(move_drag::zone(
+            row.child(move_drag::zone_reaching(
+                model.metrics.scaled(ZONE_REACH),
                 style,
                 &model.move_drag.zones,
                 Owner::Sidebar,

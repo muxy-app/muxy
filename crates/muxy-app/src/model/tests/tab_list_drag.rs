@@ -316,6 +316,29 @@ fn the_list_scrolls_while_a_tab_is_held_at_its_edge(cx: &mut TestAppContext) {
     assert_eq!(offset(cx), stopped);
 }
 
+#[muxy_ui::test]
+fn the_gaps_of_the_list_belong_to_the_nearest_row(cx: &mut TestAppContext) {
+    let (view, places, tabs, cx) = open(false, cx);
+    let last = row(tabs.muxy[2], cx);
+    let next = label(places.login, cx);
+    assert!(next.top() - last.bottom() > px(2.0));
+    let from = row(tabs.vito, cx).center();
+    press(cx, MouseButton::Left, from);
+    let mut y = last.top() + px(1.0);
+    while y < next.bottom() {
+        cx.simulate_event(MouseMoveEvent {
+            position: point(from.x, y),
+            pressed_button: Some(MouseButton::Left),
+            modifiers: Modifiers::none(),
+        });
+        view.read_with(cx, |model, _| {
+            assert!(model.move_drag.target().is_some(), "{y:?}");
+        });
+        y += px(1.0);
+    }
+    release(cx, from);
+}
+
 fn hold_at_the_lower_edge(from: Point<Pixels>, cx: &mut VisualTestContext) -> Point<Pixels> {
     let list = cx.debug_bounds("tab-list").expect("list");
     let to = point(list.center().x, list.bottom() - px(16.0));
