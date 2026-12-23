@@ -73,7 +73,7 @@ stays until you close them. Right after an update, this starts once the new
 **Switch Worktree…** (`Cmd+Opt+W`) lists the current project and its
 worktrees: the current one first, then the most recently used, so `Down` and
 Return goes back to the previous one. Type to filter, then press Return to
-switch. Each worktree can be renamed or removed from its row, and **New
+switch. Each worktree can be renamed, hidden or removed from its row, and **New
 Worktree…** sits at the bottom. Turn off **Settings → Appearance → Order the
 worktree switcher by recent use** to list them in sidebar order.
 
@@ -88,6 +88,29 @@ for:
 
 **Remove Worktree and Files…** deletes the worktree folder and its project, and
 ends its terminals. Muxy warns about uncommitted changes.
+
+### Hiding a worktree
+
+**Hide Worktree**, in a worktree's right-click menu and the command palette,
+takes it out of the sidebar, **Switch Worktree…** and **Switch Project…** in
+every app connected to that server. Nothing else changes: its files, tabs and
+history stay, and its terminals keep running. If you hide the worktree you are
+in, Muxy goes to the main checkout.
+
+- While terminals run in hidden worktrees, the project's row shows a small
+  terminal icon. Point at it to see how many, or click it to open the list.
+- **Hidden Worktrees…**, in the project's **Worktrees** menu, **Switch
+  Worktree…** and the command palette, lists them with their running terminals.
+  Return unhides the selected one, and `Cmd+Return` removes it after asking.
+- Its agents still notify you and stay in the agents panel, and the project's
+  row shows their state. Opening one shows the worktree in the sidebar until
+  you leave it.
+- A worktree restored from a [backup](../user-guide/settings.md) stays hidden if
+  it was hidden when you made the backup. One that is still in Muxy keeps its
+  current state.
+
+The server and the apps need a version that can hide worktrees: older apps
+still list hidden ones, and with an older server Muxy doesn't offer to hide.
 
 ### Setup and teardown commands
 

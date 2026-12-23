@@ -86,9 +86,16 @@ app running:
   only be disconnected.
 - Removing an entry never deletes files.
 
+A worktree can be hidden. The server remembers it, so every app leaves the
+worktree out of its lists, but it keeps its identity, tabs and terminals, and
+apps still show its agents and notifications. An app shows it while it is open
+there. The sync above treats it like any other worktree: once its entry is
+removed, adding the worktree again makes a new one, which is shown.
+
 In the desktop app, a new project shows worktrees only if its repository
 already has some; turn them on or off from the project menu. That only affects
-the desktop app: the CLI and phones always list them.
+the desktop app: the CLI and phones list them unless they are hidden one by
+one. Phones don't leave hidden ones out yet.
 
 ```mermaid
 flowchart LR
