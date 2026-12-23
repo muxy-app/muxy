@@ -31,6 +31,12 @@ on:
         default: github
         type: choice
         options: [github, vm]
+      windows_runner:
+        description: "Where the Windows jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
 
 permissions:
   contents: read
@@ -104,6 +110,7 @@ jobs:
       source: ${{ needs.prepare.outputs.source }}
       build_number: ${{ needs.prepare.outputs.build_number }}
       macos_runner: ${{ inputs.macos_runner }}
+      windows_runner: ${{ inputs.windows_runner }}
     secrets: inherit
 
   release:

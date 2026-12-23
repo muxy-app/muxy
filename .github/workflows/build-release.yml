@@ -21,6 +21,11 @@ on:
         required: false
         type: string
         default: github
+      windows_runner:
+        description: github for GitHub's windows-11-arm machines, vm for copies of the release VM template
+        required: false
+        type: string
+        default: github
 
 permissions:
   contents: read
@@ -264,7 +269,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.windows_runner == 'vm' && fromJSON('["self-hosted", "vm-windows"]') || 'windows-11-arm' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -272,10 +277,8 @@ jobs:
         include:
           - arch: x86_64
             target: x86_64-pc-windows-msvc
-            runner: windows-latest
           - arch: arm64
             target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
     env:
       VERSION: ${{ inputs.version }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/windows-${{ matrix.arch }}
@@ -296,8 +299,7 @@ jobs:
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
-      - if: matrix.arch == 'arm64'
-        run: |
+      - run: |
           if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
             choco install llvm --yes --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
