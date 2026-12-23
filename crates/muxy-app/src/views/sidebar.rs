@@ -1171,13 +1171,25 @@ fn sort_items(model: &AppModel) -> Vec<Item> {
         .collect()
 }
 
-struct DraggedProject {
-    id: ProjectId,
+pub(super) struct DraggedProject {
+    pub(super) id: ProjectId,
     last_target: Cell<Option<ProjectId>>,
 }
 
 impl DraggedProject {
-    fn move_to(&self, target: Option<ProjectId>, model: &mut AppModel, cx: &mut Context<AppModel>) {
+    pub(super) fn new(id: ProjectId) -> Self {
+        Self {
+            id,
+            last_target: Cell::new(None),
+        }
+    }
+
+    pub(super) fn move_to(
+        &self,
+        target: Option<ProjectId>,
+        model: &mut AppModel,
+        cx: &mut Context<AppModel>,
+    ) {
         if model.coverage().modal()
             || model.appearance.sidebar_project_order != ProjectOrder::Manual
         {
@@ -1378,10 +1390,7 @@ fn project_row(
         hidden.map(HiddenTerminals::description),
     );
     let expanded = has_worktrees.then(|| wide && model.worktree_list_open(project));
-    let drag = DraggedProject {
-        id,
-        last_target: Cell::new(None),
-    };
+    let drag = DraggedProject::new(id);
     let state = State {
         current: active,
         open: model.menu_opened_from(&group),

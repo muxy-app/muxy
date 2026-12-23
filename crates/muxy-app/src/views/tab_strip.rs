@@ -190,6 +190,7 @@ fn tab_cells(
                     move_drag::ZoneKind::Tab {
                         project,
                         tab: tab.id,
+                        axis: muxy_app_core::Axis::Horizontal,
                     },
                 )),
         );
@@ -199,6 +200,7 @@ fn tab_cells(
         tabs.iter().map(|tab| tab.id).collect(),
         model.tab_drag.cells.clone(),
         model.tab_drag.slides.clone(),
+        drag::Source::Strip,
     )
 }
 
@@ -469,7 +471,7 @@ fn tab_cell(
             MouseButton::Left,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
-                model.begin_tab_drag(id, event.position, cx);
+                model.begin_tab_drag(id, event.position, drag::Source::Strip, cx);
                 model.select_tab(id, cx);
                 model.focus_active(window, cx);
             }),

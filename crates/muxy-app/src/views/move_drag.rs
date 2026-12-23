@@ -9,7 +9,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use muxy_app_core::{PaneDrop, PaneId, ProjectId, TabId, TabPlace};
+use muxy_app_core::{Axis, PaneDrop, PaneId, ProjectId, TabId, TabPlace};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
@@ -31,7 +31,11 @@ pub(crate) enum Owner {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ZoneKind {
-    Tab { project: ProjectId, tab: TabId },
+    Tab {
+        project: ProjectId,
+        tab: TabId,
+        axis: Axis,
+    },
     Strip(ProjectId),
     Project(ProjectId),
 }
@@ -122,7 +126,7 @@ impl Zones {
             .iter()
             .filter(|zone| {
                 zone.window == window
-                    && matches!(zone.kind, ZoneKind::Tab { project: owner, .. } if owner == project)
+                    && matches!(zone.kind, ZoneKind::Tab { project: owner, axis: Axis::Horizontal, .. } if owner == project)
             })
             .map(|zone| zone.bounds)
             .max_by(|a, b| f32::from(a.right()).total_cmp(&f32::from(b.right())))
@@ -297,11 +301,7 @@ impl AppModel {
             }
             Moving::Tab(tab) if window == self.window.window_id() => self
                 .tab_drag
-                .cells
-                .borrow()
-                .iter()
-                .find(|(id, _)| *id == tab)
-                .map(|(_, bounds)| *bounds)
+                .home(tab)
                 .filter(|bounds| bounds.size.width > px(0.0))?,
             Moving::Tab(_) => return None,
         };
@@ -628,14 +628,20 @@ impl AppModel {
                     .move_drag
                     .zones
                     .strip_end(zone.window, project)
-                    .map_or_else(|| line(zone.bounds, false), |last| line(last, true));
+                    .map_or_else(
+                        || line(zone.bounds, Axis::Horizontal, false),
+                        |last| line(last, Axis::Horizontal, true),
+                    );
                 Some((TabPlace::end(project), line, Mark::Insert))
             }
-            ZoneKind::Tab { project, tab } => {
+            ZoneKind::Tab { project, tab, axis } => {
                 if moving_tab == Some(tab) {
                     return None;
                 }
-                let after = position.x > zone.bounds.center().x;
+                let after = match axis {
+                    Axis::Horizontal => position.x > zone.bounds.center().x,
+                    Axis::Vertical => position.y > zone.bounds.center().y,
+                };
                 let listed: Vec<_> = self
                     .state
                     .project(project)?
@@ -651,7 +657,7 @@ impl AppModel {
                 };
                 Some((
                     TabPlace { project, before },
-                    line(zone.bounds, after),
+                    line(zone.bounds, axis, after),
                     Mark::Insert,
                 ))
             }
@@ -758,8 +764,15 @@ fn pane_drop(
     Some((drop, bounds))
 }
 
-fn line(bounds: Bounds<Pixels>, end: bool) -> Bounds<Pixels> {
+fn line(bounds: Bounds<Pixels>, axis: Axis, end: bool) -> Bounds<Pixels> {
     const WIDTH: f32 = 3.0;
+    if axis == Axis::Vertical {
+        let y = if end { bounds.bottom() } else { bounds.top() };
+        return Bounds::new(
+            point(bounds.left() + px(4.0), y - px(WIDTH / 2.0)),
+            size((bounds.size.width - px(8.0)).max(px(WIDTH)), px(WIDTH)),
+        );
+    }
     let x = if end { bounds.right() } else { bounds.left() };
     Bounds::new(
         point(x - px(WIDTH / 2.0), bounds.top() + px(4.0)),

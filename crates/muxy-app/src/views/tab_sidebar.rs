@@ -1,4 +1,5 @@
-use muxy_app_core::{Project, ProjectId, Tab};
+use muxy_app_core::settings::ProjectOrder;
+use muxy_app_core::{Axis, Project, ProjectId, ProjectStatus, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::controls::{Button, ButtonKind, ControlSize};
 use muxy_ui::icon::Icon;
@@ -12,19 +13,27 @@ use muxy_ui::{
 };
 
 use super::menu::Item;
+use super::move_drag::{self, Owner, ZoneKind};
 use super::sidebar::describe;
 use super::sidebar::filter::{self, ListFocus, ListRow};
 use super::tab_activity::{self, Status};
 use super::tab_icon::{self, Place};
+use super::tab_strip::drag::{Source, measure_tabs};
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_list::{TabGroupRow, TabListRow};
+
+pub(crate) mod drag;
 
 pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let rows = model.tab_list(cx);
     let focus = model.list_focus(window, cx);
     let mut children = Vec::with_capacity(rows.len());
     let numbers = model.projects_in(&rows);
+    model.tab_drag.rows.borrow_mut().clear();
+    model.list_drag.groups.borrow_mut().clear();
+    let sorts = !model.sidebar_filter.active();
+    let mut owner = None;
     let mut tabs = 0;
     let mut previous = None;
     for row in &rows {
@@ -34,6 +43,8 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
                 super::sidebar::server_heading(*server, model, cx),
             ),
             TabListRow::Group(group) => {
+                let root = group.project.parent_id.unwrap_or(group.project.id);
+                owner = Some((group.project.id, root));
                 let number = numbers
                     .iter()
                     .position(|project| project.label == group.project.id);
@@ -43,17 +54,25 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
                 parent,
                 name,
                 index,
-            } => (Kind::Label, creating(parent, name, *index, model)),
+            } => {
+                owner = Some((parent.id, parent.id));
+                (Kind::Label, creating(parent, name, *index, model))
+            }
             TabListRow::Tab(tab) => {
                 tabs += 1;
-                (Kind::Tab, tab_row(tab, tabs - 1, focus, model, cx))
+                let row = tab_row(tab, tabs - 1, focus, model, cx);
+                (Kind::Tab, slot(tab, owner.filter(|_| sorts), row, model))
             }
         };
         children.push(
             Stack::block(&model.style())
                 .fixed()
+                .relative()
                 .margin(Sides::TOP, Length::scaled(space(previous, kind)))
-                .child(element),
+                .child(element)
+                .when_some(owner.filter(|_| kind != Kind::Server), |row, (_, root)| {
+                    row.child(drag::measure_group(root, model))
+                }),
         );
         previous = Some(kind);
     }
@@ -66,12 +85,49 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
         .test_selector(|| "tab-list".into())
         .flexible()
         .min_height(Length::ZERO)
+        .map(|list| drag::sorts_projects(list, cx))
         .padding_on(Sides::HORIZONTAL, Space::S3)
         .padding_on(Sides::TOP, Space::S2)
         .padding_on(Sides::BOTTOM, Space::S3)
         .children(children)
         .children(empty)
         .into_any_element()
+}
+
+fn slot(
+    tab: &Tab,
+    owner: Option<(ProjectId, ProjectId)>,
+    row: AnyElement,
+    model: &AppModel,
+) -> AnyElement {
+    let Some((project, _)) = owner else {
+        return row;
+    };
+    let style = &model.style();
+    let id = tab.id;
+    let slides = model.tab_drag.row_slides.clone();
+    let content = Stack::block(style)
+        .relative()
+        .top(slides.offset(id))
+        .child(row);
+    measure_tabs(
+        Stack::block(style).child(content),
+        vec![id],
+        model.tab_drag.rows.clone(),
+        slides,
+        Source::List,
+    )
+    .child(move_drag::zone(
+        style,
+        &model.move_drag.zones,
+        Owner::Sidebar,
+        ZoneKind::Tab {
+            project,
+            tab: id,
+            axis: Axis::Vertical,
+        },
+    ))
+    .into_any_element()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -252,7 +308,23 @@ fn label(
             AccessibleAction::Click,
             muxy_ui::accessibility::press(cx, move |model, _, cx| model.press_group(id, cx)),
         );
+    let available = project.status() == ProjectStatus::Available;
+    let sortable = available
+        && project.parent_id.is_none()
+        && !filtering
+        && model.appearance.sidebar_project_order == ProjectOrder::Manual;
     interactive(row, key, focus, model, cx)
+        .when(available, |row| {
+            row.child(move_drag::zone(
+                style,
+                &model.move_drag.zones,
+                Owner::Sidebar,
+                ZoneKind::Project(id),
+            ))
+        })
+        .when(sortable, |row| {
+            row.draggable_without_preview(super::sidebar::DraggedProject::new(id))
+        })
         .child(row_actions(key, &name, model, cx))
         .child(label_text(
             group.parent,
@@ -475,7 +547,8 @@ fn tab_row(
         highlighted: focus.highlights(key),
         ..State::default()
     };
-    let hovered = model.hovered_row == Some(key);
+    let lifted = model.tab_drag.lifted();
+    let hovered = lifted.is_none() && model.hovered_row == Some(key);
     let tint = super::tab_strip::tint(tab);
     let colors = RowColors::new(&model.theme, state, hovered, tint);
     let status = tab_activity::tab_status(tab, model);
@@ -493,10 +566,24 @@ fn tab_row(
             Stack::description,
         )
         .test_selector(move || format!("tab-row-{id}"))
-        .on_click(cx.listener(move |model, _, window, cx| {
-            model.select_tab(id, cx);
-            model.focus_active(window, cx);
-        }))
+        .when(lifted == Some(id), |row| row.opacity(0.4))
+        .on_press(
+            runtime::MouseButton::Left,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
+                cx.stop_propagation();
+                model.begin_tab_drag(id, event.position, Source::List, cx);
+                model.select_tab(id, cx);
+                model.focus_active(window, cx);
+            }),
+        )
+        .on_press(
+            runtime::MouseButton::Middle,
+            cx.listener(move |model, _, window, cx| {
+                cx.stop_propagation();
+                model.close_tab(id, cx);
+                model.focus_active(window, cx);
+            }),
+        )
         .on_accessible_action(
             AccessibleAction::Click,
             muxy_ui::accessibility::press(cx, move |model, window, cx| {

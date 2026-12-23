@@ -421,6 +421,7 @@ impl AppModel {
         let position = match pointer {
             Pointer::Moved(at) => {
                 self.move_pane_drag(at, window, cx);
+                self.scroll_list_near(at, window, cx);
                 return true;
             }
             Pointer::Lost => {
