@@ -179,3 +179,35 @@ fn an_extension_sidebar_brings_back_the_projects_layout(cx: &mut TestAppContext)
     redraw(cx);
     assert!(cx.debug_bounds("tab-strip").is_none());
 }
+
+#[muxy_ui::test]
+fn choosing_projects_keeps_the_icon_bar(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(
+        |appearance| {
+            appearance.sidebar_view = SidebarView::Projects;
+            appearance.sidebar_expanded = false;
+        },
+        cx,
+    );
+    show(&view, SidebarView::Projects, cx);
+    assert!(!view.read_with(cx, |model, _| model.appearance.sidebar_expanded));
+}
+
+#[muxy_ui::test]
+fn a_website_icon_that_arrives_late_redraws_the_list(cx: &mut TestAppContext) {
+    cx.update(|cx| cx.set_global(muxy_ui::testing::native::NativeFixtures));
+    let (view, cx) = open_view(|appearance| appearance.sidebar_expanded = true, cx);
+    view.update(cx, AppModel::new_browser_tab);
+    redraw(cx);
+    let drawn = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        view.read_with(cx, |model, cx| model.sidebar_view.read(cx).render_count)
+    };
+    let before = drawn(cx);
+    assert_eq!(drawn(cx), before);
+    view.update(cx, |model, cx| {
+        let pane = model.active_pane().expect("browser");
+        model.show_favicon(&[pane], None, cx);
+    });
+    assert!(drawn(cx) > before);
+}

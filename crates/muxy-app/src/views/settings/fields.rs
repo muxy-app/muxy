@@ -377,7 +377,7 @@ fields! {
                 => Toggle(|s| s.settings.appearance.open_in_app_button, Change::OpenInAppButton);
             "tab-view-top-bar", tr_key!("Show top bar"),
                 tr_key!("Show the project's name and the top bar's buttons above your tabs when the sidebar lists tabs. Projects with tab groups always show it.")
-                => Toggle(|s| s.settings.appearance.tab_view_top_bar, Change::TabViewTopBar), if |s| cfg!(target_os = "macos") && s.settings.appearance.sidebar_view == SidebarView::Tabs;
+                => Toggle(|s| s.settings.appearance.tab_view_top_bar, Change::TabViewTopBar), if |s| cfg!(target_os = "macos") && s.tab_view;
             "top-bar-buttons", tr_key!("Show top bar buttons"),
                 tr_key!("Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.")
                 => Toggle(|s| s.settings.appearance.top_bar_buttons_visible, Change::TopBarButtons);
@@ -388,7 +388,7 @@ fields! {
                 tr_key!("Show project icons or hide the sidebar when it is collapsed.")
                 => segments!(|s| s.settings.appearance.sidebar_collapsed_style, SidebarCollapsedStyle,
                     Icons => ("icons", tr_key!("Icons")),
-                    Hidden => ("hidden", tr_key!("Hidden")); None), if |s| s.settings.appearance.sidebar_view == SidebarView::Projects;
+                    Hidden => ("hidden", tr_key!("Hidden")); None), if |s| !s.tab_view;
             "extension-sidebar", tr_key!("Active sidebar"),
                 tr_key!("Show an enabled extension's sidebar in place of the built-in one.")
                 => DescribedPicker(PickerKind::ExtensionSidebar, appearance::sidebar);

@@ -321,7 +321,7 @@ impl AppModel {
         cx.stop_propagation();
     }
 
-    fn move_pane_drag(
+    pub(in crate::views) fn move_pane_drag(
         &mut self,
         position: Point<Pixels>,
         window: &mut Window,

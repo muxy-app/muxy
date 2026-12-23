@@ -304,11 +304,10 @@ impl AppModel {
         parents
             .into_iter()
             .flat_map(|parent| {
-                let mut children = if self.worktrees_visible(parent.id) {
-                    self.listed_worktrees(parent.id)
-                } else {
-                    Vec::new()
-                };
+                let mut children = self.listed_worktrees(parent.id);
+                if !self.worktrees_visible(parent.id) {
+                    children.retain(|child| child.listed_tabs().next().is_some());
+                }
                 children.sort_by_key(|child| {
                     let age = used(&worktrees, child.id);
                     (age.is_none(), age)

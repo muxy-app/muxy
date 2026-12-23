@@ -249,7 +249,13 @@ impl AppModel {
     pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let widened = self.sidebar_wide() && !self.appearance.sidebar_expanded;
         if self.sidebar_filter.is_open() {
+            let peeking = self.sidebar_peek_open();
             self.close_sidebar_filter(cx);
+            if peeking {
+                self.dismiss_sidebar_peek(cx);
+                self.focus_active(window, cx);
+                return;
+            }
             if widened && !self.appearance.sidebar_auto_hide {
                 self.focus_active(window, cx);
                 return;

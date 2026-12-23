@@ -514,3 +514,18 @@ fn the_projects_view_counts_the_tabs_of_the_open_project(cx: &mut TestAppContext
     view.update(cx, |model, cx| model.cycle_tab(false, cx));
     assert_eq!(active(&view, cx), Some(tabs[1]));
 }
+
+#[muxy_ui::test]
+fn the_filter_finds_untitled_terminals_by_the_name_their_rows_show(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    view.read_with(cx, |model, cx| {
+        let tab = &model.state.project(places.login).expect("project").tabs[0];
+        assert_eq!(model.webview_title(tab, cx), "");
+    });
+    filter(cx);
+    write("terminal login", cx);
+    assert_eq!(
+        listed(&view, cx),
+        [Listed::Label(places.login, 1), Listed::Tab(places.login)]
+    );
+}

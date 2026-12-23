@@ -536,12 +536,7 @@ fn tab_row(
     let id = tab.id;
     let key = ListRow::Tab(id);
     let source = SharedString::from(format!("tab-{id}"));
-    let title = SharedString::from(model.webview_title(tab, cx).to_owned());
-    let spoken = if title.is_empty() {
-        tr!("Terminal")
-    } else {
-        title
-    };
+    let spoken = model.listed_title(tab, cx);
     let state = State {
         current: model.active_tab() == Some(id),
         open: model.menu_opened_from(&source),

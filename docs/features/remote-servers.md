@@ -65,16 +65,17 @@ On Linux hosts that end your processes when you log out, run
 
 ### In the sidebar
 
-The sidebar lists every server under its own heading: **Local Server** first, then the others in the Servers popover's order.
-Each heading shows how its server is doing and has the server's menu. A shown
-server's projects are followed by its **Add Project** row. With only this
-computer shown, there are no headings.
+The sidebar lists every server under its own heading: **Local Server** first,
+then the others in the Servers popover's order. Each heading shows how its
+server is doing and has the server's menu. A shown server's projects are
+followed by its **Add Project** row. With only this computer shown, there are no
+headings.
 
 The view button at the bottom left of the sidebar picks the view, the workspace,
-the servers shown and the project order. Its **Workspaces** section lists **All Projects**, each workspace and
-**Focus Current Project**. Its
-**Servers** section lists only this computer, which stays shown, until there is
-another server. Then it offers:
+the servers shown and the project order. Its **Workspaces** section lists **All
+Projects**, each workspace and **Focus Current Project**. Its **Servers**
+section lists only this computer, which stays shown, until there is another
+server. Then it offers:
 
 - **All Servers**, the default, shows every server.
 - **Online Servers** shows servers that are connected or connecting.

@@ -308,3 +308,15 @@ fn a_hidden_footer_shows_the_field_until_it_closes(cx: &mut TestAppContext) {
     assert!(!field(cx));
     assert!(shown(cx, places.muxy));
 }
+
+#[muxy_ui::test]
+fn toggling_the_sidebar_hides_an_auto_hiding_one_with_its_field(cx: &mut TestAppContext) {
+    let (view, _places, cx) = open(|appearance| appearance.sidebar_auto_hide = true, cx);
+    filter(cx);
+    assert!(view.read_with(cx, |model, _| model.sidebar_peek_open()));
+    cx.dispatch_action(ToggleSidebar);
+    settled(cx);
+    assert!(!field(cx));
+    assert!(!view.read_with(cx, |model, _| model.sidebar_peek_open()));
+    assert!(typed_reaches_the_terminal(&view, cx));
+}

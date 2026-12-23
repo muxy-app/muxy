@@ -34,7 +34,7 @@ impl AppModel {
     ) {
         self.close_sidebar_filter(cx);
         self.appearance.sidebar_view = view;
-        self.appearance.sidebar_expanded = true;
+        self.appearance.sidebar_expanded |= view == SidebarView::Tabs;
         self.save_appearance(cx);
         self.pin_sidebar_peek(cx);
         self.focus_active(window, cx);

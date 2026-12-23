@@ -130,6 +130,8 @@ impl AppModel {
         self.sidebar_filter.scroll.set_offset(offset);
         if self.tab_drag.is_active() {
             move_pointer(self, position, window, cx);
+        } else if self.layout_drag.active() {
+            self.move_pane_drag(position, window, cx);
         }
         cx.notify();
         true

@@ -423,6 +423,7 @@ impl AppModel {
             capabilities: self.capabilities.clone(),
             settings,
             agents_panel: self.agents_panel_enabled(),
+            tab_view: self.tab_view(),
             terminal: self.terminal.clone(),
             server: self.server_preferences.document.clone(),
             server_update: self.server_update_description(),

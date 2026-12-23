@@ -1,7 +1,8 @@
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId, Tab, TabId};
-use muxy_ui::runtime::{App, Context};
+use muxy_ui::runtime::{App, Context, SharedString};
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::hidden_worktrees::HiddenTerminals;
 
 pub(crate) struct TabGroupRow<'a> {
@@ -213,11 +214,18 @@ impl AppModel {
                 .is_none_or(|project| project.groups().is_none())
     }
 
+    pub(crate) fn listed_title(&self, tab: &Tab, cx: &App) -> SharedString {
+        match self.webview_title(tab, cx) {
+            "" => tr!("Terminal"),
+            title => title.to_owned().into(),
+        }
+    }
+
     pub(crate) fn tab_matches(&self, project: &Project, tab: &Tab, cx: &App) -> bool {
         !self.sidebar_filter.active()
             || self.sidebar_filter.matches(&format!(
                 "{} {}",
-                self.webview_title(tab, cx),
+                self.listed_title(tab, cx),
                 self.place_name(project)
             ))
     }

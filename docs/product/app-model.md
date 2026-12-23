@@ -67,15 +67,15 @@ Settings has one page for each part of servers:
   the screen; a copied link stays valid until it is used or expires.
   `muxy mobile` does the same without the desktop app.
 
-**Add Project** (the row below each shown server's projects, or the view button's
-menu at the bottom left of the sidebar in **Focus Current Project**) offers **Folder…** on that server and its
-**Recently Removed** projects. ⌘O does the same on the current project's
-server. ⌘O searches folders, saved projects first, and completes typed paths
-with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog
-instead. Enter adds the folder as a project with a terminal, or opens a terminal
-in the project it already is, even when the path is spelled differently, such
-as through a symlink. Missing folders require an explicit creation
-confirmation.
+**Add Project** (the row below each shown server's projects, or the view
+button's menu at the bottom left of the sidebar in **Focus Current Project**)
+offers **Folder…** on that server and its **Recently Removed** projects. ⌘O does
+the same on the current project's server. ⌘O searches folders, saved projects
+first, and completes typed paths with Tab; **Finder…** (**Browse…** on Linux)
+picks one in the system dialog instead. Enter adds the folder as a project with
+a terminal, or opens a terminal in the project it already is, even when the path
+is spelled differently, such as through a symlink. Missing folders require an
+explicit creation confirmation.
 
 **New Tab in Project…** (⌘⇧N) lists every server's saved projects, each marked
 with its server, and the other computers' servers, then matching folders on the

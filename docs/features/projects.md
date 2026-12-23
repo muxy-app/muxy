@@ -73,10 +73,10 @@ window, except in projects with tab groups.
 ## Workspaces
 
 A workspace is a named filter for the sidebar. Create one from the workspace
-view button's menu at the bottom left of the sidebar, or switch between them with **Switch Workspace** in
-the command palette. Add projects from a project's **Workspaces** menu.
-A project can be in any number of workspaces. Deleting a workspace never
-removes its projects.
+view button's menu at the bottom left of the sidebar, or switch between them
+with **Switch Workspace** in the command palette. Add projects from a project's
+**Workspaces** menu. A project can be in any number of workspaces. Deleting a
+workspace never removes its projects.
 
 ## Worktrees
 

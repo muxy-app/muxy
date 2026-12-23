@@ -189,3 +189,21 @@ fn the_projects_view_has_no_plus(cx: &mut TestAppContext) {
     redraw(cx);
     assert!(cx.debug_bounds("new-tab-in").is_none());
 }
+
+#[muxy_ui::test]
+fn worktrees_with_open_tabs_stay_when_a_projects_worktrees_are_off(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    press("escape", cx);
+    view.update(cx, |model, cx| {
+        model.appearance.worktrees_off.insert(places.muxy);
+        cx.notify();
+    });
+    redraw(cx);
+    click(cx, "new-tab-in");
+    redraw(cx);
+    let nested: Vec<_> = listed(&view, cx)
+        .into_iter()
+        .filter_map(|(project, nested)| nested.then_some(project))
+        .collect();
+    assert_eq!(nested, [places.login]);
+}
