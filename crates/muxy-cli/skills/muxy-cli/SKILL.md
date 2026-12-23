@@ -142,8 +142,13 @@ muxy project add ~/code/app --reuse                 # prints the existing projec
 muxy worktree create MyProject login                # branch "login" from HEAD, default location
 muxy worktree create MyProject fix --branch fix/x --base main --hooks
 muxy worktree list MyProject
+muxy worktree list MyProject --hidden               # only worktrees the user hid
 muxy worktree remove login --yes
 ```
+
+`project list` and `worktree list` leave hidden worktrees out and say how many
+on standard error, so check there before you take a worktree for missing. Hide
+or unhide one (`muxy worktree hide <name>`, `unhide`) only when asked.
 
 `--hooks` runs the setup or teardown commands from `.muxy/worktree.json`; ask
 the user before using it. `worktree remove` refuses uncommitted changes unless

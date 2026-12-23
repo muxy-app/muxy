@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use muxy_protocol::{CatalogPage, ProjectDescriptor, ProjectId, ServerPath};
+use muxy_protocol::{CatalogPage, ProjectDescriptor, ProjectId, ServerPath, SessionInfo};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Entry<'a> {
@@ -9,7 +9,7 @@ pub(crate) struct Entry<'a> {
     pub last: bool,
 }
 
-pub(crate) fn tree(catalog: &CatalogPage) -> Vec<Entry<'_>> {
+pub(crate) fn tree(catalog: &CatalogPage, active: Option<ProjectId>) -> Vec<Entry<'_>> {
     let tops: BTreeSet<ProjectId> = catalog
         .projects
         .iter()
@@ -18,7 +18,8 @@ pub(crate) fn tree(catalog: &CatalogPage) -> Vec<Entry<'_>> {
         .collect();
     let mut roots = Vec::new();
     let mut children: BTreeMap<ProjectId, Vec<&ProjectDescriptor>> = BTreeMap::new();
-    for project in &catalog.projects {
+    let listed = |project: &&ProjectDescriptor| !project.hidden || Some(project.id) == active;
+    for project in catalog.projects.iter().filter(listed) {
         match project.parent_id.filter(|parent| tops.contains(parent)) {
             Some(parent) => children.entry(parent).or_default().push(project),
             None => roots.push(project),
@@ -47,8 +48,25 @@ pub(crate) fn tree(catalog: &CatalogPage) -> Vec<Entry<'_>> {
     entries
 }
 
+pub(crate) fn hidden_terminals(
+    catalog: &CatalogPage,
+    live: &[SessionInfo],
+) -> BTreeMap<ProjectId, usize> {
+    let mut counts = BTreeMap::new();
+    for project in catalog.projects.iter().filter(|project| project.hidden) {
+        let running = live
+            .iter()
+            .filter(|session| session.project == project.id)
+            .count();
+        if let Some(parent) = project.parent_id.filter(|_| running > 0) {
+            *counts.entry(parent).or_default() += running;
+        }
+    }
+    counts
+}
+
 pub(crate) fn cycle(catalog: &CatalogPage, current: ProjectId, forward: bool) -> Option<ProjectId> {
-    let entries = tree(catalog);
+    let entries = tree(catalog, Some(current));
     let count = entries.len();
     let index = entries
         .iter()
@@ -87,6 +105,51 @@ mod tests {
             next: None,
             projects: Vec::new(),
         }
+    }
+
+    fn project(parent: Option<ProjectId>, hidden: bool) -> ProjectDescriptor {
+        ProjectDescriptor {
+            id: ProjectId::new(),
+            home: false,
+            name: "app".into(),
+            directory: ServerPath(b"/code/app".to_vec()),
+            icon: None,
+            logo: None,
+            color: "#808080".into(),
+            kind: None,
+            parent_id: parent,
+            hidden,
+        }
+    }
+
+    #[test]
+    fn a_hidden_worktree_is_skipped_unless_open_but_its_terminals_are_counted() {
+        let root = project(None, false);
+        let hidden = project(Some(root.id), true);
+        let shown = project(Some(root.id), false);
+        let mut catalog = catalog("/home/me");
+        catalog.projects = vec![root.clone(), hidden.clone(), shown.clone()];
+        let listed = |active| {
+            tree(&catalog, Some(active))
+                .iter()
+                .map(|entry| entry.project.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(listed(root.id), [root.id, shown.id]);
+        assert_eq!(listed(hidden.id), [root.id, hidden.id, shown.id]);
+        assert_eq!(cycle(&catalog, root.id, true), Some(shown.id));
+        assert_eq!(cycle(&catalog, hidden.id, true), Some(shown.id));
+
+        let live = [hidden.id, hidden.id, shown.id].map(|project| SessionInfo {
+            id: muxy_protocol::SessionId::new(1).expect("session"),
+            project,
+            directory: ServerPath(b"/code/app".to_vec()),
+        });
+        assert_eq!(
+            hidden_terminals(&catalog, &live),
+            BTreeMap::from([(root.id, 2)])
+        );
+        assert_eq!(hidden_terminals(&catalog, &live[2..]), BTreeMap::new());
     }
 
     #[test]

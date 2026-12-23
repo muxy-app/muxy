@@ -91,6 +91,7 @@ pub(crate) struct Shared {
     pub catalog: Option<CatalogPage>,
     pub sessions: Vec<ProjectSession>,
     pub sessions_dirty: bool,
+    pub hidden_terminals: BTreeMap<muxy_protocol::ProjectId, usize>,
     pub sessions_project: Option<muxy_protocol::ProjectId>,
     pub views: BTreeMap<PaneId, View>,
     pub message: String,
@@ -201,6 +202,7 @@ impl Shared {
         self.sessions.clear();
         self.sessions_project = None;
         self.sessions_dirty = true;
+        self.hidden_terminals.clear();
         self.focus = None;
         self.attaching.clear();
         self.last_channel = 0;

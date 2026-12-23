@@ -307,7 +307,11 @@ pub(crate) const WORKTREE: &str = "Manage Git worktree projects.
 Usage: muxy worktree <command> [--json]
 
 Commands:
-  list <project> [--quiet]        --quiet (-q) prints registered project IDs only
+  list <project> [--hidden] [--quiet]
+                                  --hidden lists only hidden worktrees;
+                                  --quiet (-q) prints registered project IDs only
+  hide <worktree-project>         keep a worktree out of project lists
+  unhide <worktree-project>
   create <project> <name> [--branch NAME] [--base REF | --existing]
          [--directory PATH] [--hooks]
   checkout-pr <project> <number> [--name NAME] [--directory PATH] [--hooks]
@@ -320,6 +324,8 @@ Settings. --hooks runs the setup or teardown commands from .muxy/worktree.json
 and the per-machine worktree.json, printing each one; without it none run.
 Remove deletes the worktree directory and its project, ending its terminals,
 and refuses uncommitted changes unless --force is given.
+Hide keeps the worktree, its files, tabs and running terminals. List leaves
+hidden worktrees out and reports how many on standard error.
 Piped list columns: project-id, branch, directory (tab-separated).
 Terminals show a table. --quiet omits unregistered worktrees.";
 const SETTINGS: &str = "Usage: muxy settings get [--json]

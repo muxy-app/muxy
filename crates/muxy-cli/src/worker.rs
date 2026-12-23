@@ -393,8 +393,15 @@ impl Core {
                 let mut shared = lock(&self.shared);
                 std::mem::take(&mut shared.sessions_dirty) || shared.sessions_project != project
             };
-            if sessions_dirty && let Err(error) = self.list_sessions(client, &catalog) {
-                self.message(&error);
+            if sessions_dirty {
+                for result in [
+                    self.count_hidden_terminals(client, &catalog),
+                    self.list_sessions(client, &catalog),
+                ] {
+                    if let Err(error) = result {
+                        self.message(&error);
+                    }
+                }
             }
             self.refresh_activity(client);
             match requests.recv_timeout(POLL) {
@@ -799,6 +806,16 @@ impl Core {
             }
         }
         Ok(true)
+    }
+
+    fn count_hidden_terminals(&self, client: &Client, catalog: &CatalogPage) -> Result {
+        let live = if catalog.projects.iter().any(|project| project.hidden) {
+            client.list_sessions().map_err(|error| error.to_string())?
+        } else {
+            Vec::new()
+        };
+        lock(&self.shared).hidden_terminals = crate::projects::hidden_terminals(catalog, &live);
+        Ok(())
     }
 
     fn list_sessions(&self, client: &Client, catalog: &CatalogPage) -> Result {
