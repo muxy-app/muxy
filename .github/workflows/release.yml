@@ -181,3 +181,38 @@ jobs:
     with:
       tag: v${{ inputs.version }}
     secrets: inherit
+
+  update-roadmap:
+    needs: release
+    if: ${{ !inputs.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      NEXT: v${{ inputs.next_beta_version }}
+    steps:
+      - name: Create the next release's milestone if it is missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          milestones=$(gh api --paginate "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq '.[].title')
+          grep -Fxq "$NEXT" <<< "$milestones" || gh api "repos/$GITHUB_REPOSITORY/milestones" -f title="$NEXT" --jq .html_url
+      - name: Point the roadmap's next release view at it
+        env:
+          GH_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
+          OWNER: muxy-app
+          PROJECT: "2"
+        run: |
+          view=$(gh api graphql -f owner="$OWNER" -F project="$PROJECT" -f query='
+            query($owner: String!, $project: Int!) {
+              organization(login: $owner) { projectV2(number: $project) { views(first: 100) { nodes { id name } } } }
+            }' --jq '[.data.organization.projectV2.views.nodes[] | select(.name | startswith("Next release"))] | first | .id // empty')
+          if [[ -z "$view" ]]; then
+            echo "Error: the roadmap has no view whose name starts with \"Next release\"" >&2
+            exit 1
+          fi
+          gh api graphql -f view="$view" -f name="Next release: $NEXT" -f filter="milestone:$NEXT" -f query='
+            mutation($view: ID!, $name: String!, $filter: String!) {
+              updateProjectV2View(input: {viewId: $view, name: $name, filter: $filter}) { clientMutationId }
+            }' --silent
