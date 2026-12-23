@@ -116,14 +116,14 @@ is enough.
 
 ## T11.7 Registering a worktree that exists
 
-`alpha` is added by the CLI and never selected, so the app doesn't find the
-worktree first.
+The server may register the worktree by itself first; the results are the same.
 
 1. Run `$E g $VM muxy project add '~/e2e/alpha'`.
 2. Run `$E g $VM git '~/e2e/alpha' worktree add -b reg-branch '~/e2e/reg-wt'`.
 3. Run `$E g $VM muxy worktree register alpha '~/e2e/reg-wt'`. Check: it prints
    a project named `reg-branch`.
-4. Run the same command again. Check: refused (already registered).
+4. Run the same command again. Check: it prints the same project ID, and
+   `$E g $VM muxy worktree list alpha` lists `reg-branch` once.
 5. Run `$E g $VM muxy worktree register alpha '~/e2e/beta'`. Check: refused (not
    a registered Git worktree).
 6. Run `$E g $VM muxy project delete alpha --yes`.
@@ -197,10 +197,10 @@ First free the `topic` branch.
 4. Run `$E g $VM exists '~/.muxy/worktrees/gamma/ui-one/dirty.txt'`. Check: `yes`.
 5. Open the row's menu: `$E click-element $VM ui-renamed --right`. Click
    `$E click-element $VM 'Remove Worktree and Files…'`.
-6. **Shot** `t11-11-dialog` and **Dialog**. Check: "Confirm Git Operation", a message
-   saying it will permanently discard uncommitted changes of `ui-renamed`, the
+6. **Shot** `t11-11-dialog` and **Dialog**. Check: "Remove Worktree “ui-renamed”?", a
+   message saying it will permanently discard its uncommitted changes, the
    `[Project] echo teardown-...` command, an unticked "Run the teardown commands
-   shown above", and "Cancel" and "Confirm".
+   shown above", and "Remove Worktree" and "Cancel".
 7. Click "Cancel": `$E click-element $VM Cancel`. Wait: `sleep 1`.
 8. Run `$E g $VM exists '~/.muxy/worktrees/gamma/ui-one/dirty.txt'`. Check: `yes`.
 
@@ -213,7 +213,8 @@ Continues with `ui-renamed` selected and dirty.
 2. Tick "Run the teardown commands shown above":
    `$E click-element $VM 'Run the teardown commands shown above'`. **Shot**
    `t11-12-ticked`. Check: it is ticked.
-3. Click "Confirm": `$E click-element $VM Confirm`. Wait: `sleep 4`.
+3. Click "Remove Worktree": `$E click-element $VM 'Remove Worktree' --role button`.
+   Wait: `sleep 4`.
 4. **Shot** `t11-12-removed`. Check: the `ui-renamed` row is gone, the PRIMARY `gamma`
    row is selected, its tab shows, and the status bar shows branch `main`.
 5. Run `$E g $VM exists '~/.muxy/worktrees/gamma/ui-one'`. Check: `no`.
@@ -258,8 +259,9 @@ The app checks folders when its window becomes active, so this restarts it.
 5. **Shot** `t11-15-menu`. Check: the only item is "Remove Worktree…". Click it:
    `$E click-element $VM 'Remove Worktree…'`.
 6. **Shot** `t11-15-dialog` and **Dialog**. Check: "Remove Worktree?", a message saying its
-   folder is already gone, and "Cancel" and "Remove".
-7. Click "Remove": `$E click-element $VM Remove`. Wait: `sleep 3`.
+   folder is already gone, and "Remove Worktree" and "Cancel".
+7. Click "Remove Worktree": `$E click-element $VM 'Remove Worktree' --role button`.
+   Wait: `sleep 3`.
 8. **Shot** `t11-15-removed`. Check: the `wt-dir` row is gone and the PRIMARY
    `gamma` row is selected.
 9. Run `$E g $VM muxy session list`. Check: no line's folder ends in `/e2e/custom-wt`.
@@ -303,8 +305,9 @@ The app checks folders when its window becomes active, so this restarts it.
    Click
    `$E click-element $VM 'Remove Project…'`.
 3. **Shot** `t11-17-dialog` and **Dialog**. Check: "Remove Project?", naming `gamma` and
-   saying its folder and files stay on disk, with "Cancel" and "Remove".
-4. Click "Remove": `$E click-element $VM Remove`. Wait: `sleep 3`.
+   saying its folder and files stay on disk, with "Remove Project" and "Cancel".
+4. Click "Remove Project": `$E click-element $VM 'Remove Project' --role button`.
+   Wait: `sleep 3`.
 5. **Shot** `t11-17-gone`. Check: the sidebar lists only `Home`.
 6. Run `$E g $VM muxy project list`. Check: only `Home`.
 7. Run `$E g $VM muxy session list`. Check: nothing is listed for `gamma` or
@@ -320,3 +323,20 @@ The app checks folders when its window becomes active, so this restarts it.
 2. Run `$E g $VM muxy worktree list gamma`. Check: the `pre-made` and `topic`
    lines each start with a project id.
 3. **Shot** `t11-18-sidebar`. Check: the `gamma` row ends with a `>` chevron.
+
+## T11.19 Made and deleted outside Muxy with the app closed
+
+1. Run `$E g $VM quit`.
+2. Run `$E g $VM git '~/e2e/gamma' worktree add -b no-app '~/.muxy/worktrees/outside/no-app'`.
+   Wait: `sleep 5`.
+3. Run `$E g $VM muxy project list`. Check: a `no-app` line.
+4. Run `$E g $VM muxy session create no-app -- 'echo kept-$((40+2)); exit'` and note
+   the session's ID. Wait: `sleep 3`. Run `$E g $VM muxy session list --all`. Check: that
+   session is listed, and not as `Live`.
+5. Run `$E g $VM git '~/e2e/gamma' worktree remove --force '~/.muxy/worktrees/outside/no-app'`.
+   Wait: `sleep 5`.
+6. Run `$E g $VM muxy project list`. Check: the `no-app` line is still there,
+   because its terminal is saved.
+7. Run `$E g $VM muxy session discard <id> --yes`. Wait: `sleep 5`.
+8. Run `$E g $VM muxy project list`. Check: no `no-app` line.
+9. Run `$E g $VM launch`.

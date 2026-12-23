@@ -30,6 +30,8 @@ pub(crate) struct ServerState {
     pub(crate) dismissed: BTreeSet<SessionId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) recent_paths: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) app: Option<OperationId>,
 }
 
 const RECENT_PATHS: usize = 100;
@@ -129,6 +131,33 @@ impl AppState {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
+    }
+
+    pub fn worktrees_with_tabs(&self, server: ServerId) -> Vec<ProjectId> {
+        self.projects
+            .iter()
+            .filter(|project| {
+                project.server_id == server
+                    && project.kind == Some(crate::ProjectKind::Worktree)
+                    && !project.tabs.is_empty()
+            })
+            .map(|project| project.id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    pub fn app_identity(&self, server: ServerId) -> Option<OperationId> {
+        self.servers.get(&server).and_then(|state| state.app)
+    }
+
+    pub fn create_app_identity(&mut self, server: ServerId) -> OperationId {
+        *self
+            .servers
+            .entry(server)
+            .or_default()
+            .app
+            .get_or_insert_with(OperationId::new)
     }
 
     pub fn session_names(&self, server: ServerId) -> BTreeMap<SessionId, String> {

@@ -990,3 +990,21 @@ fn changed_settings_reports_each_stored_value_that_differs() {
         ]
     );
 }
+
+#[muxy_ui::test]
+fn an_extension_can_move_a_tab_into_a_hidden_worktree(cx: &mut TestAppContext) {
+    let (mut state, root, [hidden, ..], _directory) =
+        crate::model::tests::worktrees::pruning_fixture();
+    let moved = state.open_terminal_tab(root).expect("tab");
+    state.select_project(root).expect("project");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.toggle_worktree_visibility(root, cx);
+        assert!(!model.worktrees_visible(root));
+    });
+    let arguments = json!({"tabId": moved.to_string(), "destination": hidden.to_string()});
+    assert_eq!(call(&view, cx, "tabs.move", arguments), Ok(Value::Null));
+    let owner = view.read_with(cx, |model, _| model.tab_project(moved).map(|tab| tab.id));
+    assert_eq!(owner, Some(hidden));
+}

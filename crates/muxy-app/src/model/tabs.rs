@@ -1,7 +1,8 @@
 use std::path::Path;
 
 use muxy_app_core::{
-    AppError, AppState, PaneId, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId, TabSide,
+    AppError, AppState, PaneId, Project, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId,
+    TabSide,
 };
 use muxy_ui::runtime::{self, Context, Pixels, Point, Window};
 
@@ -213,6 +214,12 @@ impl AppModel {
             .or_else(|| tab.layout.leaves().first().copied())
     }
 
+    pub(crate) fn accepts_tabs_from(&self, source: ProjectId, target: &Project) -> bool {
+        target.id != source
+            && target.status() == ProjectStatus::Available
+            && self.state.can_move_into(source, target.id)
+    }
+
     pub(crate) fn move_destinations(
         &self,
         project: ProjectId,
@@ -221,9 +228,7 @@ impl AppModel {
             .into_iter()
             .chain(self.state.projects().iter())
             .filter(|candidate| {
-                candidate.id != project
-                    && candidate.status() == ProjectStatus::Available
-                    && self.state.can_move_into(project, candidate.id)
+                self.accepts_tabs_from(project, candidate) && !self.hidden_worktree(candidate)
             })
             .fold(Vec::new(), |mut found, candidate| {
                 if !found.iter().any(|(id, _)| *id == candidate.id) {

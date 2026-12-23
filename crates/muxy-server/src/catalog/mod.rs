@@ -9,6 +9,8 @@ mod sessions;
 mod storage;
 #[cfg(test)]
 mod tests;
+mod worktrees;
+pub(crate) use worktrees::{WorktreeRoot, WorktreeUse};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -74,6 +76,7 @@ struct State {
     receipts: BTreeMap<OperationId, Receipt>,
     closes: BTreeMap<OperationId, (SessionId, bool)>,
     finished: expiry::Finished,
+    worktree_tabs: BTreeMap<OperationId, worktrees::TabReport>,
 }
 
 #[derive(Debug)]
@@ -128,6 +131,7 @@ impl State {
             receipts: BTreeMap::new(),
             closes: BTreeMap::new(),
             finished: expiry::Finished::default(),
+            worktree_tabs: BTreeMap::new(),
         }
     }
 

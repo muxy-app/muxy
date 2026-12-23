@@ -307,6 +307,7 @@ pub(super) fn sample() -> State {
             closes: finished(&[0x40]),
             git: finished(&[1, 2, 3, 4]),
         },
+        worktree_tabs: BTreeMap::new(),
     }
 }
 

@@ -1,6 +1,7 @@
 use super::git::registered_current_project;
 use super::*;
-use muxy_protocol::{GitWorktree, ProjectMutation, ServerPath};
+use muxy_core::shortcuts::ShortcutId;
+use muxy_protocol::{GitWorktree, ServerPath};
 use muxy_ui::picker::{Picker, PickerItem, PickerRow};
 use std::path::Path;
 
@@ -94,7 +95,8 @@ fn listed_worktrees_skip_the_main_checkout_leftovers_and_the_projects_own_folder
     ));
 }
 
-pub(super) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfile::TempDir) {
+pub(in crate::model) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfile::TempDir)
+{
     let (mut state, root) = registered_current_project();
     let directory = tempfile::tempdir().expect("worktrees");
     let children = [(); 3].map(|()| ProjectId::new());
@@ -130,282 +132,201 @@ pub(super) fn pruning_fixture() -> (AppState, ProjectId, [ProjectId; 3], tempfil
 }
 
 #[muxy_ui::test]
-fn sync_prunes_empty_worktrees_without_allowing_tabs_during_reconciliation(
+fn the_app_leaves_registering_and_pruning_to_the_server(cx: &mut TestAppContext) {
+    let (mut state, root, [missing, ..], _directory) = pruning_fixture();
+    std::fs::remove_dir_all(&state.project(missing).expect("missing").directory).expect("delete");
+    state.select_project(missing).expect("worktree");
+    let (view, cx, mut sent) = connected(state, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.select_project(root, cx);
+        model.git_invalidated(root, cx);
+        for _ in 0..2 {
+            model.toggle_worktree_visibility(root, cx);
+        }
+        model.disconnect(ServerId::local(), cx);
+        model.servers.local.connection = ConnectionState::Ready;
+        connect_local(model, cx);
+    });
+    let sent = sent.take();
+    assert!(sent.iter().any(|work| matches!(work, Work::Git(_))));
+    assert!(!sent.iter().any(|work| matches!(
+        work,
+        Work::ExtensionClient(_)
+            | Work::MutateProject(_)
+            | Work::Git(muxy_protocol::GitRequest {
+                action: muxy_protocol::GitAction::Worktrees | muxy_protocol::GitAction::Worktree(_),
+                ..
+            })
+    )));
+}
+
+fn announce(
+    model: &mut AppModel,
+    features: Vec<muxy_protocol::Feature>,
+    cx: &mut Context<AppModel>,
+) {
+    let info = muxy_protocol::ServerInfo::current();
+    let generation = model.generation(ServerId::local());
+    model.receive(local(generation, Update::ServerInfo(info, features)), cx);
+}
+
+#[muxy_ui::test]
+fn the_app_keeps_the_identity_it_reports_tabs_under(cx: &mut TestAppContext) {
+    let (state, ..) = pruning_fixture();
+    let (view, cx, _sent) = connected(state, cx);
+    cx.run_until_parked();
+    let (path, app) = view.update(cx, |model, cx| {
+        announce(model, vec![muxy_protocol::Feature::WORKTREE_SYNC], cx);
+        (
+            model.path.clone(),
+            model.state.app_identity(ServerId::local()),
+        )
+    });
+    cx.run_until_parked();
+    let saved = store::load(&path).expect("saved");
+    assert!(app.is_some());
+    assert_eq!(saved.app_identity(ServerId::local()), app);
+}
+
+#[muxy_ui::test]
+fn the_server_hears_which_worktrees_have_tabs_whenever_that_changes(cx: &mut TestAppContext) {
+    let (mut state, root, [first, second, _], _directory) = pruning_fixture();
+    state.open_terminal_tab(root).expect("tab");
+    state.open_terminal_tab(first).expect("tab");
+    let (view, cx, mut sent) = connected(state, cx);
+    let mut reports = |model: &mut AppModel, cx: &mut Context<AppModel>| {
+        model.changed(cx);
+        sent.take()
+            .iter()
+            .filter_map(|work| match work {
+                Work::WorktreeTabs { app, worktrees } => Some((*app, worktrees.clone())),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    view.update(cx, |model, cx| {
+        announce(model, Vec::new(), cx);
+        assert_eq!(reports(model, cx), [], "an older server is not asked");
+        announce(model, vec![muxy_protocol::Feature::WORKTREE_SYNC], cx);
+        let [(app, open)] = reports(model, cx).try_into().expect("one report");
+        assert_eq!(open, [first]);
+        assert_eq!(reports(model, cx), [], "nothing changed");
+
+        model.state.open_terminal_tab(second).expect("tab");
+        let mut both = [first, second];
+        both.sort_unstable();
+        assert_eq!(reports(model, cx), [(app, both.to_vec())]);
+        for project in both {
+            let tab = model.state.project(project).expect("worktree").tabs[0].id;
+            model.state.close_tab(project, tab).expect("closed");
+        }
+        assert_eq!(reports(model, cx), [(app, Vec::new())]);
+
+        model.disconnect(ServerId::local(), cx);
+        model.servers.local.connection = ConnectionState::Ready;
+        assert_eq!(reports(model, cx), [(app, Vec::new())]);
+        assert_eq!(model.state.app_identity(ServerId::local()), Some(app));
+    });
+}
+
+#[muxy_ui::test]
+fn a_refused_tab_report_is_sent_again_after_a_pause(cx: &mut TestAppContext) {
+    let (mut state, _, [worktree, ..], _directory) = pruning_fixture();
+    state.open_terminal_tab(worktree).expect("tab");
+    let (view, cx, mut sent) = connected(state, cx);
+    let mut reports = || {
+        sent.take()
+            .iter()
+            .filter(|work| {
+                matches!(work, Work::WorktreeTabs { worktrees, .. } if *worktrees == [worktree])
+            })
+            .count()
+    };
+    view.update(cx, |model, cx| {
+        announce(model, vec![muxy_protocol::Feature::WORKTREE_SYNC], cx);
+        assert_eq!(reports(), 1);
+        let refused = Update::WorktreeTabsRejected(muxy_client::ClientError::Timeout);
+        let generation = model.generation(ServerId::local());
+        model.receive(local(generation, refused), cx);
+        model.changed(cx);
+        assert_eq!(reports(), 0, "not at once");
+    });
+    cx.executor()
+        .advance_clock(crate::model::worktrees::TAB_REPORT_RETRY);
+    cx.run_until_parked();
+    assert_eq!(reports(), 1);
+}
+
+#[muxy_ui::test]
+fn a_new_project_shows_its_worktrees_only_when_it_already_has_some(cx: &mut TestAppContext) {
+    let (state, _) = registered_current_project();
+    let (view, cx, mut sent) = connected(state, cx);
+    view.update(cx, |model, cx| {
+        let failed = || {
+            muxy_client::ClientError::Server(muxy_protocol::ErrorReply {
+                code: muxy_protocol::ErrorCode::BadRequest,
+                message: "not a repository".into(),
+            })
+        };
+        for (found, shown) in [(Ok(true), true), (Ok(false), false), (Err(failed()), false)] {
+            let project = model
+                .add_project(crate::test_support::directory(), cx)
+                .expect("project");
+            assert_eq!(sent.syncs(), 0, "the server has not accepted it yet");
+            while let Some(intent) = model.state.project_intents(ServerId::local()).first() {
+                let operation = intent.operation;
+                model.receive_project_mutation(ServerId::local(), operation, Ok(1), cx);
+            }
+            assert_eq!(sent.syncs(), 1);
+            assert!(!model.worktrees_visible(project));
+            let lost = Err(muxy_client::ClientError::Disconnected);
+            model.new_project_worktrees_checked(project, &lost, cx);
+            model.new_project_worktrees_checked(project, &found, cx);
+            assert_eq!(model.worktrees_visible(project), shown);
+            model.new_project_worktrees_checked(project, &Ok(true), cx);
+            assert_eq!(model.worktrees_visible(project), shown, "checked once");
+        }
+        for _ in 0..2 {
+            model
+                .add_project(crate::test_support::directory(), cx)
+                .expect("project");
+        }
+        let accepted = model.state.project_intents(ServerId::local())[0].operation;
+        model.receive_project_mutation(ServerId::local(), accepted, Ok(1), cx);
+        assert_eq!(sent.syncs(), 1, "only the accepted project is checked");
+    });
+}
+
+#[muxy_ui::test]
+fn worktrees_hidden_with_their_project_are_listed_only_while_they_have_tabs(
     cx: &mut TestAppContext,
 ) {
-    let (mut state, root, [missing, listed, with_tab], _directory) = pruning_fixture();
+    let (mut state, root, [with_tab, empty, _], _directory) = pruning_fixture();
     state.open_terminal_tab(with_tab).expect("tab");
-    state.select_project(root).expect("parent");
-    std::fs::remove_dir_all(&state.project(missing).expect("missing").directory).expect("delete");
-    let mut entry = worktree(
-        &bytes(&state.project(listed).expect("listed").directory),
-        false,
-    );
-    entry.registered = Some(listed);
-    let missing_record = state.project(missing).expect("missing").descriptor();
-    let (view, cx, mut sent) = connected(state, cx);
-    view.update(cx, |model, cx| {
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Ok(vec![entry.clone()]),
-            cx,
-        );
-        let intents = model.state.project_intents(ServerId::local());
-        assert_eq!(intents.len(), 1);
-        assert_eq!(intents[0].mutation, ProjectMutation::PruneWorktree(missing));
-        let operation = intents[0].operation;
-        assert!(model.state.project(missing).is_none());
-        assert_cannot_open_tabs(&mut model.state, missing);
-        let mut page = muxy_protocol::CatalogPage {
-            server: muxy_protocol::ServerIdentity::from_u128(1),
-            home_directory: local_home_directory(),
-            revision: model.state.catalog_revision(ServerId::local()) + 1,
-            projects: model
-                .state
-                .projects()
-                .iter()
-                .map(muxy_app_core::Project::descriptor)
-                .collect(),
-            next: None,
-        };
-        page.projects.push(missing_record);
-        model.receive_catalog(ServerId::local(), Ok(page.clone()), cx);
-        assert!(
-            model.state.project(missing).is_none(),
-            "pending pruning cannot be undone by an older catalog"
-        );
-        model.sync_worktrees(root, cx);
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Ok(vec![entry]),
-            cx,
-        );
-        assert_eq!(
-            model.state.project_intents(ServerId::local()).len(),
-            1,
-            "pruning is not queued twice"
-        );
-        model.receive_project_mutation(ServerId::local(), operation, Ok(page.revision + 1), cx);
-        model.receive_catalog(ServerId::local(), Ok(page.clone()), cx);
-        assert_cannot_open_tabs(&mut model.state, missing);
-        page.revision += 1;
-        page.projects.retain(|project| project.id != missing);
-        model.receive_catalog(ServerId::local(), Ok(page), cx);
-        assert!(model.state.project(missing).is_none());
-        assert!(model.state.project(listed).is_some());
-        assert_eq!(
-            model
-                .state
-                .project(with_tab)
-                .expect("saved worktree")
-                .tabs
-                .len(),
-            1
-        );
-    });
-}
-
-#[muxy_ui::test]
-fn failed_and_obsolete_worktree_lists_never_prune(cx: &mut TestAppContext) {
-    let (state, root, _, _directory) = pruning_fixture();
-    let (view, cx, mut sent) = connected(state, cx);
-    view.update(cx, |model, cx| {
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Err(muxy_client::ClientError::Disconnected),
-            cx,
-        );
-        assert_eq!(model.state.project_intents(ServerId::local()), []);
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        let previous = model.generation(ServerId::local());
-        model.servers.local.generation += 1;
-        model.worktrees_synced(root, previous, Ok(Vec::new()), cx);
-        assert_eq!(model.state.project_intents(ServerId::local()), []);
-    });
-}
-
-#[muxy_ui::test]
-fn worktree_sync_preserves_tabs_opened_while_it_was_running(cx: &mut TestAppContext) {
-    let (state, root, [with_tab, listed, by_path], _directory) = pruning_fixture();
-    let mut entries: Vec<_> = [listed, by_path]
-        .into_iter()
-        .map(|id| {
-            worktree(
-                &bytes(&state.project(id).expect("worktree").directory),
-                false,
+    state.select_project(root).expect("project");
+    let (view, cx, _sent) = connected(state, cx);
+    let listed = |worktree: ProjectId, cx: &mut VisualTestContext| {
+        view.update(cx, |model, cx| {
+            model.dismiss_overlay(cx);
+            model.select_project(root, cx);
+        });
+        cx.simulate_keystrokes(ShortcutId::SwitchProject.definition().keys[0]);
+        cx.simulate_input(&worktree.to_string());
+        cx.simulate_keystrokes("enter");
+        view.read_with(cx, |model, _| {
+            let destinations = model.move_destinations(root);
+            (
+                destinations.iter().any(|(id, _)| *id == worktree),
+                model.state.current_project_id() == Some(worktree),
             )
         })
-        .collect();
-    entries[0].registered = Some(listed);
-    entries[1].locked = true;
-    let (view, cx, mut sent) = connected(state, cx);
-    view.update(cx, |model, cx| {
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        model.state.open_terminal_tab(with_tab).expect("tab");
-        model.state.select_project(root).expect("parent");
-        model.worktrees_synced(root, model.generation(ServerId::local()), Ok(entries), cx);
-        assert_eq!(model.state.project_intents(ServerId::local()), []);
-    });
-}
-
-#[muxy_ui::test]
-fn worktree_sync_never_prunes_projects_added_after_the_listing_started(cx: &mut TestAppContext) {
-    let (state, root, children, _directory) = pruning_fixture();
-    let (view, cx, mut sent) = connected(state, cx);
-    view.update(cx, |model, cx| {
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        let mut projects: Vec<_> = model
-            .state
-            .projects()
-            .iter()
-            .map(muxy_app_core::Project::descriptor)
-            .collect();
-        let mut added = model
-            .state
-            .project(children[0])
-            .expect("child")
-            .descriptor();
-        added.id = ProjectId::new();
-        let new_child = added.id;
-        projects.push(added);
-        model.receive_catalog(
-            ServerId::local(),
-            Ok(muxy_protocol::CatalogPage {
-                server: muxy_protocol::ServerIdentity::from_u128(1),
-                home_directory: local_home_directory(),
-                revision: model.state.catalog_revision(ServerId::local()) + 1,
-                projects,
-                next: None,
-            }),
-            cx,
-        );
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Ok(Vec::new()),
-            cx,
-        );
-        assert_eq!(
-            model.state.project_intents(ServerId::local()).len(),
-            children.len()
-        );
-        assert!(
-            model
-                .state
-                .project_intents(ServerId::local())
-                .iter()
-                .all(|intent| intent.mutation != ProjectMutation::PruneWorktree(new_child))
-        );
-    });
-}
-
-#[test]
-fn pruning_preflight_skips_existing_folders_locked_worktrees_history_and_failed_reads() {
-    let directory = tempfile::tempdir().expect("folders");
-    let [empty, history, failed, existing, locked] = [(); 5].map(|()| ProjectId::new());
-    let missing_path = |id: ProjectId| directory.path().join(id.to_string());
-    let mut entry = worktree(&bytes(&missing_path(locked)), false);
-    entry.locked = true;
-    let entries = vec![entry];
-    let candidates = vec![
-        (empty, missing_path(empty)),
-        (history, missing_path(history)),
-        (failed, missing_path(failed)),
-        (existing, directory.path().to_owned()),
-        (locked, missing_path(locked)),
-    ];
-    let mut queried = Vec::new();
-    let mut pending = Box::pin(crate::model::worktrees::prune_candidates(
-        &entries,
-        candidates,
-        |id| {
-            queried.push(id);
-            std::future::ready(if id == failed {
-                Err(muxy_client::ClientError::Disconnected)
-            } else {
-                Ok(id == history)
-            })
-        },
-        |_, folder| std::future::ready(folder.try_exists().is_ok_and(|exists| !exists)),
-    ));
-    let result = Future::poll(
-        pending.as_mut(),
-        &mut std::task::Context::from_waker(std::task::Waker::noop()),
-    );
-    assert_eq!(result, std::task::Poll::Ready(HashSet::from([empty])));
-    drop(pending);
-    assert_eq!(queried, [empty, history, failed]);
-}
-
-#[muxy_ui::test]
-fn pruning_uses_remaining_queue_capacity_and_resumes_after_reconciliation(cx: &mut TestAppContext) {
-    let (mut state, root, children, _directory) = pruning_fixture();
-    while state.project_intent_capacity(ServerId::local()) > 1 {
-        state.rename_project(root, "Pending edit").expect("edit");
-    }
-    let (view, cx, mut sent) = connected(state, cx);
-    view.update(cx, |model, cx| {
-        model.sync_worktrees(root, cx);
-        assert_eq!(sent.syncs(), 1);
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Ok(Vec::new()),
-            cx,
-        );
-        assert!(model.error.is_none());
-        assert_eq!(model.state.project_intent_capacity(ServerId::local()), 0);
-        assert_eq!(
-            children
-                .iter()
-                .filter(|id| model.state.project(**id).is_some())
-                .count(),
-            2
-        );
-        sent.take();
-        acknowledge_catalog(model, cx);
-        assert_eq!(
-            sent.syncs(),
-            1,
-            "remaining candidates sync after the batch settles"
-        );
-        model.worktrees_synced(
-            root,
-            model.generation(ServerId::local()),
-            Ok(Vec::new()),
-            cx,
-        );
-        assert_eq!(model.state.project_intents(ServerId::local()).len(), 2);
-        assert!(children.iter().all(|id| model.state.project(*id).is_none()));
-    });
-}
-
-fn assert_cannot_open_tabs(state: &mut AppState, project: ProjectId) {
-    assert!(state.open_terminal_tab(project).is_err());
-    assert!(
-        state
-            .open_webview(
-                project,
-                muxy_app_core::webview::WebviewDescriptor {
-                    owner: "test".into(),
-                    kind: "test".into(),
-                    data: serde_json::Value::Null,
-                },
-                "test",
-                false
-            )
-            .is_err()
-    );
+    };
+    assert_eq!(listed(with_tab, cx), (true, true));
+    assert_eq!(listed(empty, cx), (true, true));
+    view.update(cx, |model, cx| model.toggle_worktree_visibility(root, cx));
+    assert_eq!(listed(with_tab, cx), (true, true));
+    assert_eq!(listed(empty, cx), (false, false));
 }
 
 #[test]

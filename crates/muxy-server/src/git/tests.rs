@@ -114,6 +114,18 @@ fn the_first_home_worktree_reserves_its_downgrade_placeholder_before_git_runs() 
     };
     assert!(target.join(".git").is_file());
     assert_eq!(repo.registry.catalog.project(project.id).unwrap(), project);
+    let again = repo.registry.git(&GitRequest {
+        project: repo.registry.read_catalog(None, None).unwrap().home,
+        action: GitAction::Worktree(muxy_protocol::WorktreeIntent {
+            operation: OperationId::new(),
+            action: muxy_protocol::WorktreeAction::Register {
+                project: ProjectId::new(),
+                directory: server_path(&target).unwrap(),
+            },
+            options: None,
+        }),
+    });
+    assert_eq!(again.unwrap(), GitReply::Project(project));
 }
 
 #[test]

@@ -70,12 +70,25 @@ folder. You can create one from a branch or add a worktree that already exists.
 It takes the branch name and its parent's color, and has its own tabs.
 Worktrees can't have children of their own.
 
-Worktrees made outside Muxy show up automatically. A new project shows
-worktrees only if its repository already has some; turn them on or off from
-the project menu.
+The server keeps this list in step with Git, so worktrees made or removed
+outside Muxy appear or disappear everywhere within a few seconds, even with no
+app running:
 
-After a worktree is deleted outside Muxy, its entry is removed automatically
-if it has no tabs in this app and no terminal history.
+- Bare entries and ones whose folder is gone are not added.
+- A removed worktree keeps its entry while it has terminals, saved terminal
+  history, or tabs in any desktop app. An app that is closed still counts, for
+  up to 30 days. Older desktop apps don't tell the server about their tabs:
+  while one is connected, every removed worktree stays, and once it closes, its
+  tabs no longer count.
+- A locked worktree keeps its entry until it is unlocked.
+- If the folder that holds a worktree is gone too, the entry stays as missing
+  until Git forgets the worktree (`git worktree prune`), because the disk may
+  only be disconnected.
+- Removing an entry never deletes files.
+
+In the desktop app, a new project shows worktrees only if its repository
+already has some; turn them on or off from the project menu. That only affects
+the desktop app: the CLI and phones always list them.
 
 ```mermaid
 flowchart LR

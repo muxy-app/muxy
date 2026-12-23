@@ -218,26 +218,30 @@ impl Registry {
         &self,
         intent: &muxy_protocol::ProjectIntent,
     ) -> Result<u64, ServerError> {
-        let _operation = loop {
+        let (_operation, replaced) = loop {
             let revision = self.catalog.revision();
-            let validate = if let muxy_protocol::ProjectMutation::Create(project) = &intent.mutation
+            let validated = if let muxy_protocol::ProjectMutation::Create(project) =
+                &intent.mutation
                 && project.kind == Some(muxy_protocol::ProjectKind::Worktree)
                 && !self.catalog.has_project_receipt(intent.operation)
             {
-                self.validate_worktree_registration(project)?;
-                true
+                Some(self.validate_worktree_registration(project)?)
             } else {
-                false
+                None
             };
             let operation = self.session_operation();
-            if !validate || self.catalog.revision() == revision {
-                break operation;
+            if validated.is_none() || self.catalog.revision() == revision {
+                break (operation, validated.flatten());
             }
         };
         if !self.catalog.has_project_receipt(intent.operation) {
             self.git.operations.check_mutation(&intent.mutation)?;
         }
-        if !self.catalog.begin_mutation(intent)? {
+        let worktrees = crate::catalog::WorktreeUse {
+            open: self.reported_worktree_tabs(),
+            replaced,
+        };
+        if !self.catalog.begin_mutation_among(intent, &worktrees)? {
             self.resume_cleanup()?;
         }
         Ok(self.catalog.revision())
@@ -347,7 +351,9 @@ impl Registry {
         } else {
             self.remote.release_pairing(connection.client().id);
         }
-        self.forget_unused_owners(&mut self.session_operation());
+        let mut owners = self.session_operation();
+        self.forget_unused_owners(&mut owners);
+        self.keep_worktree_tabs(connection);
     }
 
     fn forget_unused_owners(&self, owners: &mut Owners) {
@@ -370,7 +376,11 @@ impl Registry {
         }
     }
 
-    fn live_connections(&self) -> Vec<Arc<Connection>> {
+    pub(crate) fn is_stopping(&self) -> bool {
+        lock(&self.sessions).stopping
+    }
+
+    pub(crate) fn live_connections(&self) -> Vec<Arc<Connection>> {
         self.notifier
             .connections()
             .into_iter()

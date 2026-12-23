@@ -315,6 +315,17 @@ impl Client {
         }
     }
 
+    pub fn report_worktree_tabs(
+        &self,
+        app: muxy_protocol::OperationId,
+        worktrees: Vec<muxy_protocol::ProjectId>,
+    ) -> Result<(), ClientError> {
+        match self.request(RequestBody::ReportWorktreeTabs { app, worktrees })? {
+            ReplyBody::WorktreeTabsReported => Ok(()),
+            other => Err(ClientError::UnexpectedReply(Box::new(other))),
+        }
+    }
+
     pub fn move_session(
         &self,
         session: SessionId,

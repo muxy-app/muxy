@@ -33,6 +33,7 @@ pub(super) fn now_millis() -> u64 {
 
 impl State {
     pub(super) fn expire_records(&mut self, now: u64) {
+        self.expire_worktree_tabs(now);
         let creations: Vec<_> = self
             .creations
             .iter()

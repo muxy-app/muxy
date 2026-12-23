@@ -69,10 +69,7 @@ impl AppModel {
         else {
             return;
         };
-        let created = match &pending.mutation {
-            ProjectMutation::Create(record) => Some(record.id),
-            _ => None,
-        };
+        let created = matches!(pending.mutation, ProjectMutation::Create(_));
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -109,8 +106,8 @@ impl AppModel {
         }
         if accepted {
             self.sync_git(cx);
-            if let Some(project) = created {
-                self.sync_worktrees(project, cx);
+            if created {
+                self.check_new_project_worktrees(server, cx);
             }
         }
         if self.state.project_intents(server).is_empty() {
@@ -228,7 +225,7 @@ impl AppModel {
             if server.is_local() {
                 self.resume_update_attaches(cx);
             }
-            self.sync_all_worktrees(cx);
+            self.check_new_project_worktrees(server, cx);
         }
         if server.is_local()
             && self.servers.local.catalog.restore.is_none()
@@ -259,7 +256,6 @@ impl AppModel {
             self.select_project(project, cx);
         }
         self.sync_visible(cx);
-        self.resume_worktree_pruning(server, cx);
         if self
             .servers
             .get(server)

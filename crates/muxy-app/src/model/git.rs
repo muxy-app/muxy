@@ -6,7 +6,7 @@ use muxy_protocol::{
     GitRequest, GitSummary, ProjectId, WorktreeAction, WorktreeIntent,
 };
 use muxy_ui::runtime::Context;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 #[derive(Default)]
 pub(crate) struct Repository {
@@ -118,7 +118,7 @@ pub(crate) struct GitState {
     current: Option<ProjectId>,
     pub(crate) select_after_catalog: Option<(muxy_app_core::ServerId, ProjectId, u64)>,
     pub(crate) interaction: u64,
-    pub(super) worktrees: super::worktrees::WorktreeSync,
+    pub(crate) unchecked_worktrees: HashSet<ProjectId>,
     pub(super) creations: Vec<super::worktrees::Creation>,
 }
 impl GitState {
@@ -152,7 +152,6 @@ impl AppModel {
             actions.push(picker.kind.action());
         }
         self.queue_git_refresh(project, actions, cx);
-        self.resync_worktrees(project, cx);
     }
 
     pub(crate) fn git_request(
@@ -271,7 +270,6 @@ impl AppModel {
                 ],
                 cx,
             );
-            self.sync_worktrees(current, cx);
         }
     }
     pub(crate) fn refresh_git(&mut self, cx: &mut Context<Self>) {

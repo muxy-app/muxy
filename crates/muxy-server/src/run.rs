@@ -245,6 +245,7 @@ pub(crate) fn run(args: &Args) -> io::Result<()> {
     let registry = bootstrap_registry(args, settings, sender, &directory, legacy, &remote)?;
     remote.attach(&registry);
     registry.start_push();
+    registry.start_worktree_sync();
     let retention = retention::Retention::start(Arc::clone(&registry))?;
     registry.resume_remote_access();
     let stopping = Arc::new(std::sync::atomic::AtomicBool::new(false));

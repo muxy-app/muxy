@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
@@ -6,8 +6,8 @@ use muxy_core::sync::Unpoison;
 use muxy_protocol::shared_memory::Region;
 use muxy_protocol::{
     AttachSnapshot, ChannelId, ClientKind, DeviceId, DeviceKind, ErrorCode, ExitReason,
-    ForegroundProcess, Message, MetadataEvent, OperationId, ReplyBody, RequestId, ScreenFrame,
-    SessionClient, SessionId, SharedPixels, Size, TerminalColors, Topic,
+    ForegroundProcess, Message, MetadataEvent, OperationId, ProjectId, ReplyBody, RequestId,
+    ScreenFrame, SessionClient, SessionId, SharedPixels, Size, TerminalColors, Topic,
 };
 
 use crate::notifier::Notifier;
@@ -108,7 +108,7 @@ impl Connection {
         self.lock().state.client
     }
 
-    pub(super) fn identify(&self, kind: ClientKind) -> SessionClient {
+    pub(crate) fn identify(&self, kind: ClientKind) -> SessionClient {
         let mut inner = self.lock();
         if inner.state.client.kind != kind {
             inner.state.client.kind = kind;
@@ -116,6 +116,14 @@ impl Connection {
             inner.positions_changed = true;
         }
         inner.state.client
+    }
+
+    pub(crate) fn report_worktree_tabs(&self, app: OperationId, worktrees: BTreeSet<ProjectId>) {
+        self.lock().state.worktree_tabs = Some((app, worktrees));
+    }
+
+    pub(crate) fn worktree_tabs(&self) -> Option<(OperationId, BTreeSet<ProjectId>)> {
+        self.lock().state.worktree_tabs.clone()
     }
 
     pub(crate) fn owner(&self) -> Option<OperationId> {
