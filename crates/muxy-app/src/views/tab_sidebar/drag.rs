@@ -21,6 +21,7 @@ type GroupBounds = Rc<RefCell<Vec<(ProjectId, Bounds<Pixels>)>>>;
 #[derive(Default)]
 pub(crate) struct ListDrag {
     pub(super) groups: GroupBounds,
+    label: Option<DraggedProject>,
     scrolling: Option<Task<()>>,
 }
 
@@ -45,11 +46,13 @@ pub(super) fn sorts_projects(list: Scroll, cx: &Context<AppModel>) -> Scroll {
             let at = event.event.position;
             if let Some(drag) = event.dragged_item().downcast_ref::<DraggedProject>() {
                 model.sort_project(drag, at, cx);
+                model.list_drag.label = Some(drag.clone());
             }
             model.scroll_list_near(at, window, cx);
         }),
     )
     .on_drop(cx.listener(|model, drag: &DraggedProject, window, cx| {
+        model.list_drag.label = None;
         model.sort_project(drag, window.mouse_position(), cx);
     }))
 }
@@ -120,19 +123,21 @@ impl AppModel {
 
     fn scroll_list_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let position = window.mouse_position();
-        let step = self
-            .list_scroll_step(position)
-            .filter(|_| self.list_dragging(cx));
-        let Some(offset) = step else {
-            self.list_drag.scrolling = None;
-            return false;
-        };
-        self.sidebar_filter.scroll.set_offset(offset);
+        let dragging = self.list_dragging(cx);
         if self.tab_drag.is_active() {
             move_pointer(self, position, window, cx);
         } else if self.layout_drag.active() {
             self.move_pane_drag(position, window, cx);
+        } else if dragging && let Some(label) = self.list_drag.label.clone() {
+            self.sort_project(&label, position, cx);
         }
+        let step = self.list_scroll_step(position).filter(|_| dragging);
+        let Some(offset) = step else {
+            self.list_drag.label = None;
+            self.list_drag.scrolling = None;
+            return false;
+        };
+        self.sidebar_filter.scroll.set_offset(offset);
         cx.notify();
         true
     }

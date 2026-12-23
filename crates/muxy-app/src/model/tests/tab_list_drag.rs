@@ -316,6 +316,92 @@ fn the_list_scrolls_while_a_tab_is_held_at_its_edge(cx: &mut TestAppContext) {
     assert_eq!(offset(cx), stopped);
 }
 
+fn hold_at_the_lower_edge(from: Point<Pixels>, cx: &mut VisualTestContext) -> Point<Pixels> {
+    let list = cx.debug_bounds("tab-list").expect("list");
+    let to = point(list.center().x, list.bottom() - px(16.0));
+    drag(cx, from, to);
+    to
+}
+
+fn scroll_to_the_end(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
+    for _ in 0..300 {
+        cx.executor().advance_clock(Duration::from_millis(16));
+        redraw(cx);
+    }
+    view.read_with(cx, |model, _| {
+        let scroll = &model.sidebar_filter.scroll;
+        assert!(scroll.max_offset().y > px(0.0));
+        assert_eq!(scroll.offset().y, -scroll.max_offset().y);
+    });
+}
+
+fn fill_the_list(view: &Entity<AppModel>, places: &Places, cx: &mut VisualTestContext) {
+    view.update(cx, |model, cx| {
+        for _ in 0..30 {
+            model.state.open_terminal_tab(places.vito).expect("tab");
+        }
+        model.select_project(places.muxy, cx);
+        model.sidebar_filter.scroll.set_offset(Point::default());
+    });
+    redraw(cx);
+}
+
+#[muxy_ui::test]
+fn a_held_label_is_sorted_among_the_projects_that_scroll_past(cx: &mut TestAppContext) {
+    let (view, places, _tabs, cx) = open(false, cx);
+    let last = view.update(cx, |model, _| {
+        let last = model
+            .state
+            .add_project(ServerId::local(), crate::test_support::project_directory())
+            .expect("project");
+        model.state.open_terminal_tab(last).expect("tab");
+        last
+    });
+    fill_the_list(&view, &places, cx);
+    let from = label(places.muxy, cx).center();
+    let to = hold_at_the_lower_edge(from, cx);
+    let order = |cx: &mut VisualTestContext| {
+        let mut order = roots(&view, cx);
+        order.retain(|project| [places.muxy, places.vito, last].contains(project));
+        order
+    };
+    assert_eq!(order(cx), [places.vito, places.muxy, last]);
+    scroll_to_the_end(&view, cx);
+    assert_eq!(order(cx), [places.vito, last, places.muxy]);
+    release(cx, to);
+}
+
+#[muxy_ui::test]
+fn a_held_pane_aims_at_the_row_that_scrolled_under_it(cx: &mut TestAppContext) {
+    use crate::views::move_drag::Target;
+
+    let (view, places, _tabs, cx) = open(false, cx);
+    fill_the_list(&view, &places, cx);
+    let pane = view.update(cx, |model, cx| {
+        model.appearance.pane_headers = true;
+        model.split_pane(Direction::Right, cx);
+        model.active_pane().expect("pane")
+    });
+    redraw(cx);
+    let from = cx
+        .debug_bounds(format!("pane-handle-{pane}").leak())
+        .expect("handle")
+        .center();
+    let to = hold_at_the_lower_edge(from, cx);
+    let aim = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| match model.move_drag.target() {
+            Some(Target::Place(place)) => place,
+            other => panic!("no place in the list: {other:?}"),
+        })
+    };
+    let before = aim(cx);
+    scroll_to_the_end(&view, cx);
+    let after = aim(cx);
+    assert_ne!(after, before);
+    release(cx, to);
+    assert_eq!(tabs_of(&view, places.vito, cx).len(), 32);
+}
+
 #[muxy_ui::test]
 fn a_middle_click_closes_a_tab(cx: &mut TestAppContext) {
     let (view, places, tabs, cx) = open(false, cx);

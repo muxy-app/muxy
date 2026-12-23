@@ -1171,16 +1171,17 @@ fn sort_items(model: &AppModel) -> Vec<Item> {
         .collect()
 }
 
+#[derive(Clone)]
 pub(super) struct DraggedProject {
     pub(super) id: ProjectId,
-    last_target: Cell<Option<ProjectId>>,
+    last_target: Rc<Cell<Option<ProjectId>>>,
 }
 
 impl DraggedProject {
     pub(super) fn new(id: ProjectId) -> Self {
         Self {
             id,
-            last_target: Cell::new(None),
+            last_target: Rc::default(),
         }
     }
 
