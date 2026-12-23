@@ -495,25 +495,20 @@ impl AppModel {
         self.sync_window_accessibility(window, cx);
         let floats = super::floating_tab::cards(self, window, cx);
         self.sync_float_focus(window, cx);
-        let (actions, actions_width) = titlebar::actions(self, window, cx);
+        let actions = (!self.main_top_bar_hidden()).then(|| titlebar::actions(self, window, cx));
         #[cfg(not(target_os = "macos"))]
-        self.fit_sidebar_to_window(window, actions_width, cx);
+        if let Some((_, width)) = &actions {
+            self.fit_sidebar_to_window(window, *width, cx);
+        }
 
         let sidebar_width = self.sidebar_width();
-        let header = if self.main_top_bar_hidden() {
-            None
-        } else if self.tabs_in_top_row() {
-            let actions = (actions, actions_width);
-            Some(tab_strip::tab_strip(
-                self,
-                sidebar_width,
-                window,
-                actions,
-                cx,
-            ))
-        } else {
-            Some(group_titlebar(self, sidebar_width, actions))
-        };
+        let header = actions.map(|actions| {
+            if self.tabs_in_top_row() {
+                tab_strip::tab_strip(self, sidebar_width, window, actions, cx)
+            } else {
+                group_titlebar(self, sidebar_width, actions.0)
+            }
+        });
         let content = super::splits::render(self, window, cx).unwrap_or_else(|| empty(self, cx));
         let content = self.webview_panel_content(content, window, cx);
         let content = super::agents_panel::right_panel_content(content, self, window, cx);

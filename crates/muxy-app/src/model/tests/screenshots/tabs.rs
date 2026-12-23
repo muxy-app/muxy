@@ -578,6 +578,12 @@ fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context
                     model.state.set_ratio(tab, &[], 0.12).expect("ratio");
                 }
                 "top-zoom" => model.toggle_zoom_pane(cx),
+                "top-close" => {
+                    model.state.set_ratio(tab, &[], 0.82).expect("ratio");
+                    let last = model.tab(tab).expect("tab").panes[1].id;
+                    model.focus_pane(last, cx);
+                }
+                "top-buttons-off" => model.appearance.top_bar_buttons_visible = false,
                 "top-pages" => {
                     let tabs = model.navigation_tabs(cx);
                     model.select_tab(tabs[1], cx);
@@ -608,6 +614,7 @@ fn prepare(model: &mut AppModel, name: &str, fixture: &Fixture, cx: &mut Context
 
 #[test]
 #[ignore = "Renders with Core Text and Metal on macOS"]
+#[allow(clippy::too_many_lines, reason = "One table of scenes")]
 fn render_tabs() {
     let folder = PathBuf::from(std::env::var_os("MUXY_SHOTS").expect("set MUXY_SHOTS"));
     std::fs::create_dir_all(&folder).expect("screenshot directory");
@@ -675,12 +682,31 @@ fn render_tabs() {
             ("top-zoom", SPLIT),
             ("top-pages", PAGES),
             ("top-empty", CASE),
+            ("top-menu", CASE),
+            ("top-buttons-off", CASE),
+            ("top-news", CASE),
+            ("top-close", SPLIT),
         ] {
             if wanted(name) {
                 with_screens(&folder, scheme, rows, |screens, fixture| {
                     screens.update(|model, _, cx| prepare(model, name, fixture, cx));
                     if name == "list-plus" {
                         screens.update(AppModel::toggle_new_tab_list);
+                    }
+                    if ["top-menu", "top-buttons-off", "top-news"].contains(&name) {
+                        use crate::model::tests::top_bar_menu::{add_extensions, set_icon};
+                        screens.draw();
+                        screens.update(|model, _, cx| {
+                            add_extensions(model);
+                            if name == "top-news" {
+                                set_icon(model, Some("xmark.shield"));
+                            }
+                            cx.notify();
+                        });
+                        screens.draw();
+                        if name != "top-news" {
+                            screens.update(AppModel::open_top_bar_menu);
+                        }
                     }
                     screens.capture(name);
                 });

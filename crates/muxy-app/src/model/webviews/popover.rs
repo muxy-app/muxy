@@ -1,4 +1,3 @@
-use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{self, Context, Window};
 use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
@@ -16,7 +15,6 @@ pub(crate) struct Popover {
     pub owner: String,
     pub id: String,
     pub anchor_key: String,
-    pub anchor: PopoverAnchor,
     pub placement: Placement,
     pub width: f64,
     pub height: f64,
@@ -91,7 +89,6 @@ impl AppModel {
             owner: owner.into(),
             id: popover.into(),
             anchor_key: anchor_key.into(),
-            anchor: self.extensions.items.anchor(anchor_key),
             placement,
             width: declared.width,
             height: declared.height,

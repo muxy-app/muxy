@@ -173,6 +173,7 @@ pub(crate) struct AppModel {
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
     pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
@@ -794,6 +795,7 @@ impl AppModel {
             extensions_anchor: Rc::default(),
             host_filter_anchor: Rc::default(),
             new_tab_anchor: Rc::default(),
+            top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
             sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
@@ -3769,6 +3771,8 @@ pub(crate) mod tests {
     mod tab_sidebar;
     mod tab_windows;
     mod tips;
+    #[cfg(target_os = "macos")]
+    mod top_bar_menu;
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     mod updates;
     mod window_title;

@@ -281,7 +281,8 @@ impl Screens<'_> {
             .window
             .update(&mut self.cx, |model, _, _| {
                 let popover = model.webviews.popover.as_ref().expect("popover");
-                assert!(popover.anchor.get().is_some_and(|area| !area.is_empty()));
+                let anchor = model.popover_anchor(&popover.anchor_key, popover.placement);
+                assert!(anchor.get().is_some_and(|area| !area.is_empty()));
                 popover.surface.view.clone()
             })
             .expect("window");

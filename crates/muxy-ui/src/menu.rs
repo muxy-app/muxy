@@ -58,6 +58,7 @@ pub enum Checkmark {
 pub enum MenuIcon {
     Image(std::sync::Arc<gpui::RenderImage>),
     Glyph(crate::icon::Icon),
+    Drawn(std::sync::Arc<dyn Fn(Pixels, Hsla) -> gpui::AnyElement + Send + Sync>),
 }
 
 impl std::fmt::Debug for MenuIcon {
@@ -65,6 +66,7 @@ impl std::fmt::Debug for MenuIcon {
         match self {
             Self::Image(_) => f.write_str("Image"),
             Self::Glyph(icon) => f.debug_tuple("Glyph").field(icon).finish(),
+            Self::Drawn(_) => f.write_str("Drawn"),
         }
     }
 }

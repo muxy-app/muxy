@@ -72,6 +72,8 @@ pub(super) fn header(
     let actions = actions(pane, tab, model);
     let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
+    let narrows = matches!(edges.carries, Some(Carrier::Main));
+    let glyph_end = if narrows { m.scaled(19.0) } else { px(0.0) };
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
@@ -93,7 +95,7 @@ pub(super) fn header(
         )
         .padding_on(
             Sides::RIGHT,
-            Space::px(f32::from(if active {
+            Space::px(f32::from(if active && !narrows {
                 shown
             } else {
                 m.spacing4() + edges.trailing
@@ -120,13 +122,21 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(handle(pane, tab, bell, surface, model, cx))
+        .child(handle(pane, tab, bell, narrows, surface, model, cx))
+        .when(active && narrows, |header| {
+            header.child(
+                Stack::block(&model.style())
+                    .width(shown - m.spacing4() - edges.trailing - m.spacing3())
+                    .min_width(Length::ZERO)
+                    .shrink(1.0),
+            )
+        })
         .child(
             Stack::new(&model.style())
                 .test_selector(move || format!("pane-header-actions-{id}"))
                 .absolute()
                 .top(((m.title_bar_height() - m.control_small()) / 2.0).max(px(0.0)))
-                .left(m.spacing6() + edges.leading)
+                .left(m.spacing6() + edges.leading + glyph_end)
                 .right(m.spacing4() + edges.trailing)
                 .height(m.control_small())
                 .clip(true)
@@ -205,6 +215,7 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
+    narrows: bool,
     surface: PaneHeader,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -221,9 +232,13 @@ fn handle(
         .handle(&model.style(), group.clone(), movable)
         .test_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
-        .shrink(1.)
+        .shrink(if narrows { 1000. } else { 1. })
         .gap(Space::S3)
-        .min_width(Length::ZERO)
+        .min_width(if narrows {
+            Length::from(size + m.spacing3() * 2.0)
+        } else {
+            Length::ZERO
+        })
         .clip(true)
         .margin(Sides::LEFT, -m.spacing3())
         .when(movable, |handle| {

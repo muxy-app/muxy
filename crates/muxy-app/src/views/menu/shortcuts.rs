@@ -7,6 +7,7 @@ use muxy_ui::runtime::{self, App};
 
 use super::Command;
 use crate::model::AppModel;
+use crate::model::extensions::RunCommand;
 use crate::views::project_editor::Field;
 use crate::views::tab_menu::Action as TabAction;
 
@@ -32,6 +33,10 @@ fn tab_shortcut(action: TabAction) -> Option<ShortcutId> {
 
 impl Command {
     pub(crate) fn shortcut(self, model: &AppModel, cx: &App) -> Option<String> {
+        if let Self::ExtensionItem(index) = self {
+            let item = model.offered_extension_item(index)?;
+            return RunCommand::key(&item.owner, &item.command, cx).map(Into::into);
+        }
         let current_id = model.state.current_project_id();
         let current_server = model.status_server();
         let action = match self {
@@ -88,6 +93,9 @@ impl Command {
             }
             Self::NewWorkspace(None) => Some(ShortcutId::NewWorkspace),
             Self::CreateExtension => Some(ShortcutId::CreateExtension),
+            Self::NewBrowserTab => Some(ShortcutId::NewBrowserTab),
+            Self::ToggleAgentSessions => Some(ShortcutId::ToggleAgentSessions),
+            Self::OpenSettings => Some(ShortcutId::OpenSettings),
             Self::ManageExtensions => Some(ShortcutId::ManageExtensions),
             _ => None,
         };

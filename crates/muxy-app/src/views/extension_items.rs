@@ -2,7 +2,7 @@ use muxy_app_core::extensions::{Icon, Side};
 use muxy_ui::bars::{BarState, StatusItem, bar_button};
 use muxy_ui::components::{SymbolGlyph, TemplateGlyph};
 use muxy_ui::runtime::{self, AnyElement, Color, Context, FluentBuilder, IntoElement, Pixels};
-use muxy_ui::{Align, Length, Measure, Sides, Space, Stack};
+use muxy_ui::{Length, Measure, Sides, Space};
 use std::path::Path;
 
 use crate::model::{
@@ -28,29 +28,40 @@ impl AppModel {
         size: Pixels,
         color: Color,
     ) -> AnyElement {
-        match icon {
-            Icon::Symbol(symbol) => SymbolGlyph::new(symbol.clone(), size, color)
-                .or(FALLBACK)
-                .into_any_element(),
+        self.extension_glyph(root, icon)(size, color)
+    }
+
+    pub(crate) fn extension_glyph(
+        &self,
+        root: &Path,
+        icon: &Icon,
+    ) -> impl Fn(Pixels, Color) -> AnyElement + Send + Sync + 'static {
+        let svg = match icon {
+            Icon::Symbol(symbol) => Err(symbol.clone()),
             Icon::Svg(svg) => {
                 let path = root.join(svg);
-                match self.extensions.items.icons.get(&path) {
-                    Some(bytes) => {
+                self.extensions
+                    .items
+                    .icons
+                    .get(&path)
+                    .map(|bytes| {
                         use std::hash::{Hash, Hasher};
                         let mut hash = std::collections::hash_map::DefaultHasher::new();
                         bytes.hash(&mut hash);
-                        TemplateGlyph::new(
-                            format!("extension-svg:{}:{:x}", path.display(), hash.finish()),
-                            bytes.clone(),
-                            size,
-                            color,
-                            FALLBACK,
-                        )
-                        .into_any_element()
-                    }
-                    None => SymbolGlyph::new(FALLBACK, size, color).into_any_element(),
-                }
+                        let key = format!("extension-svg:{}:{:x}", path.display(), hash.finish());
+                        (key, bytes.clone())
+                    })
+                    .ok_or_else(|| FALLBACK.into())
             }
+        };
+        move |size, color| match &svg {
+            Ok((key, bytes)) => {
+                TemplateGlyph::new(key.clone(), bytes.clone(), size, color, FALLBACK)
+                    .into_any_element()
+            }
+            Err(symbol) => SymbolGlyph::new(symbol.clone(), size, color)
+                .or(FALLBACK)
+                .into_any_element(),
         }
     }
 
@@ -61,23 +72,6 @@ impl AppModel {
             .is_some_and(|popover| popover.anchor_key == item.key)
     }
 
-    pub(crate) fn extension_toolbar_width(&self) -> f32 {
-        f32::from(u16::try_from(self.topbar_items().len()).unwrap_or(u16::MAX))
-            * f32::from(self.metrics.control_medium() + self.metrics.spacing2())
-    }
-
-    pub(crate) fn extension_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
-        Stack::new(&self.style())
-            .align(Align::Center)
-            .fixed()
-            .children(
-                self.topbar_items()
-                    .into_iter()
-                    .map(|item| self.item_button(item, cx)),
-            )
-            .into_any_element()
-    }
-
     pub(crate) fn rail_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
         self.rail_items()
             .into_iter()
@@ -85,7 +79,7 @@ impl AppModel {
             .collect()
     }
 
-    fn item_button(&self, item: Item, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn item_button(&self, item: Item, cx: &mut Context<Self>) -> AnyElement {
         let anchor = self.extensions.items.anchor(&item.key);
         let rail = item.placement == Placement::Rail;
         let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));

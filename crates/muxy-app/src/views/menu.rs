@@ -74,6 +74,11 @@ pub(crate) enum Command {
     ManageExtensions,
     HostFilter(muxy_app_core::settings::HostFilter),
     ToggleHost(muxy_app_core::ServerId),
+    NewBrowserTab,
+    ToggleAgentSessions,
+    OpenSettings,
+    ToggleRail,
+    ExtensionItem(usize),
 }
 
 pub(crate) fn color_items(current: Option<&str>, command: impl Fn(usize) -> Command) -> Vec<Item> {
@@ -307,6 +312,16 @@ impl menu::Host<Command> for AppModel {
                 return;
             }
             Command::OpenProjectIn(index) => self.open_project_in(index, cx),
+            Command::NewBrowserTab => self.new_browser_tab(cx),
+            Command::ToggleAgentSessions => return self.toggle_agent_sessions(window, cx),
+            Command::OpenSettings => return self.open_settings(window, cx),
+            Command::ToggleRail => self.toggle_rail(cx),
+            Command::ExtensionItem(index) => {
+                if let Some(item) = self.offered_extension_item(index).cloned() {
+                    self.focus_active(window, cx);
+                    return self.click_extension_item(&item, window, cx);
+                }
+            }
             Command::BrowserInspect(pane) => {
                 if let Some(view) = self.browser_view(pane)
                     && let Err(error) = view.read(cx).native.browser().open_devtools()
@@ -339,7 +354,13 @@ impl OverlayView for Menu {
             .any(|item| matches!(item.command(), Some(Command::Tab(..))));
         let layer = popup.render(
             &self.popup,
-            if tab { 230.0 } else { 180.0 },
+            if tab {
+                230.0
+            } else if model.top_bar_menu_open() {
+                super::top_bar_menu::WIDTH
+            } else {
+                180.0
+            },
             |command, cx| command.shortcut(model, cx),
             || mark.map(|mark| mark.of(model)),
             window,

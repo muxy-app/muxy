@@ -60,38 +60,9 @@ pub(super) fn actions(
 ) -> (Stack, f32) {
     #[cfg(target_os = "macos")]
     let _ = window;
-    let project = model.state.current_project();
-    let buttons = model.appearance.top_bar_buttons_visible;
-    let available = buttons
-        && project
-            .is_some_and(|project| project.status() == muxy_app_core::ProjectStatus::Available);
-    let existing_count = if available {
-        model.existing_terminal_count()
-    } else {
-        0
-    };
-    let browser = available && model.browser_enabled();
-    let layouts = available && model.has_project_layouts();
-    let zoom_tab = project.and_then(|project| {
-        project.tabs.iter().find(|tab| {
-            available
-                && !model.appearance.pane_headers
-                && Some(tab.id) == model.active_tab()
-                && (tab.zoomed.is_some() || tab.panes.len() > 1)
-        })
-    });
-    let settings = model.settings_button_in_top_bar();
-    let rail = super::rail::toggle(model, cx);
-    let controls = u8::from(buttons)
-        + u8::from(settings)
-        + u8::from(rail.is_some())
-        + u8::from(existing_count > 0)
-        + u8::from(browser)
-        + u8::from(zoom_tab.is_some())
-        + u8::from(layouts);
-    let mut width = f32::from(controls)
-        * f32::from(model.metrics.control_medium() + model.metrics.spacing2())
-        + model.extension_toolbar_width();
+    let entries = model.top_bar_entries();
+    let mut width = f32::from(u16::try_from(entries.len()).unwrap_or(u16::MAX))
+        * f32::from(model.metrics.control_medium() + model.metrics.spacing2());
     let project_apps = super::project_apps::control(model, cx).map(|(control, used)| {
         width += used;
         control
@@ -102,35 +73,11 @@ pub(super) fn actions(
         .fixed()
         .when(!cfg!(target_os = "macos"), |row| row.height(Length::FULL))
         .children(project_apps)
-        .when(existing_count > 0, |bar| {
-            bar.child(super::tab_strip::existing_terminals_button(
-                existing_count,
-                model,
-                cx,
-            ))
-        })
-        .when(browser, |bar| {
-            bar.child(super::tab_strip::browser_button(model, cx))
-        })
-        .when_some(zoom_tab, |bar, tab| {
-            bar.child(super::tab_strip::zoom_control(
-                tab.zoomed.is_some(),
-                model,
-                cx,
-            ))
-        })
-        .when_some(
-            layouts.then(|| project.map(|project| project.id)).flatten(),
-            |bar, project| bar.child(super::project_layouts::button(project, model, cx)),
-        )
-        .child(model.extension_toolbar(cx))
-        .when(buttons, |bar| {
-            bar.child(super::agent_sessions::button(model, cx))
-        })
-        .when(settings, |bar| {
-            bar.child(super::tab_strip::settings_button(model, cx))
-        })
-        .children(rail);
+        .children(
+            entries
+                .into_iter()
+                .filter_map(|entry| entry.bar_button(model, cx)),
+        );
     #[cfg(target_os = "linux")]
     if let Some(controls) = linux::controls(
         window,
@@ -295,6 +242,9 @@ pub(crate) fn navigation(
                                 })
                                 .when(model.tab_view(), |group| {
                                     group.child(super::new_tab_list::button(model, cx))
+                                })
+                                .when(model.more_actions_shown(), |group| {
+                                    group.child(super::top_bar_menu::button(model, cx))
                                 }),
                         )
                     })
@@ -403,7 +353,12 @@ pub(crate) fn navigation_width(model: &AppModel) -> f32 {
             (false, true) => m.spacing3() + button,
             (false, false) => px(0.0),
         };
-        toggle_inset(m) + button + buttons + m.spacing4()
+        let more = if model.more_actions_shown() {
+            button
+        } else {
+            px(0.0)
+        };
+        toggle_inset(m) + button + buttons + more + m.spacing4()
     };
     f32::from(width)
 }

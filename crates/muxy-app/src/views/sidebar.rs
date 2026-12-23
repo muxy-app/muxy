@@ -788,8 +788,13 @@ impl AppModel {
     }
 
     fn clamp_expanded_sidebar_width(&self, width: Pixels) -> Pixels {
+        let least = self.metrics.sidebar_expanded_min_width();
         let width = width.clamp(
-            self.metrics.sidebar_expanded_min_width(),
+            if self.more_actions_shown() {
+                least.max(self.metrics.scaled(200.0))
+            } else {
+                least
+            },
             self.metrics.sidebar_expanded_max_width(),
         );
         #[cfg(not(target_os = "macos"))]

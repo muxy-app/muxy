@@ -33,6 +33,7 @@ impl SplitPane {
         place: impl FnOnce(Bounds<Pixels>) -> Bounds<Pixels> + 'static,
     ) -> Self {
         let border = style.paint(divider);
+        let background = style.paint(Paint::Bg);
         let content = canvas(
             move |bounds, window, cx| {
                 measure(bounds);
@@ -41,10 +42,13 @@ impl SplitPane {
                 first.prepaint_at(a.origin, window, cx);
                 second.layout_as_root(b.size.into(), window, cx);
                 second.prepaint_at(b.origin, window, cx);
-                (first, place(divider), second)
+                (first, divider, place(divider), second)
             },
-            move |_, (mut first, divider, mut second), window, cx| {
+            move |_, (mut first, gap, divider, mut second), window, cx| {
                 first.paint(window, cx);
+                if gap != divider {
+                    window.paint_quad(gpui::fill(gap, background));
+                }
                 window.paint_quad(gpui::fill(divider, border));
                 second.paint(window, cx);
             },
