@@ -245,6 +245,13 @@ pub enum RequestBody {
         #[n(1)]
         worktrees: Vec<crate::ProjectId>,
     },
+    #[n(58)]
+    SetWorktreeHidden {
+        #[n(0)]
+        project: crate::ProjectId,
+        #[n(1)]
+        hidden: bool,
+    },
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]

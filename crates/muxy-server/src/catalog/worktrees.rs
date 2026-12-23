@@ -1,4 +1,4 @@
-use super::{Catalog, ServerError, State, expiry};
+use super::{Catalog, ServerError, State, bad, expiry, unknown};
 use muxy_protocol::{OperationId, ProjectDescriptor, ProjectId, ProjectKind, WorktreeAction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -169,6 +169,29 @@ impl Catalog {
             }
             Ok(true)
         })
+    }
+
+    pub(crate) fn set_worktree_hidden(
+        &self,
+        id: ProjectId,
+        hidden: bool,
+    ) -> Result<(), ServerError> {
+        if self.worktree(id)?.hidden == hidden {
+            return self.ensure_durable();
+        }
+        self.update(|state| {
+            let project = state.projects.get_mut(&id).ok_or_else(unknown)?;
+            project.hidden = hidden;
+            Ok(())
+        })
+    }
+
+    pub(crate) fn worktree(&self, id: ProjectId) -> Result<ProjectDescriptor, ServerError> {
+        let project = self.project(id)?;
+        if project.kind != Some(ProjectKind::Worktree) || project.parent_id.is_none() {
+            return Err(bad("Only a worktree can be hidden, not a project"));
+        }
+        Ok(project)
     }
 
     pub(crate) fn worktree_unused(&self, id: ProjectId, open: &HashSet<ProjectId>) -> bool {

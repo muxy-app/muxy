@@ -59,6 +59,7 @@ impl Repository {
                     color: "#ffffff".into(),
                     kind: None,
                     parent_id: None,
+                    hidden: false,
                 }),
             })
             .unwrap();
@@ -387,6 +388,7 @@ fn a_failing_hook_reports_the_hook_not_git() {
         color: "#ffffff".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let failure = |command: &str| {
         let hook = muxy_protocol::WorktreeHook {

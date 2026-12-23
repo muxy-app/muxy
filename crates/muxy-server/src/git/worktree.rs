@@ -40,6 +40,30 @@ impl Registry {
         Ok(registered)
     }
 
+    pub(crate) fn set_worktree_hidden(&self, id: ProjectId, hidden: bool) -> Result<u64> {
+        let project = self.catalog.worktree(id)?;
+        if project.hidden && !hidden {
+            self.validate_worktree_exists(&project)?;
+        }
+        let _operation = self.session_operation();
+        self.git.operations.check_projects(&[id])?;
+        self.catalog.set_worktree_hidden(id, hidden)?;
+        Ok(self.catalog.revision())
+    }
+
+    fn validate_worktree_exists(&self, project: &ProjectDescriptor) -> Result<()> {
+        let parent = self.catalog.project(
+            project
+                .parent_id
+                .ok_or_else(|| error("Missing worktree parent"))?,
+        )?;
+        let directory = path(&project.directory)?;
+        if !directory.try_exists().map_err(error)? {
+            return Err(error("The worktree's folder no longer exists"));
+        }
+        validate_member(&path(&parent.directory)?, &directory).map(drop)
+    }
+
     pub(super) fn inspect_removal(&self, project: &ProjectDescriptor) -> Result<WorktreeRemoval> {
         if project.kind != Some(ProjectKind::Worktree) {
             return Err(error("Only a child worktree can be removed from disk"));
@@ -612,6 +636,7 @@ pub(super) fn worktree_project(
         color: color.into(),
         kind: Some(ProjectKind::Worktree),
         parent_id: Some(parent),
+        hidden: false,
     };
     project
         .validate()

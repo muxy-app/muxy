@@ -306,6 +306,7 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
         | RequestBody::Detach(_)
         | RequestBody::Ping
         | RequestBody::ReadSavedScreen(_)
+        | RequestBody::SetWorktreeHidden { .. }
         | RequestBody::DiscardSession(_)
         | RequestBody::SetTerminalColors(_)
         | RequestBody::SetSessionColors { .. }

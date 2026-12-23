@@ -150,6 +150,7 @@ fn a_moved_session_leaves_its_old_project_and_survives_restart() -> TestResult {
         directory: ServerPath::from(folder.as_path()),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     registry.mutate_project(&ProjectIntent {
         operation: OperationId::new(),

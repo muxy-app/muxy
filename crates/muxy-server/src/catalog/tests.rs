@@ -39,6 +39,7 @@ pub(super) fn sample() -> State {
         color: "#e5484d".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let project = ProjectDescriptor {
         id: ProjectId::from_u128(2),
@@ -50,6 +51,7 @@ pub(super) fn sample() -> State {
         color: "#30a46c".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let worktree = ProjectDescriptor {
         id: ProjectId::from_u128(3),
@@ -61,6 +63,7 @@ pub(super) fn sample() -> State {
         color: "#30a46c".into(),
         kind: Some(ProjectKind::Worktree),
         parent_id: Some(project.id),
+        hidden: false,
     };
     let info = |id: u64, project: &ProjectDescriptor| SessionInfo {
         project: project.id,
@@ -1037,6 +1040,7 @@ fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
         color: "#30a46c".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let (origin, app, leaving) = (project(1), project(2), project(3));
     let home = origin.id;
