@@ -277,17 +277,32 @@ fn a_worktree_with_terminals_stays_until_they_are_discarded() {
     assert!(setup.child(&folder).is_none());
 }
 
+fn persistent(profile: &Path) -> Registry {
+    Registry::persistent(crate::ServerSettings::default(), mpsc::channel().0, profile).unwrap()
+}
+
+#[test]
+fn a_connected_apps_tabs_stay_saved_however_long_ago_it_reported_them() {
+    let profile = std::env::temp_dir().join(format!("muxy-sync-{}", OperationId::new()));
+    let mut setup = Setup::with(persistent(&profile));
+    let (folder, project) = setup.add_registered("feature");
+    let desktop = setup.connect();
+    desktop.report_worktree_tabs(OperationId::new(), BTreeSet::from([project]));
+    setup.registry.git.sync.lock().tabs_saved = None;
+    setup.round();
+    setup.registry = Arc::new(memory());
+    setup.registry = Arc::new(persistent(&profile));
+    setup.git(&["worktree", "remove", "--", folder.to_str().unwrap()]);
+    setup.round();
+    setup.round();
+    assert!(setup.child(&folder).is_some());
+    remove(&profile);
+}
+
 #[test]
 fn a_worktree_with_tabs_stays_while_its_app_is_closed_and_after_a_restart() {
     let profile = std::env::temp_dir().join(format!("muxy-sync-{}", OperationId::new()));
-    let open = || {
-        Registry::persistent(
-            crate::ServerSettings::default(),
-            mpsc::channel().0,
-            &profile,
-        )
-        .unwrap()
-    };
+    let open = || persistent(&profile);
     let mut setup = Setup::with(open());
     let (folder, project) = setup.add_registered("feature");
     let app = OperationId::new();

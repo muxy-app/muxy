@@ -188,9 +188,9 @@ impl Catalog {
         worktrees: &BTreeSet<ProjectId>,
     ) -> Result<(), ServerError> {
         let now = expiry::now_millis();
-        let known: BTreeSet<_> = {
+        let (known, current) = {
             let state = self.lock();
-            let known = worktrees
+            let known: BTreeSet<_> = worktrees
                 .iter()
                 .filter(|id| state.projects.contains_key(id))
                 .copied()
@@ -201,11 +201,11 @@ impl Catalog {
                 }
                 None => known.is_empty(),
             };
-            if current {
-                return Ok(());
-            }
-            known
+            (known, current)
         };
+        if current {
+            return self.ensure_durable();
+        }
         self.update(|state| {
             let report = TabReport {
                 worktrees: known,
@@ -221,6 +221,28 @@ impl Catalog {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_retried_tab_report_finishes_a_save_that_did_not_reach_the_disk() {
+        use std::fs::{Permissions, set_permissions};
+        use std::os::unix::fs::PermissionsExt;
+
+        let folder = std::env::temp_dir().join(format!("muxy-catalog-{}", OperationId::new()));
+        std::fs::create_dir(&folder).expect("folder");
+        let path = folder.join(muxy_protocol::CATALOG_FILE);
+        let catalog =
+            Catalog::from_state(State::fresh(&folder), Some(path), std::sync::Arc::default());
+        let (app, tabs) = (OperationId::new(), BTreeSet::from([catalog.lock().home]));
+        set_permissions(&folder, Permissions::from_mode(0o300)).expect("unreadable");
+        let saves = [(); 2].map(|()| catalog.save_worktree_tabs(app, &tabs).is_ok());
+        let published = catalog.lock().worktree_tabs.contains_key(&app);
+        set_permissions(&folder, Permissions::from_mode(0o700)).expect("readable");
+        assert!(published, "the report replaced the file");
+        assert_eq!(saves, [false, false]);
+        assert!(catalog.save_worktree_tabs(app, &tabs).is_ok());
+        std::fs::remove_dir_all(&folder).expect("removed");
+    }
 
     #[test]
     fn a_tab_report_lasts_thirty_days_and_only_names_registered_projects() {

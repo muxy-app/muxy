@@ -21,6 +21,7 @@ const INTERVAL: Duration = Duration::from_secs(2);
 const PATIENCE: Duration = Duration::from_millis(500);
 const RETRY: Duration = Duration::from_secs(10);
 const LONGEST_RETRY: Duration = Duration::from_hours(1);
+const TABS_SAVED: Duration = Duration::from_hours(1);
 const MAX_WORKERS: usize = 64;
 
 #[derive(Debug, Default)]
@@ -36,6 +37,7 @@ struct State {
     taken: u64,
     memories: HashMap<ProjectId, Memory>,
     devices: HashMap<ProjectId, u64>,
+    tabs_saved: Option<Instant>,
 }
 
 #[derive(Debug, Default)]
@@ -93,10 +95,10 @@ impl Sync {
     }
 
     fn round(self: &Arc<Self>, registry: &Weak<Registry>) -> bool {
-        let Some(roots) = registry
-            .upgrade()
-            .and_then(|registry| registry.worktree_roots())
-        else {
+        let Some(roots) = registry.upgrade().and_then(|registry| {
+            registry.keep_connected_worktree_tabs();
+            registry.worktree_roots()
+        }) else {
             return false;
         };
         self.begin(roots);
@@ -473,6 +475,23 @@ impl Registry {
         }
         connection.report_worktree_tabs(app, worktrees.clone());
         self.catalog.save_worktree_tabs(app, worktrees)
+    }
+
+    fn keep_connected_worktree_tabs(&self) {
+        {
+            let mut state = self.git.sync.lock();
+            if state
+                .tabs_saved
+                .is_some_and(|saved| saved.elapsed() < TABS_SAVED)
+            {
+                return;
+            }
+            state.tabs_saved = Some(Instant::now());
+        }
+        let _operation = self.session_operation();
+        for connection in self.live_connections() {
+            self.keep_worktree_tabs(&connection);
+        }
     }
 
     pub(crate) fn keep_worktree_tabs(&self, connection: &crate::connection::Connection) {
