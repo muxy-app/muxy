@@ -157,6 +157,7 @@ impl AppState {
                 project.server_required = existing.server_required;
                 project.kind = existing.kind;
                 project.parent_id = existing.parent_id;
+                project.hidden = existing.hidden;
                 if project.logo_missing() {
                     project.logo.clone_from(&existing.logo);
                     project.logo_hash.clone_from(&existing.logo_hash);
@@ -396,9 +397,9 @@ pub fn remap_project_settings(
         .into_iter()
         .map(remap)
         .collect();
-    settings.appearance.hidden_worktrees = settings
+    settings.appearance.worktrees_off = settings
         .appearance
-        .hidden_worktrees
+        .worktrees_off
         .into_iter()
         .map(remap)
         .collect();

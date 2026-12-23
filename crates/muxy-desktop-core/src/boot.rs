@@ -357,6 +357,10 @@ pub enum Work {
     ReadRestoreSessions,
     CancelCreation(muxy_protocol::OperationId),
     MutateProject(muxy_protocol::ProjectIntent),
+    HideWorktree {
+        project: muxy_protocol::ProjectId,
+        hidden: bool,
+    },
     Search {
         pane: PaneId,
         source: SearchSource,
@@ -473,6 +477,7 @@ impl Work {
             Self::ReadRestoreSessions => "ReadRestoreSessions",
             Self::CancelCreation(..) => "CancelCreation",
             Self::MutateProject(..) => "MutateProject",
+            Self::HideWorktree { .. } => "HideWorktree",
             Self::Search { .. } => "Search",
             Self::Connect => "Connect",
             Self::ConnectWithSsh(..) => "ConnectWithSsh",
@@ -562,6 +567,11 @@ pub enum Update {
     Catalog(Result<muxy_protocol::CatalogPage, ClientError>),
     WorktreeTabsRejected(ClientError),
     RestoreSessions(Result<Vec<SessionInfo>, ClientError>),
+    WorktreeHidden {
+        project: muxy_protocol::ProjectId,
+        hidden: bool,
+        result: Result<u64, ClientError>,
+    },
     ProjectMutated {
         operation: muxy_protocol::OperationId,
         result: Result<u64, ClientError>,
@@ -1111,6 +1121,11 @@ fn rejected(work: Work, error: ClientError) -> Update {
             operation: intent.operation,
             result: Err(error),
         },
+        Work::HideWorktree { project, hidden } => Update::WorktreeHidden {
+            project,
+            hidden,
+            result: Err(error),
+        },
         Work::ProjectLayouts { project, request } => Update::ProjectLayouts {
             project,
             request,
@@ -1220,7 +1235,7 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         Work::ProjectSessions { project } => {
             return Some(Update::ProjectSessions {
                 project,
-                result: client.available_project_sessions(project),
+                result: client.running_project_sessions(project),
             });
         }
         Work::LocateSession(session) => {
@@ -1262,6 +1277,13 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             return Some(Update::ProjectMutated {
                 operation: intent.operation,
                 result: client.mutate_project(intent),
+            });
+        }
+        Work::HideWorktree { project, hidden } => {
+            return Some(Update::WorktreeHidden {
+                project,
+                hidden,
+                result: client.set_worktree_hidden(project, hidden),
             });
         }
         Work::ReadServerSettings => {

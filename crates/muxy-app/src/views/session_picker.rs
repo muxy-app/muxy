@@ -70,6 +70,7 @@ impl AppModel {
             .projects
             .get(&project)
             .into_iter()
+            .filter(|listing| listing.error.is_none())
             .flat_map(|listing| &listing.entries)
             .filter(|session| !references.contains(&session.info.id) && !session.attached)
             .collect()
@@ -86,7 +87,24 @@ impl AppModel {
             self.request_sessions(project, cx);
             self.adopt_listed(project, cx);
         }
+        let hidden: Vec<_> = self
+            .state
+            .projects()
+            .iter()
+            .filter(|project| project.hidden)
+            .map(|project| project.id)
+            .collect();
+        for project in hidden {
+            self.request_sessions(project, cx);
+        }
         self.update_session_picker(cx);
+    }
+
+    pub(crate) fn running_terminals(&self, project: ProjectId) -> usize {
+        self.existing_sessions
+            .projects
+            .get(&project)
+            .map_or(0, |listing| listing.entries.len())
     }
 
     fn adopt_listed(&mut self, project: ProjectId, cx: &mut Context<Self>) {
@@ -96,7 +114,10 @@ impl AppModel {
         let Some(listing) = self.existing_sessions.projects.get(&project) else {
             return;
         };
-        if listing.pending || listing.revision.is_none_or(|revision| revision < current) {
+        if listing.pending
+            || listing.error.is_some()
+            || listing.revision.is_none_or(|revision| revision < current)
+        {
             return;
         }
         let sessions = listing.entries.clone();
@@ -156,7 +177,6 @@ impl AppModel {
                 }
             }
             Err(error) => {
-                listing.entries.clear();
                 listing.revision = Some(current);
                 listing.error = Some(error.to_string());
             }

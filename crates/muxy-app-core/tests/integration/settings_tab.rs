@@ -56,6 +56,7 @@ fn settings_from_a_remote_project_opens_in_local_home() -> TestResult {
                 directory: muxy_protocol::ServerPath::from("/home/dev"),
                 kind: None,
                 parent_id: None,
+                hidden: false,
             }],
             next: None,
         },

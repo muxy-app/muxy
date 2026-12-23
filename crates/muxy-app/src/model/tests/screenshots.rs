@@ -502,6 +502,62 @@ impl Screens<'_> {
         self.update(AppModel::toggle_agent_sessions);
     }
 
+    fn hidden_worktrees(&mut self) {
+        use super::hidden_worktrees::list_terminals;
+        let worktrees = [
+            (4, "sidebar", false),
+            (5, "login", true),
+            (6, "search", true),
+        ];
+        self.update(|model, _, cx| {
+            worktrees::announce(model, vec![muxy_protocol::Feature::HIDDEN_WORKTREES], cx);
+            let mut page = servers::page(1, &[]);
+            page.revision = 100;
+            page.projects = model
+                .state
+                .projects()
+                .iter()
+                .filter(|project| project.server_id.is_local())
+                .map(muxy_app_core::Project::descriptor)
+                .collect();
+            let folders = model.path.with_file_name("worktrees");
+            for (id, name, hidden) in worktrees {
+                let folder = folders.join(name);
+                if name != "search" {
+                    std::fs::create_dir_all(&folder).expect("worktree");
+                    std::fs::write(folder.join(".git"), "gitdir: /tmp/unused").expect("marker");
+                }
+                page.projects.push(muxy_protocol::ProjectDescriptor {
+                    id: ProjectId::from_u128(id),
+                    name: name.into(),
+                    directory: ServerPath::from(&folder),
+                    parent_id: Some(PROJECT),
+                    kind: Some(muxy_app_core::ProjectKind::Worktree),
+                    hidden,
+                    ..page.projects[1].clone()
+                });
+            }
+            let generation = model.generation(ServerId::local());
+            model.receive(local(generation, Update::Catalog(Ok(page))), cx);
+            list_terminals(model, ProjectId::from_u128(5), 100, &[41, 42], cx);
+            list_terminals(model, ProjectId::from_u128(6), 100, &[43], cx);
+            model.select_project(PROJECT, cx);
+            blocked_agent(model, SessionId::new(1).expect("session"), cx);
+        });
+        self.capture("hidden-terminals");
+        self.update(|model, _, cx| {
+            model.expanded_worktrees.insert(PROJECT);
+            cx.notify();
+        });
+        self.capture("hidden-terminals-expanded");
+        self.overlay("hidden-worktrees", |model, _, cx| {
+            model.open_hidden_worktrees(PROJECT, cx);
+        });
+        self.update(AppModel::toggle_sidebar);
+        self.capture("hidden-terminals-collapsed");
+        self.update(AppModel::toggle_sidebar);
+    }
+
     fn onboarding(&mut self) {
         use crate::model::onboarding::{Offer, OfferState, Step};
         self.update(|model, _, cx| {
@@ -767,6 +823,7 @@ fn render_screens() {
                 screens.git_actions();
                 screens.projects();
                 screens.sessions();
+                screens.hidden_worktrees();
                 screens.update(|model, window, cx| {
                     blocked_agent(model, SessionId::new(1).expect("session"), cx);
                     model.toggle_agents_panel(window, cx);

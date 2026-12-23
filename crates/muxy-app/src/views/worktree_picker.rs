@@ -14,7 +14,9 @@ use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 
 const NEW_WORKTREE: &str = "new-worktree";
+const HIDDEN_WORKTREES: &str = "hidden-worktrees";
 const RENAME: &str = "rename";
+const HIDE: &str = "hide";
 const REMOVE: &str = "remove";
 
 pub(crate) struct WorktreePicker {
@@ -64,6 +66,11 @@ impl AppModel {
                     model.dismiss_overlay(cx);
                     model.open_git_form(project, true, cx);
                     model.focus_git_form(window, cx);
+                }
+            }
+            PickerEvent::FooterAction(action) if action.as_ref() == HIDDEN_WORKTREES => {
+                if let Some(Overlay::Worktrees(picker)) = &model.overlay {
+                    model.open_hidden_worktrees(picker.project, cx);
                 }
             }
             PickerEvent::QueryChanged { .. } => model.update_worktree_switcher(cx),
@@ -135,11 +142,17 @@ impl AppModel {
         } else {
             PickerStatus::Ready
         };
-        let footer = vec![
+        let mut footer = vec![
             PickerAction::new(NEW_WORKTREE, tr!("New Worktree…"))
                 .icon(PickerLeading::Icon(Icon::Plus))
                 .disabled(self.new_worktree_target().is_none()),
         ];
+        if !self.hidden_worktrees(parent).is_empty() {
+            footer.push(PickerAction::new(
+                HIDDEN_WORKTREES,
+                tr!("Hidden Worktrees…"),
+            ));
+        }
         switcher.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
@@ -153,7 +166,7 @@ impl AppModel {
     ) -> Vec<(&'a Project, bool)> {
         let mut rows: Vec<_> = std::iter::once((project, true))
             .chain(
-                self.worktree_children(project.id)
+                self.listed_worktrees(project.id)
                     .into_iter()
                     .map(|child| (child, false)),
             )
@@ -203,12 +216,24 @@ impl AppModel {
         };
         row.disabled = removing || (missing && primary);
         if !primary {
-            row.actions = vec![
-                PickerAction::new(RENAME, tr!("Rename…")).disabled(missing || removing),
+            row.actions
+                .push(PickerAction::new(RENAME, tr!("Rename…")).disabled(missing || removing));
+            if self.offers_hiding(project) {
+                let label = if project.hidden {
+                    tr!("Unhide")
+                } else {
+                    tr!("Hide")
+                };
+                row.actions.push(
+                    PickerAction::new(HIDE, label)
+                        .disabled(missing || !self.can_change_hidden(project)),
+                );
+            }
+            row.actions.push(
                 PickerAction::new(REMOVE, tr!("Remove…"))
                     .destructive(true)
                     .disabled(removing),
-            ];
+            );
         }
         row
     }
@@ -233,6 +258,7 @@ impl AppModel {
             return;
         };
         let id = project.id;
+        let hidden = project.hidden;
         let available = project.status() == ProjectStatus::Available;
         if action.is_none() && !available {
             return;
@@ -247,10 +273,11 @@ impl AppModel {
                 let position = self.editor_position(window);
                 self.open_project_editor(id, Field::Name, position, window, cx);
             }
-            Some(REMOVE) if available => {
-                self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
+            Some(HIDE) => {
+                self.set_worktree_hidden(id, !hidden, cx);
+                self.focus_active(window, cx);
             }
-            Some(REMOVE) => self.confirm_remove_project(id, cx),
+            Some(REMOVE) => self.start_worktree_removal(id, cx),
             Some(_) => {}
         }
     }

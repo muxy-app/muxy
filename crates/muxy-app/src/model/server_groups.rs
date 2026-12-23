@@ -147,6 +147,7 @@ impl AppModel {
             .is_some_and(|project| self.project_shown(project));
         let selectable = |project: &muxy_app_core::Project| {
             self.project_shown(project)
+                && !self.hidden_worktree(project)
                 && project.status() == ProjectStatus::Available
                 && self.server_shown(project.server_id)
         };

@@ -64,6 +64,23 @@ fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
     });
 }
 
+#[muxy_ui::test]
+fn terminals_from_before_a_failed_listing_are_not_offered(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    state.open_terminal_tab(project).expect("tab");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.receive_session_page(project, Ok(page(5, vec![session(project, 1)])), cx);
+        assert_eq!(model.existing_terminal_count(), 1);
+        let failed = Err(muxy_client::ClientError::VersionUnsupported);
+        model.receive_session_page(project, failed, cx);
+        assert_eq!(model.existing_terminal_count(), 0);
+    });
+}
+
 fn page(revision: u64, sessions: Vec<ProjectSession>) -> ProjectSessions {
     ProjectSessions {
         revision,

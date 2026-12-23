@@ -28,6 +28,7 @@ impl Project {
             directory: ServerPath::from(&self.directory),
             kind: self.kind,
             parent_id: self.parent_id,
+            hidden: self.hidden,
         }
     }
     pub(crate) fn from_descriptor(
@@ -47,6 +48,7 @@ impl Project {
             directory: PathBuf::new(),
             kind: None,
             parent_id: None,
+            hidden: false,
             tabs: Vec::new(),
             groups: None,
             status: ProjectStatus::Available,
@@ -71,6 +73,7 @@ impl Project {
         })?;
         self.kind = descriptor.kind;
         self.parent_id = descriptor.parent_id;
+        self.hidden = descriptor.hidden && descriptor.parent_id.is_some();
         self.refresh_status();
         Ok(())
     }

@@ -2,7 +2,7 @@ use crate::l10n::{tr, tr_key, translate};
 use crate::model::AppModel;
 use crate::model::agents_panel::RunningAgent;
 use muxy_app_core::{
-    Pane, ProjectId, ServerId, Tab,
+    Pane, Project, ProjectId, ServerId, Tab,
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
@@ -99,19 +99,37 @@ pub(super) fn project_status(id: ProjectId, model: &AppModel) -> Status {
             .project(id)
             .is_some_and(|project| model.has_worktrees(project));
     if worktrees_shown {
-        return Status::None;
+        return hidden_worktrees_status(id, model);
     }
     if let Some(busy) = worktree_work(id, model) {
         return busy;
     }
-    project_scope_status(id, true, model)
+    scope_status(
+        id,
+        |project| project.id == id || project.parent_id == Some(id),
+        model,
+    )
+}
+
+fn hidden_worktrees_status(parent: ProjectId, model: &AppModel) -> Status {
+    let hidden =
+        |project: &Project| project.parent_id == Some(parent) && model.hidden_worktree(project);
+    let removing = model
+        .state
+        .projects()
+        .iter()
+        .any(|project| hidden(project) && model.worktree_removing(project.id));
+    if removing {
+        return Status::Busy(REMOVING);
+    }
+    scope_status(parent, hidden, model)
 }
 
 pub(super) fn worktree_status(id: ProjectId, model: &AppModel) -> Status {
     if model.worktree_removing(id) {
         return Status::Busy(REMOVING);
     }
-    project_scope_status(id, false, model)
+    scope_status(id, |project| project.id == id, model)
 }
 
 pub(super) fn activity_description(status: Status) -> Option<SharedString> {
@@ -150,12 +168,12 @@ fn worktree_work(id: ProjectId, model: &AppModel) -> Option<Status> {
     }
 }
 
-fn project_scope_status(id: ProjectId, include_children: bool, model: &AppModel) -> Status {
+fn scope_status(id: ProjectId, within: impl Fn(&Project) -> bool, model: &AppModel) -> Status {
     let panes: Vec<_> = model
         .state
         .projects()
         .iter()
-        .filter(|project| project.id == id || (include_children && project.parent_id == Some(id)))
+        .filter(|project| within(project))
         .flat_map(|project| &project.tabs)
         .flat_map(|tab| &tab.panes)
         .collect();

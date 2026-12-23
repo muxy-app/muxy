@@ -127,6 +127,8 @@ muxy_ui::actions!(
         ApplyLayout,
         ToggleProjectFocus,
         ToggleWorktrees,
+        HideWorktree,
+        HiddenWorktrees,
         OpenProjectInDefaultApp,
         NewWorkspace,
         ResizePaneLeft,

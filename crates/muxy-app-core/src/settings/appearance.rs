@@ -130,7 +130,8 @@ pub struct Appearance {
     pub worktree_recent_order: bool,
     pub worktree_recent: Vec<crate::ProjectId>,
     pub project_recent: Vec<crate::ProjectId>,
-    pub hidden_worktrees: std::collections::BTreeSet<crate::ProjectId>,
+    #[serde(rename = "hidden_worktrees")]
+    pub worktrees_off: std::collections::BTreeSet<crate::ProjectId>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
     pub sidebar_remote_servers: bool,
     pub sidebar_hosts: HostFilter,
@@ -189,7 +190,7 @@ impl Default for Appearance {
             worktree_recent_order: true,
             worktree_recent: Vec::new(),
             project_recent: Vec::new(),
-            hidden_worktrees: std::collections::BTreeSet::new(),
+            worktrees_off: std::collections::BTreeSet::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,
             sidebar_hosts: HostFilter::default(),
@@ -290,13 +291,13 @@ impl Appearance {
             target.extend(changes);
             let mut saved: Self = admit(target.clone(), |_: &Self| true)?.value;
             merge_set(
-                &mut saved.hidden_worktrees,
-                &self.hidden_worktrees,
-                &previous.hidden_worktrees,
+                &mut saved.worktrees_off,
+                &self.worktrees_off,
+                &previous.worktrees_off,
             );
             target.insert(
                 "hidden_worktrees".into(),
-                toml::Value::try_from(&saved.hidden_worktrees)?,
+                toml::Value::try_from(&saved.worktrees_off)?,
             );
             merge_set(
                 &mut saved.agents_panel_collapsed,
@@ -351,19 +352,19 @@ mod tests {
         let directory = std::env::temp_dir().join(format!("muxy-worktree-visibility-{first}"));
         let path = directory.join("settings.toml");
         let initial = Appearance::load(&path)?;
-        assert!(initial.hidden_worktrees.is_empty());
+        assert!(initial.worktrees_off.is_empty());
         initial.save(&path)?;
         let mut one = initial.clone();
-        one.hidden_worktrees.insert(first);
+        one.worktrees_off.insert(first);
         one.save_changes(&initial, &path)?;
         let mut two = initial.clone();
-        two.hidden_worktrees.insert(second);
+        two.worktrees_off.insert(second);
         let saved = two.save_changes(&initial, &path)?;
-        assert_eq!(saved.hidden_worktrees, [first, second].into());
+        assert_eq!(saved.worktrees_off, [first, second].into());
         let previous_one = one.clone();
-        one.hidden_worktrees.remove(&first);
+        one.worktrees_off.remove(&first);
         let saved = one.save_changes(&previous_one, &path)?;
-        assert_eq!(saved.hidden_worktrees, [second].into());
+        assert_eq!(saved.worktrees_off, [second].into());
         assert_eq!(Appearance::load(&path)?, saved);
         fs::remove_dir_all(directory)?;
         Ok(())

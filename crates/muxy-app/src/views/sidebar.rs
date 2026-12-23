@@ -24,6 +24,7 @@ use muxy_ui::runtime::{
 };
 
 use super::{
+    hidden_worktrees::HiddenTerminals,
     menu::{Command, Item},
     overlays::Overlay,
     tab_activity,
@@ -67,7 +68,7 @@ pub(crate) fn register_commands(
             let model = model.read(cx);
             for project in
                 model.state.projects().iter().filter(|project| {
-                    model.project_shown(project) && !model.hidden_worktree(project)
+                    model.project_shown(project) && !model.unlisted_worktree(project)
                 })
             {
                 let id = project.id;
@@ -1268,7 +1269,13 @@ fn project_row(
             tab_activity::Status::Busy(_) | tab_activity::Status::Progress(_)
         );
     let name = SharedString::from(project.name.clone());
-    let description = project_description(missing, remote_description(project, model), activity);
+    let hidden = model.hidden_terminals(id);
+    let description = project_description(
+        missing,
+        remote_description(project, model),
+        activity,
+        hidden.map(HiddenTerminals::description),
+    );
     let expanded = has_worktrees.then(|| wide && model.expanded_worktrees.contains(&id));
     let drag = DraggedProject {
         id,
@@ -1368,6 +1375,9 @@ fn project_row(
                     ),
             )
         })
+        .when_some(hidden, |row, hidden| {
+            row.child(worktrees::hidden_terminals_mark(project, hidden, model, cx))
+        })
         .when(activity != tab_activity::Status::None && !dimmed, |row| {
             let badge = if wide {
                 Stack::new(&model.style())
@@ -1378,12 +1388,12 @@ fn project_row(
                     .height(Length::scaled(18.0))
             } else {
                 let inset = (collapsed_item_size(model) - tile_size(model)) * 0.5;
-                let surface = if model.sidebar_peeking() {
-                    Paint::Raised
-                } else {
-                    Paint::Bg
-                };
-                muxy_ui::activity::corner_badge(&model.style(), inset, m.icon_sm(), surface)
+                muxy_ui::activity::corner_badge(
+                    &model.style(),
+                    inset,
+                    m.icon_sm(),
+                    sidebar_surface(model),
+                )
             };
             row.child(badge.child(tab_activity::status_glyph(
                 format!("project-activity-{id}"),
@@ -1405,6 +1415,14 @@ fn project_row(
             )
         })
         .into_any_element()
+}
+
+fn sidebar_surface(model: &AppModel) -> Paint {
+    if model.sidebar_peeking() {
+        Paint::Raised
+    } else {
+        Paint::Bg
+    }
 }
 
 fn press_project(
@@ -1455,11 +1473,13 @@ fn project_description(
     missing: bool,
     remote: Option<SharedString>,
     activity: tab_activity::Status,
+    hidden: Option<SharedString>,
 ) -> Option<SharedString> {
     describe([
         missing.then(|| tr!("Project folder is missing")),
         remote,
         tab_activity::activity_description(activity),
+        hidden,
     ])
 }
 
@@ -1584,7 +1604,7 @@ mod tests {
     #[test]
     fn a_project_row_names_a_missing_folder_and_a_remote_computer() {
         assert_eq!(
-            project_description(false, None, tab_activity::Status::None),
+            project_description(false, None, tab_activity::Status::None, None),
             None,
         );
         assert_eq!(
@@ -1592,6 +1612,7 @@ mod tests {
                 true,
                 Some("Remote project on nas".into()),
                 tab_activity::Status::Blocked,
+                None,
             ),
             Some(
                 "Project folder is missing, Remote project on nas, \
@@ -1608,7 +1629,7 @@ mod tests {
             percent: None,
         };
         assert_eq!(
-            project_description(false, None, tab_activity::Status::Progress(failed)),
+            project_description(false, None, tab_activity::Status::Progress(failed), None),
             Some("Work reported an error.".into()),
         );
     }

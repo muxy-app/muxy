@@ -14,23 +14,29 @@ use muxy_ui::{
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::views::hidden_worktrees::HiddenTerminals;
 
 impl AppModel {
     pub(crate) fn worktrees_visible(&self, id: ProjectId) -> bool {
-        !self.state.server_requires_project(id) && !self.appearance.hidden_worktrees.contains(&id)
+        !self.state.server_requires_project(id) && !self.appearance.worktrees_off.contains(&id)
     }
 
     pub(crate) fn hidden_worktree(&self, project: &Project) -> bool {
-        project.tabs.is_empty()
-            && project
-                .parent_id
-                .is_some_and(|parent| !self.worktrees_visible(parent))
+        project.hidden && self.state.current_project_id() != Some(project.id)
+    }
+
+    pub(crate) fn unlisted_worktree(&self, project: &Project) -> bool {
+        self.hidden_worktree(project)
+            || project.tabs.is_empty()
+                && project
+                    .parent_id
+                    .is_some_and(|parent| !self.worktrees_visible(parent))
     }
 
     pub(crate) fn toggle_worktree_visibility(&mut self, id: ProjectId, cx: &mut Context<Self>) {
         self.git.unchecked_worktrees.remove(&id);
-        if !self.appearance.hidden_worktrees.remove(&id) {
-            self.appearance.hidden_worktrees.insert(id);
+        if !self.appearance.worktrees_off.remove(&id) {
+            self.appearance.worktrees_off.insert(id);
         }
         self.save_appearance(cx);
         if !self.worktrees_visible(id) {
@@ -69,6 +75,12 @@ impl AppModel {
             .collect()
     }
 
+    pub(crate) fn listed_worktrees(&self, parent: ProjectId) -> Vec<&Project> {
+        let mut worktrees = self.worktree_children(parent);
+        worktrees.retain(|project| !self.hidden_worktree(project));
+        worktrees
+    }
+
     pub(crate) fn preferred_worktree(&self, parent: ProjectId) -> ProjectId {
         if !self.worktrees_visible(parent) {
             return parent;
@@ -87,6 +99,7 @@ impl AppModel {
                 self.state.project(*id).is_some_and(|project| {
                     (project.id == parent || project.parent_id == Some(parent))
                         && project.status() == ProjectStatus::Available
+                        && !project.hidden
                 })
             })
             .unwrap_or(parent)
@@ -155,6 +168,52 @@ pub(super) fn disclosure(
     .into_any_element()
 }
 
+pub(super) fn hidden_terminals_mark(
+    project: &Project,
+    hidden: HiddenTerminals,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let id = project.id;
+    let style = &model.style();
+    let m = model.metrics;
+    let wide = model.appearance.sidebar_expanded;
+    let key = SharedString::from(format!("hidden-terminals-{id}"));
+    let state = State::default();
+    let size = if wide { m.control_small() } else { m.icon_lg() };
+    let mark = navigation::tile(style, key.clone(), hidden.description(), size, state)
+        .radius(Radius::SM)
+        .accessibility_id(format!("hidden-terminals-{}", project.name))
+        .tooltip(hidden.description())
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            cx.stop_propagation();
+            model.open_hidden_worktrees(id, cx);
+        }))
+        .child(navigation::tile_glyph(
+            style,
+            key,
+            Icon::Terminal,
+            if wide {
+                Length::ICON_SM
+            } else {
+                Length::ICON_XS
+            },
+            state,
+        ));
+    if wide {
+        return mark.into_any_element();
+    }
+    let inset = (super::collapsed_item_size(model) - super::tile_size(model)) * 0.5;
+    Stack::block(style)
+        .absolute()
+        .inset(Sides::BOTTOM | Sides::RIGHT, inset - size * 0.5)
+        .radius(Radius::SM)
+        .background(super::sidebar_surface(model))
+        .child(mark)
+        .into_any_element()
+}
+
 pub(super) fn listed(project: &Project, model: &AppModel) -> bool {
     model.appearance.sidebar_expanded
         && model.expanded_worktrees.contains(&project.id)
@@ -179,7 +238,7 @@ pub(super) fn group(
             .padding_on(Sides::TOP, Space::S1)
             .padding_on(Sides::BOTTOM, Space::S2)
             .child(row(project, true, model, cx));
-        for child in model.worktree_children(project.id) {
+        for child in model.listed_worktrees(project.id) {
             worktrees = worktrees.child(row(child, false, model, cx));
         }
         for (index, creation) in model.worktree_creations(project.id).enumerate() {
@@ -249,7 +308,7 @@ fn row(
                 if let Some(project) = model.state.project(id) {
                     model.open_menu_from(
                         &source,
-                        super::super::project_menu::worktree_items(project, primary),
+                        model.worktree_menu(project, primary),
                         event.position,
                         window,
                         cx,
@@ -265,7 +324,7 @@ fn row(
                 if let Some(project) = model.state.project(id) {
                     model.open_menu_from(
                         &actions_source,
-                        super::super::project_menu::worktree_items(project, primary),
+                        model.worktree_menu(project, primary),
                         *position,
                         window,
                         cx,

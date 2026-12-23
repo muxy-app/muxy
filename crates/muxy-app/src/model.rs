@@ -553,7 +553,10 @@ impl AppModel {
 
     fn resolve_location(&self, location: Location) -> Option<Location> {
         let project = self.state.project(location.project)?;
-        if project.status() != ProjectStatus::Available || !self.project_shown(project) {
+        if project.status() != ProjectStatus::Available
+            || !self.project_shown(project)
+            || self.hidden_worktree(project)
+        {
             return None;
         }
         let Some(tab) = location.tab else {
@@ -652,6 +655,7 @@ impl AppModel {
         let changes = cx.observe_in(&cx.entity(), window, |model: &mut Self, _, window, cx| {
             model.sync_pane_focus(cx);
             model.update_worktree_switcher(cx);
+            model.update_hidden_worktrees(cx);
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
             model.sync_menu_bar();
@@ -2909,6 +2913,11 @@ impl AppModel {
             Update::WorktreeTabsRejected(error) => {
                 Self::worktree_tabs_rejected(server, &error, cx);
             }
+            Update::WorktreeHidden {
+                project,
+                hidden,
+                result,
+            } => self.receive_worktree_hidden(server, project, hidden, result, cx),
             Update::RestoreSessions(result) if local => self.receive_restore_sessions(result, cx),
             Update::ProjectMutated { operation, result } => {
                 self.receive_project_mutation(server, operation, result, cx);
@@ -3698,6 +3707,7 @@ pub(crate) mod tests {
     mod floating_tabs;
     mod focus;
     mod git;
+    mod hidden_worktrees;
     mod insert_path;
     mod layout_drag;
     mod links;

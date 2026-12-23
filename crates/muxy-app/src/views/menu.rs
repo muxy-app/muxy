@@ -30,6 +30,8 @@ pub(crate) enum Command {
     Worktrees(muxy_app_core::ProjectId),
     NewWorktree(muxy_app_core::ProjectId),
     NewProjectTab(muxy_app_core::ProjectId),
+    HideWorktree(muxy_app_core::ProjectId, bool),
+    HiddenWorktrees(muxy_app_core::ProjectId),
     RemoveWorktree(muxy_app_core::ProjectId),
     ExistingSessions(muxy_app_core::ProjectId),
     ProjectLayouts(muxy_app_core::ProjectId),
@@ -201,6 +203,8 @@ impl menu::Host<Command> for AppModel {
             Command::Worktrees(id) => {
                 self.toggle_worktree_visibility(id, cx);
             }
+            Command::HideWorktree(id, hidden) => self.set_worktree_hidden(id, hidden, cx),
+            Command::HiddenWorktrees(id) => return self.open_hidden_worktrees(id, cx),
             Command::RemoveWorktree(id) => {
                 self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
             }

@@ -1152,6 +1152,7 @@ fn fresh_launch_opens_home_tab_and_reuses_existing_server_home(cx: &mut TestAppC
                 color: "#808080".into(),
                 kind: None,
                 parent_id: None,
+                hidden: false,
             }],
             next: None,
         };

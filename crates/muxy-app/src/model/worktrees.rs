@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use muxy_app_core::settings::WorktreeLocation;
-use muxy_app_core::{ProjectStatus, ServerId};
+use muxy_app_core::{Project, ProjectKind, ProjectStatus, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{
     Feature, GitAction, GitRequest, GitWorktree, OperationId, ProjectId, ServerPath,
@@ -177,6 +177,100 @@ impl AppModel {
             .is_some_and(removes_worktree)
     }
 
+    pub(crate) fn start_worktree_removal(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        let available = self
+            .state
+            .project(project)
+            .is_some_and(|project| project.status() == ProjectStatus::Available);
+        if available {
+            self.git_request(project, GitAction::InspectRemoval, cx);
+        } else {
+            self.confirm_remove_project(project, cx);
+        }
+    }
+
+    pub(crate) fn hidden_worktrees(&self, parent: ProjectId) -> Vec<&Project> {
+        let mut worktrees = self.worktree_children(parent);
+        worktrees.retain(|project| project.hidden);
+        worktrees
+    }
+
+    pub(crate) fn offers_hiding(&self, project: &Project) -> bool {
+        project.kind == Some(ProjectKind::Worktree)
+            && self.server_supports(project.server_id, Feature::HIDDEN_WORKTREES)
+    }
+
+    pub(crate) fn can_change_hidden(&self, project: &Project) -> bool {
+        self.offers_hiding(project)
+            && self.ready(project.server_id)
+            && !self.worktree_removing(project.id)
+    }
+
+    pub(crate) fn hideable_worktree(&self) -> Option<ProjectId> {
+        self.state
+            .current_project()
+            .filter(|project| !project.hidden && self.can_change_hidden(project))
+            .map(|project| project.id)
+    }
+
+    pub(crate) fn set_worktree_hidden(
+        &mut self,
+        project: ProjectId,
+        hidden: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(record) = self.state.project(project)
+            && self.can_change_hidden(record)
+        {
+            let server = record.server_id;
+            self.send(server, Work::HideWorktree { project, hidden }, cx);
+        }
+    }
+
+    pub(super) fn receive_worktree_hidden(
+        &mut self,
+        server: ServerId,
+        project: ProjectId,
+        hidden: bool,
+        result: Result<u64, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        let revision = match result {
+            Ok(revision) => revision,
+            Err(error) => {
+                let message = match error {
+                    ClientError::Server(reply) => reply.message,
+                    error => error.to_string(),
+                };
+                self.fail(self.server_message(server, &message), cx);
+                return;
+            }
+        };
+        if let Some(runtime) = self.servers.get_mut(server) {
+            runtime.catalog.dirty = runtime.catalog.dirty.max(revision);
+        }
+        self.refresh_catalog(server, cx);
+        let Some(name) = self
+            .state
+            .project(project)
+            .filter(|_| hidden)
+            .map(|project| project.name.clone())
+        else {
+            return;
+        };
+        self.leave_worktree(project, cx);
+        self.show_toast(
+            tr!("“%@” is hidden", &name).to_string(),
+            Some(
+                tr!(
+                    "Any terminals in it keep running. Find it under Worktrees → Hidden Worktrees… in the project’s menu."
+                )
+                .to_string(),
+            ),
+            cx,
+        );
+    }
+
     pub(crate) fn leave_worktree(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         if self.state.current_project_id() != Some(project) {
             return;
@@ -221,7 +315,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.git.unchecked_worktrees.insert(project);
-        self.appearance.hidden_worktrees.insert(project);
+        self.appearance.worktrees_off.insert(project);
         self.save_appearance(cx);
     }
 
@@ -270,7 +364,7 @@ impl AppModel {
             Err(_) => return,
         };
         if self.git.unchecked_worktrees.remove(&project) && found {
-            self.appearance.hidden_worktrees.remove(&project);
+            self.appearance.worktrees_off.remove(&project);
             self.save_appearance(cx);
             cx.notify();
         }

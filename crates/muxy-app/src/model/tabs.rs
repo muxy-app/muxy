@@ -228,7 +228,7 @@ impl AppModel {
             .into_iter()
             .chain(self.state.projects().iter())
             .filter(|candidate| {
-                self.accepts_tabs_from(project, candidate) && !self.hidden_worktree(candidate)
+                self.accepts_tabs_from(project, candidate) && !self.unlisted_worktree(candidate)
             })
             .fold(Vec::new(), |mut found, candidate| {
                 if !found.iter().any(|(id, _)| *id == candidate.id) {

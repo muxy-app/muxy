@@ -94,6 +94,60 @@ fn shortcuts_and_commands_migrate_without_running_commands() {
 }
 
 #[test]
+fn a_restored_worktree_comes_back_hidden_unless_the_server_already_has_it() {
+    let catalog = |projects| muxy_protocol::CatalogPage {
+        server: muxy_protocol::ServerIdentity::from_u128(1),
+        revision: 1,
+        home_directory: muxy_protocol::ServerPath::from(std::env::temp_dir()),
+        projects,
+        next: None,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().join("feature");
+    std::fs::create_dir(&folder).unwrap();
+    let mut state = AppState::bootstrap().unwrap();
+    let parent = state
+        .add_project(ServerId::local(), directory.path().into())
+        .unwrap();
+    let parent = state.project(parent).unwrap().descriptor();
+    let mut worktree = parent.clone();
+    worktree.id = muxy_app_core::ProjectId::new();
+    worktree.directory = muxy_protocol::ServerPath::from(folder);
+    worktree.parent_id = Some(parent.id);
+    worktree.kind = Some(muxy_app_core::ProjectKind::Worktree);
+    worktree.hidden = true;
+    state
+        .apply_catalog(
+            ServerId::local(),
+            &catalog(vec![parent.clone(), worktree.clone()]),
+        )
+        .unwrap();
+    let backup = state.configuration_backup();
+
+    let absent = AppState::bootstrap().unwrap();
+    let restored = backup.clone().restore_configuration(&absent).unwrap();
+    let created =
+        restored
+            .project_intents(ServerId::local())
+            .iter()
+            .find_map(|intent| match &intent.mutation {
+                muxy_protocol::ProjectMutation::Create(project) if project.parent_id.is_some() => {
+                    Some(project.hidden)
+                }
+                _ => None,
+            });
+    assert_eq!(created, Some(true));
+
+    let mut present = AppState::bootstrap().unwrap();
+    worktree.hidden = false;
+    present
+        .apply_catalog(ServerId::local(), &catalog(vec![parent, worktree.clone()]))
+        .unwrap();
+    let restored = backup.restore_configuration(&present).unwrap();
+    assert!(!restored.project(worktree.id).unwrap().hidden);
+}
+
+#[test]
 fn portable_restore_clears_sessions_and_queues_projects_before_catalog_reconciliation() {
     let directory = tempfile::tempdir().unwrap();
     let mut state = AppState::bootstrap().unwrap();
@@ -194,7 +248,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
         state.project(current_id).unwrap().tabs[1].id
     );
     let mut settings = Settings::default();
-    settings.appearance.hidden_worktrees.insert(backup_id);
+    settings.appearance.worktrees_off.insert(backup_id);
     settings.appearance.agents_panel_collapsed.insert(backup_id);
     settings.appearance.project_recent = vec![backup_id, backup_home];
     settings
@@ -208,7 +262,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     )
     .unwrap();
     let settings: Settings = toml::from_str(&source).unwrap();
-    assert!(settings.appearance.hidden_worktrees.contains(&current_id));
+    assert!(settings.appearance.worktrees_off.contains(&current_id));
     assert!(
         settings
             .appearance
@@ -568,6 +622,7 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         directory: muxy_protocol::ServerPath::from(format!("/home/dev/{name}")),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let mut current = AppState::bootstrap().unwrap();
     current
