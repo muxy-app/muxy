@@ -554,6 +554,9 @@ impl AppModel {
         then(cx, task, move |model, (mut result, catalog, trace), cx| {
             trace.stage(format_args!("phase=delivering"));
             if model.call_live(&call, cx) {
+                if result.is_ok() && call.verb == "worktrees.hide" {
+                    model.leave_worktree(call.project, cx);
+                }
                 if let Some(catalog) = catalog {
                     match catalog {
                         Ok(page) => {
@@ -573,9 +576,6 @@ impl AppModel {
                     )
                 {
                     result = model.switch_extension_worktree(&call, cx);
-                }
-                if result.is_ok() && call.verb == "worktrees.hide" {
-                    model.leave_worktree(call.project, cx);
                 }
                 if result.is_ok() {
                     model.retarget_extension_files(&call, result.as_ref().ok(), cx);

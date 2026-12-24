@@ -1,8 +1,11 @@
-use muxy_core::capability::{Capability, Feature};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use muxy_core::capability::Feature;
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
-    CONTROL, Message, ProjectDescriptor, ReplyBody, RequestBody, ServerIdentity, ServerInfo,
-    WireCatalogPage,
+    CONTROL, ErrorCode, ErrorReply, Message, ProjectDescriptor, ReplyBody, RequestBody,
+    ServerIdentity, ServerInfo, WireCatalogPage,
 };
 use serde_json::{Value, json};
 
@@ -11,7 +14,11 @@ use super::*;
 use crate::model::tests::pump_until;
 use crate::model::tests::worktrees::pruning_fixture;
 
-fn catalog_client(mut projects: Vec<ProjectDescriptor>, home: ProjectId) -> muxy_client::Client {
+fn catalog_client(
+    mut projects: Vec<ProjectDescriptor>,
+    home: ProjectId,
+    refuses_catalog: Arc<AtomicBool>,
+) -> muxy_client::Client {
     let (client, server) = muxy_protocol::transport::socket_pair().expect("socket pair");
     projects.sort_by_key(|project| project.id);
     for project in &mut projects {
@@ -38,6 +45,12 @@ fn catalog_client(mut projects: Vec<ProjectDescriptor>, home: ProjectId) -> muxy
                     revision += 1;
                     ReplyBody::ProjectMutated { revision }
                 }
+                RequestBody::ReadCatalog { .. } if refuses_catalog.load(Ordering::Acquire) => {
+                    ReplyBody::Error(ErrorReply {
+                        code: ErrorCode::PersistenceFailed,
+                        message: "no catalog".into(),
+                    })
+                }
                 RequestBody::ReadCatalog { .. } => ReplyBody::Catalog(WireCatalogPage {
                     server: ServerIdentity::from_u128(1),
                     home,
@@ -59,13 +72,18 @@ fn catalog_client(mut projects: Vec<ProjectDescriptor>, home: ProjectId) -> muxy
 
 #[muxy_ui::test]
 fn an_extension_hides_the_open_worktree_and_shows_it_again(cx: &mut TestAppContext) {
+    let scripts = muxy_desktop_core::javascript::probe();
+    if !scripts.is_supported() {
+        return;
+    }
     let (mut state, root, [open, ..], _directory) = pruning_fixture();
     state.select_project(open).expect("worktree");
     let projects = state
         .projects()
         .iter()
         .map(muxy_app_core::Project::descriptor);
-    let client = catalog_client(projects.collect(), root);
+    let refuses_catalog = Arc::new(AtomicBool::new(false));
+    let client = catalog_client(projects.collect(), root, refuses_catalog.clone());
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
 
@@ -84,9 +102,7 @@ fn an_extension_hides_the_open_worktree_and_shows_it_again(cx: &mut TestAppConte
     call(&view, cx, "extension.load", json!({"path": path})).expect("load");
     call(&view, cx, "extension.enable", json!({"name": "hider"})).expect("enable");
     view.update(cx, |model, cx| {
-        model
-            .capabilities
-            .set(Feature::ExtensionScripts, Capability::Supported);
+        model.capabilities.set(Feature::ExtensionScripts, scripts);
         model.extensions.clients.insert(ServerId::local(), client);
         model.sync_extension_events(cx);
     });
@@ -121,4 +137,14 @@ fn an_extension_hides_the_open_worktree_and_shows_it_again(cx: &mut TestAppConte
             .count();
         assert_eq!(changes, 1, "{verb}");
     }
+
+    refuses_catalog.store(true, Ordering::Release);
+    view.update(cx, |model, cx| model.select_project(open, cx));
+    let run = json!({"name": "hider", "command": "hide"});
+    call(&view, cx, "extension.run", run).expect("run");
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| {
+            model.state.current_project_id() == Some(root)
+        })
+    });
 }
