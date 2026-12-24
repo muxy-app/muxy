@@ -313,13 +313,6 @@ fn a_label_reports_its_tabs_and_hidden_worktrees_only_while_it_is_closed(cx: &mu
 }
 
 #[muxy_ui::test]
-fn an_empty_list_offers_to_add_a_project(cx: &mut TestAppContext) {
-    let (view, cx, _sent) = open_state(without_tabs(state_with_project()), cx);
-    click(cx, "tab-list-add-project");
-    assert!(view.read_with(cx, |model, _| model.overlay.is_some()));
-}
-
-#[muxy_ui::test]
 fn opening_a_tab_clears_only_the_filter_that_hides_its_project(cx: &mut TestAppContext) {
     let (mut state, places) = places();
     let work = state.create_workspace("Work").expect("workspace");

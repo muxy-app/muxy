@@ -695,7 +695,7 @@ impl AppModel {
         self.open_menu(items, position, window, cx);
     }
 
-    pub(super) fn project_source_items(&self, server: ServerId) -> Vec<Item> {
+    fn project_source_items(&self, server: ServerId) -> Vec<Item> {
         let mut items = vec![Item::action(tr!("Folder…"), Command::AddProject(server))];
         let removed = self.restorable_projects(server);
         if !removed.is_empty() {

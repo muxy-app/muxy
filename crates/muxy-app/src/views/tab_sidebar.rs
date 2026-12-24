@@ -1,7 +1,6 @@
 use muxy_app_core::settings::ProjectOrder;
 use muxy_app_core::{Axis, Project, ProjectId, ProjectStatus, Tab};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::controls::{Button, ButtonKind, ControlSize};
 use muxy_ui::icon::Icon;
 use muxy_ui::navigation::{self, RowColors, State};
 use muxy_ui::runtime::{
@@ -12,7 +11,6 @@ use muxy_ui::{
     Direction, Identified, Length, Paint, PressInfo, Scroll, Sides, Space, Stack, TextStyle,
 };
 
-use super::menu::Item;
 use super::move_drag::{self, Owner, ZoneKind};
 use super::sidebar::describe;
 use super::sidebar::filter::{self, ListFocus, ListRow};
@@ -202,26 +200,6 @@ impl AppModel {
                 }
             }
         }
-    }
-
-    fn choose_new_project(
-        &mut self,
-        position: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let servers = self.known_servers();
-        let items = if let [server] = servers[..] {
-            self.project_source_items(server)
-        } else {
-            servers
-                .into_iter()
-                .map(|server| {
-                    Item::submenu(self.server_label(server), self.project_source_items(server))
-                })
-                .collect()
-        };
-        self.open_menu(items, position, window, cx);
     }
 }
 
@@ -700,16 +678,5 @@ fn nothing(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .text_style(TextStyle::BODY)
         .text_paint(Paint::FgMuted)
         .child(muxy_ui::accessibility::label("tab-list-empty", text))
-        .child(
-            Button::new(style, "tab-list-add-project", &tr!("Add Project…"))
-                .kind(ButtonKind::Secondary)
-                .size(ControlSize::Small)
-                .on_activate(
-                    cx.listener(|model, event: &muxy_ui::ClickInfo, window, cx| {
-                        model.choose_new_project(event.position, window, cx);
-                    }),
-                )
-                .test_selector(|| "tab-list-add-project".into()),
-        )
         .into_any_element()
 }
