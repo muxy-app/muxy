@@ -157,7 +157,7 @@ fn hiding_a_floating_panel_drops_it_from_the_stack(cx: &mut TestAppContext) {
     view.update_in(cx, |model, window, cx| {
         model.set_agent_sessions_detached(true, window, cx);
         model.set_agents_panel_detached(true, window, cx);
-        model.sync_floating_stack();
+        model.sync_floating_stack(cx);
         model.begin_floating_drag(
             &sessions(),
             None,
@@ -166,7 +166,7 @@ fn hiding_a_floating_panel_drops_it_from_the_stack(cx: &mut TestAppContext) {
             cx,
         );
         model.toggle_agent_sessions(window, cx);
-        model.sync_floating_stack();
+        model.sync_floating_stack(cx);
         assert_eq!(model.floating_members(), [agents()]);
         assert!(model.floating.drag.is_none(), "its drag ends with it");
         assert_eq!(model.floating.stack.iter().collect::<Vec<_>>(), [&agents()]);

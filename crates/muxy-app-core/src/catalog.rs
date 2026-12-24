@@ -51,6 +51,7 @@ impl Project {
             hidden: false,
             tabs: Vec::new(),
             groups: None,
+            panel_sizes: crate::PanelSizes::default(),
             status: ProjectStatus::Available,
         };
         project.with_descriptor(descriptor)?;

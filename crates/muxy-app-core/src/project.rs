@@ -90,6 +90,8 @@ pub struct Project {
     pub tabs: Vec<Tab>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) groups: Option<crate::TabGroups>,
+    #[serde(default, skip_serializing_if = "crate::PanelSizes::is_empty")]
+    pub panel_sizes: crate::PanelSizes,
     #[serde(skip)]
     pub(crate) status: ProjectStatus,
 }
