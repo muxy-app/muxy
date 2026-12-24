@@ -28,13 +28,10 @@ impl AppModel {
         for (id, panel) in panels {
             let right = panel.placement.position == PanelPosition::Right;
             let pinned = panel.placement.mode == PanelMode::Pinned;
-            let dimension = self.webviews.panel_size.get(panel.placement.position);
-            let sizing = PanelSizing::new(
-                &panel.placement,
-                dimension,
-                panel_size_bounds(if pinned { available } else { floating_space }, right),
-                panel.resize.clone(),
-            );
+            let dimension = self.docked_panel_size(panel);
+            let bounds = panel_size_bounds(if pinned { available } else { floating_space }, right);
+            let sizing =
+                PanelSizing::new(&panel.placement, dimension, bounds, panel.resize.clone());
             let extent = px(sizing.layout().dimension() + 1.0);
             let style = PanelStyle::new(self.theme.clone(), self.metrics);
             let chrome = self
@@ -49,13 +46,7 @@ impl AppModel {
                 panel.surface.view.clone(),
                 move |dimension, _, cx| {
                     let _ = model.update(cx, |model, cx| {
-                        if let Some(panel) = model.webviews.panels.get(&resize_id) {
-                            model
-                                .webviews
-                                .panel_size
-                                .set(panel.placement.position, dimension);
-                            cx.notify();
-                        }
+                        model.resize_docked_panel(&resize_id, dimension, bounds, cx);
                     });
                 },
                 style,
@@ -316,7 +307,7 @@ impl AppModel {
         for (id, panel) in &self.webviews.panels {
             if self.panels.placement(id).is_some() && panel.placement.mode == PanelMode::Pinned {
                 let right = panel.placement.position == PanelPosition::Right;
-                let desired = self.webviews.panel_size.get(panel.placement.position);
+                let desired = self.docked_panel_size(panel);
                 let bounds = panel_size_bounds(pinned_space, right);
                 let extent = bounds.clamp(desired) + 1.0;
                 if right {

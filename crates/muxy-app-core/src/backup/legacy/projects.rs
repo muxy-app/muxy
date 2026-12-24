@@ -182,6 +182,7 @@ fn legacy_project(
         hidden: false,
         tabs: Vec::new(),
         groups: None,
+        panel_sizes: crate::PanelSizes::default(),
         status: ProjectStatus::Available,
     };
     project
@@ -374,6 +375,7 @@ fn legacy_worktree(id: ProjectId, value: &Value, parent: &Project) -> Result<Pro
         hidden: false,
         tabs: Vec::new(),
         groups: None,
+        panel_sizes: crate::PanelSizes::default(),
         status: ProjectStatus::Available,
     };
     worktree

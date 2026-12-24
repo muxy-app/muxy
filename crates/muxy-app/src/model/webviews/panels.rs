@@ -2,9 +2,11 @@ use muxy_app_core::extensions::PanelControl as Hidden;
 use muxy_app_core::extensions::panels::{
     FrameSpec, MAX_PANELS, PanelChrome, PanelOptions, PanelScope, Rect, SizeSpec,
 };
-use muxy_app_core::{Project, ProjectId};
+use muxy_app_core::{PanelSizes, Project, ProjectId};
 use muxy_ui::floating::{FloatingFrame, SizeLimits};
-use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::panel::{
+    PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState, PanelSizeBounds,
+};
 use muxy_ui::runtime::{self, Context, Entity, FocusHandle, Window};
 use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
@@ -14,7 +16,9 @@ use super::panel_sessions::SavedPanel;
 use super::{AppModel, Page, Request, Surface, SurfaceKind, Webview};
 use crate::l10n::tr;
 
-const DEFAULT_FRAME: [f32; 4] = [80.0, 80.0, 360.0, 260.0];
+const DEFAULT_WIDTH: f32 = 360.0;
+const DEFAULT_HEIGHT: f32 = 260.0;
+const DEFAULT_FRAME: [f32; 4] = [80.0, 80.0, DEFAULT_WIDTH, DEFAULT_HEIGHT];
 const CASCADE: f32 = 24.0;
 const MIN_SIZE: (f32, f32) = (24.0, 24.0);
 
@@ -80,6 +84,8 @@ pub(crate) struct Panel {
     pub movable: bool,
     pub resizable: bool,
     pub scope: Option<ProjectId>,
+    sized_for: Option<ProjectId>,
+    own_size: bool,
     pub hidden_controls: Option<Vec<Hidden>>,
     pub hit_regions: Option<Vec<Rect>>,
     pub drag_regions: Vec<Rect>,
@@ -109,9 +115,9 @@ impl Panel {
             self.limits = SizeLimits::new(min, max);
         }
         if let Some(frame) = options.frame {
-            self.frame = FloatingFrame::from_array(frame.over(self.frame.to_array()));
+            let frame = FloatingFrame::from_array(frame.over(self.frame.to_array()));
+            self.place(frame.clamped(area, self.limits), area);
         }
-        self.frame = self.frame.clamped(area, self.limits);
         self.chrome = options.chrome.unwrap_or(self.chrome);
         self.click_through = options.click_through.unwrap_or(self.click_through);
         self.movable = options.movable.unwrap_or(self.movable);
@@ -128,6 +134,22 @@ impl Panel {
         if let Some(regions) = &options.drag_regions {
             self.drag_regions.clone_from(regions);
         }
+    }
+
+    fn place(&mut self, frame: FloatingFrame, area: runtime::Size<f32>) {
+        let shown = self.frame.clamped(area, self.limits);
+        let keep = |saved: f32, shown: f32, next: f32| {
+            if (next - shown).abs() < f32::EPSILON {
+                saved
+            } else {
+                next
+            }
+        };
+        self.frame = FloatingFrame {
+            width: keep(self.frame.width, shown.width, frame.width),
+            height: keep(self.frame.height, shown.height, frame.height),
+            ..frame
+        };
     }
 
     pub(crate) fn pointer_regions(&self) -> Option<&[Rect]> {
@@ -148,37 +170,6 @@ impl Panel {
             "pinned"
         } else {
             "floating"
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct PanelSize {
-    width: f32,
-    height: f32,
-}
-
-impl Default for PanelSize {
-    fn default() -> Self {
-        Self {
-            width: 360.0,
-            height: 260.0,
-        }
-    }
-}
-
-impl PanelSize {
-    pub(crate) fn get(self, position: PanelPosition) -> f32 {
-        match position {
-            PanelPosition::Right => self.width,
-            PanelPosition::Bottom => self.height,
-        }
-    }
-
-    pub(crate) fn set(&mut self, position: PanelPosition, dimension: f32) {
-        match position {
-            PanelPosition::Right => self.width = dimension,
-            PanelPosition::Bottom => self.height = dimension,
         }
     }
 }
@@ -489,9 +480,15 @@ impl AppModel {
             .enabled(owner)
             .and_then(|extension| extension.manifest.panel(kind))
             .map_or(0, |panel| panel.header_buttons.len());
-        let base = layout
+        let sized_for = self.state.current_project_id();
+        let own_size = self.detached_size(sized_for, owner, kind, instance);
+        let mut base = layout
             .frame
             .unwrap_or_else(|| self.first_frame(owner, &definition.style));
+        if let Some([width, height]) = own_size {
+            base[2] = width;
+            base[3] = height;
+        }
         let style = &definition.style;
         self.webviews.panels.insert(
             id.clone(),
@@ -514,6 +511,8 @@ impl AppModel {
                 movable: style.movable,
                 resizable: style.resizable,
                 scope,
+                sized_for,
+                own_size: own_size.is_some(),
                 hidden_controls: None,
                 hit_regions: None,
                 drag_regions: Vec::new(),
@@ -648,6 +647,13 @@ impl AppModel {
         {
             return Err("transparent can only be chosen when the panel opens".into());
         }
+        let root = self.state.current_project().map(Project::root_id);
+        if scope
+            .unwrap_or(panel.scope)
+            .is_none_or(|scope| Some(scope) == root)
+        {
+            self.size_panel_for_current_project(id, cx);
+        }
         let area = self.floating_area_for(id, window);
         let Some(panel) = self.webviews.panels.get_mut(id) else {
             return Err("panel is not open".into());
@@ -764,28 +770,183 @@ impl AppModel {
         id: &PanelId,
         frame: FloatingFrame,
     ) {
+        let area = self.webviews.area;
         if let Some(panel) = self.webviews.panels.get_mut(id) {
-            panel.frame = frame;
+            panel.place(frame, area);
         }
     }
 
     pub(in crate::model) fn save_detached_webview_frame(
         &mut self,
         id: &PanelId,
+        resized: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(panel) = self
             .webviews
             .panels
-            .get(id)
+            .get_mut(id)
             .filter(|panel| panel.instance.is_none())
         else {
             return;
         };
         let (owner, kind) = (panel.owner.clone(), panel.kind.clone());
+        let (frame, project) = (panel.frame, panel.sized_for);
+        panel.own_size |= resized;
         let mut layout = self.settings.panel_layout(&owner, &kind);
-        layout.frame = Some(panel.frame.to_array());
+        let [width, height] = if resized && project.is_none() {
+            [frame.width, frame.height]
+        } else {
+            self.shared_detached_size(&owner, &kind)
+        };
+        layout.frame = Some([frame.x, frame.y, width, height]);
         self.save_panel_layout(&owner, &kind, layout, cx);
+        if resized
+            && let Some(sizes) = project.and_then(|project| self.state.panel_sizes_mut(project))
+        {
+            let mut size = sizes.get(&owner, &kind);
+            size.detached = Some([frame.width, frame.height]);
+            sizes.set(&owner, &kind, size);
+            self.save(cx);
+        }
+    }
+
+    fn panel_sizes(&self, project: Option<ProjectId>) -> &PanelSizes {
+        project
+            .and_then(|project| self.state.project(project))
+            .map_or(&self.webviews.projectless_panel_sizes, |project| {
+                &project.panel_sizes
+            })
+    }
+
+    fn panel_sizes_mut(&mut self, project: Option<ProjectId>) -> &mut PanelSizes {
+        project
+            .and_then(|project| self.state.panel_sizes_mut(project))
+            .unwrap_or(&mut self.webviews.projectless_panel_sizes)
+    }
+
+    fn detached_size(
+        &self,
+        project: Option<ProjectId>,
+        owner: &str,
+        kind: &str,
+        instance: Option<&str>,
+    ) -> Option<[f32; 2]> {
+        if instance.is_some() {
+            return None;
+        }
+        self.panel_sizes(project).get(owner, kind).detached
+    }
+
+    fn shared_detached_size(&self, owner: &str, kind: &str) -> [f32; 2] {
+        let [_, _, width, height] = self
+            .settings
+            .panel_layout(owner, kind)
+            .frame
+            .unwrap_or_else(|| {
+                self.webviews
+                    .registered_panels
+                    .get(&(owner.to_owned(), kind.to_owned()))
+                    .map_or(DEFAULT_FRAME, |definition| {
+                        definition.style.frame.over(DEFAULT_FRAME)
+                    })
+            });
+        [width, height]
+    }
+
+    pub(crate) fn docked_panel_size(&self, panel: &Panel) -> f32 {
+        let size = self
+            .panel_sizes(panel.sized_for)
+            .get(&panel.owner, &panel.kind);
+        match panel.placement.position {
+            PanelPosition::Right => size.right.unwrap_or(DEFAULT_WIDTH),
+            PanelPosition::Bottom => size.bottom.unwrap_or(DEFAULT_HEIGHT),
+        }
+    }
+
+    pub(crate) fn resize_docked_panel(
+        &mut self,
+        id: &PanelId,
+        dimension: f32,
+        bounds: PanelSizeBounds,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(panel) = self.webviews.panels.get(id) else {
+            return;
+        };
+        let (position, project) = (panel.placement.position, panel.sized_for);
+        let (owner, kind) = (panel.owner.clone(), panel.kind.clone());
+        let resizing = panel.resize.is_active();
+        let shown = bounds.clamp(self.docked_panel_size(panel));
+        if (dimension - shown).abs() >= f32::EPSILON {
+            let sizes = self.panel_sizes_mut(project);
+            let mut size = sizes.get(&owner, &kind);
+            match position {
+                PanelPosition::Right => size.right = Some(dimension),
+                PanelPosition::Bottom => size.bottom = Some(dimension),
+            }
+            sizes.set(&owner, &kind, size);
+        }
+        if !resizing {
+            self.save(cx);
+        }
+        cx.notify();
+    }
+
+    fn switch_panel_sizes(&mut self, cx: &mut Context<Self>) {
+        let shown: Vec<_> = self
+            .webviews
+            .panels
+            .keys()
+            .filter(|id| self.webview_panel_shown(id))
+            .cloned()
+            .collect();
+        for id in shown {
+            self.size_panel_for_current_project(&id, cx);
+        }
+    }
+
+    fn size_panel_for_current_project(&mut self, id: &PanelId, cx: &mut Context<Self>) {
+        let project = self.state.current_project_id();
+        if self
+            .webviews
+            .panels
+            .get(id)
+            .is_none_or(|panel| panel.sized_for == project)
+        {
+            return;
+        }
+        if self
+            .floating
+            .drag
+            .as_ref()
+            .is_some_and(|(dragged, _)| dragged == id)
+        {
+            self.finish_floating_drag(cx);
+        }
+        let Some(panel) = self.webviews.panels.get(id) else {
+            return;
+        };
+        let own_size = self.detached_size(
+            project,
+            &panel.owner,
+            &panel.kind,
+            panel.instance.as_deref(),
+        );
+        let size = own_size.or_else(|| {
+            panel
+                .own_size
+                .then(|| self.shared_detached_size(&panel.owner, &panel.kind))
+        });
+        if let Some(panel) = self.webviews.panels.get_mut(id) {
+            panel.resize.end();
+            panel.sized_for = project;
+            panel.own_size = own_size.is_some();
+            if let Some([width, height]) = size {
+                panel.frame.width = width;
+                panel.frame.height = height;
+            }
+        }
     }
 
     fn save_panel_layout(
@@ -1202,6 +1363,7 @@ impl AppModel {
         for id in orphaned {
             self.remove_webview_panel(&id, cx);
         }
+        self.switch_panel_sizes(cx);
         let shortcuts = self.webview_shortcuts();
         let capture_escape = self.layout_drag_pending();
         for panel in self.webviews.panels.values_mut() {
@@ -1282,6 +1444,9 @@ pub(super) fn panel_id(owner: &str, kind: &str, instance: Option<&str>) -> Panel
         None => PanelId::new(format!("webview:{owner}:{kind}")),
     }
 }
+
+#[cfg(test)]
+mod size_tests;
 
 #[cfg(test)]
 mod tests {
