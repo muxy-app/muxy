@@ -115,8 +115,13 @@ impl Panel {
             self.limits = SizeLimits::new(min, max);
         }
         if let Some(frame) = options.frame {
-            let frame = FloatingFrame::from_array(frame.over(self.frame.to_array()));
-            self.place(frame.clamped(area, self.limits), area);
+            let fitted = FloatingFrame::from_array(frame.over(self.frame.to_array()))
+                .clamped(area, self.limits);
+            self.frame = FloatingFrame {
+                width: frame.width.map_or(self.frame.width, |_| fitted.width),
+                height: frame.height.map_or(self.frame.height, |_| fitted.height),
+                ..fitted
+            };
         }
         self.chrome = options.chrome.unwrap_or(self.chrome);
         self.click_through = options.click_through.unwrap_or(self.click_through);

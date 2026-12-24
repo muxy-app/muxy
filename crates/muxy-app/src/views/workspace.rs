@@ -485,7 +485,7 @@ impl AppModel {
         self.metrics.apply_to_window(window);
         #[cfg(target_os = "macos")]
         self.sync_traffic_lights(window);
-        self.sync_floating_stack();
+        self.sync_floating_stack(cx);
         {
             let _span = crate::profiler::span(crate::profiler::Metric::WorkspaceSyncWebviews);
             self.sync_webviews(window, cx);

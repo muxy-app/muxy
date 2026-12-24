@@ -204,7 +204,7 @@ impl AppModel {
             return;
         }
         self.changed(cx);
-        self.sync_floating_stack();
+        self.sync_floating_stack(cx);
         self.focus_owner.request_active_pane();
     }
 
@@ -283,7 +283,7 @@ impl AppModel {
         if hidden {
             return;
         }
-        self.sync_floating_stack();
+        self.sync_floating_stack(cx);
         let front = self
             .floating
             .front_float

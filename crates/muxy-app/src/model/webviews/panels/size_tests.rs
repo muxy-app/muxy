@@ -241,6 +241,8 @@ fn a_size_the_extension_asks_for_wins_over_the_saved_one(cx: &mut TestAppContext
     cx.simulate_resize(size(px(700.0), px(500.0)));
     redraw(cx);
     assert_eq!(request(json!({"frame": {"x": 5}}), cx), [900.0, 600.0]);
+    let shown = json!({"frame": {"width": 700, "height": 500}});
+    assert_eq!(request(shown, cx), [700.0, 500.0]);
     request(json!({"scope": "project"}), cx);
 
     view.update(cx, |model, cx| model.select_project(other, cx));
@@ -325,4 +327,35 @@ fn two_docked_panels_in_one_place_keep_their_own_sizes(cx: &mut TestAppContext) 
             assert_eq!(shown, sizes, "{position}");
         }
     }
+}
+
+#[muxy_ui::test]
+fn a_resize_cut_short_by_a_project_switch_is_saved_where_it_began(cx: &mut TestAppContext) {
+    let (state, [root, _, other], _directory) = sizing_fixture();
+    let (boot, _work) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let id = open_demo_panel(&view, "right", "detached", cx);
+    view.update_in(cx, |model, window, cx| {
+        let args = json!({"panelID": "right", "options": {"scope": "project"}});
+        model
+            .panel_operation("foundation", "panels.update", &args, window, cx)
+            .expect("scope");
+        let start = runtime::point(px(10.0), px(10.0));
+        let edges = Some(muxy_ui::floating::Edges::BOTTOM_RIGHT);
+        model.begin_floating_drag(&id, edges, start, window, cx);
+        let end = start + runtime::point(px(100.0), px(80.0));
+        model.move_floating_drag(end, window, cx);
+        model.select_project(other, cx);
+    });
+    redraw(cx);
+    let saved = view.update(cx, |model, cx| {
+        assert!(model.floating.drag.is_none());
+        saved_state(model, cx)
+    });
+    let size = |project| {
+        let project = saved.project(project).expect("project");
+        project.panel_sizes.get("foundation", "right").detached
+    };
+    assert_eq!(size(root), Some([460.0, 340.0]));
+    assert_eq!(size(other), None);
 }

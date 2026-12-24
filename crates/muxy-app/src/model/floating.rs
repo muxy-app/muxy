@@ -61,7 +61,7 @@ impl AppModel {
         members
     }
 
-    pub(crate) fn sync_floating_stack(&mut self) {
+    pub(crate) fn sync_floating_stack(&mut self, cx: &mut Context<Self>) {
         let members = self.floating_members();
         for member in &members {
             if self.floating.stack.rank(member).is_none() {
@@ -75,7 +75,7 @@ impl AppModel {
             .as_ref()
             .is_some_and(|(id, _)| !members.contains(id))
         {
-            self.floating.drag = None;
+            self.finish_floating_drag(cx);
         }
     }
 
