@@ -201,15 +201,17 @@ impl CommandDef {
         })
     }
 
+    fn enabled(&self, model: &AppModel, cx: &App) -> bool {
+        self.available.is_none_or(|available| available(model))
+            && self.leads_elsewhere.is_none_or(|leads| leads(model, cx))
+    }
+
     fn palette_command(&self, model: &AppModel, cx: &App) -> Command<Handler> {
         let boxed = self.boxed;
         let handler: Handler = Rc::new(move |_, window, cx| window.dispatch_action(boxed(), cx));
         let command = Command::new(self.palette_id, self.palette_title(model), handler)
             .keywords(self.search_words())
-            .disabled(
-                self.available.is_some_and(|available| !available(model))
-                    || self.leads_elsewhere.is_some_and(|leads| !leads(model, cx)),
-            );
+            .disabled(!self.enabled(model, cx));
         match self.shortcut_label(model, cx) {
             Some(shortcut) => command.shortcut(shortcut),
             None => command,
@@ -1163,14 +1165,14 @@ fn extension_rows(model: &AppModel) -> impl Iterator<Item = &'static CommandDef>
     })
 }
 
-pub(crate) fn extension_commands(model: &AppModel) -> Vec<serde_json::Value> {
+pub(crate) fn extension_commands(model: &AppModel, cx: &App) -> Vec<serde_json::Value> {
     extension_rows(model)
         .map(|row| {
             serde_json::json!({
                 "id": row.palette_id,
                 "kind": "app",
                 "title": row.title().to_string(),
-                "enabled": row.available.is_none_or(|available| available(model)),
+                "enabled": row.enabled(model, cx),
                 "shortcut": row
                     .shortcut
                     .and_then(|id| model.settings.keymap.chord(id))
@@ -1187,7 +1189,7 @@ pub(crate) fn run_extension_command(
     cx: &mut Context<AppModel>,
 ) -> Option<Result<(), String>> {
     let row = extension_rows(model).find(|row| row.palette_id == id)?;
-    if row.available.is_some_and(|available| !available(model)) {
+    if !row.enabled(model, cx) {
         return Some(Err(format!("command {id} is not available now")));
     }
     let run = row.run?;

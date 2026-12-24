@@ -91,6 +91,12 @@ pub(super) fn open(
     (view, places, cx)
 }
 
+pub(super) fn delete_folder(model: &mut AppModel, project: ProjectId, cx: &mut Context<AppModel>) {
+    let folder = &model.state.project(project).expect("project").directory;
+    std::fs::remove_dir_all(folder).expect("delete the folder");
+    model.refresh_project_statuses(cx);
+}
+
 pub(super) fn filter(cx: &mut VisualTestContext) {
     cx.simulate_keystrokes(ShortcutId::FilterSidebar.definition().keys[0]);
     redraw(cx);
@@ -185,6 +191,37 @@ fn enter_opens_the_first_match_and_keeps_the_filter(cx: &mut TestAppContext) {
     assert!(typed_reaches_the_terminal(&view, cx));
     assert!(field(cx));
     assert!(!shown(cx, places.vito));
+}
+
+#[muxy_ui::test]
+fn enter_passes_over_a_match_whose_folder_is_gone(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    view.update(cx, |model, cx| delete_folder(model, places.login, cx));
+    filter(cx);
+    write("o", cx);
+    view.update(cx, |model, cx| {
+        model.expanded_worktrees.insert(places.muxy);
+        cx.notify();
+    });
+    press("enter", cx);
+    assert_eq!(current(&view, cx), Some(places.docs));
+}
+
+#[muxy_ui::test]
+fn a_group_the_filter_holds_open_keeps_its_own_state(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    filter(cx);
+    write("login", cx);
+    click(
+        cx,
+        format!("project-worktrees-toggle-{}", places.muxy).leak(),
+    );
+    press("escape", cx);
+    settled(cx);
+    assert!(!view.read_with(cx, |model, _| {
+        model.expanded_worktrees.contains(&places.muxy)
+    }));
+    assert!(!shown(cx, places.login));
 }
 
 #[muxy_ui::test]

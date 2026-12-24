@@ -1204,12 +1204,7 @@ impl AppModel {
             });
         let project = projects[next];
         let preferred = self.preferred_worktree(project.root);
-        let target = if self.tab_view()
-            && self
-                .state
-                .project(preferred)
-                .is_none_or(|preferred| preferred.listed_tabs().next().is_none())
-        {
+        let target = if self.tab_view() && !self.lists_tabs_of(preferred, cx) {
             project.target
         } else {
             preferred

@@ -108,6 +108,14 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_worktree_list(&mut self, id: ProjectId, cx: &mut Context<Self>) {
+        let held_open = self.sidebar_filter.active()
+            && self
+                .state
+                .project(id)
+                .is_some_and(|project| !self.project_matches(project));
+        if held_open {
+            return;
+        }
         if !self.expanded_worktrees.remove(&id) {
             self.expanded_worktrees.insert(id);
         }

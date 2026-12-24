@@ -248,6 +248,25 @@ fn the_pointer_leaving_the_window_hides_the_island(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_filter_opened_while_the_island_was_leaving_lets_it_go_again(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    reveal(cx);
+    hover(cx, AWAY);
+    view.update_in(cx, AppModel::open_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(peeking(&view, cx));
+    view.update(cx, AppModel::close_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(!peeking(&view, cx));
+
+    view.update(cx, AppModel::toggle_sidebar_peek);
+    view.update_in(cx, AppModel::open_sidebar_filter);
+    view.update(cx, AppModel::close_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(peeking(&view, cx), "it was opened to stay");
+}
+
+#[muxy_ui::test]
 fn an_open_menu_holds_the_island_until_it_closes(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);

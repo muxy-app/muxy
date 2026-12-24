@@ -7,7 +7,9 @@ use muxy_protocol::{
 use muxy_ui::runtime::{TestAppContext, VisualTestContext};
 
 use super::hidden_worktrees::{apply_hidden, list_terminals};
-use super::sidebar_filter::{Places, filter, places, press, typed_reaches_the_terminal, write};
+use super::sidebar_filter::{
+    Places, delete_folder, filter, places, press, typed_reaches_the_terminal, write,
+};
 use super::worktrees::{Sent, connected, pruning_fixture};
 use super::*;
 use crate::model::tab_list::TabListRow;
@@ -124,6 +126,31 @@ fn wait_for_input(model: &mut AppModel, sessions: &[(u64, ProjectId)], cx: &mut 
                 .collect(),
             ..Default::default()
         }),
+        cx,
+    );
+}
+
+fn intent(action: WorktreeAction) -> WorktreeIntent {
+    WorktreeIntent {
+        options: None,
+        operation: OperationId::new(),
+        action,
+    }
+}
+
+fn remove(model: &mut AppModel, worktree: ProjectId, cx: &mut Context<AppModel>) {
+    let expected = muxy_protocol::WorktreeRemoval {
+        directory: ServerPath(b"/tmp/old".to_vec()),
+        device: 1,
+        inode: 1,
+        dirty: false,
+        status: Vec::new(),
+        head: None,
+        branch: None,
+    };
+    model.git_request(
+        worktree,
+        GitAction::Worktree(intent(WorktreeAction::Remove { expected })),
         cx,
     );
 }
@@ -247,11 +274,6 @@ fn a_worktree_is_listed_while_it_is_created_or_removed(cx: &mut TestAppContext) 
     let (view, cx, _sent) = open_state(without_tabs(state), cx);
     view.update(cx, |model, cx| {
         assert_eq!(rows(model, cx), []);
-        let intent = |action| WorktreeIntent {
-            options: None,
-            operation: OperationId::new(),
-            action,
-        };
         model.create_worktree(
             root,
             intent(WorktreeAction::Create {
@@ -263,21 +285,7 @@ fn a_worktree_is_listed_while_it_is_created_or_removed(cx: &mut TestAppContext) 
             muxy_app_core::settings::WorktreeLocation::default(),
             cx,
         );
-        model.git_request(
-            removed,
-            GitAction::Worktree(intent(WorktreeAction::Remove {
-                expected: muxy_protocol::WorktreeRemoval {
-                    directory: ServerPath(b"/tmp/old".to_vec()),
-                    device: 1,
-                    inode: 1,
-                    dirty: false,
-                    status: Vec::new(),
-                    head: None,
-                    branch: None,
-                },
-            })),
-            cx,
-        );
+        remove(model, removed, cx);
         assert_eq!(
             rows(model, cx),
             [
@@ -550,4 +558,62 @@ fn next_and_previous_are_offered_only_while_they_lead_somewhere(cx: &mut TestApp
     filter(cx);
     write("mux login", cx);
     assert_eq!(offered(cx), (true, false), "filtered");
+}
+
+#[muxy_ui::test]
+fn next_and_previous_pass_over_places_whose_folder_is_gone(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|_| (), cx);
+    view.update(cx, |model, cx| {
+        model.select_tab(first_tab(model, places.muxy), cx);
+        delete_folder(model, places.login, cx);
+        model.cycle_tab(true, cx);
+        assert_eq!(model.active_tab(), Some(first_tab(model, places.vito)));
+        model.cycle_tab(false, cx);
+        assert_eq!(model.active_tab(), Some(first_tab(model, places.muxy)));
+    });
+}
+
+#[muxy_ui::test]
+fn a_project_leads_to_its_first_worktree_that_can_open(cx: &mut TestAppContext) {
+    let (mut state, places) = places();
+    state.open_terminal_tab(places.docs).expect("tab");
+    let tab = state.project(places.muxy).expect("project").tabs[0].id;
+    state.close_tab(places.muxy, tab).expect("close");
+    state.select_project(places.vito).expect("project");
+    let (view, cx, _sent) = open_state(state, cx);
+    view.update(cx, |model, cx| {
+        let [Listed::Label(first, 1), _, Listed::Label(second, 1), ..] = rows(model, cx)[..] else {
+            panic!("two worktrees");
+        };
+        delete_folder(model, first, cx);
+        model.cycle_project(true, cx);
+        assert_eq!(model.state.current_project_id(), Some(second));
+    });
+}
+
+#[muxy_ui::test]
+fn the_next_project_opens_a_place_the_filter_shows(cx: &mut TestAppContext) {
+    let (view, places, cx) = open(|appearance| appearance.worktree_recent = Vec::new(), cx);
+    filter(cx);
+    write("login", cx);
+    view.update(cx, |model, cx| {
+        model.cycle_project(true, cx);
+        assert_eq!(model.state.current_project_id(), Some(places.login));
+    });
+}
+
+#[muxy_ui::test]
+fn a_folded_label_reports_that_a_hidden_worktree_is_removed(cx: &mut TestAppContext) {
+    let (state, root, [hidden, ..], _directory) = pruning_fixture();
+    let mut state = without_tabs(state);
+    state.open_terminal_tab(root).expect("tab");
+    let (view, cx, _sent) = open_state(state, cx);
+    view.update(cx, |model, cx| {
+        apply_hidden(model, &[hidden], cx);
+        model.set_group_folded(root, true, cx);
+    });
+    let busy = format!("tab-busy-group-{root}");
+    assert!(!drawn(busy.clone(), cx));
+    view.update(cx, |model, cx| remove(model, hidden, cx));
+    assert!(drawn(busy, cx));
 }

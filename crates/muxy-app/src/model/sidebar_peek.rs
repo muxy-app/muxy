@@ -52,6 +52,10 @@ impl AppModel {
             )
     }
 
+    pub(crate) fn sidebar_peek_pinned(&self) -> bool {
+        self.sidebar_auto_hides() && self.sidebar_peek.phase == Phase::Pinned
+    }
+
     pub(crate) fn sidebar_shown(&self) -> bool {
         if self.appearance.sidebar_auto_hide {
             self.sidebar_peek_open()

@@ -126,16 +126,18 @@ fn hidden_worktrees_status(parent: ProjectId, model: &AppModel) -> Status {
 }
 
 pub(super) fn group_status(project: &Project, model: &AppModel) -> Status {
-    if model.worktree_removing(project.id) {
+    let mut hidden = model.worktree_children(project.id);
+    hidden.retain(|worktree| model.hidden_worktree(worktree));
+    let removing = std::iter::once(&project)
+        .chain(&hidden)
+        .any(|place| model.worktree_removing(place.id));
+    if removing {
         return Status::Busy(REMOVING);
     }
-    let hidden = model
-        .worktree_children(project.id)
-        .into_iter()
-        .filter(|worktree| model.hidden_worktree(worktree));
     panes_status(
         project.id,
         hidden
+            .into_iter()
             .flat_map(|worktree| &worktree.tabs)
             .chain(project.listed_tabs())
             .flat_map(|tab| &tab.panes),

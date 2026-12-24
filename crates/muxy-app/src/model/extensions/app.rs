@@ -186,7 +186,7 @@ impl AppModel {
                 })
             });
             return Ok(Value::Array(
-                commands::extension_commands(self)
+                commands::extension_commands(self, cx)
                     .into_iter()
                     .chain(custom)
                     .collect(),

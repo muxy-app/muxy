@@ -127,8 +127,12 @@ impl AppModel {
     }
 
     pub(super) fn neighboring_tab(&self, forward: bool, cx: &App) -> Option<TabId> {
-        let visible = self.navigation_tabs(cx);
+        let mut visible = self.navigation_tabs(cx);
         let all = if self.tab_view() {
+            visible.retain(|tab| {
+                self.tab_project(*tab)
+                    .is_some_and(|project| project.status() == ProjectStatus::Available)
+            });
             listed_tabs(&self.tab_rows(|_, _| true, false))
         } else {
             visible.clone()
@@ -145,6 +149,12 @@ impl AppModel {
                 }
             })
             .find(|tab| visible.contains(tab))
+    }
+
+    pub(super) fn lists_tabs_of(&self, place: ProjectId, cx: &App) -> bool {
+        self.tab_list(cx).iter().any(|row| {
+            matches!(row, TabListRow::Group(group) if group.project.id == place && group.count > 0)
+        })
     }
 
     pub(crate) fn numbered_projects(&self, cx: &App) -> Vec<NumberedProject> {
@@ -180,11 +190,11 @@ impl AppModel {
             };
             let id = group.project.id;
             let root = group.project.root_id();
-            let has_tabs = group.count > 0;
+            let opens = group.count > 0 && group.project.status() == ProjectStatus::Available;
             if let Some((known, found)) =
                 projects.last_mut().filter(|(known, _)| known.root == root)
             {
-                if has_tabs && !*found {
+                if opens && !*found {
                     known.target = id;
                     *found = true;
                 }
@@ -195,7 +205,7 @@ impl AppModel {
                 label: id,
                 target: id,
             };
-            projects.push((project, has_tabs));
+            projects.push((project, opens));
         }
         projects
             .into_iter()

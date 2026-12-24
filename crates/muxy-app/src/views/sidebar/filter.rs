@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
-use muxy_app_core::{Project, ProjectId, TabId};
+use muxy_app_core::{Project, ProjectId, ProjectStatus, TabId};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, FluentBuilder, FocusHandle,
@@ -157,7 +157,7 @@ impl AppModel {
         self.dismiss_overlay(cx);
         if !self.sidebar_filter.open {
             self.sidebar_filter.open = true;
-            self.sidebar_filter.reveals = !self.sidebar_peek_open();
+            self.sidebar_filter.reveals = !self.sidebar_peek_pinned();
             self.sidebar_filter.widens = !self.appearance.sidebar_expanded;
             self.sidebar_filter.shown = Some(self.shown_tab());
             self.sidebar_filter.motion = (!self.quick.reduce_motion()
@@ -382,13 +382,16 @@ impl AppModel {
         if !self.sidebar_filter.active() {
             return None;
         }
+        let available = |project: &Project| project.status() == ProjectStatus::Available;
+        let opens = |project: &Project| available(project) && !self.worktree_removing(project.id);
         self.list_rows(cx).into_iter().find(|row| match row {
             ListRow::Project(_) if self.tab_view() => false,
             ListRow::Project(id) => self
                 .state
                 .project(*id)
-                .is_some_and(|project| self.project_matches(project)),
-            ListRow::Worktree(_) | ListRow::Tab(_) => true,
+                .is_some_and(|project| opens(project) && self.project_matches(project)),
+            ListRow::Worktree(id) => self.state.project(*id).is_some_and(opens),
+            ListRow::Tab(id) => self.tab_project(*id).is_some_and(available),
         })
     }
 

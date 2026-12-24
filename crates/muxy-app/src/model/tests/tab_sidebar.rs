@@ -161,6 +161,24 @@ fn each_view_remembers_its_own_agents_panel(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn the_agents_panel_returns_when_the_sidebars_extension_is_gone(cx: &mut TestAppContext) {
+    let (view, cx) = open_view(
+        |appearance| {
+            appearance.extension_sidebar = "removed".into();
+            appearance.agents_panel_dock = AgentsPanelDock::Right;
+            appearance.agents_panel_visible = false;
+            appearance.agents_panel_in_tab_view = true;
+        },
+        cx,
+    );
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(model.extensions_loaded());
+        assert!(model.agents_panel_shown());
+    });
+}
+
+#[muxy_ui::test]
 fn an_extension_sidebar_brings_back_the_projects_layout(cx: &mut TestAppContext) {
     let (mut boot, _root) = sidebar_peek::with_extension_sidebar();
     boot.settings.appearance.sidebar_view = SidebarView::Tabs;
