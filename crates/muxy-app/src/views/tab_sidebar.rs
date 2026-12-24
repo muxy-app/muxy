@@ -319,7 +319,7 @@ fn label(
             group.parent,
             &project.name,
             server.as_deref(),
-            group.count,
+            group.folded.then_some(group.count),
             number.and_then(|index| hint(&ShortcutId::PROJECTS, index, model)),
             model,
         ))
@@ -356,7 +356,7 @@ fn creating(parent: &Project, name: &str, index: usize, model: &AppModel) -> Any
             Stack::description,
         )
         .test_selector(move || selector.to_string())
-        .child(label_text(Some(parent), name, None, 0, None, model))
+        .child(label_text(Some(parent), name, None, None, None, model))
         .child(navigation::row_end(style).child(status_slot(format!("tab-{id}"), status, model)))
         .into_any_element()
 }
@@ -376,7 +376,7 @@ fn label_text(
     parent: Option<&Project>,
     name: &str,
     server: Option<&str>,
-    count: usize,
+    count: Option<usize>,
     hint: Option<Stack>,
     model: &AppModel,
 ) -> Stack {
@@ -406,9 +406,9 @@ fn label_text(
             if let Some(hint) = hint {
                 return text.child(hint);
             }
-            if count == 0 {
+            let Some(count) = count else {
                 return text;
-            }
+            };
             text.child(
                 Stack::block(style)
                     .fixed()

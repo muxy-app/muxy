@@ -56,8 +56,8 @@ opens a tab in Home, recreating it if it was removed.
 lists the open tabs of all projects instead. The tabs then leave the top of the
 window, except in projects with tab groups.
 
-- Each project and worktree with open tabs has a label with its name and number
-  of tabs. Click it to fold its tabs. A folded label shows the most urgent
+- Each project and worktree with open tabs has a label with its name. Click it
+  to fold its tabs. A folded label shows the number of tabs and the most urgent
   status of its tabs.
 - A split tab is one row with its panes' icons stacked, the active one in front.
 - The plus on a label opens a tab there. The plus at the top of the sidebar
