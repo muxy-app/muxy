@@ -134,6 +134,39 @@ fn a_zoomed_pane_has_its_header_in_the_top_row(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn the_pointer_takes_no_room_from_the_title_of_the_active_pane(cx: &mut TestAppContext) {
+    let (mut state, _, _) = state();
+    let first = state.window().active_pane.expect("pane");
+    let second = state.split_pane(first, Direction::Right).expect("split");
+    let (view, cx) = open(state, |appearance| appearance.pane_headers = true, cx);
+    make_narrow(cx);
+    for (pane, sidebar) in [
+        (first, false),
+        (first, true),
+        (second, true),
+        (first, false),
+    ] {
+        view.update(cx, |model, cx| {
+            model.appearance.sidebar_expanded = sidebar;
+            model.focus_pane(pane, cx);
+            cx.notify();
+        });
+        redraw(cx);
+        redraw(cx);
+        let [here, away] = [pane, if pane == first { second } else { first }].map(|pane| {
+            let header = bounds(cx, format!("pane-header-{pane}")).expect("header");
+            point(header.center().x, px(300.0))
+        });
+        let [apart, under] = [away, here].map(|position| {
+            cx.simulate_mouse_move(position, None, Modifiers::default());
+            redraw(cx);
+            bounds(cx, format!("pane-handle-{pane}")).expect("handle")
+        });
+        assert_eq!(under, apart, "sidebar shown: {sidebar}");
+    }
+}
+
+#[muxy_ui::test]
 fn every_pane_at_the_top_edge_gets_a_header(cx: &mut TestAppContext) {
     let (mut state, _, _) = state();
     let first = state.window().active_pane.expect("pane");

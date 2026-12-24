@@ -101,8 +101,10 @@ pub(super) fn header(
                 m.spacing4() + edges.trailing
             })),
         )
-        .group_hover(group.clone(), move |style| {
-            style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
+        .when(!active, |header| {
+            header.group_hover(group.clone(), move |style| {
+                style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
+            })
         })
         .background(surface.background)
         .when(zoomed && !narrows, |header| {
