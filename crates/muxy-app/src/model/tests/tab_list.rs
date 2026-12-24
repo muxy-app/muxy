@@ -603,6 +603,63 @@ fn the_next_project_opens_a_place_the_filter_shows(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_filtered_project_opens_with_a_tab_that_matches(cx: &mut TestAppContext) {
+    let (mut state, places) = places();
+    let build = state.project(places.muxy).expect("project").tabs[0].id;
+    state
+        .set_tab_title(build, Some("build".into()))
+        .expect("name");
+    state.open_terminal_tab(places.muxy).expect("tab");
+    state.select_project(places.vito).expect("project");
+    let (view, cx, _sent) = open_state(state, cx);
+    filter(cx);
+    write("build", cx);
+    view.update(cx, |model, cx| {
+        model.cycle_project(true, cx);
+        assert_eq!(model.active_tab(), Some(build));
+    });
+}
+
+#[muxy_ui::test]
+fn a_missing_project_gives_way_to_its_worktree(cx: &mut TestAppContext) {
+    let (mut state, places) = places();
+    let gone = state
+        .project(places.docs)
+        .expect("worktree")
+        .directory
+        .join("gone");
+    let mut projects: Vec<_> = state
+        .projects()
+        .iter()
+        .map(muxy_app_core::Project::descriptor)
+        .collect();
+    for project in &mut projects {
+        if project.id == places.muxy {
+            project.directory = ServerPath::from(gone.clone());
+        }
+    }
+    state
+        .apply_catalog(
+            ServerId::local(),
+            &muxy_protocol::CatalogPage {
+                server: muxy_protocol::ServerIdentity::from_u128(1),
+                home_directory: local_home_directory(),
+                revision: 2,
+                projects,
+                next: None,
+            },
+        )
+        .expect("catalog");
+    let (view, cx, _sent) = open_state(state, cx);
+    view.update(cx, |model, cx| {
+        model.refresh_project_statuses(cx);
+        assert_eq!(rows(model, cx)[0], Listed::Label(places.muxy, 1));
+        model.cycle_project(true, cx);
+        assert_eq!(model.state.current_project_id(), Some(places.login));
+    });
+}
+
+#[muxy_ui::test]
 fn a_folded_label_reports_that_a_hidden_worktree_is_removed(cx: &mut TestAppContext) {
     let (state, root, [hidden, ..], _directory) = pruning_fixture();
     let mut state = without_tabs(state);

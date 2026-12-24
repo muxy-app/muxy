@@ -1209,7 +1209,7 @@ impl AppModel {
         } else {
             preferred
         };
-        self.select_project(target, cx);
+        self.open_listed_project(target, cx);
     }
 
     pub(crate) fn add_project(

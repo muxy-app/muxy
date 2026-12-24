@@ -345,7 +345,7 @@ pub(crate) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>
         .on_action(cx.listener(|model, action: &SelectProject, _, cx| {
             if let Some(project) = model.numbered_projects(cx).get(action.index).copied() {
                 model.show_main_window(cx);
-                model.select_project(project.target, cx);
+                model.open_listed_project(project.target, cx);
             }
         }))
         .on_action(cx.listener(|model, action: &SelectTab, _, cx| {

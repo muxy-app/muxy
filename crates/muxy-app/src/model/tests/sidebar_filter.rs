@@ -92,8 +92,9 @@ pub(super) fn open(
 }
 
 pub(super) fn delete_folder(model: &mut AppModel, project: ProjectId, cx: &mut Context<AppModel>) {
-    let folder = &model.state.project(project).expect("project").directory;
-    std::fs::remove_dir_all(folder).expect("delete the folder");
+    let worktree = model.state.project(project).expect("project");
+    assert!(worktree.parent_id.is_some(), "only worktrees are temporary");
+    std::fs::remove_dir_all(&worktree.directory).expect("delete the folder");
     model.refresh_project_statuses(cx);
 }
 

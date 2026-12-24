@@ -153,8 +153,26 @@ impl AppModel {
 
     pub(super) fn lists_tabs_of(&self, place: ProjectId, cx: &App) -> bool {
         self.tab_list(cx).iter().any(|row| {
-            matches!(row, TabListRow::Group(group) if group.project.id == place && group.count > 0)
+            matches!(row, TabListRow::Group(group) if group.project.id == place && group.count > 0
+                && group.project.status() == ProjectStatus::Available)
         })
+    }
+
+    pub(crate) fn open_listed_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        let mut listed = Vec::new();
+        if self.tab_view() && self.sidebar_filter.active() {
+            listed = self.navigation_tabs(cx);
+            listed.retain(|tab| {
+                self.tab_project(*tab)
+                    .is_some_and(|place| place.id == project)
+            });
+        }
+        self.select_project(project, cx);
+        if let Some(first) = listed.first()
+            && self.active_tab().is_none_or(|tab| !listed.contains(&tab))
+        {
+            self.select_tab(*first, cx);
+        }
     }
 
     pub(crate) fn numbered_projects(&self, cx: &App) -> Vec<NumberedProject> {
