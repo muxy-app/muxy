@@ -19,8 +19,8 @@ loading. Ask for the minimum.
 | `projects:read` | List projects, workspaces, and removed projects; the `projects.changed` event |
 | `projects:write` | Add, switch, rename, recolor, reorder, focus, sort, and restore projects; manage workspaces |
 | `projects:delete` | `projects.delete` |
-| `worktrees:read` | `worktrees.list`; the `worktree.headChanged` event |
-| `worktrees:write` | `worktrees.switchTo`, `worktrees.refresh` |
+| `worktrees:read` | `worktrees.list`; the `worktree.headChanged` and `worktree.hiddenChanged` events |
+| `worktrees:write` | `worktrees.switchTo`, `refresh`, `hide`, `unhide` |
 | `agents:read` | `agents.list`; the `agent.status` event |
 | `agents:write` | `agents.focus` |
 | `files:read` | `files.list`, `files.read`, `files.stat`; the `file.changed` event |

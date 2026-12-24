@@ -43,8 +43,9 @@ their `clear` functions.
 | `projects.openIn(id, app?)`, `reveal(id)` | Opens a project on this computer in an app (the default one without `app`), or shows it in the file manager |
 | `workspaces.list()` | `[{ id, name, projectCount, isActive }]` |
 | `workspaces.create(name)`, `switchTo(id)`, `rename(id, name)`, `delete(id)` | |
-| `worktrees.list(project?)` | `[{ id, name, path, branch, isActive }]` |
+| `worktrees.list(project?)` | `[{ id, name, path, branch, isActive, isHidden }]`, with [hidden worktrees](../features/projects.md#hiding-a-worktree) too |
 | `worktrees.switchTo(id, project?)`, `refresh(project?)` | |
+| `worktrees.hide(id, project?)`, `unhide(id, project?)` | Hides a worktree in every app, or shows it again. Its files, tabs, and terminals stay. Hiding the current worktree switches to the main checkout, which can't be hidden |
 | `tabs.list({ project }?)` | `[{ index, id, kind, title, isActive, isPinned, color, customTitle, isDetached, paneIDs }]` for the current project, or the one named |
 | `tabs.switchTo(indexOrIdOrTitle)`, `next()`, `previous()` | |
 | `tabs.new({ beside, side }?)` | The new terminal tab's ID. With `beside`, it opens on the `left` or `right` (default) of that tab |

@@ -50,6 +50,17 @@ impl Client {
         )
     }
 
+    pub fn set_worktree_hidden_async(&self, project: ProjectId, hidden: bool) -> Request<u64> {
+        self.request_async(
+            RequestBody::SetWorktreeHidden { project, hidden },
+            crate::client::DEFAULT_TIMEOUT,
+            |body| match body {
+                ReplyBody::ProjectMutated { revision } => Ok(revision),
+                body => Err(ClientError::UnexpectedReply(Box::new(body))),
+            },
+        )
+    }
+
     pub async fn catalog_async(&self) -> Result<CatalogPage, ClientError> {
         crate::catalog::consistent_async(|| self.catalog_snapshot_async()).await
     }

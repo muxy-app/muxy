@@ -1,4 +1,6 @@
 mod api;
+#[cfg(not(windows))]
+mod hidden_worktrees;
 mod marketplaces;
 mod pages;
 mod project_icons;

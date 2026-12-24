@@ -785,6 +785,7 @@ impl AppModel {
                         "path": p.directory.display().to_string(),
                         "branch": self.git.projects.get(&p.id).and_then(|r| r.summary.as_ref()).and_then(|s| s.branch.as_ref()),
                         "isActive": Some(p.id) == current,
+                        "isHidden": p.hidden,
                     })
                 })
                 .collect(),

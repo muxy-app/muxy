@@ -28,6 +28,7 @@ Every payload value is a string.
 | `worktree.switched` | `projectID`, `worktreeID` | |
 | `projects.changed` | none | `projects:read` |
 | `worktree.headChanged` | `projectID`, `worktreeID`, `branch`, `path` | `worktrees:read` |
+| `worktree.hiddenChanged` | `projectID`, `worktreeID`, `isHidden` (`true` or `false`) | `worktrees:read` |
 | `agent.status` | `projectID`, `worktreeID`, `paneID`, `providerID`, `status` (`working`, `waiting`, `idle`) | `agents:read` |
 | `file.changed` | `path`, `projectPath` | `files:read` |
 | `notification.posted` | `paneID`, `projectID`, `worktreeID`, `worktreePath`, `tabID`, `source`, `title`, `body` | |

@@ -187,6 +187,8 @@
       list: project => dispatch('worktrees.list', { project: optional(project) }),
       switchTo: (identifier, project) => dispatch('worktrees.switch', { identifier: String(identifier), project: optional(project) }),
       refresh: project => dispatch('worktrees.refresh', { project: optional(project) }),
+      hide: (identifier, project) => dispatch('worktrees.hide', { identifier: String(identifier), project: optional(project) }),
+      unhide: (identifier, project) => dispatch('worktrees.unhide', { identifier: String(identifier), project: optional(project) }),
     };
     const filesProject = o => (o && o.project != null ? String(o.project) : null);
     muxy.files = {

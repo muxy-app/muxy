@@ -11,6 +11,8 @@ pub(super) fn handles(verb: &str) -> bool {
         verb,
         "worktrees.refresh"
             | "worktrees.switch"
+            | "worktrees.hide"
+            | "worktrees.unhide"
             | "git.worktree.switch"
             | "git.worktree.add"
             | "git.worktree.remove"
@@ -19,6 +21,13 @@ pub(super) fn handles(verb: &str) -> bool {
 }
 
 pub(super) async fn call(client: &Client, call: &Call, local: bool) -> Result<Value, String> {
+    if matches!(call.verb.as_str(), "worktrees.hide" | "worktrees.unhide") {
+        return client
+            .set_worktree_hidden_async(call.project, call.verb == "worktrees.hide")
+            .await
+            .map(|_| Value::Null)
+            .map_err(|error| error.to_string());
+    }
     let catalog = client
         .catalog_async()
         .await
@@ -144,19 +153,14 @@ fn resolve_path(path: &str, origin: &str, home: &str) -> Result<ServerPath, Stri
 }
 
 impl AppModel {
-    pub(super) fn switch_extension_worktree(
-        &mut self,
-        call: &Call,
-        cx: &mut Context<Self>,
-    ) -> Result<Value, String> {
+    pub(super) fn extension_worktree(&self, call: &Call) -> Result<ProjectId, String> {
         let identifier = api::text(&call.args, "identifier")?;
         let origin = self
             .state
             .project(call.project)
             .ok_or("project was not found")?;
         let root = origin.root_id();
-        let target = self
-            .state
+        self.state
             .projects()
             .iter()
             .filter(|p| p.id == root || p.parent_id == Some(root))
@@ -173,7 +177,15 @@ impl AppModel {
                         == Some(identifier)
             })
             .map(|p| p.id)
-            .ok_or("worktree was not found; refresh worktrees first")?;
+            .ok_or_else(|| "worktree was not found; refresh worktrees first".into())
+    }
+
+    pub(super) fn switch_extension_worktree(
+        &mut self,
+        call: &Call,
+        cx: &mut Context<Self>,
+    ) -> Result<Value, String> {
+        let target = self.extension_worktree(call)?;
         self.state
             .select_project(target)
             .map_err(|error| error.to_string())?;
