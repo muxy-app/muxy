@@ -426,6 +426,31 @@ fn a_held_pane_aims_at_the_row_that_scrolled_under_it(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_held_pane_brings_out_no_close_button(cx: &mut TestAppContext) {
+    let (view, _places, tabs, cx) = open(false, cx);
+    let pane = view.update(cx, |model, cx| {
+        model.appearance.pane_headers = true;
+        model.split_pane(Direction::Right, cx);
+        model.active_pane().expect("pane")
+    });
+    redraw(cx);
+    let over = row(tabs.muxy[1], cx).center();
+    let closes = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.debug_bounds(format!("close-row-{}", tabs.muxy[1]).leak())
+            .is_some()
+    };
+    cx.simulate_mouse_move(over, None, Modifiers::default());
+    assert!(closes(cx));
+    let from = cx
+        .debug_bounds(format!("pane-handle-{pane}").leak())
+        .expect("handle")
+        .center();
+    drag(cx, from, over);
+    assert!(!closes(cx));
+}
+
+#[muxy_ui::test]
 fn a_middle_click_closes_a_tab(cx: &mut TestAppContext) {
     let (view, places, tabs, cx) = open(false, cx);
     let position = row(tabs.muxy[1], cx).center();
