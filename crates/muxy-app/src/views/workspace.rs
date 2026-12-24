@@ -101,6 +101,7 @@ muxy_ui::actions!(
         BrowserCopyUrl,
         BrowserInspect,
         BrowserOpenExternally,
+        CreateCustomCommand,
         CreateExtension,
         ManageExtensions,
         ShowTip,

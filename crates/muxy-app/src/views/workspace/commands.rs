@@ -12,16 +12,16 @@ use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
     BrowserInspect, BrowserOpenExternally, BrowserReload, BrowserZoomIn, BrowserZoomOut,
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
-    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateExtension,
-    DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt,
-    EqualizeSplits, ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious, FloatPane,
-    FocusNextPane, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane,
-    HiddenWorktrees, HideApp, HideOthers, HideWorktree, IncreaseFontSize, InsertPath,
-    InstallCommandLineTool, ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow,
-    MoveTabLeft, MoveTabRight, MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack,
-    NavigateForward, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft,
-    NewTabToTheRight, NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab, OpenAbout,
-    OpenConfiguration, OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings,
+    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateCustomCommand,
+    CreateExtension, DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit,
+    EnhancePrompt, EqualizeSplits, ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious,
+    FloatPane, FocusNextPane, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp,
+    FocusPreviousPane, HiddenWorktrees, HideApp, HideOthers, HideWorktree, IncreaseFontSize,
+    InsertPath, InstallCommandLineTool, ManageExtensions, Minimize, MovePaneToNewTab,
+    MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow, MoveTabToNewWindow,
+    NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject,
+    NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab,
+    OpenAbout, OpenConfiguration, OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings,
     PreviousProject, PreviousPrompt, PreviousTab, Quit, ReloadConfiguration, RemoveProject,
     RenameProject, RenameTab, ResetFontSize, ResetTabTitle, ResizePaneDown, ResizePaneLeft,
     ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal,
@@ -981,6 +981,12 @@ static COMMANDS: &[CommandDef] = &[
     .available(has_terminal)
     .terminal(|| TerminalAction::ResetFontSize)
     .run(|model, _, cx| model.terminal_action(&TerminalAction::ResetFontSize, cx)),
+    row::<CreateCustomCommand>(
+        ShortcutId::CreateCustomCommand,
+        Label::Key(tr_key!("Create Custom Command…")),
+    )
+    .keywords("Create Custom Command new add make shortcut")
+    .run(|model, _, cx| model.open_command_form(None, cx)),
     row::<CreateExtension>(
         ShortcutId::CreateExtension,
         Label::Key(tr_key!("Create Extension…")),
