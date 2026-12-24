@@ -13,7 +13,7 @@ use crate::model::tests::{launch, stub_boot};
     clippy::needless_pass_by_value,
     reason = "Every caller builds the arguments with json!"
 )]
-fn call(
+pub(super) fn call(
     model: &Entity<AppModel>,
     cx: &mut VisualTestContext,
     verb: &str,
@@ -54,7 +54,7 @@ fn write_manifest(root: &Path) {
     .unwrap();
 }
 
-fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String> {
     model.read_with(cx, |model, _| model.extensions.events.sent.take())
 }
 

@@ -111,6 +111,13 @@ impl AppModel {
                 self.extension_server_call(call, cx);
                 return;
             }
+            "worktrees.hide" | "worktrees.unhide" => match self.extension_worktree(&call) {
+                Ok(project) => {
+                    self.extension_server_call(Call { project, ..call }, cx);
+                    return;
+                }
+                Err(error) => Err(error),
+            },
             "agents.list" => Ok(Value::Array(self.agent_statuses().into_values().collect())),
             "agents.focus" => self.focus_extension_agent(&call, cx),
             verb if verb.starts_with("ui.") => self.ui_call(&call, window, cx),
@@ -566,6 +573,9 @@ impl AppModel {
                     )
                 {
                     result = model.switch_extension_worktree(&call, cx);
+                }
+                if result.is_ok() && call.verb == "worktrees.hide" {
+                    model.leave_worktree(call.project, cx);
                 }
                 if result.is_ok() {
                     model.retarget_extension_files(&call, result.as_ref().ok(), cx);

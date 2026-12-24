@@ -101,6 +101,7 @@ declare namespace Muxy {
     path: string;
     branch: string | null;
     isActive: boolean;
+    isHidden: boolean;
   }
 
   interface FileOptions {
@@ -222,6 +223,7 @@ declare namespace Muxy {
     | "worktree.switched"
     | "projects.changed"
     | "worktree.headChanged"
+    | "worktree.hiddenChanged"
     | "agent.status"
     | "file.changed"
     | "notification.posted"
@@ -497,6 +499,8 @@ declare namespace Muxy {
       list(project?: string): Promise<WorktreeInfo[]>;
       switchTo(id: string, project?: string): Promise<void>;
       refresh(project?: string): Promise<void>;
+      hide(id: string, project?: string): Promise<void>;
+      unhide(id: string, project?: string): Promise<void>;
     };
     files: {
       list(path: string, options?: FileOptions): Promise<JSONValue>;

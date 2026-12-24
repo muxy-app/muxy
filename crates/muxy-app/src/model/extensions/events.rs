@@ -29,6 +29,7 @@ pub(super) struct Tracker {
     titles: HashMap<PaneId, String>,
     pending_titles: HashMap<PaneId, (String, Task<()>)>,
     branches: BTreeMap<ProjectId, String>,
+    hidden: BTreeMap<ProjectId, bool>,
     agents: BTreeMap<String, Value>,
     ui: Value,
     theme: Value,
@@ -493,6 +494,25 @@ impl AppModel {
             branches.insert(project.id, branch);
         }
         self.extensions.events.branches = branches;
+        let projects = self.state.projects().iter();
+        let hidden = projects.map(|p| (p.id, p.hidden)).collect();
+        let previous = std::mem::replace(&mut self.extensions.events.hidden, hidden);
+        for project in self.state.projects() {
+            if previous
+                .get(&project.id)
+                .is_some_and(|hidden| *hidden != project.hidden)
+            {
+                emit(
+                    self,
+                    "worktree.hiddenChanged",
+                    strings([
+                        ("projectID", project.root_id().to_string()),
+                        ("worktreeID", project.id.to_string()),
+                        ("isHidden", project.hidden.to_string()),
+                    ]),
+                );
+            }
+        }
     }
 
     pub(super) fn agent_statuses(&self) -> BTreeMap<String, Value> {

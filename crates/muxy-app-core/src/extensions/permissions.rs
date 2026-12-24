@@ -61,7 +61,9 @@ pub fn required_permission(verb: &str, args: &Value) -> Option<&'static str> {
         }
         v if v.starts_with("projects.") || v.starts_with("workspaces.") => "projects:write",
         "worktrees.list" => "worktrees:read",
-        "worktrees.switch" | "worktrees.refresh" => "worktrees:write",
+        "worktrees.switch" | "worktrees.refresh" | "worktrees.hide" | "worktrees.unhide" => {
+            "worktrees:write"
+        }
         "agents.list" => "agents:read",
         "agents.focus" => "agents:write",
         "ui.state" | "app.info" => return None,
@@ -116,7 +118,7 @@ pub fn event_permission(event: &str) -> Option<&'static str> {
         "preferences.changed" => Some("preferences:read"),
         "file.changed" => Some("files:read"),
         "projects.changed" => Some("projects:read"),
-        "worktree.headChanged" => Some("worktrees:read"),
+        "worktree.headChanged" | "worktree.hiddenChanged" => Some("worktrees:read"),
         _ => None,
     }
 }

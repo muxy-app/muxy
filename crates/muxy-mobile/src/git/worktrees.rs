@@ -75,6 +75,19 @@ impl GitRepository {
         )
     }
 
+    #[doc = " Hides this worktree project in every app. Its folder, tabs, and"]
+    #[doc = " terminals stay."]
+    pub fn hide_worktree(&self) -> Result<(), MobileError> {
+        self.client.set_worktree_hidden(self.project, true)?;
+        Ok(())
+    }
+
+    #[doc = " Shows this worktree project again. Fails when its folder is gone."]
+    pub fn unhide_worktree(&self) -> Result<(), MobileError> {
+        self.client.set_worktree_hidden(self.project, false)?;
+        Ok(())
+    }
+
     #[doc = " Describes this worktree project for confirming its removal, such as"]
     #[doc = " whether it has uncommitted changes."]
     pub fn inspect_worktree_removal(&self) -> Result<WorktreeRemoval, MobileError> {
