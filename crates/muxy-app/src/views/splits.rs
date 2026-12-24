@@ -557,6 +557,9 @@ fn pane_element(
             }),
         )
     });
+    let header =
+        pane.filter(|pane| model.pane_header_shown(pane, tab) && !model.header_above_frame(id));
+    let ruled = header.is_some_and(|pane| pane.content == PaneContent::Settings);
     Stack::new(&model.style())
         .direction(Direction::Column)
         .id(group.clone())
@@ -573,15 +576,19 @@ fn pane_element(
         .min_width(Length::ZERO)
         .min_height(Length::ZERO)
         .children(actions)
-        .when_some(
-            pane.filter(|pane| model.pane_header_shown(pane, tab) && !model.header_above_frame(id)),
-            |element, pane| element.child(header::header(pane, tab, group, model, cx)),
-        )
+        .when_some(header, |element, pane| {
+            element.child(header::header(pane, tab, group, model, cx))
+        })
         .child(
             Stack::new(&model.style())
                 .flexible()
                 .min_width(Length::ZERO)
                 .min_height(Length::ZERO)
+                .when(ruled, |content| {
+                    content
+                        .border_width(Sides::TOP, BorderWidth::Hairline)
+                        .border_paint(Paint::Border)
+                })
                 .child(pane_content(id, model, cx)),
         )
         .when(dimmed, |element| {

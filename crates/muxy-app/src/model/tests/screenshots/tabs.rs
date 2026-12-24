@@ -739,6 +739,84 @@ fn render_tabs() {
                 });
             }
         }
+        if wanted("head-settings") {
+            with_screens(&folder, scheme, SPLIT, |screens, fixture| {
+                screens.update(|model, _, cx| prepare(model, "top-shown", fixture, cx));
+                screens.update(AppModel::open_settings);
+                screens.capture("head-settings");
+                for (name, sidebar, bar) in [
+                    ("head-settings-hidden", false, false),
+                    ("head-settings-bar", true, true),
+                ] {
+                    screens.update(|model, _, cx| {
+                        model.appearance.sidebar_expanded = sidebar;
+                        model.appearance.tab_view_top_bar = bar;
+                        cx.notify();
+                    });
+                    screens.capture(name);
+                }
+                screens.update(|model, _, cx| {
+                    model.appearance.tab_view_top_bar = false;
+                    model.split_pane(Direction::Right, cx);
+                });
+                screens.capture("head-settings-split");
+            });
+        }
+        if wanted("head-hover") {
+            with_screens(&folder, scheme, SPLIT, |screens, fixture| {
+                screens.update(|model, _, cx| prepare(model, "top-split", fixture, cx));
+                screens.draw();
+                screens.update(|model, _, cx| {
+                    let tab = model.active_tab().expect("tab");
+                    let panes = &model.tab(tab).expect("tab").panes;
+                    for (pane, title) in
+                        [(panes[0].id, "Plan the tab sidebar"), (panes[1].id, "zsh")]
+                    {
+                        let terminal = model.terminal(&pane).expect("terminal").view.clone();
+                        for event in [
+                            muxy_protocol::MetadataEvent::ForegroundProcess {
+                                name: "sample".into(),
+                                is_shell: false,
+                            },
+                            muxy_protocol::MetadataEvent::Title(title.into()),
+                            muxy_protocol::MetadataEvent::Directory(
+                                "/srv/work/muxy-r12240047/e2e/alpha".into(),
+                            ),
+                        ] {
+                            terminal.update(cx, |terminal, cx| terminal.metadata(event, cx));
+                        }
+                    }
+                });
+                for (step, sidebar, pane, dark) in [
+                    ("hidden", false, 0, scheme == "dark"),
+                    ("shown", true, 0, scheme == "dark"),
+                    ("again", false, 0, scheme == "dark"),
+                    ("theme", false, 0, scheme != "dark"),
+                    ("other", false, 1, scheme != "dark"),
+                ] {
+                    screens.update(|model, _, cx| {
+                        model.appearance.sidebar_expanded = sidebar;
+                        if model.dark != dark {
+                            model.dark = dark;
+                            model.refresh_theme(cx);
+                        }
+                        let tab = model.active_tab().expect("tab");
+                        let pane = model.tab(tab).expect("tab").panes[pane].id;
+                        model.focus_pane(pane, cx);
+                        cx.notify();
+                    });
+                    for (pointer, x) in [("away", 900.), ("over", 400.)] {
+                        screens.draw();
+                        screens.visual.simulate_mouse_move(
+                            point(px(x), px(400.)),
+                            None,
+                            Modifiers::none(),
+                        );
+                        screens.capture(&format!("head-hover-{step}-{pointer}"));
+                    }
+                }
+            });
+        }
         for (name, rows) in [
             ("strip-split", SPLIT),
             ("strip-edge", EDGE),
