@@ -20,6 +20,7 @@ pub(crate) struct UpdateDetails {
     pub(crate) label: String,
     pub(crate) description: String,
     pub(crate) action: Option<(UpdateAction, &'static str)>,
+    pub(crate) app_action: Option<(UpdateAction, &'static str)>,
     pub(crate) failed: bool,
 }
 
@@ -29,6 +30,7 @@ impl UpdateDetails {
             label: label.into(),
             description: description.into(),
             action: None,
+            app_action: None,
             failed: false,
         }
     }
@@ -94,6 +96,19 @@ impl AppModel {
                 )
             });
         }
+        if self.updates.server_app_deleted && self.ready(ServerId::local()) {
+            return Some(UpdateDetails {
+                app_action: self.app_update_details().and_then(|details| details.action),
+                ..permissions_lost()
+            });
+        }
+        self.app_update_details().or_else(|| {
+            self.server_update_pending()
+                .then(|| self.pending_server_details())
+        })
+    }
+
+    fn app_update_details(&self) -> Option<UpdateDetails> {
         if let Some(error) = &self.updates.app_error {
             return Some(
                 UpdateDetails::new(tr!("App update failed"), error.clone())
@@ -128,22 +143,18 @@ impl AppModel {
                     .action(UpdateAction::ReviewApp, tr_key!("Review app update…"))
             });
         }
-        if self.server_update_pending() {
-            let detail = UpdateDetails::new(
-                tr!("Server update pending"),
-                tr!(
-                    "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions."
-                ),
-            );
-            return Some(
-                if self.connection(ServerId::local()) == ConnectionState::Ready {
-                    detail.action(UpdateAction::RestartServer, tr_key!("Restart server…"))
-                } else {
-                    detail.action(UpdateAction::Connect, tr_key!("Connect to server"))
-                },
-            );
-        }
         None
+    }
+
+    fn pending_server_details(&self) -> UpdateDetails {
+        let detail = UpdateDetails::new(
+            tr!("Server update pending"),
+            tr!(
+                "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions."
+            ),
+        );
+        let (action, label) = self.server_update_action();
+        detail.action(action, label)
     }
 
     pub(crate) fn update_versions(&self) -> (String, String) {
@@ -250,6 +261,17 @@ impl AppModel {
         }
         cx.notify();
     }
+}
+
+pub(super) fn permissions_lost() -> UpdateDetails {
+    UpdateDetails::new(
+        tr!("Terminals lost their macOS permissions"),
+        tr!(
+            "The Muxy app that runs your terminals was deleted, so macOS blocks them from places such as Desktop, Documents, Downloads and removable drives. Restarting the server fixes this. It ends all terminal sessions, including idle and detached sessions."
+        ),
+    )
+    .action(UpdateAction::RestartServer, tr_key!("Restart server…"))
+    .failure()
 }
 
 fn scheduled_details(sessions: usize) -> UpdateDetails {

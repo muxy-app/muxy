@@ -219,6 +219,7 @@ fn scheduled_install_uses_atomic_idle_check_and_resumes_waiting_if_busy(cx: &mut
             server: model.updates.server.clone().expect("server"),
             sessions: 0,
             replaced: false,
+            app_deleted: false,
         };
         model.receive(
             (ServerId::local(), 1, Update::ServerChecked(Ok(status))),
@@ -368,4 +369,54 @@ fn explicit_stop_does_not_reconnect_when_another_client_announces_an_update(
             .try_iter()
             .any(|(_, work)| matches!(work, Work::Connect | Work::ReconnectAfterUpdate(_)))
     );
+}
+
+#[muxy_ui::test]
+fn a_deleted_server_app_offers_a_restart_that_waits_for_confirmation(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    let restarts = || {
+        requests
+            .try_iter()
+            .filter(|(_, work)| matches!(work, Work::StopServer { restart: true }))
+            .count()
+    };
+    view.update(cx, |model, cx| {
+        ready(model);
+        let status = crate::server::ServerUpdate {
+            server: model.updates.server.clone().expect("server"),
+            sessions: 1,
+            replaced: false,
+            app_deleted: true,
+        };
+        model.receive(
+            (ServerId::local(), 1, Update::ServerChecked(Ok(status))),
+            cx,
+        );
+        let details = model.update_details().expect("status");
+        let (action, _) = details.action.expect("action");
+        assert_eq!(action, UpdateAction::RestartServer);
+        assert_eq!(
+            details.app_action.expect("app action").0,
+            UpdateAction::ReviewApp
+        );
+        assert_eq!(restarts(), 0);
+        model.perform_update_action(action, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(restarts(), 0);
+    cx.simulate_prompt_answer("Restart");
+    cx.run_until_parked();
+    assert_eq!(restarts(), 1);
+    view.update(cx, |model, cx| {
+        model.receive_server_info(muxy_protocol::ServerInfo::current(), cx);
+        assert_eq!(
+            model
+                .update_details()
+                .and_then(|details| details.action)
+                .expect("action")
+                .0,
+            UpdateAction::ReviewApp
+        );
+    });
 }

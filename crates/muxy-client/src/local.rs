@@ -37,6 +37,12 @@ pub fn server_executable() -> io::Result<PathBuf> {
 }
 
 pub fn connect(socket: &Path) -> Result<Box<dyn ByteStream>, ClientError> {
+    Ok(Box::new(connect_local(socket)?))
+}
+
+pub(crate) fn connect_local(
+    socket: &Path,
+) -> Result<muxy_protocol::transport::LocalStream, ClientError> {
     let stream = muxy_protocol::transport::connect_local(socket)?;
     #[cfg(unix)]
     if !muxy_protocol::transport::peer_is_same_user(&stream)? {
@@ -51,7 +57,7 @@ pub fn connect(socket: &Path) -> Result<Box<dyn ByteStream>, ClientError> {
     }
     #[cfg(windows)]
     windows::check_server(&stream)?;
-    Ok(Box::new(stream))
+    Ok(stream)
 }
 
 pub fn ensure_running(socket: &Path, executable: &Path) -> Result<Client, ClientError> {

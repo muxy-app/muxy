@@ -47,6 +47,22 @@ export PATH="$HOME/.local/bin:$PATH"
 
 If `muxy --version` shows 1.x, Muxy 1.x's CLI comes first on your `PATH`.
 
+## A terminal can't open a folder or drive on macOS
+
+Programs in a terminal fail with `Operation not permitted`, for example in
+Desktop, Documents, Downloads or on a USB drive.
+
+- **macOS asks for Muxy.** Terminals use the permissions of the app that started
+  the server: **Muxy** or **Muxy Beta**. If a command such as `muxy` in another
+  terminal app started it, they use that app's permissions.
+- **Change your answer** in **System Settings → Privacy & Security → Files &
+  Folders**. For everything at once, turn on Muxy under **Full Disk Access**.
+- **Muxy says terminals lost their macOS permissions:** the Muxy app that runs
+  the server was deleted. After an update, that is the old version, which stays
+  in `~/Library/Application Support/Muxy Runtime` until its terminals end.
+  Restart the server from the status bar or **Settings → Local Server**. This
+  ends all terminals.
+
 ## A remote server won't connect
 
 - **Host key not trusted:** run `ssh <host>` once and accept the key.

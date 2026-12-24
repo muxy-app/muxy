@@ -32,6 +32,7 @@ pub(super) struct Updater {
     poll: Option<Task<()>>,
     pub(super) server: Option<muxy_protocol::ServerInfo>,
     pub(super) sessions: usize,
+    server_app_deleted: bool,
     pub(super) scheduled: bool,
     pub(super) queued_attaches:
         std::collections::BTreeMap<muxy_app_core::PaneId, muxy_protocol::Size>,
@@ -209,6 +210,9 @@ impl AppModel {
         if !self.ready(ServerId::local()) {
             return None;
         }
+        if self.updates.server_app_deleted {
+            return Some(status::permissions_lost().description);
+        }
         self.updates.server.as_ref().map(|server| {
             if self.server_update_pending() {
                 tr!("Server %@ · Update %@ pending. It will restart when all terminal sessions end. Restart Server applies it now and ends running sessions.", &server.build.version, env!("CARGO_PKG_VERSION")).to_string()
@@ -262,6 +266,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.updates.server = Some(server);
+        self.updates.server_app_deleted = false;
         self.updates.phase = ServerUpdatePhase::Idle;
         self.updates.server_error = None;
         if let Some(installation) = self.updates.installation.clone() {
@@ -291,6 +296,7 @@ impl AppModel {
         match result {
             Ok(status) => {
                 self.updates.sessions = status.sessions;
+                self.updates.server_app_deleted = status.app_deleted;
                 self.updates.server = Some(status.server);
                 if status.replaced {
                     self.updates.phase = ServerUpdatePhase::Reconnecting;

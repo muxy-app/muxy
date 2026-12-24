@@ -1,7 +1,7 @@
 use signal_hook::consts::SIGTERM;
 use signal_hook::iterator::SignalsInfo;
 use signal_hook::iterator::exfiltrator::WithOrigin;
-use std::ffi::{CString, OsStr, OsString, c_char, c_int};
+use std::ffi::{CStr, CString, OsStr, OsString, c_char, c_int};
 use std::io;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::os::unix::process::CommandExt;
@@ -59,6 +59,26 @@ pub fn take_background_stop(profile: &Path) -> bool {
         .is_some_and(|running| running == sender)
 }
 
+pub fn app_is_gone(client: &crate::Client) -> bool {
+    client
+        .server_process
+        .and_then(|server| server.try_into().ok())
+        .is_some_and(host_app_is_gone)
+}
+
+fn host_app_is_gone(server: libc::pid_t) -> bool {
+    let host = info(server).and_then(|server| server.pbi_ppid.try_into().ok());
+    let Some(host) = host.filter(|host| is_app(*host)) else {
+        return false;
+    };
+    executable_of(host).is_err_and(|error| error.kind() == io::ErrorKind::NotFound)
+}
+
+fn is_app(process: libc::pid_t) -> bool {
+    info(process)
+        .is_some_and(|info| unsafe { CStr::from_ptr(info.pbi_comm.as_ptr()) } == c"muxy-app")
+}
+
 struct Watcher {
     signaled: Arc<AtomicBool>,
     thread: thread::JoinHandle<()>,
@@ -93,7 +113,7 @@ fn watch_background_stop() -> io::Result<Watcher> {
 }
 
 fn note_stop_by(expected: &Path, sender: libc::pid_t, profile: &Path) -> io::Result<()> {
-    if executable_of(sender).as_deref() != Some(expected) {
+    if !executable_of(sender).is_ok_and(|executable| executable == expected) {
         return Ok(());
     }
     let sender = identity(sender).ok_or_else(|| io::Error::other("the sender has exited"))?;
@@ -101,6 +121,14 @@ fn note_stop_by(expected: &Path, sender: libc::pid_t, profile: &Path) -> io::Res
 }
 
 fn identity(process: libc::pid_t) -> Option<String> {
+    let info = info(process)?;
+    Some(format!(
+        "{process} {}.{:06}",
+        info.pbi_start_tvsec, info.pbi_start_tvusec
+    ))
+}
+
+fn info(process: libc::pid_t) -> Option<libc::proc_bsdinfo> {
     let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
     let size = c_int::try_from(size_of_val(&info)).ok()?;
     let read = unsafe {
@@ -112,20 +140,19 @@ fn identity(process: libc::pid_t) -> Option<String> {
             size,
         )
     };
-    (read == size).then(|| {
-        format!(
-            "{process} {}.{:06}",
-            info.pbi_start_tvsec, info.pbi_start_tvusec
-        )
-    })
+    (read == size).then_some(info)
 }
 
-fn executable_of(process: libc::pid_t) -> Option<PathBuf> {
-    let mut path = vec![0_u8; usize::try_from(libc::PROC_PIDPATHINFO_MAXSIZE).ok()?];
-    let capacity = u32::try_from(path.len()).ok()?;
+fn executable_of(process: libc::pid_t) -> io::Result<PathBuf> {
+    let size = usize::try_from(libc::PROC_PIDPATHINFO_MAXSIZE).map_err(io::Error::other)?;
+    let mut path = vec![0_u8; size];
+    let capacity = u32::try_from(path.len()).map_err(io::Error::other)?;
     let length = unsafe { libc::proc_pidpath(process, path.as_mut_ptr().cast(), capacity) };
-    path.truncate(usize::try_from(length).ok().filter(|length| *length > 0)?);
-    Some(PathBuf::from(OsString::from_vec(path)))
+    if length <= 0 {
+        return Err(io::Error::last_os_error());
+    }
+    path.truncate(usize::try_from(length).map_err(io::Error::other)?);
+    Ok(PathBuf::from(OsString::from_vec(path)))
 }
 
 pub(super) fn app_for(server: &Path) -> io::Result<Option<PathBuf>> {
@@ -331,6 +358,40 @@ mod tests {
         let reported = take_background_stop(profile.path());
         fs::set_permissions(profile.path(), fs::Permissions::from_mode(0o700))?;
         assert!(!reported);
+        Ok(())
+    }
+
+    #[test]
+    fn a_deleted_app_is_noticed_only_for_the_server_it_hosts() -> io::Result<()> {
+        const HOST: &str = "MUXY_TEST_SERVER_HOST";
+        if std::env::var_os(HOST).is_some() {
+            let mut server = Command::new("/bin/sleep").arg("30").spawn()?;
+            println!("server={}", server.id());
+            server.wait()?;
+            return Ok(());
+        }
+        for (name, hosts) in [("muxy-app", true), ("muxy", false)] {
+            let directory = tempfile::tempdir()?;
+            let app = directory.path().join(name);
+            fs::copy(std::env::current_exe()?, &app)?;
+            let mut host = Command::new(&app)
+                .args(["--nocapture", "a_deleted_app_is_noticed_only"])
+                .env(HOST, "1")
+                .stdout(Stdio::piped())
+                .spawn()?;
+            let output = host.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
+            let server = io::BufRead::lines(io::BufReader::new(output))
+                .map_while(Result::ok)
+                .find_map(|line| line.split_once("server=")?.1.parse().ok())
+                .ok_or(io::ErrorKind::UnexpectedEof)?;
+            let present = host_app_is_gone(server);
+            fs::remove_file(&app)?;
+            let deleted = host_app_is_gone(server);
+            unsafe { libc::kill(server, libc::SIGKILL) };
+            host.wait()?;
+            assert!(!present);
+            assert_eq!(deleted, hosts, "{name}");
+        }
         Ok(())
     }
 

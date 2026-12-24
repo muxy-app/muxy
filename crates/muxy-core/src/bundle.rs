@@ -130,8 +130,16 @@ fn identity(bundle: &Path) -> io::Result<String> {
     FileId::of_path(bundle).map(|id| id.to_string())
 }
 
+pub fn retired_directory() -> io::Result<PathBuf> {
+    Ok(runtime_directory()?.join("retired"))
+}
+
 fn lease_directory() -> io::Result<PathBuf> {
-    Ok(crate::paths::home_dir()?.join("Library/Application Support/Muxy Runtime/leases"))
+    Ok(runtime_directory()?.join("leases"))
+}
+
+fn runtime_directory() -> io::Result<PathBuf> {
+    Ok(crate::paths::home_dir()?.join("Library/Application Support/Muxy Runtime"))
 }
 
 fn lease_file(directory: &Path, identity: &str) -> io::Result<File> {

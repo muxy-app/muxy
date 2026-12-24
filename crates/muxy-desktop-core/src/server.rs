@@ -125,6 +125,7 @@ pub struct ServerUpdate {
     pub server: muxy_protocol::ServerInfo,
     pub sessions: usize,
     pub replaced: bool,
+    pub app_deleted: bool,
 }
 
 pub(crate) fn check_update(
@@ -138,6 +139,10 @@ pub(crate) fn check_update(
         server,
         sessions,
         replaced: false,
+        #[cfg(target_os = "macos")]
+        app_deleted: muxy_client::local::host::app_is_gone(client),
+        #[cfg(not(target_os = "macos"))]
+        app_deleted: false,
     };
     if replace && sessions == 0 && newer_build(&status.server.build.version) {
         let _installation = match lock_for_update(socket) {

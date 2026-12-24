@@ -27,6 +27,7 @@ fn newer_release_replaces_downloaded_update_and_preserves_schedule(cx: &mut Test
                 server: muxy_protocol::ServerInfo::current(),
                 sessions: 0,
                 replaced: false,
+                app_deleted: false,
             }),
             cx,
         );

@@ -14,6 +14,7 @@ pub const CAPABILITY: muxy_core::capability::Capability =
 pub struct Installation {
     bundle: PathBuf,
     team: String,
+    retired: PathBuf,
 }
 
 #[derive(Clone, Debug)]
@@ -77,7 +78,11 @@ impl Installation {
             })
             .ok_or_else(|| tr!("Automatic updates require a Developer ID signed app").to_string())?
             .to_owned();
-        let installation = Self { bundle, team };
+        let installation = Self {
+            bundle,
+            team,
+            retired: muxy_client::local::bundle::retired_directory()?,
+        };
         installation.verify_app(&installation.bundle, env!("CARGO_PKG_VERSION"))?;
         Ok(installation)
     }
@@ -173,11 +178,7 @@ impl Installation {
     }
 
     fn owns_staging(&self, path: &Path) -> bool {
-        path.parent() == self.bundle.parent()
-            && path
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with(".muxy-beta-update-"))
-            && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.is_symlink())
+        path.parent() == self.bundle.parent() && is_staging(path)
     }
 
     pub fn cleanup(&self, socket: &Path) -> Result<()> {
@@ -192,17 +193,26 @@ impl Installation {
                 .ok_or_else(|| tr!("Missing application directory").to_string())?,
         )?;
         let client = muxy_client::Client::connect(socket)?;
-        self.cleanup_retired(client.server_info())
+        self.cleanup_retired(
+            client.server_info(),
+            muxy_client::local::bundle::lock_unused,
+        )
     }
 
-    fn cleanup_retired(&self, server: &muxy_protocol::ServerInfo) -> Result<()> {
-        for entry in std::fs::read_dir(
+    fn cleanup_retired(
+        &self,
+        server: &muxy_protocol::ServerInfo,
+        lock_unused: impl Fn(&Path) -> std::io::Result<Option<std::fs::File>>,
+    ) -> Result<()> {
+        let beside_the_app = std::fs::read_dir(
             self.bundle
                 .parent()
                 .ok_or_else(|| tr!("Missing application directory").to_string())?,
-        )? {
+        )?;
+        let moved_away = std::fs::read_dir(&self.retired).into_iter().flatten();
+        for entry in beside_the_app.chain(moved_away) {
             let path = entry?.path();
-            if !self.owns_staging(&path) {
+            if !is_staging(&path) {
                 continue;
             }
             let Ok(bytes) = std::fs::read(path.join("retained.json")) else {
@@ -214,9 +224,12 @@ impl Installation {
                 && record["instance"]
                     .as_u64()
                     .is_some_and(|instance| instance != server.instance)
-                && path.join("previous.app").is_dir()
-                && let Some(_lease) =
-                    muxy_client::local::bundle::lock_unused(&path.join("previous.app"))?
+                && let Some(_leases) = [bundle_name().as_str(), "previous.app"]
+                    .into_iter()
+                    .map(|name| path.join(name))
+                    .filter(|app| app.is_dir())
+                    .map(|app| lock_unused(&app))
+                    .collect::<std::io::Result<Option<Vec<_>>>>()?
             {
                 std::fs::remove_dir_all(path)?;
             }
@@ -322,6 +335,7 @@ impl PreparedUpdate {
             installation: Installation {
                 bundle: staging.join("installed.app"),
                 team: "TESTTEAM00".into(),
+                retired: staging.join("retired"),
             },
             staging,
             build: Some(muxy_protocol::BuildInfo::current()),
@@ -374,7 +388,29 @@ impl PreparedUpdate {
         let path = self.staging.join("retained.json");
         let mut record: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
         record["committed"] = true.into();
-        write_record(&path, &record)
+        write_record(&path, &record)?;
+        let name = self
+            .staging
+            .file_name()
+            .ok_or_else(|| tr!("Missing update directory").to_string())?;
+        muxy_core::files::private_dir(&self.installation.retired)?;
+        std::fs::rename(&self.staging, self.installation.retired.join(name))?;
+        Ok(())
+    }
+
+    fn replace(
+        &self,
+        server: &muxy_protocol::ServerInfo,
+        restart: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        self.retain_bundle(server)?;
+        replacement::replace_and_restart(&self.installation.bundle, &self.candidate(), restart)
+            .map_err(|failure| {
+                if failure.unchanged {
+                    let _ = std::fs::remove_file(self.staging.join("retained.json"));
+                }
+                failure.error
+            })
     }
 
     pub fn install(
@@ -388,26 +424,8 @@ impl PreparedUpdate {
                 .parent()
                 .ok_or_else(|| tr!("Missing application directory").to_string())?,
         )?;
-        let candidate = self.candidate();
         self.validate()?;
-        let backup = self.staging.join("previous.app");
-        self.retain_bundle(server)?;
-        if let Err(error) =
-            replacement::replace_and_restart(&self.installation.bundle, &candidate, &backup, || {
-                restart(&self.installation.bundle)
-            })
-        {
-            if backup.exists() {
-                return Err(tr!(
-                    "%@. The previous app is available at %@",
-                    error.to_string(),
-                    backup.display().to_string()
-                )
-                .to_string()
-                .into());
-            }
-            return Err(error);
-        }
+        self.replace(server, || restart(&self.installation.bundle))?;
         if let Err(error) = self.commit_retirement() {
             use std::io::Write;
             let _ = writeln!(
@@ -421,6 +439,12 @@ impl PreparedUpdate {
 
 fn bundle_name() -> String {
     format!("{}.app", Channel::current().app_name())
+}
+
+fn is_staging(path: &Path) -> bool {
+    path.file_name()
+        .is_some_and(|name| name.to_string_lossy().starts_with(".muxy-beta-update-"))
+        && std::fs::symlink_metadata(path).is_ok_and(|m| m.is_dir() && !m.is_symlink())
 }
 
 fn restart(bundle: &Path) -> Result<()> {
@@ -519,20 +543,123 @@ fn write_record(path: &Path, value: &serde_json::Value) -> Result<()> {
 mod retirement_tests {
     use super::*;
 
+    fn update(root: &Path) -> Result<PreparedUpdate> {
+        let staging = root.join(".muxy-beta-update-superseded");
+        std::fs::create_dir(&staging)?;
+        Ok(PreparedUpdate {
+            version: "2.0.0-beta.10".into(),
+            installation: Installation {
+                bundle: root.join("Muxy Beta.app"),
+                team: "TESTTEAM00".into(),
+                retired: root.join("runtime/retired"),
+            },
+            staging,
+            build: None,
+        })
+    }
+
+    #[test]
+    fn a_retired_app_moves_away_or_stays_beside_the_app_until_its_server_ends() -> Result<()> {
+        for can_move in [true, false] {
+            let root = tempfile::tempdir()?;
+            let update = update(root.path())?;
+            let installation = &update.installation;
+            if !can_move {
+                std::fs::write(root.path().join("runtime"), b"")?;
+            }
+            std::fs::create_dir(update.staging.join(bundle_name()))?;
+            let server = muxy_protocol::ServerInfo::current();
+            update.retain_bundle(&server)?;
+            assert_eq!(update.commit_retirement().is_ok(), can_move);
+            let app = if can_move {
+                installation
+                    .retired
+                    .join(".muxy-beta-update-superseded")
+                    .join(bundle_name())
+            } else {
+                update.staging.join(bundle_name())
+            };
+            assert!(app.is_dir());
+            assert_eq!(update.staging.exists(), !can_move);
+
+            let unused = |app: &Path| std::fs::File::open(app).map(Some);
+            installation.cleanup_retired(&server, unused)?;
+            assert!(app.is_dir(), "its server still answers");
+            let mut next = server;
+            next.instance = next.instance.wrapping_add(1);
+            installation.cleanup_retired(&next, |_| Ok(None))?;
+            assert!(app.is_dir(), "a process still runs from it");
+            installation.cleanup_retired(&next, unused)?;
+            assert!(!app.exists());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn cleanup_removes_only_this_apps_unused_folders_from_earlier_versions() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let installation = update(root.path())?.installation;
+        let folder = |name: &str, bundle: &Path, committed: bool| -> Result<PathBuf> {
+            let folder = root.path().join(format!(".muxy-beta-update-{name}"));
+            std::fs::create_dir_all(folder.join("previous.app"))?;
+            write_record(
+                &folder.join("retained.json"),
+                &serde_json::json!({"bundle": bundle, "committed": committed, "instance": 0}),
+            )?;
+            Ok(folder)
+        };
+        let ended = folder("ended", &installation.bundle, true)?;
+        let kept = [
+            folder("running", &installation.bundle, true)?,
+            folder("unfinished", &installation.bundle, false)?,
+            folder("other", &root.path().join("Muxy.app"), true)?,
+        ];
+        let mut server = muxy_protocol::ServerInfo::current();
+        server.instance = 1;
+        installation.cleanup_retired(&server, |app| {
+            if app.starts_with(&kept[0]) {
+                return Ok(None);
+            }
+            std::fs::File::open(app).map(Some)
+        })?;
+        assert!(!ended.exists());
+        for folder in kept {
+            assert!(folder.join("previous.app").is_dir(), "{}", folder.display());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_update_can_be_discarded_unless_it_holds_the_old_app() -> Result<()> {
+        for (swaps, restores) in [(false, true), (true, true), (true, false)] {
+            let root = tempfile::tempdir()?;
+            let update = update(root.path())?;
+            let socket = root.path().join("server.sock");
+            let installed = &update.installation.bundle;
+            let moved = root.path().join("moved.app");
+            std::fs::create_dir(update.candidate())?;
+            if swaps {
+                std::fs::create_dir(installed)?;
+            }
+            let result = update.replace(&muxy_protocol::ServerInfo::current(), || {
+                if !restores {
+                    std::fs::rename(installed, &moved)?;
+                }
+                Err("restart failed".into())
+            });
+            assert!(result.is_err());
+            update.discard(&socket)?;
+            assert_eq!(update.staging.exists(), !restores);
+            assert_eq!(update.candidate().exists(), !restores);
+        }
+        Ok(())
+    }
+
     #[test]
     fn discarded_downloads_respect_installation_locks_and_recovery_files() -> Result<()> {
         let root = tempfile::tempdir()?;
-        let staging = root.path().join(".muxy-beta-update-superseded");
-        std::fs::create_dir(&staging)?;
-        let update = PreparedUpdate {
-            version: "2.0.0-beta.10".into(),
-            installation: Installation {
-                bundle: root.path().join("Muxy Beta.app"),
-                team: "TESTTEAM00".into(),
-            },
-            staging: staging.clone(),
-            build: None,
-        };
+        let update = update(root.path())?;
+        let staging = update.staging.clone();
         let socket = root.path().join("server.sock");
         let lock = crate::server::lock_for_update(&socket)?;
         update.discard(&socket)?;
