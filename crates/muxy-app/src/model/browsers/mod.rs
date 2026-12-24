@@ -535,9 +535,7 @@ impl AppModel {
     fn load_favicon(&mut self, pane: PaneId, url: String, cx: &mut Context<Self>) {
         if let Some(image) = self.browsers.favicons.get(&url) {
             let image = image.clone();
-            if let Some(view) = self.browser_view(pane) {
-                view.update(cx, |view, cx| view.set_favicon(image, cx));
-            }
+            self.show_favicon(&[pane], image.as_ref(), cx);
             return;
         }
         if let Some(waiting) = self.browsers.favicons_loading.get_mut(&url) {
@@ -567,15 +565,23 @@ impl AppModel {
                     .favicons_loading
                     .remove(&url)
                     .unwrap_or_default();
-                model.browsers.favicons.insert(url, image.clone());
-                for pane in waiting {
-                    if let Some(view) = model.browser_view(pane) {
-                        view.update(cx, |view, cx| view.set_favicon(image.clone(), cx));
-                    }
-                }
+                model.show_favicon(&waiting, image.as_ref(), cx);
+                model.browsers.favicons.insert(url, image);
             },
         )
         .detach();
+    }
+
+    pub(super) fn show_favicon(
+        &self,
+        panes: &[PaneId],
+        image: Option<&Arc<runtime::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        for view in panes.iter().filter_map(|pane| self.browser_view(*pane)) {
+            view.update(cx, |view, cx| view.set_favicon(image.cloned(), cx));
+        }
+        cx.notify();
     }
 
     fn open_browser_menu(

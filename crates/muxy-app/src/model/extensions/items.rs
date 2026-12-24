@@ -23,6 +23,7 @@ pub(crate) struct Item {
     pub owner: String,
     pub id: String,
     pub icon: Icon,
+    pub declared_icon: Icon,
     pub text: Option<String>,
     pub tooltip: String,
     pub command: String,
@@ -114,6 +115,7 @@ impl AppModel {
                     icon: change
                         .and_then(|change| change.icon.clone())
                         .unwrap_or_else(|| item.icon.clone()),
+                    declared_icon: item.icon.clone(),
                     text: None,
                     tooltip: item.tooltip.clone().unwrap_or_else(|| item.id.clone()),
                     command: item.command.clone(),
@@ -149,6 +151,7 @@ impl AppModel {
                         icon: change
                             .and_then(|change| change.icon.clone())
                             .unwrap_or_else(|| item.icon.clone()),
+                        declared_icon: item.icon.clone(),
                         text: change
                             .and_then(|change| change.text.clone())
                             .or_else(|| item.text.clone())

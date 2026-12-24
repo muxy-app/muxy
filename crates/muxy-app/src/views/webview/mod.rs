@@ -49,7 +49,17 @@ pub(crate) enum SurfaceEvent {
 
 pub(crate) enum PageIcon {
     Symbol(String),
-    Svg(Arc<runtime::Image>),
+    Svg {
+        whole: Arc<runtime::Image>,
+        cut: Option<Arc<runtime::Image>>,
+    },
+}
+
+impl PageIcon {
+    pub(crate) fn svg(whole: Arc<runtime::Image>) -> Self {
+        let cut = muxy_ui::icon::cut::image(&whole).map(Arc::new);
+        Self::Svg { whole, cut }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

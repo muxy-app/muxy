@@ -43,23 +43,40 @@ opens a tab in Home, recreating it if it was removed.
 - `Cmd+B` shows or hides the sidebar.
 - The sidebar lists each server's projects, with worktrees under their
   project.
-- The sidebar header holds the workspace filter, the sort menu and the agents
-  panel button.
-  It is hidden by default; turn on **Settings → Appearance → Show sidebar
-  header** to show it.
-- Sort from the header's sort menu by **Manual Order** and drag to reorder, or
-  by **Name**.
+- The view button at the bottom left picks the view, the workspace, the servers
+  and the project order. In **Manual Order**, drag projects to reorder them.
+- The filter field beside it (`Cmd+Shift+L`) narrows the list to what you type.
 - Drop a dragged tab or pane on a project to move it there as a new tab. See
   [Moving tabs and panes](../product/app-model.md#moving-tabs-and-panes).
 - `Ctrl+1`–`Ctrl+9` jumps to a project. Hold a modifier to see the numbers.
 
+### Tabs in the sidebar
+
+**Tabs** in the view button's menu, or **Settings → Appearance → Sidebar view**,
+lists the open tabs of all projects instead. The tabs then leave the top of the
+window, except in projects with tab groups.
+
+- Each project and worktree with open tabs has a label with its name and number
+  of tabs. Click it to fold its tabs. A folded label shows the most urgent
+  status of its tabs.
+- A split tab is one row with its panes' icons stacked, the active one in front.
+- The plus on a label opens a tab there. The plus at the top of the sidebar
+  lists all projects and worktrees to open one in.
+- `Cmd+1`–`Cmd+9` and `Cmd+]` / `Cmd+[` go through all listed tabs from top to
+  bottom, `Ctrl+1`–`Ctrl+9` through the listed projects. Folded and filtered-out
+  tabs are skipped.
+- Drag a tab within the list, onto another project's label or into a split.
+  Middle-click closes it. In **Manual Order**, drag labels to reorder projects;
+  their worktrees move along. Nothing can be reordered while the filter has
+  text.
+
 ## Workspaces
 
 A workspace is a named filter for the sidebar. Create one from the workspace
-menu in the sidebar header, or switch between them with **Switch Workspace** in
-the command palette. Add projects from a project's **Workspaces** menu.
-A project can be in any number of workspaces. Deleting a workspace never
-removes its projects.
+view button's menu at the bottom left of the sidebar, or switch between them
+with **Switch Workspace** in the command palette. Add projects from a project's
+**Workspaces** menu. A project can be in any number of workspaces. Deleting a
+workspace never removes its projects.
 
 ## Worktrees
 

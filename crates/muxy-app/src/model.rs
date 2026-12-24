@@ -21,6 +21,7 @@ pub(crate) mod focus;
 pub(crate) mod git;
 mod insert_path;
 mod language;
+mod layout;
 mod links;
 mod menu_bar;
 pub(crate) mod onboarding;
@@ -50,6 +51,7 @@ mod servers;
 pub(crate) use server_status::ServerStatus;
 mod session_links;
 pub(crate) mod sidebar_peek;
+pub(crate) mod tab_list;
 pub(crate) mod tab_windows;
 mod tabs;
 mod terminal_areas;
@@ -133,6 +135,7 @@ struct CloseRequest {
 )]
 pub(crate) struct AppModel {
     pub(crate) extensions: extensions::Runtime,
+    pub(crate) hovered_row: Option<crate::views::sidebar::filter::ListRow>,
     pub(crate) sidebar_view: Entity<crate::views::cached::CachedView<Self>>,
     pub(crate) webviews: webviews::Webviews,
     pub(crate) browsers: browsers::Browsers,
@@ -169,6 +172,9 @@ pub(crate) struct AppModel {
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
+    pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
     pub(crate) servers_page: crate::views::servers_page::ServersPage,
@@ -210,6 +216,8 @@ pub(crate) struct AppModel {
     settled_project: Option<ProjectId>,
     pub(crate) shown_selection: Option<(ProjectId, Option<TabId>)>,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
+    pub(crate) list_drag: crate::views::tab_sidebar::drag::ListDrag,
+    pub(crate) main_content: Rc<std::cell::Cell<Option<runtime::Bounds<runtime::Pixels>>>>,
     #[cfg(target_os = "macos")]
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
     #[cfg(test)]
@@ -296,6 +304,7 @@ impl AppModel {
             });
         }
         self.refresh_quick_terminal(cx);
+        self.sync_sidebar_filter_style(cx);
         if let Some(input) = self.agent_sessions.input.as_ref() {
             input.update(cx, |input, cx| {
                 input.set_style(
@@ -325,6 +334,11 @@ impl AppModel {
         }
         self.sync_preferences(cx);
         if let Some(Overlay::ExtensionAgent(open)) = &self.overlay {
+            let (theme, metrics) = (self.theme.clone(), self.metrics);
+            open.picker
+                .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+        }
+        if let Some(Overlay::NewTab(open)) = &self.overlay {
             let (theme, metrics) = (self.theme.clone(), self.metrics);
             open.picker
                 .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
@@ -656,6 +670,7 @@ impl AppModel {
             model.sync_pane_focus(cx);
             model.update_worktree_switcher(cx);
             model.update_hidden_worktrees(cx);
+            model.update_new_tab_list(cx);
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
             model.sync_menu_bar();
@@ -729,6 +744,7 @@ impl AppModel {
                     .parent()
                     .unwrap_or_else(|| std::path::Path::new(".")),
             ),
+            hovered_row: None,
             sidebar_view: crate::views::cached::CachedView::new(
                 |model, window, cx| crate::views::sidebar::sidebar(model, window, cx),
                 cx,
@@ -779,6 +795,9 @@ impl AppModel {
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
             host_filter_anchor: Rc::default(),
+            new_tab_anchor: Rc::default(),
+            top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
+            sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
             servers_page: crate::views::servers_page::ServersPage::new(metrics),
@@ -815,6 +834,8 @@ impl AppModel {
             tab_windows: tab_windows::TabWindows::default(),
             move_drag: crate::views::move_drag::MoveDragState::default(),
             layout_drag: crate::views::splits::drag::LayoutDragState::default(),
+            list_drag: crate::views::tab_sidebar::drag::ListDrag::default(),
+            main_content: Rc::default(),
             #[cfg(target_os = "macos")]
             window_drag: muxy_ui::window_drag::WindowDrag::new(window),
             #[cfg(test)]
@@ -1163,16 +1184,17 @@ impl AppModel {
     }
 
     pub(crate) fn cycle_project(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let projects = self.navigation_projects();
+        let projects = self.numbered_projects(cx);
         if projects.is_empty() {
             return;
         }
-        let current = self.state.current_project();
+        let current = self
+            .state
+            .current_project()
+            .map(muxy_app_core::Project::root_id);
         let next = projects
             .iter()
-            .position(|id| {
-                current.is_some_and(|current| *id == current.id || Some(*id) == current.parent_id)
-            })
+            .position(|project| Some(project.root) == current)
             .map_or(0, |index| {
                 if forward {
                     (index + 1) % projects.len()
@@ -1180,8 +1202,14 @@ impl AppModel {
                     (index + projects.len() - 1) % projects.len()
                 }
             });
-        let target = self.preferred_worktree(projects[next]);
-        self.select_project(target, cx);
+        let project = projects[next];
+        let preferred = self.preferred_worktree(project.root);
+        let target = if self.tab_view() && !self.lists_tabs_of(preferred, cx) {
+            project.target
+        } else {
+            preferred
+        };
+        self.open_listed_project(target, cx);
     }
 
     pub(crate) fn add_project(
@@ -1574,18 +1602,9 @@ impl AppModel {
         if self.surface() != tab_windows::Surface::Main {
             return;
         }
-        let tabs = self.navigation_tabs();
-        if tabs.is_empty() {
-            return;
+        if let Some(tab) = self.neighboring_tab(forward, cx) {
+            self.select_tab(tab, cx);
         }
-        let current = tabs.iter().position(|tab| Some(*tab) == self.active_tab());
-        let next = match (current, forward) {
-            (Some(current), true) => (current + 1) % tabs.len(),
-            (Some(current), false) => (current + tabs.len() - 1) % tabs.len(),
-            (None, true) => 0,
-            (None, false) => tabs.len() - 1,
-        };
-        self.select_tab(tabs[next], cx);
     }
 
     pub(crate) fn move_tab(&mut self, from: TabId, to: TabId, cx: &mut Context<Self>) {
@@ -3716,6 +3735,9 @@ pub(crate) mod tests {
     mod menu_bar;
     mod navigation;
     mod new_tab;
+    mod new_tab_list;
+    #[cfg(target_os = "macos")]
+    mod no_top_bar;
     mod onboarding;
     mod pane_titles;
     mod preferences;
@@ -3735,14 +3757,20 @@ pub(crate) mod tests {
     mod session_names;
     mod session_ownership;
     mod session_show;
+    mod sidebar_filter;
     mod sidebar_layout;
     mod sidebar_peek;
     mod splits;
     mod support;
     mod tab_groups;
+    mod tab_list;
+    mod tab_list_drag;
     mod tab_menu;
+    mod tab_sidebar;
     mod tab_windows;
     mod tips;
+    #[cfg(target_os = "macos")]
+    mod top_bar_menu;
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     mod updates;
     mod window_title;

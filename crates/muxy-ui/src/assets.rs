@@ -72,6 +72,11 @@ impl<S: AssetSource> Assets<S> {
 
 impl<S: AssetSource> AssetSource for Assets<S> {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
+        if let Some(whole) = path.strip_suffix(crate::icon::cut::SUFFIX) {
+            return Ok(self
+                .load(whole)?
+                .map(|bytes| crate::icon::cut::svg(&bytes).map_or(bytes, Cow::Owned)));
+        }
         match self.host.load(path)? {
             Some(bytes) => Ok(Some(bytes)),
             None => LIBRARY.load(path),

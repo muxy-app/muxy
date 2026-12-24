@@ -7,7 +7,9 @@ use muxy_app_core::{
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
 use muxy_ui::activity::{LampSize, lamp};
-use muxy_ui::runtime::{self, AnyElement, FluentBuilder, IntoElement, Pixels, SharedString};
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, AnyElement, Color, IntoElement, Pixels, SharedString};
+use muxy_ui::tabs::PaneIcon;
 use muxy_ui::{Align, Justify, Length, Paint, Stack};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -92,12 +94,10 @@ pub(super) fn agent_status(agent: &RunningAgent, model: &AppModel) -> Status {
 }
 
 pub(super) fn project_status(id: ProjectId, model: &AppModel) -> Status {
-    let worktrees_shown = model.appearance.sidebar_expanded
-        && model.expanded_worktrees.contains(&id)
-        && model
-            .state
-            .project(id)
-            .is_some_and(|project| model.has_worktrees(project));
+    let worktrees_shown = model.sidebar_wide()
+        && model.state.project(id).is_some_and(|project| {
+            model.worktree_list_open(project) && model.has_worktrees(project)
+        });
     if worktrees_shown {
         return hidden_worktrees_status(id, model);
     }
@@ -123,6 +123,47 @@ fn hidden_worktrees_status(parent: ProjectId, model: &AppModel) -> Status {
         return Status::Busy(REMOVING);
     }
     scope_status(parent, hidden, model)
+}
+
+pub(super) fn group_status(project: &Project, model: &AppModel) -> Status {
+    let mut hidden = model.worktree_children(project.id);
+    hidden.retain(|worktree| model.hidden_worktree(worktree));
+    let removing = std::iter::once(&project)
+        .chain(&hidden)
+        .any(|place| model.worktree_removing(place.id));
+    if removing {
+        return Status::Busy(REMOVING);
+    }
+    panes_status(
+        project.id,
+        hidden
+            .into_iter()
+            .flat_map(|worktree| &worktree.tabs)
+            .chain(project.listed_tabs())
+            .flat_map(|tab| &tab.panes),
+        model,
+    )
+}
+
+pub(super) fn hidden_tabs_status(model: &AppModel) -> Status {
+    let shown = model.active_tab();
+    let rank = |status: &Status| match status {
+        Status::Blocked => 3,
+        Status::Progress(progress) if progress.state == ProgressState::Error => 2,
+        Status::Completed => 1,
+        _ => 0,
+    };
+    model
+        .state
+        .projects()
+        .iter()
+        .filter(|project| model.project_shown(project) && model.state.is_listed(project))
+        .flat_map(Project::listed_tabs)
+        .filter(|tab| Some(tab.id) != shown)
+        .map(|tab| tab_status(tab, model))
+        .filter(|status| rank(status) > 0)
+        .max_by_key(rank)
+        .unwrap_or(Status::None)
 }
 
 pub(super) fn worktree_status(id: ProjectId, model: &AppModel) -> Status {
@@ -169,14 +210,22 @@ fn worktree_work(id: ProjectId, model: &AppModel) -> Option<Status> {
 }
 
 fn scope_status(id: ProjectId, within: impl Fn(&Project) -> bool, model: &AppModel) -> Status {
-    let panes: Vec<_> = model
+    let panes = model
         .state
         .projects()
         .iter()
         .filter(|project| within(project))
         .flat_map(|project| &project.tabs)
-        .flat_map(|tab| &tab.panes)
-        .collect();
+        .flat_map(|tab| &tab.panes);
+    panes_status(id, panes, model)
+}
+
+fn panes_status<'a>(
+    id: ProjectId,
+    panes: impl Iterator<Item = &'a Pane>,
+    model: &AppModel,
+) -> Status {
+    let panes: Vec<_> = panes.collect();
     let sessions: Vec<_> = panes.iter().filter_map(|pane| pane.session()).collect();
     let completion = panes.iter().any(|pane| model.pane_completed(pane.id));
     resolve(
@@ -207,15 +256,6 @@ pub(super) fn icon(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyEleme
     } else {
         fallback
     }
-}
-
-pub(super) fn glyph(tab: &Tab, model: &AppModel, size: Pixels, fallback: AnyElement) -> AnyElement {
-    let fallback = if tab.pinned {
-        fallback
-    } else {
-        icon(tab, model, size, fallback)
-    };
-    decorated("tab", tab.id, tab_status(tab, model), fallback, size, model)
 }
 
 pub(super) fn pane_glyph(
@@ -261,33 +301,36 @@ fn decorated(
     size: Pixels,
     model: &AppModel,
 ) -> AnyElement {
-    let dot = match status {
-        Status::Blocked => Some(model.theme.warning),
-        Status::Completed | Status::Unread(_) => Some(model.theme.accent),
-        _ => None,
-    };
-    let completion = format!("{kind}-completion-{id}");
-    Stack::new(&model.style())
+    let glyph = Stack::new(&model.style())
         .align(Align::Center)
         .relative()
         .fixed()
         .justify(Justify::Center)
         .size(size)
-        .child(if matches!(status, Status::Progress(_)) {
-            status_glyph(format!("{kind}-{id}"), status, size, model)
-        } else {
-            icon
-        })
-        .when_some(dot, |glyph, color| {
-            glyph.child(
-                lamp(&model.style(), LampSize::ExtraSmall, color)
-                    .test_selector(move || completion.clone())
-                    .absolute()
-                    .top(Length::scaled(-3.0))
-                    .right(Length::scaled(-3.0)),
-            )
-        })
-        .into_any_element()
+        .child(icon);
+    with_lamp(glyph, (kind, id), status, false, model).into_any_element()
+}
+
+pub(super) fn with_lamp(
+    glyph: Stack,
+    (kind, id): (&str, impl std::fmt::Display),
+    status: Status,
+    stacked: bool,
+    model: &AppModel,
+) -> Stack {
+    let color = match status {
+        Status::Blocked => model.theme.warning,
+        Status::Completed | Status::Unread(_) => model.theme.accent,
+        _ => return glyph,
+    };
+    let completion = format!("{kind}-completion-{id}");
+    glyph.child(
+        lamp(&model.style(), LampSize::ExtraSmall, color)
+            .test_selector(move || completion.clone())
+            .absolute()
+            .top(Length::scaled(if stacked { 3.0 } else { -3.0 }))
+            .right(Length::scaled(-3.0)),
+    )
 }
 
 pub(crate) type Spinners = muxy_ui::activity::Spinners<{ cfg!(test) }>;
@@ -453,11 +496,15 @@ fn progress_circle(
 }
 
 pub(super) fn provider_icon(provider: AgentProvider, size: Pixels, model: &AppModel) -> AnyElement {
-    let style = &model.style();
-    let image = match crate::assets::agent_icon_path(provider) {
-        None => muxy_ui::Image::icon(style, muxy_ui::icon::Icon::Terminal, Paint::Fg),
-        Some(path) if provider == AgentProvider::Claude => muxy_ui::Image::asset(style, path),
-        Some(path) => muxy_ui::Image::svg(style, path, Paint::Fg),
-    };
-    image.size(size).into_any_element()
+    agent_icon(provider, model.theme.fg)
+        .whole(&model.style(), size)
+        .into_any_element()
+}
+
+pub(super) fn agent_icon(provider: AgentProvider, color: Color) -> PaneIcon {
+    match crate::assets::agent_icon_path(provider) {
+        None => PaneIcon::tinted(Icon::Terminal, color),
+        Some(path) if provider == AgentProvider::Claude => PaneIcon::Logo(path),
+        Some(path) => PaneIcon::Tinted(path, color),
+    }
 }

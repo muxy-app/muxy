@@ -33,6 +33,7 @@ struct MaskKey {
 struct TintKey {
     mask: MaskKey,
     color: u32,
+    cut: bool,
 }
 
 thread_local! {
@@ -53,6 +54,7 @@ pub fn tinted_symbol(
     size: Pixels,
     color: Hsla,
     scale: f32,
+    cut: bool,
 ) -> Option<Glyph> {
     let weight = SEMIBOLD;
     let key = MaskKey {
@@ -64,6 +66,7 @@ pub fn tinted_symbol(
     let tint = TintKey {
         mask: key.clone(),
         color: pack(color),
+        cut,
     };
 
     let cached = TINTED.with(|cache| cache.borrow().get(&tint).cloned());
@@ -87,7 +90,12 @@ pub fn tinted_symbol(
     let image = if let Some(image) = cached {
         image
     } else {
-        let image = Arc::new(compose(&mask, color));
+        let whole = compose(&mask, color);
+        let image = if cut {
+            super::cut::bitmap(&whole)?
+        } else {
+            Arc::new(whole)
+        };
         TINTED.with(|cache| cache.borrow_mut().insert(tint, image.clone()));
         image
     };
@@ -116,6 +124,7 @@ pub fn tinted_svg(
     let tint = TintKey {
         mask: key.clone(),
         color: pack(color),
+        cut: false,
     };
     let mask = MASKS.with(|cache| {
         cache

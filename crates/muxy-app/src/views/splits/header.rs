@@ -13,6 +13,7 @@ use muxy_ui::{
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::model::tab_windows::Carrier;
 
 #[derive(Clone, Copy)]
 enum Perform {
@@ -71,6 +72,8 @@ pub(super) fn header(
     let actions = actions(pane, tab, model);
     let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
+    let narrows = matches!(edges.carries, Some(Carrier::Main));
+    let glyph_end = if narrows { m.scaled(19.0) } else { px(0.0) };
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
@@ -92,17 +95,19 @@ pub(super) fn header(
         )
         .padding_on(
             Sides::RIGHT,
-            Space::px(f32::from(if active {
+            Space::px(f32::from(if active && !narrows {
                 shown
             } else {
                 m.spacing4() + edges.trailing
             })),
         )
-        .group_hover(group.clone(), move |style| {
-            style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
+        .when(!active, |header| {
+            header.group_hover(group.clone(), move |style| {
+                style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
+            })
         })
         .background(surface.background)
-        .when(zoomed, |header| {
+        .when(zoomed && !narrows, |header| {
             header.radius_on(
                 Sides::TOP,
                 Radius::px(f32::from((m.radius_lg() - px(1.0)).max(px(0.0)))),
@@ -119,13 +124,21 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(handle(pane, tab, bell, surface, model, cx))
+        .child(handle(pane, tab, bell, narrows, surface, model, cx))
+        .when(active && narrows, |header| {
+            header.child(
+                Stack::block(&model.style())
+                    .width(shown - m.spacing4() - edges.trailing - m.spacing3())
+                    .min_width(Length::ZERO)
+                    .shrink(1.0),
+            )
+        })
         .child(
             Stack::new(&model.style())
                 .test_selector(move || format!("pane-header-actions-{id}"))
                 .absolute()
                 .top(((m.title_bar_height() - m.control_small()) / 2.0).max(px(0.0)))
-                .left(m.spacing6() + edges.leading)
+                .left(m.spacing6() + edges.leading + glyph_end)
                 .right(m.spacing4() + edges.trailing)
                 .height(m.control_small())
                 .clip(true)
@@ -155,7 +168,7 @@ fn press_header(
         if let Some(carried) = edges.carries
             && event.click_count == 1
         {
-            model.begin_tab_window_move(carried, window);
+            carry(model, carried, window, cx);
         } else if let Some(float) = edges.floats {
             model.enter_float(float, cx);
             model.begin_floating_drag(
@@ -169,6 +182,16 @@ fn press_header(
             cx.stop_propagation();
         }
     })
+}
+
+fn carry(model: &mut AppModel, carried: Carrier, window: &mut Window, cx: &mut Context<AppModel>) {
+    match carried {
+        Carrier::Tab(carried) => model.begin_tab_window_move(carried, window),
+        Carrier::Main => {
+            let start = super::super::titlebar::BeginWindowMove;
+            super::super::titlebar::begin_window_move(model, &start, window, cx);
+        }
+    }
 }
 
 fn open_menu(
@@ -194,6 +217,7 @@ fn handle(
     pane: &Pane,
     tab: &Tab,
     bell: bool,
+    narrows: bool,
     surface: PaneHeader,
     model: &AppModel,
     cx: &Context<AppModel>,
@@ -210,9 +234,13 @@ fn handle(
         .handle(&model.style(), group.clone(), movable)
         .test_selector(move || format!("pane-handle-{id}"))
         .group(group.clone())
-        .shrink(1.)
+        .shrink(if narrows { 1000. } else { 1. })
         .gap(Space::S3)
-        .min_width(Length::ZERO)
+        .min_width(if narrows {
+            Length::from(size + m.spacing3() * 2.0)
+        } else {
+            Length::ZERO
+        })
         .clip(true)
         .margin(Sides::LEFT, -m.spacing3())
         .when(movable, |handle| {

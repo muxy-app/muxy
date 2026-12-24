@@ -61,6 +61,7 @@ muxy_ui::actions!(
         NextProject,
         AddProject,
         ToggleSidebar,
+        FilterSidebar,
         ToggleAgentsPanel,
         ToggleAgentSessions,
         ToggleFullScreen,
@@ -246,6 +247,20 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_sidebar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let widened = self.sidebar_wide() && !self.appearance.sidebar_expanded;
+        if self.sidebar_filter.is_open() {
+            let peeking = self.sidebar_peek_open();
+            self.close_sidebar_filter(cx);
+            if peeking {
+                self.dismiss_sidebar_peek(cx);
+                self.focus_active(window, cx);
+                return;
+            }
+            if widened && !self.appearance.sidebar_auto_hide {
+                self.focus_active(window, cx);
+                return;
+            }
+        }
         if !self.appearance.sidebar_auto_hide {
             self.flip_sidebar(window, cx);
             return;
@@ -328,16 +343,16 @@ pub(crate) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>
             cx.listener(|model, _, _, cx| model.navigate(true, cx)),
         )
         .on_action(cx.listener(|model, action: &SelectProject, _, cx| {
-            if let Some(project) = model.navigation_projects().get(action.index).copied() {
+            if let Some(project) = model.numbered_projects(cx).get(action.index).copied() {
                 model.show_main_window(cx);
-                model.select_project(project, cx);
+                model.open_listed_project(project.target, cx);
             }
         }))
         .on_action(cx.listener(|model, action: &SelectTab, _, cx| {
             if model.surface() != Surface::Main {
                 return;
             }
-            if let Some(tab) = model.navigation_tabs().get(action.index) {
+            if let Some(tab) = model.navigation_tabs(cx).get(action.index) {
                 model.select_tab(*tab, cx);
             }
         }))
@@ -379,7 +394,7 @@ impl AppModel {
                 } else {
                     px(0.0)
                 };
-                let below_header = self.appearance.pane_headers;
+                let below_header = self.appearance.pane_headers && !self.header_above_frame(*id);
                 if pane.corner_radius != radius || pane.below_header != below_header {
                     pane.corner_radius = radius;
                     pane.below_header = below_header;
@@ -427,6 +442,7 @@ impl AppModel {
         if !self.sidebar_auto_hides() {
             self.reset_sidebar_peek();
         }
+        self.settle_sidebar_filter(window, cx);
         self.note_window_hover(window.is_window_hovered(), cx);
         let pending = self.tab_drag.pending();
         self.tab_drag
@@ -484,20 +500,20 @@ impl AppModel {
         self.sync_window_accessibility(window, cx);
         let floats = super::floating_tab::cards(self, window, cx);
         self.sync_float_focus(window, cx);
-        let (actions, actions_width) = titlebar::actions(self, window, cx);
+        let actions = (!self.main_top_bar_hidden()).then(|| titlebar::actions(self, window, cx));
         #[cfg(not(target_os = "macos"))]
-        self.fit_sidebar_to_window(window, actions_width, cx);
+        if let Some((_, width)) = &actions {
+            self.fit_sidebar_to_window(window, *width, cx);
+        }
 
         let sidebar_width = self.sidebar_width();
-        let header = if self
-            .state
-            .current_project()
-            .is_some_and(|project| project.groups().is_some())
-        {
-            group_titlebar(self, sidebar_width, actions)
-        } else {
-            tab_strip::tab_strip(self, sidebar_width, window, (actions, actions_width), cx)
-        };
+        let header = actions.map(|actions| {
+            if self.tabs_in_top_row() {
+                tab_strip::tab_strip(self, sidebar_width, window, actions, cx)
+            } else {
+                group_titlebar(self, sidebar_width, actions.0)
+            }
+        });
         let content = super::splits::render(self, window, cx).unwrap_or_else(|| empty(self, cx));
         let content = self.webview_panel_content(content, window, cx);
         let content = super::agents_panel::right_panel_content(content, self, window, cx);
@@ -528,22 +544,29 @@ impl AppModel {
                     .flexible()
                     .min_width(Length::ZERO)
                     .min_height(Length::ZERO)
-                    .child(
-                        Stack::new(&self.style())
-                            .direction(Direction::Column)
-                            .fixed()
-                            .background(Paint::Bg)
-                            .map(|column| {
-                                titlebar::top_corners(column, window, sidebar_width <= 0.0, true)
-                            })
-                            .child(header)
-                            .child(
-                                Stack::block(&self.style())
-                                    .height(Length::px(1.0))
-                                    .fixed()
-                                    .background(Paint::Border),
-                            ),
-                    )
+                    .when_some(header, |column, header| {
+                        column.child(
+                            Stack::new(&self.style())
+                                .direction(Direction::Column)
+                                .fixed()
+                                .background(Paint::Bg)
+                                .map(|column| {
+                                    titlebar::top_corners(
+                                        column,
+                                        window,
+                                        sidebar_width <= 0.0,
+                                        true,
+                                    )
+                                })
+                                .child(header)
+                                .child(
+                                    Stack::block(&self.style())
+                                        .height(Length::px(1.0))
+                                        .fixed()
+                                        .background(Paint::Border),
+                                ),
+                        )
+                    })
                     .child(
                         Stack::block(&self.style())
                             .test_selector(|| "workspace-content".into())
@@ -696,8 +719,19 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
     };
     Stack::new(style)
         .direction(Direction::Column)
+        .relative()
         .background(Paint::Bg)
         .fill()
+        .when(model.main_top_bar_hidden(), |page| {
+            page.child(
+                titlebar::background(style, "empty-titlebar")
+                    .absolute()
+                    .top(Length::ZERO)
+                    .left(Length::ZERO)
+                    .right(Length::ZERO)
+                    .height(Length::scaled(32.0)),
+            )
+        })
         .align(Align::Center)
         .justify(Justify::Center)
         .child(empty_state::message(

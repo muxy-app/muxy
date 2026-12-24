@@ -250,6 +250,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     let mut settings = Settings::default();
     settings.appearance.worktrees_off.insert(backup_id);
     settings.appearance.agents_panel_collapsed.insert(backup_id);
+    settings.appearance.sidebar_folded.insert(backup_id);
     settings.appearance.project_recent = vec![backup_id, backup_home];
     settings
         .ai
@@ -263,6 +264,7 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     .unwrap();
     let settings: Settings = toml::from_str(&source).unwrap();
     assert!(settings.appearance.worktrees_off.contains(&current_id));
+    assert!(settings.appearance.sidebar_folded.contains(&current_id));
     assert!(
         settings
             .appearance

@@ -191,6 +191,7 @@ impl AppModel {
     pub(crate) fn open_tab_menu(
         &mut self,
         id: TabId,
+        order: crate::views::tab_menu::Order,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -203,7 +204,7 @@ impl AppModel {
         };
         let destinations = self.move_destinations(project.id);
         let shown = self.tab(id).and_then(|tab| self.tab_shown_pane(tab));
-        let items = crate::views::tab_menu::items(project, id, shown, &destinations);
+        let items = crate::views::tab_menu::items(project, id, order, shown, &destinations);
         let source = runtime::SharedString::from(format!("tab-{id}"));
         self.open_menu_from(&source, items, position, window, cx);
     }

@@ -12,6 +12,7 @@ use muxy_ui::{
 
 use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::views::tab_activity::{self, Status};
 
 #[cfg(target_os = "linux")]
 pub(crate) mod frame;
@@ -59,38 +60,9 @@ pub(super) fn actions(
 ) -> (Stack, f32) {
     #[cfg(target_os = "macos")]
     let _ = window;
-    let project = model.state.current_project();
-    let buttons = model.appearance.top_bar_buttons_visible;
-    let available = buttons
-        && project
-            .is_some_and(|project| project.status() == muxy_app_core::ProjectStatus::Available);
-    let existing_count = if available {
-        model.existing_terminal_count()
-    } else {
-        0
-    };
-    let browser = available && model.browser_enabled();
-    let layouts = available && model.has_project_layouts();
-    let zoom_tab = project.and_then(|project| {
-        project.tabs.iter().find(|tab| {
-            available
-                && !model.appearance.pane_headers
-                && Some(tab.id) == model.active_tab()
-                && (tab.zoomed.is_some() || tab.panes.len() > 1)
-        })
-    });
-    let settings = model.settings_button_in_top_bar();
-    let rail = super::rail::toggle(model, cx);
-    let controls = u8::from(buttons)
-        + u8::from(settings)
-        + u8::from(rail.is_some())
-        + u8::from(existing_count > 0)
-        + u8::from(browser)
-        + u8::from(zoom_tab.is_some())
-        + u8::from(layouts);
-    let mut width = f32::from(controls)
-        * f32::from(model.metrics.control_medium() + model.metrics.spacing2())
-        + model.extension_toolbar_width();
+    let entries = model.top_bar_entries();
+    let mut width = f32::from(u16::try_from(entries.len()).unwrap_or(u16::MAX))
+        * f32::from(model.metrics.control_medium() + model.metrics.spacing2());
     let project_apps = super::project_apps::control(model, cx).map(|(control, used)| {
         width += used;
         control
@@ -101,35 +73,11 @@ pub(super) fn actions(
         .fixed()
         .when(!cfg!(target_os = "macos"), |row| row.height(Length::FULL))
         .children(project_apps)
-        .when(existing_count > 0, |bar| {
-            bar.child(super::tab_strip::existing_terminals_button(
-                existing_count,
-                model,
-                cx,
-            ))
-        })
-        .when(browser, |bar| {
-            bar.child(super::tab_strip::browser_button(model, cx))
-        })
-        .when_some(zoom_tab, |bar, tab| {
-            bar.child(super::tab_strip::zoom_control(
-                tab.zoomed.is_some(),
-                model,
-                cx,
-            ))
-        })
-        .when_some(
-            layouts.then(|| project.map(|project| project.id)).flatten(),
-            |bar, project| bar.child(super::project_layouts::button(project, model, cx)),
-        )
-        .child(model.extension_toolbar(cx))
-        .when(buttons, |bar| {
-            bar.child(super::agent_sessions::button(model, cx))
-        })
-        .when(settings, |bar| {
-            bar.child(super::tab_strip::settings_button(model, cx))
-        })
-        .children(rail);
+        .children(
+            entries
+                .into_iter()
+                .filter_map(|entry| entry.bar_button(model, cx)),
+        );
     #[cfg(target_os = "linux")]
     if let Some(controls) = linux::controls(
         window,
@@ -172,6 +120,10 @@ pub(crate) fn begin_window_move(
     let _ = &window;
     if !model.window_can_move() {
         return;
+    }
+    #[cfg(test)]
+    {
+        model.window_moves_begun += 1;
     }
     #[cfg(target_os = "macos")]
     if let Some(drag) = &model.window_drag {
@@ -225,6 +177,7 @@ pub(crate) fn navigation(
     let theme = &model.theme;
     let toggle = sidebar_toggle(model, cx);
     let arrows = model.appearance.top_bar_buttons_visible;
+    let over = model.main_top_bar_hidden() && sidebar_width < navigation_width(model);
     background(&model.style(), "titlebar-navigation")
         .occlude(true)
         .absolute()
@@ -235,13 +188,15 @@ pub(crate) fn navigation(
         .align(Align::Center)
         .justify(Justify::End)
         .padding_on(Sides::RIGHT, Space::S4)
-        .background(if model.sidebar_docks_expanded() {
+        .background(if model.sidebar_docks_expanded() || over {
             muxy_ui::color::transparent_black()
         } else {
             theme.bg
         })
-        .border_width(Sides::RIGHT, BorderWidth::Hairline)
-        .border_paint(Paint::Border)
+        .when(!over, |bar| {
+            bar.border_width(Sides::RIGHT, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+        })
         .map(|bar| top_corners(bar, window, true, false))
         .map(|bar| {
             if cfg!(target_os = "linux") {
@@ -264,17 +219,33 @@ pub(crate) fn navigation(
                     bar.child(arrow(model, false, cx))
                         .child(arrow(model, true, cx))
                 })
+                .when(model.tab_view(), |bar| {
+                    bar.child(super::new_tab_list::button(model, cx))
+                })
             } else {
                 bar.justify(Justify::SpaceBetween)
                     .padding_on(Sides::LEFT, Space::px(f32::from(toggle_inset(m))))
                     .child(toggle)
-                    .when(arrows, |bar| {
+                    .when(arrows || model.tab_view(), |bar| {
                         bar.child(
                             Stack::new(&model.style())
                                 .align(Align::Center)
-                                .gap(Space::S1)
-                                .child(arrow(model, false, cx))
-                                .child(arrow(model, true, cx)),
+                                .gap(if model.tab_view() {
+                                    Space::px(0.0)
+                                } else {
+                                    Space::S1
+                                })
+                                .when(arrows, |group| {
+                                    group
+                                        .child(arrow(model, false, cx))
+                                        .child(arrow(model, true, cx))
+                                })
+                                .when(model.tab_view(), |group| {
+                                    group.child(super::new_tab_list::button(model, cx))
+                                })
+                                .when(model.more_actions_shown(), |group| {
+                                    group.child(super::top_bar_menu::button(model, cx))
+                                }),
                         )
                     })
             }
@@ -283,7 +254,20 @@ pub(crate) fn navigation(
 }
 
 fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let hidden = model.sidebar_width() <= 0.0 && !model.sidebar_peek_open();
+    let status = if hidden {
+        tab_activity::hidden_tabs_status(model)
+    } else {
+        Status::None
+    };
+    let color = match status {
+        Status::Blocked => Some(model.theme.warning),
+        Status::Progress(_) => Some(model.theme.danger),
+        Status::Completed => Some(model.theme.accent),
+        _ => None,
+    };
     Stack::block(&model.style())
+        .relative()
         .test_selector(|| "sidebar-toggle".into())
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
@@ -296,23 +280,48 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 true,
             )
             .tooltip(model.tooltip(tr!("Toggle Sidebar"), ShortcutId::ToggleSidebar))
+            .when_some(
+                tab_activity::activity_description(status),
+                Stack::description,
+            )
             .expanded(if model.appearance.sidebar_auto_hide {
                 model.sidebar_peek_open()
             } else {
-                model.appearance.sidebar_expanded
+                model.sidebar_wide()
             })
             .on_accessible_click(cx.listener(|model, _, window, cx| {
                 cx.stop_propagation();
                 model.toggle_sidebar(window, cx);
             })),
         )
+        .children(color.map(|color| {
+            muxy_ui::activity::lamp(
+                &model.style(),
+                muxy_ui::activity::LampSize::ExtraSmall,
+                color,
+            )
+            .test_selector(|| "sidebar-toggle-dot".into())
+            .absolute()
+            .top(Length::scaled(2.0))
+            .right(Length::scaled(1.0))
+        }))
 }
 
 pub(crate) fn traffic_light_position(metrics: Metrics, scale_factor: f32) -> Point<Pixels> {
-    const INSET: f32 = 9.0;
-    let growth = metrics.title_bar_height() - Metrics::new(1.0).title_bar_height();
-    let y = INSET + f32::from(growth) / 2.0;
-    point(px(INSET), px((y * scale_factor).round() / scale_factor))
+    #[cfg(target_os = "macos")]
+    let button_height = muxy_ui::traffic_lights::button_height();
+    #[cfg(not(target_os = "macos"))]
+    let button_height = 14.0;
+    centered_traffic_lights(metrics, scale_factor, button_height)
+}
+
+fn centered_traffic_lights(
+    metrics: Metrics,
+    scale_factor: f32,
+    button_height: f32,
+) -> Point<Pixels> {
+    let y = (f32::from(metrics.title_bar_height()) - button_height) / 2.0;
+    point(px(9.0), px((y * scale_factor).round() / scale_factor))
 }
 
 pub(crate) fn initial_traffic_lights(
@@ -329,19 +338,27 @@ fn toggle_inset(m: Metrics) -> Pixels {
     }
 }
 
-pub(super) fn navigation_width(model: &AppModel) -> f32 {
+pub(crate) fn navigation_width(model: &AppModel) -> f32 {
     let m = model.metrics;
     let arrows = model.appearance.top_bar_buttons_visible;
     let button = m.scaled(22.0);
+    let plus = model.tab_view();
     let width = if cfg!(target_os = "linux") {
         m.sidebar_collapsed_width() + m.scaled(52.0) - if arrows { px(0.0) } else { button * 2.0 }
+            + if plus { button } else { px(0.0) }
     } else {
-        let arrows = if arrows {
-            m.spacing4() + button * 2.0 + m.spacing1()
+        let buttons = match (arrows, plus) {
+            (true, true) => m.spacing3() + button * 3.0,
+            (true, false) => m.spacing4() + button * 2.0 + m.spacing1(),
+            (false, true) => m.spacing3() + button,
+            (false, false) => px(0.0),
+        };
+        let more = if model.more_actions_shown() {
+            button
         } else {
             px(0.0)
         };
-        toggle_inset(m) + button + arrows + m.spacing4()
+        toggle_inset(m) + button + buttons + more + m.spacing4()
     };
     f32::from(width)
 }
@@ -378,20 +395,27 @@ fn arrow(model: &AppModel, forward: bool, cx: &mut Context<AppModel>) -> AnyElem
 #[cfg(test)]
 mod traffic_light_tests {
     use super::*;
+    use muxy_app_core::settings::InterfaceSize;
 
     #[test]
     fn traffic_lights_stay_centered_as_the_title_bar_grows() {
-        for (multiplier, scale_factor, y) in [
-            (1.0, 2.0, 9.0),
-            (1.12, 2.0, 11.0),
-            (1.24, 2.0, 13.0),
-            (1.40, 2.0, 15.5),
-            (1.40, 1.0, 15.0),
+        for size in [
+            InterfaceSize::Regular,
+            InterfaceSize::Large,
+            InterfaceSize::ExtraLarge,
+            InterfaceSize::Huge,
         ] {
-            assert_eq!(
-                traffic_light_position(Metrics::new(multiplier), scale_factor),
-                point(px(9.0), px(y)),
-            );
+            let metrics = Metrics::new(size.multiplier());
+            let center = f32::from(metrics.title_bar_height()) / 2.0;
+            for button_height in [14.0, 16.0] {
+                for scale_factor in [1.0, 2.0] {
+                    let position = centered_traffic_lights(metrics, scale_factor, button_height);
+                    let top = f32::from(position.y) * scale_factor;
+                    assert!((top - top.round()).abs() < 0.001);
+                    let lights = f32::from(position.y) + button_height / 2.0;
+                    assert!((lights - center).abs() * scale_factor <= 0.501);
+                }
+            }
         }
     }
 }

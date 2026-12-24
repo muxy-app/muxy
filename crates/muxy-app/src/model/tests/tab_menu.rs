@@ -124,7 +124,13 @@ fn copy_session_id_copies_the_terminal_each_place_points_at(cx: &mut TestAppCont
     assert_eq!(copied(cx).as_deref(), Some("102"));
 
     view.update_in(cx, |model, window, cx| {
-        model.open_tab_menu(split_tab, runtime::point(px(100.0), px(20.0)), window, cx);
+        model.open_tab_menu(
+            split_tab,
+            crate::views::tab_menu::Order::Across,
+            runtime::point(px(100.0), px(20.0)),
+            window,
+            cx,
+        );
     });
     cx.run_until_parked();
     assert_eq!(click_copy_session(cx, &view), focused);

@@ -139,8 +139,14 @@ pub(crate) enum SettingsEvent {
 }
 
 #[derive(Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent facts the settings pages read"
+)]
 pub(crate) struct Snapshot {
     pub(crate) settings: Settings,
+    pub(crate) agents_panel: bool,
+    pub(crate) tab_view: bool,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) quick_shortcut_status: String,
     pub(crate) terminal: TerminalSettings,

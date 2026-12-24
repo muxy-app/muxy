@@ -16,7 +16,6 @@ use super::titlebar;
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::views::move_drag;
-use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::IconButton;
 use muxy_ui::icon::Icon;
 use muxy_ui::tabs::{self, TabDrag, TabState};
@@ -191,6 +190,7 @@ fn tab_cells(
                     move_drag::ZoneKind::Tab {
                         project,
                         tab: tab.id,
+                        axis: muxy_app_core::Axis::Horizontal,
                     },
                 )),
         );
@@ -200,6 +200,7 @@ fn tab_cells(
         tabs.iter().map(|tab| tab.id).collect(),
         model.tab_drag.cells.clone(),
         model.tab_drag.slides.clone(),
+        drag::Source::Strip,
     )
 }
 
@@ -372,7 +373,6 @@ fn tab_cell(
     cx: &mut Context<AppModel>,
 ) -> Stack<Identified> {
     let style = model.style();
-    let pane = tab.displayed_pane(model.state.shown_pane(tab));
     let visible = model.visible_tabs();
     let active = visible.contains(&tab.id);
     let inactive_group = active
@@ -387,18 +387,13 @@ fn tab_cell(
         .state
         .current_project()
         .is_some_and(|project| project.groups().is_some());
-    let bell = tab.panes.iter().any(|pane| {
-        model
-            .terminal(&pane.id)
-            .is_some_and(|pane| pane.view.read(cx).bell_flashing)
-    });
+    let bell = super::tab_icon::rings(tab, model, cx);
     let title = model.webview_title(tab, cx).to_owned();
     let spoken = if title.is_empty() {
         tr!("Terminal").to_string()
     } else {
         title.clone()
     };
-    let settings = pane.is_some_and(|pane| pane.content == muxy_app_core::PaneContent::Settings);
     let shows_title = width >= f32::from(style.metrics.scaled(80.0));
     let id = tab.id;
     let group = SharedString::from(format!("tab-{id}"));
@@ -411,7 +406,7 @@ fn tab_cell(
         cx,
     );
     let status = super::tab_activity::tab_status(tab, model);
-    let description = tab_description(tab.pinned, status, bell);
+    let description = tab_description(tab.pinned, status, bell, super::tab_icon::pane_count(tab));
     let state = TabState {
         current: active,
         inactive_group,
@@ -425,7 +420,7 @@ fn tab_cell(
     };
     let shortcut = ShortcutId::TABS
         .get(index)
-        .filter(|_| shortcuts)
+        .filter(|_| shortcuts && !model.tab_view())
         .and_then(|id| model.shortcut_hints.label(*id, &model.settings.keymap));
     let size = style.metrics.icon_md();
     let glyph = if let Some(label) = shortcut {
@@ -434,22 +429,13 @@ fn tab_cell(
             .child(muxy_ui::shortcuts::KeyHint::new(&style, label, size))
             .into_any_element()
     } else {
-        let glyph = if bell {
-            Glyph::Bell
-        } else if tab.pinned {
-            Glyph::Pin
-        } else if settings {
-            Glyph::Settings
-        } else if tab.uses_proxy() {
-            Glyph::Proxy
-        } else {
-            Glyph::Terminal
-        };
-        let foreground = style.paint(state.foreground());
-        let icon = model
-            .webview_glyph(tab, size, foreground, cx)
-            .unwrap_or_else(|| tab_glyph(glyph, foreground, model));
-        super::tab_activity::glyph(tab, model, size, icon)
+        super::tab_icon::tab_icon(
+            tab,
+            super::tab_icon::Place::Strip,
+            style.paint(state.foreground()),
+            model,
+            cx,
+        )
     };
     tabs::tab(&style, group.clone(), spoken.clone(), width, state)
         .when_some(description, Stack::description)
@@ -472,14 +458,20 @@ fn tab_cell(
             MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
-                model.open_tab_menu(id, event.position, window, cx);
+                model.open_tab_menu(
+                    id,
+                    super::tab_menu::Order::Across,
+                    event.position,
+                    window,
+                    cx,
+                );
             }),
         )
         .on_press(
             MouseButton::Left,
             cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
-                model.begin_tab_drag(id, event.position, cx);
+                model.begin_tab_drag(id, event.position, drag::Source::Strip, cx);
                 model.select_tab(id, cx);
                 model.focus_active(window, cx);
             }),
@@ -502,7 +494,7 @@ fn tab_cell(
             SharedString::from(format!("tab-actions-{id}")),
             tr!("Actions for %@", &spoken),
             cx.listener(move |model, position, window, cx| {
-                model.open_tab_menu(id, *position, window, cx);
+                model.open_tab_menu(id, super::tab_menu::Order::Across, *position, window, cx);
             }),
         ))
         .when(!tab.pinned, |cell| {
@@ -521,7 +513,6 @@ fn tab_cell(
             group,
             glyph,
             shows_title.then(|| title.into()),
-            active,
             !tab.pinned,
         ))
         .when(!tab.pinned, |cell| cell.child(close))
@@ -531,45 +522,16 @@ pub(super) fn tint(tab: &Tab) -> Option<Color> {
     color::hex(tab.color.as_ref()?.as_str())
 }
 
-#[derive(Clone, Copy, Eq, PartialEq)]
-enum Glyph {
-    Bell,
-    Pin,
-    Settings,
-    Proxy,
-    Terminal,
-}
-
-fn tab_glyph(glyph: Glyph, foreground: Color, model: &AppModel) -> AnyElement {
-    let (icon, selector) = match glyph {
-        Glyph::Bell => (Icon::Bell, "tab-bell"),
-        Glyph::Pin => (Icon::Pin, "tab-pin"),
-        Glyph::Settings => (Icon::Settings, "tab-settings"),
-        Glyph::Proxy => (Icon::Network, "tab-proxy"),
-        Glyph::Terminal => (Icon::Terminal, "tab-terminal"),
-    };
-    Stack::block(&model.style())
-        .test_selector(move || selector.into())
-        .child(IconGlyph::new(
-            icon,
-            model.metrics.scaled(14.0),
-            if matches!(glyph, Glyph::Bell | Glyph::Proxy) {
-                model.theme.accent
-            } else {
-                foreground
-            },
-        ))
-        .into_any_element()
-}
-
-fn tab_description(
+pub(super) fn tab_description(
     pinned: bool,
     status: super::tab_activity::Status,
     bell: bool,
+    panes: Option<SharedString>,
 ) -> Option<SharedString> {
     super::sidebar::describe([
         pinned.then(|| tr!("Pinned")),
         super::tab_activity::activity_description(status),
         bell.then(|| tr!("Bell")),
+        panes,
     ])
 }

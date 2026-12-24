@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::{
-    Appearance, InterfaceSize, KeyChord, Keymap, PairedServer, ServerEntry, Settings,
+    Appearance, InterfaceSize, KeyChord, Keymap, PairedServer, ServerEntry, Settings, SidebarView,
     TerminalSettings,
 };
 
@@ -185,33 +185,11 @@ fn sidebar_servers_start_with_this_computer_expanded_and_keep_each_choice() -> R
 }
 
 #[test]
-fn sidebar_header_is_hidden_unless_the_saved_settings_show_it() -> Result {
-    let fixture = Fixture::new()?;
-    for (source, visible) in [
-        ("[appearance]\nstatus_bar_visible = false\n", false),
-        ("[appearance]\nsidebar_header_visible = true\n", true),
-    ] {
-        let path = fixture.write("settings.toml", source)?;
-        let mut settings = Settings::load(&path)?;
-        assert_eq!(settings.appearance.sidebar_header_visible, visible);
-
-        let previous = settings.appearance.clone();
-        settings.appearance.tips_visible = false;
-        settings.appearance = settings.appearance.save_changes(&previous, &path)?;
-        assert_eq!(
-            Settings::load(&path)?.appearance.sidebar_header_visible,
-            visible
-        );
-    }
-    Ok(())
-}
-
-#[test]
-fn settings_saved_with_sidebar_vibrancy_still_load() -> Result {
+fn settings_saved_with_removed_sidebar_lines_still_load() -> Result {
     let fixture = Fixture::new()?;
     let path = fixture.write(
         "settings.toml",
-        "[appearance]\nsidebar_vibrancy = true\nsidebar_vibrancy_level = 20\nstatus_bar_visible = false\n",
+        "[appearance]\nsidebar_vibrancy = true\nsidebar_vibrancy_level = 20\nsidebar_header_visible = true\nstatus_bar_visible = false\n",
     )?;
     let mut settings = Settings::load(&path)?;
     assert!(!settings.appearance.status_bar_visible);
@@ -222,6 +200,27 @@ fn settings_saved_with_sidebar_vibrancy_still_load() -> Result {
     let loaded = Settings::load(&path)?;
     assert!(!loaded.appearance.status_bar_visible);
     assert!(!loaded.appearance.tips_visible);
+    Ok(())
+}
+
+#[test]
+fn an_unknown_sidebar_view_lists_projects_and_a_saved_one_stays() -> Result {
+    let fixture = Fixture::new()?;
+    let path = fixture.write(
+        "settings.toml",
+        "layout = \"tab_focused\"\n[appearance]\nsidebar_view = \"boards\"\nstatus_bar_visible = false\n",
+    )?;
+    let mut appearance = Settings::load(&path)?.appearance;
+    assert_eq!(appearance.sidebar_view, SidebarView::Projects);
+    assert!(!appearance.status_bar_visible);
+
+    let previous = appearance.clone();
+    appearance.sidebar_view = SidebarView::Tabs;
+    appearance.agents_panel_in_tab_view = true;
+    appearance.save_changes(&previous, &path)?;
+    let loaded = Settings::load(&path)?.appearance;
+    assert_eq!(loaded.sidebar_view, SidebarView::Tabs);
+    assert!(loaded.agents_panel_in_tab_view);
     Ok(())
 }
 

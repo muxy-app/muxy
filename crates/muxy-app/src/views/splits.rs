@@ -13,7 +13,7 @@ use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, 
 use muxy_ui::drag::Pointer;
 use muxy_ui::runtime::{
     AnyElement, Bounds, Context, CursorStyle, FluentBuilder, IntoElement, MouseButton, Pixels,
-    Point, Role, SharedString, Window, WindowId, px,
+    Point, Role, SharedString, Size, Window, WindowId, px,
 };
 
 use super::terminal::pane::PaneEvent;
@@ -118,6 +118,11 @@ pub(crate) fn render(
     Some(
         split_container(model, cx)
             .child(content)
+            .child(Measure::bounds_changes(
+                &model.style(),
+                model.main_content.clone(),
+                cx.entity_id(),
+            ))
             .move_drag(
                 move |source, cx| {
                     owner.upgrade().is_some_and(|entity| {
@@ -281,7 +286,8 @@ fn zoomed_frame(
 ) -> AnyElement {
     let radius = model.metrics.radius_lg();
     let background = model.theme.bg;
-    Stack::new(&model.style())
+    let header_above = model.header_above_frame(pane);
+    let frame = Stack::new(&model.style())
         .test_selector(|| "zoomed-pane-frame".into())
         .relative()
         .fill()
@@ -292,6 +298,9 @@ fn zoomed_frame(
             BorderWidth::px(f32::from(model.metrics.spacing7())),
         )
         .border_paint(background)
+        .when(header_above, |frame| {
+            frame.border_width(Sides::TOP, BorderWidth::px(0.0))
+        })
         .child(
             Drawing::new(&model.style(), move |bounds, drawing| {
                 drawing.outline(
@@ -317,6 +326,29 @@ fn zoomed_frame(
                 .shadow(muxy_ui::Elevation::Elevated)
                 .clip(true)
                 .child(pane_element(pane, tab, model, cx)),
+        );
+    if !header_above {
+        return frame.into_any_element();
+    }
+    let group = SharedString::from(format!("zoomed-pane-{pane}"));
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .group(group.clone())
+        .fill()
+        .min_width(Length::ZERO)
+        .min_height(Length::ZERO)
+        .children(
+            tab.panes
+                .iter()
+                .find(|candidate| candidate.id == pane)
+                .map(|pane| header::header(pane, tab, group, model, cx)),
+        )
+        .child(
+            Stack::new(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
+                .child(frame),
         )
         .into_any_element()
 }
@@ -415,17 +447,41 @@ fn split(
             .height(grip)
             .width(Length::FULL),
     };
-    SplitPane::new(
+    let row = match owner {
+        SplitOwner::Tab(tab) if model.tab(tab).is_some_and(|tab| tab.window.is_none()) => {
+            model.buttons_over_panes()
+        }
+        _ => None,
+    };
+    SplitPane::with_divider(
         &model.style(),
         split_axis(axis),
         ratio,
         Paint::BorderSolid,
         children,
         move |bounds| measured.set(bounds),
+        move |line| below_buttons(line, axis, row),
     )
     .into_element()
     .child(hit)
     .into_any_element()
+}
+
+fn below_buttons(
+    mut line: Bounds<Pixels>,
+    axis: Axis,
+    row: Option<Size<Pixels>>,
+) -> Bounds<Pixels> {
+    if let Some(row) = row
+        && axis == Axis::Horizontal
+        && line.top() < row.height
+        && line.left() < row.width
+    {
+        let cut = (row.height - line.top()).min(line.size.height);
+        line.origin.y += cut;
+        line.size.height -= cut;
+    }
+    line
 }
 
 fn split_axis(axis: Axis) -> SplitAxis {
@@ -501,6 +557,9 @@ fn pane_element(
             }),
         )
     });
+    let header =
+        pane.filter(|pane| model.pane_header_shown(pane, tab) && !model.header_above_frame(id));
+    let ruled = header.is_some_and(|pane| pane.content == PaneContent::Settings);
     Stack::new(&model.style())
         .direction(Direction::Column)
         .id(group.clone())
@@ -517,18 +576,19 @@ fn pane_element(
         .min_width(Length::ZERO)
         .min_height(Length::ZERO)
         .children(actions)
-        .when_some(
-            pane.filter(|pane| {
-                model.appearance.pane_headers
-                    && matches!(pane.content, PaneContent::Terminal { .. })
-            }),
-            |element, pane| element.child(header::header(pane, tab, group, model, cx)),
-        )
+        .when_some(header, |element, pane| {
+            element.child(header::header(pane, tab, group, model, cx))
+        })
         .child(
             Stack::new(&model.style())
                 .flexible()
                 .min_width(Length::ZERO)
                 .min_height(Length::ZERO)
+                .when(ruled, |content| {
+                    content
+                        .border_width(Sides::TOP, BorderWidth::Hairline)
+                        .border_paint(Paint::Border)
+                })
                 .child(pane_content(id, model, cx)),
         )
         .when(dimmed, |element| {

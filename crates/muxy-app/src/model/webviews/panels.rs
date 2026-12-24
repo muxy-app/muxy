@@ -1061,7 +1061,7 @@ impl AppModel {
             } else if id.as_str() == crate::model::agents_panel::PANEL {
                 self.agents_panel.drag = None;
                 self.agents_panel.resize.end();
-                self.appearance.agents_panel_visible = false;
+                self.set_agents_panel_enabled(false);
                 self.save_appearance(cx);
             } else if id.as_str() == crate::model::agent_sessions::PANEL {
                 self.appearance.agent_sessions_visible = false;

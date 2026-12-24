@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use muxy_app_core::{Direction, Project, ProjectId, ProjectStatus, TabId};
+use muxy_app_core::{Axis, Direction, Project, ProjectId, ProjectStatus, TabId};
 use muxy_ui::drag::Pointer;
 use muxy_ui::runtime::{Bounds, Context, Pixels, Point, Window, point, px, size};
 
@@ -17,6 +17,23 @@ pub(crate) struct TabDragState {
     pub(crate) cells: TabBounds,
     pub(crate) strips: TabBounds,
     pub(crate) slides: Slides,
+    pub(crate) rows: TabBounds,
+    pub(crate) row_slides: Slides,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    Strip,
+    List,
+}
+
+impl Source {
+    const fn axis(self) -> Axis {
+        match self {
+            Self::Strip => Axis::Horizontal,
+            Self::List => Axis::Vertical,
+        }
+    }
 }
 
 const SLIDE: Duration = Duration::from_millis(160);
@@ -39,10 +56,14 @@ impl Slides {
             .map_or(px(0.0), |(from, since)| sliding(*from, *since))
     }
 
-    fn measure(&self, tabs: &[TabId], bounds: &[Bounds<Pixels>]) -> bool {
+    fn measure(&self, tabs: &[TabId], bounds: &[Bounds<Pixels>], axis: Axis) -> bool {
         let mut lane = self.0.borrow_mut();
         for (tab, bounds) in tabs.iter().zip(bounds) {
-            lane.layout.insert(*tab, bounds.left());
+            let start = match axis {
+                Axis::Horizontal => bounds.left(),
+                Axis::Vertical => bounds.top(),
+            };
+            lane.layout.insert(*tab, start);
         }
         lane.moving.retain(|_, (_, since)| since.elapsed() < SLIDE);
         !lane.moving.is_empty()
@@ -96,6 +117,7 @@ struct TabDrag {
     tab: TabId,
     previous: Option<TabId>,
     origin: Point<Pixels>,
+    source: Source,
     active: bool,
     last_target: Option<TabId>,
     drop: Option<(TabDrop, Bounds<Pixels>)>,
@@ -110,12 +132,14 @@ impl TabDragState {
         tab: TabId,
         previous: Option<TabId>,
         origin: Point<Pixels>,
+        source: Source,
     ) {
         self.gesture = Some(TabDrag {
             project,
             tab,
             previous,
             origin,
+            source,
             active: false,
             last_target: None,
             drop: None,
@@ -135,6 +159,7 @@ impl TabDragState {
 
     pub(crate) fn end(&mut self) -> bool {
         self.slides.clear();
+        self.row_slides.clear();
         self.gesture.take().is_some_and(|drag| drag.active)
     }
 
@@ -154,6 +179,26 @@ impl TabDragState {
 
     pub(crate) fn is_active(&self) -> bool {
         self.gesture.as_ref().is_some_and(|drag| drag.active)
+    }
+
+    fn measured(&self, source: Source) -> (&TabBounds, &Slides) {
+        match source {
+            Source::Strip => (&self.cells, &self.slides),
+            Source::List => (&self.rows, &self.row_slides),
+        }
+    }
+
+    pub(crate) fn home(&self, tab: TabId) -> Option<Bounds<Pixels>> {
+        let source = self
+            .gesture
+            .as_ref()
+            .map_or(Source::Strip, |drag| drag.source);
+        self.measured(source)
+            .0
+            .borrow()
+            .iter()
+            .find(|(id, _)| *id == tab)
+            .map(|(_, bounds)| *bounds)
     }
 
     #[cfg(test)]
@@ -178,6 +223,7 @@ impl AppModel {
         &mut self,
         tab: TabId,
         position: Point<Pixels>,
+        source: Source,
         cx: &mut Context<Self>,
     ) {
         let Some(project) = self
@@ -192,7 +238,8 @@ impl AppModel {
             Some(groups) => groups.group_of(tab).map(muxy_app_core::TabGroup::selected),
             None => self.state.window().selected_tab.get(&project.id).copied(),
         };
-        self.tab_drag.begin(project.id, tab, previous, position);
+        self.tab_drag
+            .begin(project.id, tab, previous, position, source);
         cx.notify();
     }
 
@@ -229,6 +276,7 @@ impl AppModel {
         match pointer {
             Pointer::Moved(at) => {
                 move_pointer(self, at, window, cx);
+                self.scroll_list_near(at, window, cx);
                 return self.tab_drag.is_active();
             }
             Pointer::Lost => {
@@ -363,11 +411,12 @@ fn half(bounds: Bounds<Pixels>, edge: Direction) -> Bounds<Pixels> {
     }
 }
 
-pub(super) fn measure_tabs(
+pub(crate) fn measure_tabs(
     cells: Stack,
     ids: Vec<TabId>,
     targets: TabBounds,
     slides: Slides,
+    source: Source,
 ) -> Stack {
     cells.measure_strip(move |bounds, clip| {
         let mut targets = targets.borrow_mut();
@@ -377,19 +426,25 @@ pub(super) fn measure_tabs(
                 .zip(bounds)
                 .map(|(id, bounds)| (*id, bounds.intersect(&clip))),
         );
-        slides.measure(&ids, bounds)
+        slides.measure(&ids, bounds, source.axis())
     })
 }
 
-fn crossed(position: Point<Pixels>, own: Bounds<Pixels>, other: Bounds<Pixels>) -> bool {
-    if other.left() >= own.left() {
-        position.x >= other.center().x
-    } else {
-        position.x <= other.center().x
+pub(crate) fn crossed(
+    position: Point<Pixels>,
+    own: Bounds<Pixels>,
+    other: Bounds<Pixels>,
+    axis: Axis,
+) -> bool {
+    match axis {
+        Axis::Horizontal if other.left() >= own.left() => position.x >= other.center().x,
+        Axis::Horizontal => position.x <= other.center().x,
+        Axis::Vertical if other.top() >= own.top() => position.y >= other.center().y,
+        Axis::Vertical => position.y <= other.center().y,
     }
 }
 
-fn move_pointer(
+pub(crate) fn move_pointer(
     model: &mut AppModel,
     position: Point<Pixels>,
     window: &mut Window,
@@ -410,11 +465,11 @@ fn move_pointer(
         drag.active = true;
         cx.notify();
     }
-    let (tab, last_target, previous) = (drag.tab, drag.last_target, drag.drop);
+    let (tab, source, last_target, previous) = (drag.tab, drag.source, drag.last_target, drag.drop);
     let Some(project) = model.state.current_project() else {
         return;
     };
-    let snapshot = model.tab_drag.cells.borrow();
+    let snapshot = model.tab_drag.measured(source).0.borrow();
     let own = snapshot
         .iter()
         .find(|(id, _)| *id == tab)
@@ -427,8 +482,10 @@ fn move_pointer(
     });
     drop(snapshot);
     let (target, drop, holding) = match hovered {
-        Some((target, other)) if project.group_tabs(tab).contains(&target) => {
-            let reached = own.is_none_or(|own| crossed(position, own, other));
+        Some((target, other))
+            if source == Source::List || project.group_tabs(tab).contains(&target) =>
+        {
+            let reached = own.is_none_or(|own| crossed(position, own, other, source.axis()));
             (reached.then_some(target), None, true)
         }
         Some((target, _)) => (None, model.join_group(tab, target, Some(target)), false),
@@ -454,7 +511,11 @@ fn move_pointer(
     {
         model.move_tab(tab, target, cx);
         if let Some(project) = model.state.current_project() {
-            model.tab_drag.slides.shift(&project.group_tabs(tab));
+            let order: Vec<_> = match source {
+                Source::Strip => project.group_tabs(tab),
+                Source::List => project.listed_tabs().map(|tab| tab.id).collect(),
+            };
+            model.tab_drag.measured(source).1.shift(&order);
         }
     }
 }

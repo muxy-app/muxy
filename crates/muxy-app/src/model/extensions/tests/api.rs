@@ -513,6 +513,34 @@ fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn extensions_cannot_run_a_command_that_leads_nowhere(cx: &mut TestAppContext) {
+    let (state, _) = three_tabs();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let next = |cx: &mut VisualTestContext| {
+        let listed = call(&view, cx, "commands.list", json!({})).expect("list");
+        let enabled = listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|command| command["id"] == "next_tab")
+            .expect("next tab")["enabled"]
+            .clone();
+        let run = call(&view, cx, "commands.run", json!({"id": "next_tab"}));
+        (enabled, run.is_ok())
+    };
+    assert_eq!(next(cx), (json!(true), true));
+    view.update(cx, |model, _| {
+        let project = first_project(&model.state);
+        let (id, tabs) = (project.id, project.tabs.iter().map(|tab| tab.id));
+        for tab in tabs.skip(1).collect::<Vec<_>>() {
+            model.state.close_tab(id, tab).expect("close");
+        }
+    });
+    assert_eq!(next(cx), (json!(false), false));
+}
+
+#[muxy_ui::test]
 fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppContext) {
     let (state, _) = three_tabs();
     let (boot, _requests) = stub_boot(state);

@@ -82,7 +82,10 @@
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
 "%lld Changes" = "%lld Changes";
 "%lld Existing Terminals" = "%lld Existing Terminals";
+"%lld Panes" = "%lld Panes";
+"%lld Panes: %@" = "%lld Panes: %@";
 "%lld Servers" = "%lld Servers";
+"%lld Tabs" = "%lld Tabs";
 "%lld connecting" = "%lld connecting";
 "%lld failing" = "%lld failing";
 "%lld need input" = "%lld need input";
@@ -94,6 +97,7 @@
 "%lld running" = "%lld running";
 "%lld running terminals" = "%lld running terminals";
 "%lld selected" = "%lld selected";
+"%lld tabs match" = "%lld tabs match";
 "%lld terminals are running in %lld hidden worktrees" = "%lld terminals are running in %lld hidden worktrees";
 "%lld terminals are running in a hidden worktree" = "%lld terminals are running in a hidden worktree";
 "%lld unread notifications" = "%lld unread notifications";
@@ -109,7 +113,9 @@
 "+ New Worktree" = "+ New Worktree";
 "1 Change" = "1 Change";
 "1 Existing Terminal" = "1 Existing Terminal";
+"1 Tab" = "1 Tab";
 "1 running terminal" = "1 running terminal";
+"1 tab matches" = "1 tab matches";
 "1 terminal is running in a hidden worktree" = "1 terminal is running in a hidden worktree";
 "1 unread notification" = "1 unread notification";
 "1 update available" = "1 update available";
@@ -518,6 +524,7 @@
 "Clear After Sending" = "Clear After Sending";
 "Clear Data" = "Clear Data";
 "Clear Data for %@" = "Clear Data for %@";
+"Clear Filter" = "Clear Filter";
 "Clear Screen" = "Clear Screen";
 "Clear after sending" = "Clear after sending";
 "Clear all" = "Clear all";
@@ -561,6 +568,8 @@
 "Close Tab" = "Close Tab";
 "Close Tab?" = "Close Tab?";
 "Close Tabs" = "Close Tabs";
+"Close Tabs Above" = "Close Tabs Above";
+"Close Tabs Below" = "Close Tabs Below";
 "Close Tabs to the Left" = "Close Tabs to the Left";
 "Close Tabs to the Right" = "Close Tabs to the Right";
 "Close Window" = "Close Window";
@@ -591,6 +600,7 @@
 "Coffee" = "Coffee";
 "Coins" = "Coins";
 "Collapse Composer" = "Collapse Composer";
+"Collapse Tabs" = "Collapse Tabs";
 "Collapse Worktrees" = "Collapse Worktrees";
 "Collapsed sidebar style" = "Collapsed sidebar style";
 "Color" = "Color";
@@ -942,6 +952,7 @@
 "Existing Terminals…" = "Existing Terminals…";
 "Expand" = "Expand";
 "Expand Composer" = "Expand Composer";
+"Expand Tabs" = "Expand Tabs";
 "Expand Worktrees" = "Expand Worktrees";
 "Expand sidebar" = "Expand sidebar";
 "Expand worktrees when switching projects" = "Expand worktrees when switching projects";
@@ -983,6 +994,7 @@
 "Fill padding with the background color, or extend the color of the nearest cells." = "Fill padding with the background color, or extend the color of the nearest cells.";
 "Film" = "Film";
 "Filter" = "Filter";
+"Filter Sidebar" = "Filter Sidebar";
 "Filter layouts…" = "Filter layouts…";
 "Filter providers" = "Filter providers";
 "Filter terminals or owners…" = "Filter terminals or owners…";
@@ -1100,7 +1112,6 @@
 "Hide Menu Bar Item" = "Hide Menu Bar Item";
 "Hide Others" = "Hide Others";
 "Hide Worktree" = "Hide Worktree";
-"Hide agents panel" = "Hide agents panel";
 "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off." = "Hide the sidebar until the pointer nears the window's left edge, then slide it in as a floating panel over your tabs. It keeps its expanded or icon look. Toggle Sidebar shows or hides it without turning this off.";
 "Hiding apps is not available on this platform." = "Hiding apps is not available on this platform.";
 "Highlighter" = "Highlighter";
@@ -1266,6 +1277,7 @@
 "List each agent and open its pane, or each project and worktree running agents and open it." = "List each agent and open its pane, or each project and worktree running agents and open it.";
 "List program names, such as claude or nvim, separated by commas" = "List program names, such as claude or nvim, separated by commas";
 "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees." = "List the current worktree first, then the most recently used. Off, the project comes first, then its worktrees.";
+"List your projects, or your open tabs grouped by project." = "List your projects, or your open tabs grouped by project.";
 "Listening on port %lld" = "Listening on port %lld";
 "Little to set up" = "Little to set up";
 "Load Unpacked…" = "Load Unpacked…";
@@ -1359,6 +1371,7 @@
 "More" = "More";
 "More Actions" = "More Actions";
 "More Actions for %@" = "More Actions for %@";
+"More Actions, extension changed" = "More Actions, extension changed";
 "More Composer Actions" = "More Composer Actions";
 "More Vertical" = "More Vertical";
 "More languages" = "More languages";
@@ -1374,8 +1387,10 @@
 "Move Down" = "Move Down";
 "Move Pane to New Tab" = "Move Pane to New Tab";
 "Move Pane to New Window" = "Move Pane to New Window";
+"Move Tab Down" = "Move Tab Down";
 "Move Tab Left" = "Move Tab Left";
 "Move Tab Right" = "Move Tab Right";
+"Move Tab Up" = "Move Tab Up";
 "Move Tab to Main Window" = "Move Tab to Main Window";
 "Move Tab to New Window" = "Move Tab to New Window";
 "Move Up" = "Move Up";
@@ -1438,7 +1453,11 @@
 "New Group…" = "New Group…";
 "New Home Tab" = "New Home Tab";
 "New Tab" = "New Tab";
+"New Tab Above" = "New Tab Above";
+"New Tab Below" = "New Tab Below";
+"New Tab in %@" = "New Tab in %@";
 "New Tab in Project…" = "New Tab in Project…";
+"New Tab in…" = "New Tab in…";
 "New Tab on %@" = "New Tab on %@";
 "New Tab to the Left" = "New Tab to the Left";
 "New Tab to the Right" = "New Tab to the Right";
@@ -1490,6 +1509,7 @@
 "No matching terminals" = "No matching terminals";
 "No matching worktrees" = "No matching worktrees";
 "No notification service is running on this desktop." = "No notification service is running on this desktop.";
+"No open tabs" = "No open tabs";
 "No opener supports this resource" = "No opener supports this resource";
 "No other browsers were found on this computer." = "No other browsers were found on this computer.";
 "No other terminals in this project" = "No other terminals in this project";
@@ -1498,6 +1518,7 @@
 "No pending updates." = "No pending updates.";
 "No permissions requested." = "No permissions requested.";
 "No projects" = "No projects";
+"No projects match “%@”" = "No projects match “%@”";
 "No providers selected" = "No providers selected";
 "No proxy for" = "No proxy for";
 "No remote servers yet" = "No remote servers yet";
@@ -1506,6 +1527,7 @@
 "No settings found. Try another search." = "No settings found. Try another search.";
 "No shortcut assigned" = "No shortcut assigned";
 "No tabs in %@" = "No tabs in %@";
+"No tabs match “%@”" = "No tabs match “%@”";
 "No update for this platform" = "No update for this platform";
 "Normal" = "Normal";
 "Not Now" = "Not Now";
@@ -1968,6 +1990,7 @@
 "Search or enter address" = "Search or enter address";
 "Search projects, folders or enter a path…" = "Search projects, folders or enter a path…";
 "Search projects, or folders on %@…" = "Search projects, or folders on %@…";
+"Search projects…" = "Search projects…";
 "Search providers…" = "Search providers…";
 "Search servers…" = "Search servers…";
 "Search sessions…" = "Search sessions…";
@@ -2057,6 +2080,8 @@
 "Show Open in App button" = "Show Open in App button";
 "Show Pairing Code" = "Show Pairing Code";
 "Show Project in File Manager" = "Show Project in File Manager";
+"Show Projects in Sidebar" = "Show Projects in Sidebar";
+"Show Tabs in Sidebar" = "Show Tabs in Sidebar";
 "Show Welcome Tour" = "Show Welcome Tour";
 "Show Worktrees" = "Show Worktrees";
 "Show a Muxy tip from time to time in the bottom-right corner of the window." = "Show a Muxy tip from time to time in the bottom-right corner of the window.";
@@ -2084,14 +2109,14 @@
 "Show rail" = "Show rail";
 "Show recently used paths" = "Show recently used paths";
 "Show sidebar footer" = "Show sidebar footer";
-"Show sidebar header" = "Show sidebar header";
 "Show status bar" = "Show status bar";
-"Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette." = "Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.";
 "Show the agents panel, or its button when the sidebar is collapsed." = "Show the agents panel, or its button when the sidebar is collapsed.";
 "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way." = "Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.";
+"Show the project's name and the top bar's buttons above your tabs when the sidebar lists tabs. Projects with tab groups always show it." = "Show the project's name and the top bar's buttons above your tabs when the sidebar lists tabs. Projects with tab groups always show it.";
 "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way." = "Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.";
-"Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette." = "Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.";
+"Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette." = "Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette.";
 "Show tips" = "Show tips";
+"Show top bar" = "Show top bar";
 "Show top bar buttons" = "Show top bar buttons";
 "Show unread completion counts beside worktrees." = "Show unread completion counts beside worktrees.";
 "Show unread worktree indicators" = "Show unread worktree indicators";
@@ -2101,6 +2126,7 @@
 "Shrink" = "Shrink";
 "Shuffle" = "Shuffle";
 "Sidebar" = "Sidebar";
+"Sidebar view" = "Sidebar view";
 "Signal" = "Signal";
 "Signpost" = "Signpost";
 "Size" = "Size";
@@ -2119,6 +2145,7 @@
 "Some history exceeds the scan limit." = "Some history exceeds the scan limit.";
 "Sort" = "Sort";
 "Sort Projects" = "Sort Projects";
+"Sort Projects…" = "Sort Projects…";
 "Sort extensions" = "Sort extensions";
 "Source Control" = "Source Control";
 "Spark" = "Spark";
@@ -2253,6 +2280,7 @@
 "The extension was updated but could not be enabled: %@" = "The extension was updated but could not be enabled: %@";
 "The extension's files changed while checking them. Publish again." = "The extension's files changed while checking them. Publish again.";
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";
+"The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one." = "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one.";
 "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching." = "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching.";
 "The folder operation was cancelled." = "The folder operation was cancelled.";
 "The image is empty." = "The image is empty.";
@@ -2402,7 +2430,6 @@
 "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours." = "Turn off Muxy's built-in terminal keys, such as Command-K to clear the screen, and keep only yours.";
 "Turn off to leave the text for you to finish." = "Turn off to leave the text for you to finish.";
 "Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
-"Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one." = "Turn on Settings → Appearance → Show sidebar header to filter the sidebar to one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one.";
 "Type" = "Type";
 "Umbrella" = "Umbrella";
 "Unassign" = "Unassign";
@@ -2513,6 +2540,7 @@
 "Vibrancy of the glass background." = "Vibrancy of the glass background.";
 "Video" = "Video";
 "View" = "View";
+"View: %@, Workspace: %@, Servers: %@" = "View: %@, Workspace: %@, Servers: %@";
 "Violet" = "Violet";
 "Voicemail" = "Voicemail";
 "Volume" = "Volume";
@@ -2567,8 +2595,6 @@
 "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys." = "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys.";
 "Working, waiting, or done" = "Working, waiting, or done";
 "Works while Muxy is focused." = "Works while Muxy is focused.";
-"Workspace Filter: %@" = "Workspace Filter: %@";
-"Workspace: %@, Servers: %@" = "Workspace: %@, Servers: %@";
 "Workspaces" = "Workspaces";
 "Worktree created, but its location preference could not be saved: %@" = "Worktree created, but its location preference could not be saved: %@";
 "Worktree created, but setup failed" = "Worktree created, but setup failed";
@@ -2660,6 +2686,7 @@
 "failed to install %@ shortcut recorder" = "failed to install %@ shortcut recorder";
 "failed to install Carbon event handler (%lld)" = "failed to install Carbon event handler (%lld)";
 "failed to register Carbon hotkey (%lld)" = "failed to register Carbon hotkey (%lld)";
+"filter sidebar" = "filter sidebar";
 "find" = "find";
 "find next" = "find next";
 "find previous" = "find previous";

@@ -37,7 +37,7 @@ impl AppModel {
     }
 
     pub(crate) fn sidebar_docks_expanded(&self) -> bool {
-        self.appearance.sidebar_expanded && !self.appearance.sidebar_auto_hide
+        self.sidebar_wide() && !self.appearance.sidebar_auto_hide
     }
 
     pub(crate) fn sidebar_peeking(&self) -> bool {
@@ -52,11 +52,15 @@ impl AppModel {
             )
     }
 
+    pub(crate) fn sidebar_peek_pinned(&self) -> bool {
+        self.sidebar_auto_hides() && self.sidebar_peek.phase == Phase::Pinned
+    }
+
     pub(crate) fn sidebar_shown(&self) -> bool {
         if self.appearance.sidebar_auto_hide {
             self.sidebar_peek_open()
         } else {
-            self.appearance.sidebar_expanded
+            self.sidebar_wide()
         }
     }
 
@@ -108,7 +112,7 @@ impl AppModel {
     }
 
     pub(crate) fn press_outside_sidebar_peek(&mut self, cx: &mut Context<Self>) {
-        if self.sidebar_peek.phase == Phase::Pinned {
+        if self.sidebar_peek.phase == Phase::Pinned && !self.sidebar_filter.is_open() {
             self.dismiss_peek(cx);
         }
     }
@@ -122,8 +126,19 @@ impl AppModel {
     }
 
     pub(crate) fn dismiss_sidebar_peek(&mut self, cx: &mut Context<Self>) {
-        if self.sidebar_peek.phase != Phase::Hidden {
+        if self.sidebar_peek.phase != Phase::Hidden && !self.sidebar_filter.is_open() {
             self.dismiss_peek(cx);
+        }
+    }
+
+    pub(crate) fn release_sidebar_peek(&mut self, cx: &mut Context<Self>) {
+        if self.sidebar_peek.phase != Phase::Pinned {
+            return;
+        }
+        if self.sidebar_peek.edge.within_reach() {
+            self.sidebar_peek.phase = Phase::Shown;
+        } else {
+            self.hide_peek(cx);
         }
     }
 
@@ -135,7 +150,10 @@ impl AppModel {
     }
 
     fn peek_held(&self) -> bool {
-        self.sidebar_peek.edge.held() || self.coverage().modal() || self.layout_drag_pending()
+        self.sidebar_peek.edge.held()
+            || self.coverage().modal()
+            || self.layout_drag_pending()
+            || self.sidebar_filter.is_open()
     }
 
     fn schedule_peek(&mut self, delay: Duration, cx: &mut Context<Self>) {

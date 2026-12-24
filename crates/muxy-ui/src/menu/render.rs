@@ -454,6 +454,7 @@ impl<C: Copy + 'static> Item<C> {
             Some(MenuIcon::Glyph(icon)) => {
                 slot.child(IconGlyph::new(*icon, m.icon_md(), popup.theme.fg_muted))
             }
+            Some(MenuIcon::Drawn(draw)) => slot.child(draw(m.icon_md(), popup.theme.fg_muted)),
             None => slot,
         }
     }

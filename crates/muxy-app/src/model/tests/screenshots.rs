@@ -1,3 +1,4 @@
+mod tabs;
 mod terminal;
 mod web;
 
@@ -655,7 +656,13 @@ impl Screens<'_> {
         self.overlay("command-palette", AppModel::toggle_command_palette);
         self.overlay("theme-picker", AppModel::open_theme_picker);
         self.overlay("tab-menu", |model, window, cx| {
-            model.open_tab_menu(tab, point(px(318.), px(26.)), window, cx);
+            model.open_tab_menu(
+                tab,
+                crate::views::tab_menu::Order::Across,
+                point(px(318.), px(26.)),
+                window,
+                cx,
+            );
         });
         self.overlay("worktree-picker", AppModel::toggle_worktree_switcher);
         self.overlay("session-picker", |model, _, cx| {
@@ -1116,6 +1123,37 @@ impl Screens<'_> {
             }
             self.capture(&format!("{scene}-{scale}-{density}x"));
         }
+    }
+
+    fn drag_in_list(&mut self, tab: TabId, onto: &str, name: &str) {
+        let rows = self
+            .window
+            .update(&mut self.cx, |model, _, _| {
+                model.tab_drag.rows.borrow().clone()
+            })
+            .expect("rows");
+        let from = rows
+            .iter()
+            .find(|(id, _)| *id == tab)
+            .expect("row")
+            .1
+            .center();
+        let to = self
+            .visual
+            .debug_bounds(onto.to_owned().leak())
+            .expect("target");
+        self.visual
+            .simulate_mouse_down(from, runtime::MouseButton::Left, Modifiers::none());
+        for at in [
+            from + point(px(8.), px(0.)),
+            to.origin + point(px(90.), px(5.)),
+        ] {
+            self.visual
+                .simulate_mouse_move(at, runtime::MouseButton::Left, Modifiers::none());
+        }
+        std::thread::sleep(Duration::from_millis(170));
+        self.capture(name);
+        self.update(|model, _, cx| model.cancel_titlebar_drag(cx));
     }
 
     fn drag_ghost(&mut self) {

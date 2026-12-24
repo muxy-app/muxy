@@ -40,7 +40,6 @@ fn open_boot(
     boot.settings.appearance.sidebar_expanded = sidebar.expanded;
     boot.settings.appearance.sidebar_collapsed_style = sidebar.collapsed;
     boot.settings.appearance.sidebar_auto_hide = sidebar.auto_hide;
-    boot.settings.appearance.sidebar_header_visible = true;
     let (view, cx) = launch(boot, cx);
     cx.update(|window, _| window.activate_window());
     cx.run_until_parked();
@@ -106,10 +105,6 @@ fn an_auto_hiding_expanded_sidebar_floats_in_from_near_the_edge(cx: &mut TestApp
     assert!(
         card.size.width >= natural,
         "the island has the expanded width"
-    );
-    assert!(
-        cx.debug_bounds("sidebar-project-filter").is_some(),
-        "the island renders the expanded sidebar"
     );
     assert_eq!(content_left(cx), left, "the content does not move");
 }
@@ -178,7 +173,6 @@ fn an_auto_hiding_icon_sidebar_floats_as_a_narrow_column(cx: &mut TestAppContext
         )
     });
     assert!(card.size.width >= collapsed && card.size.width < expanded);
-    assert!(cx.debug_bounds("sidebar-project-filter").is_none());
     assert_eq!(content_left(cx), px(0.0));
 }
 
@@ -254,10 +248,29 @@ fn the_pointer_leaving_the_window_hides_the_island(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_filter_opened_while_the_island_was_leaving_lets_it_go_again(cx: &mut TestAppContext) {
+    let (view, cx) = open(FLOATING, cx);
+    reveal(cx);
+    hover(cx, AWAY);
+    view.update_in(cx, AppModel::open_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(peeking(&view, cx));
+    view.update(cx, AppModel::close_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(!peeking(&view, cx));
+
+    view.update(cx, AppModel::toggle_sidebar_peek);
+    view.update_in(cx, AppModel::open_sidebar_filter);
+    view.update(cx, AppModel::close_sidebar_filter);
+    wait(cx, GRACE + SLIDE * 2);
+    assert!(peeking(&view, cx), "it was opened to stay");
+}
+
+#[muxy_ui::test]
 fn an_open_menu_holds_the_island_until_it_closes(cx: &mut TestAppContext) {
     let (view, cx) = open(FLOATING, cx);
     reveal(cx);
-    click(cx, "sidebar-project-filter");
+    click(cx, "sidebar-host-filter");
     assert!(view.read_with(cx, |model, _| model.overlay.is_some()));
 
     hover(cx, AWAY);
@@ -490,11 +503,10 @@ fn toggle_sidebar_on_a_hidden_collapsed_sidebar_expands_it_into_the_island(
     wait(cx, SLIDE);
     assert!(view.read_with(cx, |model, _| model.appearance.sidebar_expanded));
     assert!(peeking(&view, cx));
-    assert!(cx.debug_bounds("sidebar-project-filter").is_some());
+    assert!(view.read_with(cx, |model, _| model.sidebar_wide()));
 }
 
-#[muxy_ui::test]
-fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
+pub(super) fn with_extension_sidebar() -> (Boot, tempfile::TempDir) {
     let root = tempfile::tempdir().expect("directory");
     let directory = root.path().join("extensions/workspace-nav");
     std::fs::create_dir_all(&directory).expect("extension");
@@ -515,6 +527,12 @@ fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContex
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.state_path = root.path().join("state.json");
     boot.settings.appearance.extension_sidebar = "workspace-nav".into();
+    (boot, root)
+}
+
+#[muxy_ui::test]
+fn an_extension_sidebar_is_shown_only_while_the_island_is(cx: &mut TestAppContext) {
+    let (boot, _root) = with_extension_sidebar();
     let (view, cx) = open_boot(boot, FLOATING, cx);
     let shown = |cx: &VisualTestContext| {
         view.read_with(cx, |model, _| {

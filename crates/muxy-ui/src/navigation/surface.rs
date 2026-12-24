@@ -60,7 +60,10 @@ pub(super) fn interactive(
     state: State,
     fill: Fill,
 ) -> Stateful<Div> {
-    let fills = fill.states(&style.theme, state);
+    let mut fills = fill.states(&style.theme, state);
+    if state.highlighted && !state.current {
+        fills.rest = Fill::Selection.states(&style.theme, State::default()).hover;
+    }
     let element = element.aria_disabled(state.disabled);
     if state.disabled {
         return element.bg(fills.rest).opacity(DISABLED);
@@ -69,10 +72,19 @@ pub(super) fn interactive(
 }
 
 pub(crate) fn paint(style: &Style, element: Stateful<Div>, fills: &Fills) -> Stateful<Div> {
+    paint_with(style, element, fills, style.theme.fg)
+}
+
+pub(super) fn paint_with(
+    style: &Style,
+    element: Stateful<Div>,
+    fills: &Fills,
+    hovered: Hsla,
+) -> Stateful<Div> {
     element
         .bg(fills.rest)
         .cursor_pointer()
-        .hover(|hover| hover.bg(fills.hover).text_color(style.theme.fg))
+        .hover(|hover| hover.bg(fills.hover).text_color(hovered))
         .active(|active| active.bg(fills.pressed))
         .focus_visible(|focus| focus.opacity(1.0).shadow(focus_ring(style, true)))
 }

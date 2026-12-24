@@ -135,6 +135,7 @@ pub enum ShortcutId {
     NewWorktree,
     SwitchWorktree,
     ToggleSidebar,
+    FilterSidebar,
     ToggleAgentsPanel,
     ToggleAgentSessions,
     ToggleFloatingTerminals,
@@ -645,6 +646,12 @@ pub const ALL: &[Shortcut] = &[
     Shortcut {
         id: "toggle_sidebar",
         keys: platform_keys!(&["cmd-b"], &["ctrl-shift-b"]),
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[&[Some("WorkspaceTabs")]],
+    },
+    Shortcut {
+        id: "filter_sidebar",
+        keys: platform_keys!(&["cmd-shift-l"], &["ctrl-shift-l"]),
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[&[Some("WorkspaceTabs")]],
     },

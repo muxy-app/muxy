@@ -74,4 +74,16 @@ mod tests {
         }
         Ok(())
     }
+
+    #[test]
+    fn the_apps_pins_replace_the_librarys() -> runtime::Result<()> {
+        for name in ["pin", "pin-off"] {
+            let path = muxy_ui::icon::Icon::named(name).expect("pin icon").path();
+            let library = Assets::default().load(&path)?.expect("library icon");
+            let app = BUNDLED.load(&path)?.expect("app icon");
+            assert_ne!(app, library);
+            assert_eq!(app, Embedded(ASSETS).load(&path)?.expect("app file"));
+        }
+        Ok(())
+    }
 }

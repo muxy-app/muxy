@@ -19,6 +19,12 @@ pub(crate) struct ShortcutHints {
 }
 
 impl ShortcutHints {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn show(&mut self, modifiers: Modifiers) {
+        self.modifiers = modifiers;
+        self.visible = true;
+    }
+
     pub(crate) fn label(&self, id: ShortcutId, keymap: &Keymap) -> Option<String> {
         if !self.visible {
             return None;

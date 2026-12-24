@@ -22,6 +22,7 @@ pub(crate) enum Change {
     ExtensionSidebar(String),
     Language(String),
     Worktrees(WorktreeToggle, bool),
+    SidebarView(muxy_app_core::settings::SidebarView),
     SidebarCollapsedStyle(muxy_app_core::settings::SidebarCollapsedStyle),
     InterfaceSize(muxy_app_core::settings::InterfaceSize),
     AgentsPanel(bool),
@@ -34,9 +35,9 @@ pub(crate) enum Change {
     PaneHeaders(bool),
     OpenInAppButton(bool),
     TopBarButtons(bool),
+    TabViewTopBar(bool),
     MenuBar(bool),
     Tips(bool),
-    SidebarHeader(bool),
     SidebarFooter(bool),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
@@ -421,6 +422,8 @@ impl AppModel {
             quick_shortcut_status: self.quick_shortcut_status(),
             capabilities: self.capabilities.clone(),
             settings,
+            agents_panel: self.agents_panel_enabled(),
+            tab_view: self.tab_view(),
             terminal: self.terminal.clone(),
             server: self.server_preferences.document.clone(),
             server_update: self.server_update_description(),
@@ -674,6 +677,17 @@ impl AppModel {
                 }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::SidebarView(view) => {
+                self.close_sidebar_filter(cx);
+                settings.appearance.sidebar_view = view;
+                if view == muxy_app_core::settings::SidebarView::Tabs
+                    && self.appearance.sidebar_view != view
+                    && self.sidebar_width() > 0.0
+                {
+                    settings.appearance.sidebar_expanded = true;
+                }
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::Sidebar(value) => {
                 settings.appearance.sidebar_expanded = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -691,9 +705,13 @@ impl AppModel {
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::AgentsPanel(value) => {
-                settings.appearance.agents_panel_visible = value;
+                if self.tab_view() {
+                    settings.appearance.agents_panel_in_tab_view = value;
+                } else {
+                    settings.appearance.agents_panel_visible = value;
+                }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-                if !settings.appearance.agents_panel_visible {
+                if !value {
                     self.agents_panel.drag = None;
                     self.focus_owner.request_active_pane();
                     if matches!(self.overlay, Some(Overlay::Agents)) {
@@ -755,6 +773,10 @@ impl AppModel {
                 settings.appearance.top_bar_buttons_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::TabViewTopBar(value) => {
+                settings.appearance.tab_view_top_bar = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::MenuBar(value) => {
                 settings.appearance.menu_bar_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -765,10 +787,6 @@ impl AppModel {
                 if !value {
                     self.hide_tip(cx);
                 }
-            }
-            Change::SidebarHeader(value) => {
-                settings.appearance.sidebar_header_visible = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::SidebarFooter(value) => {
                 settings.appearance.sidebar_footer_visible = value;
@@ -1513,6 +1531,7 @@ fn change_id(change: &Change) -> &str {
         Change::Language(_) => "app-language",
         Change::Worktrees(toggle, _) => toggle.id(),
         Change::AgentsPanelOption(toggle, _) => toggle.id(),
+        Change::SidebarView(_) => "sidebar-view",
         Change::SidebarCollapsedStyle(_) => "sidebar-collapsed-style",
         Change::InterfaceSize(_) => "interface-size",
         Change::AgentsPanel(_) => "agents-panel",
@@ -1524,9 +1543,9 @@ fn change_id(change: &Change) -> &str {
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
+        Change::TabViewTopBar(_) => "tab-view-top-bar",
         Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
-        Change::SidebarHeader(_) => "sidebar-header",
         Change::SidebarFooter(_) => "sidebar-footer",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",

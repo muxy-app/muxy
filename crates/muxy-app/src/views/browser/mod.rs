@@ -108,6 +108,7 @@ pub(crate) struct BrowserView {
     pub(crate) profile: Profile,
     pub(crate) page: Page,
     pub(crate) favicon: Option<Arc<runtime::RenderImage>>,
+    pub(crate) cut_favicon: Option<Arc<runtime::RenderImage>>,
     pub(crate) zoom: f64,
     pub(crate) engine: SearchEngine,
     address: Entity<TextInput>,
@@ -170,6 +171,7 @@ impl BrowserView {
             cx.on_release(|view: &mut Self, cx| {
                 view.native.set_visible(false);
                 view.clear_snapshot(cx);
+                view.clear_cut_favicon(cx);
             })
             .detach();
             let address = cx.new(|cx| {
@@ -190,6 +192,7 @@ impl BrowserView {
                     ..Page::default()
                 },
                 favicon: None,
+                cut_favicon: None,
                 zoom: 1.0,
                 engine: setup.engine,
                 address,
@@ -711,6 +714,8 @@ impl BrowserView {
         image: Option<Arc<runtime::RenderImage>>,
         cx: &mut Context<Self>,
     ) {
+        self.clear_cut_favicon(cx);
+        self.cut_favicon = image.as_deref().and_then(muxy_ui::icon::cut::bitmap);
         self.favicon = image;
         cx.notify();
     }
@@ -798,6 +803,12 @@ impl BrowserView {
 
     fn shows_page(&self) -> bool {
         self.page.error.is_none() && !self.is_blank()
+    }
+
+    fn clear_cut_favicon(&mut self, cx: &mut runtime::App) {
+        if let Some(image) = self.cut_favicon.take() {
+            cx.defer(move |cx| cx.drop_image(image, None));
+        }
     }
 
     fn clear_snapshot(&mut self, cx: &mut runtime::App) {

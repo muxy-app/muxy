@@ -917,7 +917,6 @@ impl Gallery {
                         id.clone(),
                         icon,
                         Some(name.into()),
-                        state.current,
                         true,
                     ))
                     .child(

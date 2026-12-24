@@ -77,6 +77,8 @@ pub mod text_input;
 pub mod theme;
 pub mod toast;
 #[cfg(target_os = "macos")]
+pub mod traffic_lights;
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code, reason = "Main-thread native sidebar background view")]
 pub mod vibrancy;
 #[cfg(target_os = "macos")]

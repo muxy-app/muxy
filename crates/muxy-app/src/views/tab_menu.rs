@@ -21,6 +21,12 @@ pub(crate) enum Action {
     ReturnToMainWindow,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum Order {
+    Across,
+    Down,
+}
+
 pub(crate) fn move_to_project(
     destinations: &[(ProjectId, SharedString)],
     command: impl Fn(ProjectId) -> Command,
@@ -40,6 +46,7 @@ pub(crate) fn move_to_project(
 pub(crate) fn items(
     project: &Project,
     id: TabId,
+    order: Order,
     shown: Option<PaneId>,
     destinations: &[(ProjectId, SharedString)],
 ) -> Vec<Item> {
@@ -47,12 +54,26 @@ pub(crate) fn items(
         return Vec::new();
     };
     let item = |label: SharedString, action| Item::action(label, Command::Tab(id, action));
+    let [new_before, new_after, close_before, close_after] = match order {
+        Order::Across => [
+            tr!("New Tab to the Left"),
+            tr!("New Tab to the Right"),
+            tr!("Close Tabs to the Left"),
+            tr!("Close Tabs to the Right"),
+        ],
+        Order::Down => [
+            tr!("New Tab Above"),
+            tr!("New Tab Below"),
+            tr!("Close Tabs Above"),
+            tr!("Close Tabs Below"),
+        ],
+    };
     let mut items = if tab.detached() {
         vec![item(tr!("Move to Main Window"), Action::ReturnToMainWindow)]
     } else {
         vec![
-            item(tr!("New Tab to the Left"), Action::New(TabSide::Left)),
-            item(tr!("New Tab to the Right"), Action::New(TabSide::Right)),
+            item(new_before, Action::New(TabSide::Left)),
+            item(new_after, Action::New(TabSide::Right)),
             item(tr!("Move to New Window"), Action::MoveToWindow).separated_if(true),
         ]
     };
@@ -98,8 +119,8 @@ pub(crate) fn items(
     }
     for (label, scope) in [
         (tr!("Close Other Tabs"), TabCloseScope::Other),
-        (tr!("Close Tabs to the Left"), TabCloseScope::Left),
-        (tr!("Close Tabs to the Right"), TabCloseScope::Right),
+        (close_before, TabCloseScope::Left),
+        (close_after, TabCloseScope::Right),
     ] {
         items.push(
             item(label, Action::CloseTabs(scope))

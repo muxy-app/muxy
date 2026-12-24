@@ -47,6 +47,7 @@ you can give any of them one.
 | Go to project 1–9 | `Ctrl+1`–`Ctrl+9` |
 | Back / forward | `Cmd+Ctrl+Left` / `Cmd+Ctrl+Right` |
 | Toggle sidebar | `Cmd+B` |
+| Filter the sidebar | `Cmd+Shift+L` |
 | Agents panel | `Cmd+Opt+A` |
 | Agent sessions | `Cmd+Opt+S` |
 | Command palette | `Cmd+Shift+P` |

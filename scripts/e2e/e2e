@@ -34,6 +34,7 @@ add-project cmd+o ctrl+shift+o
 next-project ctrl+] ctrl+]
 previous-project ctrl+[ ctrl+[
 sidebar cmd+b ctrl+shift+b
+filter-sidebar cmd+shift+l ctrl+shift+l
 palette cmd+shift+p ctrl+shift+p
 theme-picker cmd+shift+k ctrl+alt+k
 settings cmd+, ctrl+,

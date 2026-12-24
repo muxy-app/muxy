@@ -61,12 +61,15 @@ mod views {
     pub(crate) mod splits;
     pub(crate) mod status_bar;
     pub(crate) mod tab_activity;
+    pub(crate) mod tab_icon;
     pub(crate) mod tab_menu;
+    pub(crate) mod tab_sidebar;
     pub(crate) mod tab_strip;
     pub(crate) mod tab_window;
     pub(crate) mod theme_picker;
     pub(crate) mod tips;
     pub(crate) mod titlebar;
+    pub(crate) mod top_bar_menu;
     pub(crate) mod updates;
     pub(crate) mod terminal {
         pub(crate) mod clipboard;
@@ -84,6 +87,7 @@ mod views {
         pub(crate) mod swipe;
     }
     pub(crate) mod hidden_worktrees;
+    pub(crate) mod new_tab_list;
     pub(crate) mod webview;
     pub(crate) mod workspace;
     pub(crate) mod worktree_picker;
@@ -427,6 +431,7 @@ fn menus() -> Vec<Menu> {
         menu_item(EnhancePrompt),
         MenuItem::separator(),
         menu_item(ToggleSidebar),
+        menu_item(views::workspace::FilterSidebar),
         menu_item(ToggleAgentsPanel),
         menu_item(ToggleAgentSessions),
         menu_item(ToggleFloatingTerminals),

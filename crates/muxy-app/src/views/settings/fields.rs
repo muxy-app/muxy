@@ -11,8 +11,8 @@ use crate::model::preferences::{
 };
 use muxy_app_core::settings::{
     AgentsPanelDensity, AgentsPanelGrouping, AgentsPanelIcon, CellHeight, CloseBehavior,
-    InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, TerminalColor,
-    TerminalSettings,
+    InterfaceSize, NewPaneDirectory, PaddingColor, SidebarCollapsedStyle, SidebarView,
+    TerminalColor, TerminalSettings,
 };
 use muxy_desktop_core::repository_actions::Action;
 use muxy_protocol::CursorShape;
@@ -355,6 +355,11 @@ fields! {
                     Large => ("large", tr_key!("Large")),
                     ExtraLarge => ("extra_large", tr_key!("Extra Large")),
                     Huge => ("huge", tr_key!("Huge")); Some(tr_key!("Interface size")));
+            "sidebar-view", tr_key!("Sidebar view"),
+                tr_key!("List your projects, or your open tabs grouped by project.")
+                => segments!(|s| s.settings.appearance.sidebar_view, SidebarView,
+                    Projects => ("projects", tr_key!("Projects")),
+                    Tabs => ("tabs", tr_key!("Tabs")); None);
             "sidebar", tr_key!("Expand sidebar"),
                 tr_key!("Show project names alongside their icons in the workspace sidebar.")
                 => Toggle(|s| s.settings.appearance.sidebar_expanded, Change::Sidebar);
@@ -370,6 +375,9 @@ fields! {
             "open-in-app-button", tr_key!("Show Open in App button"),
                 tr_key!("Show the top bar button that opens the project in a file manager or an editor. Its shortcut works either way.")
                 => Toggle(|s| s.settings.appearance.open_in_app_button, Change::OpenInAppButton);
+            "tab-view-top-bar", tr_key!("Show top bar"),
+                tr_key!("Show the project's name and the top bar's buttons above your tabs when the sidebar lists tabs. Projects with tab groups always show it.")
+                => Toggle(|s| s.settings.appearance.tab_view_top_bar, Change::TabViewTopBar), if |s| cfg!(target_os = "macos") && s.tab_view;
             "top-bar-buttons", tr_key!("Show top bar buttons"),
                 tr_key!("Show the back and forward arrows and the built-in buttons at the top of the window. Their shortcuts and the command palette work either way.")
                 => Toggle(|s| s.settings.appearance.top_bar_buttons_visible, Change::TopBarButtons);
@@ -380,7 +388,7 @@ fields! {
                 tr_key!("Show project icons or hide the sidebar when it is collapsed.")
                 => segments!(|s| s.settings.appearance.sidebar_collapsed_style, SidebarCollapsedStyle,
                     Icons => ("icons", tr_key!("Icons")),
-                    Hidden => ("hidden", tr_key!("Hidden")); None);
+                    Hidden => ("hidden", tr_key!("Hidden")); None), if |s| !s.tab_view;
             "extension-sidebar", tr_key!("Active sidebar"),
                 tr_key!("Show an enabled extension's sidebar in place of the built-in one.")
                 => DescribedPicker(PickerKind::ExtensionSidebar, appearance::sidebar);
@@ -390,11 +398,8 @@ fields! {
             "tips", tr_key!("Show tips"),
                 tr_key!("Show a Muxy tip from time to time in the bottom-right corner of the window.")
                 => Toggle(|s| s.settings.appearance.tips_visible, Change::Tips);
-            "sidebar-header", tr_key!("Show sidebar header"),
-                tr_key!("Show the workspace filter, the project sort menu and the agents panel button at the top of the expanded sidebar. When off, switch workspaces from the command palette.")
-                => Toggle(|s| s.settings.appearance.sidebar_header_visible, Change::SidebarHeader);
             "sidebar-footer", tr_key!("Show sidebar footer"),
-                tr_key!("Show the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, open Settings with its shortcut and extensions from the command palette.")
+                tr_key!("Show the view menu, the filter and the Extensions, Remote Servers and Settings buttons at the bottom of the sidebar. When off, use their shortcuts and the command palette.")
                 => Toggle(|s| s.settings.appearance.sidebar_footer_visible, Change::SidebarFooter);
             WorktreeToggle::AutoExpand.id(), tr_key!("Expand worktrees when switching projects"),
                 tr_key!("Reveal worktrees when selecting a project.")
@@ -412,7 +417,7 @@ fields! {
         tr_key!("Agents Panel") => {
             "agents-panel", tr_key!("Show agents panel"),
                 tr_key!("Show the agents panel, or its button when the sidebar is collapsed.")
-                => Toggle(|s| s.settings.appearance.agents_panel_visible, Change::AgentsPanel);
+                => Toggle(|s| s.agents_panel, Change::AgentsPanel);
             "agents-panel-grouping", tr_key!("Agents panel rows"),
                 tr_key!("List each agent and open its pane, or each project and worktree running agents and open it.")
                 => segments!(|s| s.settings.appearance.agents_panel_grouping, AgentsPanelGrouping,

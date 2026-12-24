@@ -1,11 +1,13 @@
-use crate::components::{IconGlyph, h_flex};
+use std::sync::Arc;
+
+use crate::components::{IconGlyph, SymbolGlyph, h_flex};
 use crate::controls::{ControlSize, DISABLED, choice_surface, state_surface};
 use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
-    Style, TextStyle,
+    Align, BorderWidth, Cursor, Identified, Image, Justify, Length, Paint, Radius, Sides, Space,
+    Stack, Style, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -91,12 +93,115 @@ pub fn tab(
         .when(state.drag == TabDrag::Lifted, |tab| tab.opacity(0.4))
 }
 
+#[derive(Clone, Debug)]
+pub enum PaneIcon {
+    Tinted(SharedString, Hsla),
+    Logo(SharedString),
+    Symbol {
+        name: SharedString,
+        fallback: SharedString,
+        color: Hsla,
+    },
+    Page {
+        whole: Arc<gpui::Image>,
+        cut: Option<Arc<gpui::Image>>,
+    },
+    Website {
+        whole: Arc<gpui::RenderImage>,
+        cut: Option<Arc<gpui::RenderImage>>,
+    },
+}
+
+impl PaneIcon {
+    pub fn tinted(icon: Icon, color: Hsla) -> Self {
+        Self::Tinted(icon.path(), color)
+    }
+
+    pub fn whole(self, style: &Style, size: Pixels) -> Stack {
+        self.drawn(style, size, false)
+    }
+
+    fn drawn(self, style: &Style, size: Pixels, cut: bool) -> Stack {
+        let path = |path: SharedString| {
+            if cut {
+                crate::icon::cut::path(&path)
+            } else {
+                path
+            }
+        };
+        let image = match self {
+            Self::Tinted(icon, color) => Image::svg(style, path(icon), color),
+            Self::Logo(logo) => Image::asset(style, path(logo)),
+            Self::Page { whole, cut: open } => {
+                Image::encoded(style, open.filter(|_| cut).unwrap_or(whole))
+            }
+            Self::Website { whole, cut: open } => {
+                Image::bitmap(style, open.filter(|_| cut).unwrap_or(whole))
+            }
+            Self::Symbol {
+                name,
+                fallback,
+                color,
+            } => {
+                return Stack::new(style)
+                    .fixed()
+                    .child(SymbolGlyph::new(name, size, color).or(fallback).cut(cut));
+            }
+        };
+        image.size(size).into_element().fixed()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Behind {
+    Pane(PaneIcon),
+    Count(usize, Hsla),
+}
+
+pub const STACK_FRONT: f32 = 13.0;
+
+pub fn pane_stack(style: &Style, front: impl IntoElement, behind: Behind) -> Stack {
+    let slot = Stack::block(style)
+        .relative()
+        .fixed()
+        .size(Length::CONTROL_SMALL);
+    let slot = match behind {
+        Behind::Pane(icon) => slot.child(
+            icon.drawn(style, style.metrics.icon_xs(), true)
+                .absolute()
+                .left(Length::scaled(3.0))
+                .top(Length::scaled(3.0))
+                .opacity(0.75),
+        ),
+        Behind::Count(count, color) => slot.child(
+            Stack::new(style)
+                .absolute()
+                .left(Length::scaled(2.0))
+                .top(Length::scaled(1.0))
+                .width(Length::scaled(8.0))
+                .height(Length::scaled(9.0))
+                .align(Align::Center)
+                .text_style(TextStyle::CAPTION.weight(FontWeight::SEMIBOLD))
+                .text_paint(color)
+                .opacity(0.75)
+                .child(SharedString::from(count.to_string())),
+        ),
+    };
+    slot.child(
+        Stack::new(style)
+            .absolute()
+            .right(Length::ZERO)
+            .bottom(Length::ZERO)
+            .size(Length::scaled(STACK_FRONT))
+            .child(front),
+    )
+}
+
 pub fn tab_label(
     style: &Style,
     tab: impl Into<SharedString>,
     glyph: impl IntoElement,
     title: Option<SharedString>,
-    current: bool,
     closes: bool,
 ) -> Stack {
     let titled = title.is_some();
@@ -127,11 +232,6 @@ pub fn tab_label(
             Stack::block(style)
                 .flexible()
                 .min_width(Length::ZERO)
-                .text_style(TextStyle::default().weight(if current {
-                    FontWeight::MEDIUM
-                } else {
-                    FontWeight::NORMAL
-                }))
                 .truncate()
                 .child(title)
         }))
@@ -240,28 +340,57 @@ pub fn title_button(
     enabled: bool,
 ) -> Stack<Identified> {
     let theme = &style.theme;
-    let fills = Fills::new(theme);
     let glyph = IconGlyph::new(icon, style.length(size), theme.fg_muted);
-    let element = h_flex().id(id).group(id);
-    let (element, glyph) = if enabled {
-        (
-            state_surface(style, element, Radius::SM, None, fills.hover, fills.pressed),
-            glyph.hover_in_group(id, theme.fg),
-        )
+    let glyph = if enabled {
+        glyph.hover_in_group(id, theme.fg)
     } else {
-        (element.opacity(DISABLED), glyph)
+        glyph
+    };
+    title_surface(style, id, enabled).label(name).child(glyph)
+}
+
+fn title_surface(style: &Style, id: &'static str, enabled: bool) -> Stack<Identified> {
+    let fills = Fills::new(&style.theme);
+    let element = h_flex().id(id).group(id);
+    let element = if enabled {
+        state_surface(style, element, Radius::SM, None, fills.hover, fills.pressed)
+    } else {
+        element.opacity(DISABLED)
     };
     Stack::from_element(style, element)
         .role(Role::Button)
         .accessibility_id(id)
-        .label(name)
         .disabled(!enabled)
         .test_selector(|| id.into())
         .fixed()
         .justify(Justify::Center)
         .size(Length::scaled(22.0))
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(glyph)
+}
+
+pub fn title_menu_button(
+    style: &Style,
+    id: &'static str,
+    name: impl Into<SharedString>,
+    icon: Icon,
+    open: bool,
+) -> Stack<Identified> {
+    let glyph = |style: &Style| {
+        let size = style.length(Length::ICON_MD);
+        let color = if open {
+            style.theme.fg
+        } else {
+            style.theme.fg_muted
+        };
+        IconGlyph::new(icon, size, color).hover_in_group(id, style.theme.fg)
+    };
+    let button = title_surface(style, id, true).child(glyph(style));
+    let button = if open {
+        button.background(Fills::new(&style.theme).hover)
+    } else {
+        button
+    };
+    button.label(name).expanded(open)
 }
 
 pub fn caption_button(

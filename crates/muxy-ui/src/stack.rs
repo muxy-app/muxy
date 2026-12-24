@@ -307,6 +307,7 @@ impl<S: StackState> Stack<S> {
             .is_some_and(|region| region.handle.is_none());
         let (focus, scroll) = window.with_element_state::<RevealState, _>(id, |state, _| {
             let mut state = state.unwrap_or_default();
+            state.focused &= reveals;
             if owns_focus && state.focus.is_none() {
                 state.focus = Some(cx.focus_handle());
             }
@@ -1346,6 +1347,18 @@ impl Measure {
         Self::during_layout(style, move |bounds, _, cx| {
             if (width.get() - bounds.size.width).abs() > tolerance {
                 width.set(bounds.size.width);
+                cx.notify(owner);
+            }
+        })
+    }
+
+    pub fn bounds_changes(
+        style: &Style,
+        known: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
+        owner: gpui::EntityId,
+    ) -> Self {
+        Self::during_layout(style, move |bounds, _, cx| {
+            if known.replace(Some(bounds)) != Some(bounds) {
                 cx.notify(owner);
             }
         })

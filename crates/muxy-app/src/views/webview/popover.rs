@@ -40,9 +40,10 @@ fn render(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
         .clip(true)
         .child(popover.surface.view.clone())
         .into_any_element();
+    let anchor = model.popover_anchor(&popover.anchor_key, popover.placement);
     let weak = cx.entity().downgrade();
     if !model.extension_item_shown(&popover.anchor_key, popover.placement) {
-        popover.anchor.set(None);
+        anchor.set(None);
         let weak = weak.clone();
         cx.defer(move |cx| {
             let _ = weak.update(cx, AppModel::close_extension_popover);
@@ -51,7 +52,6 @@ fn render(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let lost = move |_: &mut Window, cx: &mut runtime::App| {
         let _ = weak.update(cx, AppModel::close_extension_popover);
     };
-    let anchor = popover.anchor.clone();
     match popover.placement {
         Placement::Topbar => muxy_ui::popover::anchored_popover(anchor, content, lost),
         Placement::Rail => muxy_ui::popover::anchored_popover_left(anchor, content, lost),

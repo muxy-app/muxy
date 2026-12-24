@@ -202,18 +202,24 @@ colors the app and its terminals.
 
 ## Sidebar
 
-`Cmd+B` expands and collapses the sidebar. It lists projects with their
-worktrees.
+`Cmd+B` expands and collapses the sidebar. **Settings → Appearance → Sidebar
+view** picks what it lists:
 
-The sidebar header holds the workspace filter, the project sort menu and the
-agents panel button. It is hidden by default. Turn on **Show sidebar header** in
-**Settings → Appearance** to show it. Without it, switch workspaces from the
-filter in the sidebar footer or with **Switch Workspace** in the command
-palette.
+- **Projects**, the default: projects with their worktrees. The current
+  project's tabs are at the top of the window.
+- **Tabs**: the open tabs of all projects, grouped by project and worktree. See
+  [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
 
-**Collapsed sidebar style** in
-**Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
-narrow column of project icons or of an extension sidebar, or **Hidden**.
+The view button at the left of the sidebar footer switches the view too, as do
+**Show Tabs in Sidebar** and **Show Projects in Sidebar** in the command
+palette. The agents panel is shown or hidden for each view on its own, and is
+off in the Tabs view at first.
+
+**Collapsed sidebar style** in **Settings → Appearance** picks what a collapsed
+sidebar leaves in the Projects view and in an extension sidebar: **Icons**, a
+narrow column of icons, or **Hidden**. In the Tabs view a collapsed sidebar is
+always hidden. While the sidebar is hidden, a dot on its button shows that an
+agent waits for you, failed or finished in a tab you aren't looking at.
 
 Turn on **Auto-hide sidebar** to give the window its full width. The sidebar
 then stays out of sight until the pointer rests near the window's left edge,
@@ -226,12 +232,20 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the [filter](../features/remote-servers.md#in-the-sidebar)
-for workspaces and servers and the Extensions, Remote Servers and Settings
-buttons.
+The sidebar footer holds the view button, the filter field and the Extensions,
+Remote Servers and Settings buttons. The view button's menu has the view, the
+[workspaces and servers](../features/remote-servers.md#in-the-sidebar) shown and
+the project order. The filter field (`Cmd+Shift+L`) narrows the list to what you
+type; Escape clears it.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
 Settings button does not move to the top bar then: open Settings with `Cmd+,`
 (`Ctrl+,` on Linux and Windows) and extensions from the command palette.
+
+On macOS, the Tabs view has no top bar: the panes reach the top of the window,
+and their headers move it. The dots button beside the plus holds what the bar
+would show, except Open in App. Turn on **Show top bar** in **Settings →
+Appearance** to show the bar with the project's name. Projects with tab groups
+always show it, and so do Linux and Windows.
 
 Turn off **Show top bar buttons** in **Settings → Appearance**, or run
 **Toggle Top Bar Buttons** from the command palette, to hide the back and

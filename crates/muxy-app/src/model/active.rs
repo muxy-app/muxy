@@ -56,7 +56,7 @@ impl AppModel {
             return None;
         }
         let active = self.active_tab()?;
-        let tabs = self.navigation_tabs();
+        let tabs = self.strip_tabs();
         let index = tabs.iter().position(|tab| *tab == active)?;
         let neighbor = if forward {
             index.checked_add(1)?
@@ -82,7 +82,7 @@ impl AppModel {
         let Some(project) = self.tab_project(tab).map(|project| project.id) else {
             return;
         };
-        let visible = self.navigation_tabs();
+        let visible = self.strip_tabs();
         if self.edit_tab(
             |state| state.move_visible_tab(project, tab, target, &visible),
             cx,

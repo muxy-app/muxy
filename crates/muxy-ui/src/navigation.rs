@@ -1,3 +1,4 @@
+mod list;
 pub(crate) mod surface;
 
 use gpui::prelude::FluentBuilder;
@@ -10,6 +11,7 @@ use crate::components::{IconGlyph, h_flex};
 use crate::controls::{ControlSize, Style, emphasis};
 use crate::icon::Icon;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Sides, Stack, TextStyle};
+pub use list::{RowColors, list_label, list_row, row_button, row_end, row_slot};
 use surface::{Fill, interactive};
 
 pub const ROW_HEIGHT: Length = Length::scaled(28.0);
@@ -23,6 +25,7 @@ pub struct State {
     pub current: bool,
     pub child_current: bool,
     pub open: bool,
+    pub highlighted: bool,
     pub disabled: bool,
 }
 

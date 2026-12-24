@@ -44,7 +44,7 @@ impl AppModel {
     pub(crate) fn floating_members(&self) -> Vec<PanelId> {
         let mut members = Vec::new();
         if self.agents_panel_placement() == super::agents_panel::Placement::Floating
-            && self.appearance.agents_panel_visible
+            && self.agents_panel_enabled()
         {
             members.push(PanelId::new(super::agents_panel::PANEL));
         }

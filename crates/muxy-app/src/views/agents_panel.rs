@@ -772,8 +772,7 @@ pub(crate) fn docked(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
-    if model.agents_panel_placement() != Placement::Docked || !model.appearance.agents_panel_visible
-    {
+    if model.agents_panel_placement() != Placement::Docked || !model.agents_panel_enabled() {
         return None;
     }
     let m = model.metrics;
@@ -852,8 +851,7 @@ fn scrollbar(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> 
 pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
     const ID: &str = "agents-panel-button";
     let open = matches!(model.overlay, Some(super::overlays::Overlay::Agents));
-    if model.agents_panel_placement() != Placement::Popup
-        || !(open || model.appearance.agents_panel_visible)
+    if model.agents_panel_placement() != Placement::Popup || !(open || model.agents_panel_enabled())
     {
         return None;
     }
@@ -993,9 +991,7 @@ pub(crate) fn floating(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
-    if model.agents_panel_placement() != Placement::Floating
-        || !model.appearance.agents_panel_visible
-    {
+    if model.agents_panel_placement() != Placement::Floating || !model.agents_panel_enabled() {
         return None;
     }
     let m = model.metrics;

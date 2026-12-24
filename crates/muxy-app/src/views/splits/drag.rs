@@ -321,7 +321,7 @@ impl AppModel {
         cx.stop_propagation();
     }
 
-    fn move_pane_drag(
+    pub(in crate::views) fn move_pane_drag(
         &mut self,
         position: Point<Pixels>,
         window: &mut Window,
@@ -421,6 +421,7 @@ impl AppModel {
         let position = match pointer {
             Pointer::Moved(at) => {
                 self.move_pane_drag(at, window, cx);
+                self.scroll_list_near(at, window, cx);
                 return true;
             }
             Pointer::Lost => {

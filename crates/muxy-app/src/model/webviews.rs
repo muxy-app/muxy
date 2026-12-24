@@ -1109,7 +1109,7 @@ impl AppModel {
                         if view.icon_revision != revision {
                             return Value::Null;
                         }
-                        view.icon = Some(crate::views::webview::PageIcon::Svg(image));
+                        view.icon = Some(crate::views::webview::PageIcon::svg(image));
                         Value::Null
                     });
                     view.reply(&request, result);

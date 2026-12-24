@@ -12,6 +12,7 @@ pub struct Span {
     weight: Option<FontWeight>,
     family: Option<SharedString>,
     paint: Option<Paint>,
+    background: Option<Color>,
 }
 
 impl Span {
@@ -21,6 +22,7 @@ impl Span {
             weight: None,
             family: None,
             paint: None,
+            background: None,
         }
     }
 
@@ -38,6 +40,11 @@ impl Span {
         self.paint = Some(paint.into());
         self
     }
+
+    pub fn background(mut self, color: Color) -> Self {
+        self.background = Some(color);
+        self
+    }
 }
 
 pub(super) struct Run {
@@ -45,6 +52,7 @@ pub(super) struct Run {
     weight: Option<FontWeight>,
     family: Option<SharedString>,
     color: Option<Color>,
+    background: Option<Color>,
 }
 
 impl Run {
@@ -59,6 +67,7 @@ impl Run {
         if let Some(color) = self.color {
             run.color = color;
         }
+        run.background_color = self.background;
         run
     }
 }
@@ -112,6 +121,7 @@ impl<S: StackState> Text<S> {
                         weight: None,
                         family: None,
                         color: None,
+                        background: None,
                     });
                 }
                 (prefix.to_string(), runs)
@@ -124,6 +134,7 @@ impl<S: StackState> Text<S> {
             weight: span.weight,
             family: span.family,
             color: span.paint.map(|paint| self.style.paint(paint)),
+            background: span.background,
         });
         self.content = Content::Spans(text, runs);
         self

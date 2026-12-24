@@ -68,11 +68,15 @@ impl FocusOwner {
         });
     }
 
-    pub(crate) fn forget(&mut self, focus: &FocusHandle) {
-        if matches!(
+    pub(crate) fn returns_to(&self, focus: &FocusHandle) -> bool {
+        matches!(
             &self.next,
             Some(Target::Return(other) | Target::Origin(other) | Target::Element(other)) if other == focus
-        ) {
+        )
+    }
+
+    pub(crate) fn forget(&mut self, focus: &FocusHandle) {
+        if self.returns_to(focus) {
             self.next = Some(Target::ActivePane);
         }
     }

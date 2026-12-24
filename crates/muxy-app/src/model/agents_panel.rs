@@ -469,7 +469,7 @@ impl AppModel {
             Placement::Floating
         } else if self.appearance.agents_panel_dock == AgentsPanelDock::Right {
             Placement::Right
-        } else if self.appearance.sidebar_expanded && !self.extension_sidebar_active() {
+        } else if self.sidebar_wide() && !self.extension_sidebar_active() {
             Placement::Docked
         } else {
             Placement::Popup
@@ -480,11 +480,10 @@ impl AppModel {
         match self.agents_panel_placement() {
             Placement::Popup => matches!(self.overlay, Some(Overlay::Agents)),
             Placement::Right => {
-                self.appearance.agents_panel_visible
-                    && self.panels.placement(&PanelId::new(PANEL)).is_some()
+                self.agents_panel_enabled() && self.panels.placement(&PanelId::new(PANEL)).is_some()
             }
-            Placement::Docked => self.appearance.agents_panel_visible && self.sidebar_shown(),
-            Placement::Floating => self.appearance.agents_panel_visible,
+            Placement::Docked => self.agents_panel_enabled() && self.sidebar_shown(),
+            Placement::Floating => self.agents_panel_enabled(),
         }
     }
 
@@ -497,8 +496,8 @@ impl AppModel {
             self.hide_agents_panel(window, cx);
             return;
         }
-        if !self.appearance.agents_panel_visible {
-            self.appearance.agents_panel_visible = true;
+        if !self.agents_panel_enabled() {
+            self.set_agents_panel_enabled(true);
             self.save_appearance(cx);
         }
         self.sync_agents_panel(cx);
@@ -529,8 +528,8 @@ impl AppModel {
         if matches!(self.overlay, Some(Overlay::Agents)) {
             self.dismiss_overlay(cx);
         }
-        if self.appearance.agents_panel_visible {
-            self.appearance.agents_panel_visible = false;
+        if self.agents_panel_enabled() {
+            self.set_agents_panel_enabled(false);
             self.save_appearance(cx);
         }
         self.agents_panel.drag = None;
@@ -764,13 +763,13 @@ impl AppModel {
 
     pub(crate) fn sync_agents_panel(&mut self, cx: &mut Context<Self>) {
         let placement = self.agents_panel_placement();
-        if (placement != Placement::Popup || !self.appearance.agents_panel_visible)
+        if (placement != Placement::Popup || !self.agents_panel_enabled())
             && matches!(self.overlay, Some(Overlay::Agents))
         {
             self.dismiss_overlay(cx);
         }
         let id = PanelId::new(PANEL);
-        if self.appearance.agents_panel_visible && placement == Placement::Right {
+        if self.agents_panel_enabled() && placement == Placement::Right {
             if self.panels.placement(&id).is_none() {
                 self.place_panel(Self::agents_right_placement(), cx);
             }
@@ -782,7 +781,7 @@ impl AppModel {
     }
 
     fn sync_agents_panel_clock(&mut self, cx: &mut Context<Self>) {
-        if !(self.appearance.agents_panel_visible && self.appearance.agents_panel_idle_time) {
+        if !(self.agents_panel_enabled() && self.appearance.agents_panel_idle_time) {
             self.agents_panel.clock = None;
             return;
         }
@@ -828,7 +827,7 @@ impl AppModel {
             self.dismiss_overlay(cx);
         }
         self.appearance.agents_panel_detached = detached;
-        self.appearance.agents_panel_visible = true;
+        self.set_agents_panel_enabled(true);
         if detached && self.appearance.agents_panel_frame.is_none() {
             self.appearance.agents_panel_frame = Some(DEFAULT_FRAME);
         }

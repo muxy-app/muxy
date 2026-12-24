@@ -405,6 +405,7 @@ impl AppModel {
         self.close_hidden_popover(cx);
         self.sync_language(cx);
         self.sync_preferences(cx);
+        self.sync_agents_panel(cx);
         cx.notify();
     }
 
