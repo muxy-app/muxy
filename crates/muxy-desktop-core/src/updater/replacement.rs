@@ -8,32 +8,46 @@ pub(super) fn lock(directory: &Path) -> Result<muxy_core::file_lock::FileLock> {
     Ok(muxy_client::local::bundle::lock_replacement(directory)?)
 }
 
+pub(super) struct Failure {
+    pub(super) error: Box<dyn std::error::Error + Send + Sync>,
+    pub(super) unchanged: bool,
+}
+
 pub(super) fn replace_and_restart(
     current: &Path,
     next: &Path,
     restart: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    swap(current, next)?;
+) -> std::result::Result<(), Failure> {
+    swap(current, next).map_err(|error| Failure {
+        error: error.into(),
+        unchanged: true,
+    })?;
     let Err(error) = restart() else {
         return Ok(());
     };
     if let Err(rollback) = swap(current, next) {
-        return Err(tr!(
-            "Could not install update (%@) or restore the previous app (%@). The previous app is at %@",
-            error.to_string(),
-            rollback.to_string(),
-            next.display().to_string()
+        return Err(Failure {
+            error: tr!(
+                "Could not install update (%@) or restore the previous app (%@). The previous app is at %@",
+                error.to_string(),
+                rollback.to_string(),
+                next.display().to_string()
+            )
+            .to_string()
+            .into(),
+            unchanged: false,
+        });
+    }
+    Err(Failure {
+        error: tr!(
+            "Could not restart %@; the previous app was restored: %@",
+            muxy_core::release::Channel::current().app_name(),
+            error.to_string()
         )
         .to_string()
-        .into());
-    }
-    Err(tr!(
-        "Could not restart %@; the previous app was restored: %@",
-        muxy_core::release::Channel::current().app_name(),
-        error.to_string()
-    )
-    .to_string()
-    .into())
+        .into(),
+        unchanged: true,
+    })
 }
 
 fn swap(current: &Path, next: &Path) -> std::io::Result<()> {
@@ -64,7 +78,7 @@ mod tests {
     fn replacement_keeps_the_old_app_under_its_own_name() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let (current, next) = apps(directory.path())?;
-        replace_and_restart(&current, &next, || Ok(()))?;
+        assert!(replace_and_restart(&current, &next, || Ok(())).is_ok());
         assert_eq!(std::fs::read(current.join("version"))?, b"new");
         assert_eq!(std::fs::read(next.join("version"))?, b"old");
         Ok(())

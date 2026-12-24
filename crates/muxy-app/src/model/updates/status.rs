@@ -20,6 +20,7 @@ pub(crate) struct UpdateDetails {
     pub(crate) label: String,
     pub(crate) description: String,
     pub(crate) action: Option<(UpdateAction, &'static str)>,
+    pub(crate) app_action: Option<(UpdateAction, &'static str)>,
     pub(crate) failed: bool,
 }
 
@@ -29,6 +30,7 @@ impl UpdateDetails {
             label: label.into(),
             description: description.into(),
             action: None,
+            app_action: None,
             failed: false,
         }
     }
@@ -95,8 +97,18 @@ impl AppModel {
             });
         }
         if self.updates.server_app_deleted && self.ready(ServerId::local()) {
-            return Some(permissions_lost());
+            return Some(UpdateDetails {
+                app_action: self.app_update_details().and_then(|details| details.action),
+                ..permissions_lost()
+            });
         }
+        self.app_update_details().or_else(|| {
+            self.server_update_pending()
+                .then(|| self.pending_server_details())
+        })
+    }
+
+    fn app_update_details(&self) -> Option<UpdateDetails> {
         if let Some(error) = &self.updates.app_error {
             return Some(
                 UpdateDetails::new(tr!("App update failed"), error.clone())
@@ -131,8 +143,7 @@ impl AppModel {
                     .action(UpdateAction::ReviewApp, tr_key!("Review app update…"))
             });
         }
-        self.server_update_pending()
-            .then(|| self.pending_server_details())
+        None
     }
 
     fn pending_server_details(&self) -> UpdateDetails {

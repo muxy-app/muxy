@@ -92,7 +92,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 )
                 .child(Text::new(style, details.description).text_paint(Paint::FgMuted))
         };
-        if let Some((action, label)) = details.action {
+        for (action, label) in details.action.into_iter().chain(details.app_action) {
             actions.push(action_button(action, label, model, cx));
         }
     } else {

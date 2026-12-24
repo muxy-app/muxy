@@ -398,6 +398,21 @@ impl PreparedUpdate {
         Ok(())
     }
 
+    fn replace(
+        &self,
+        server: &muxy_protocol::ServerInfo,
+        restart: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        self.retain_bundle(server)?;
+        replacement::replace_and_restart(&self.installation.bundle, &self.candidate(), restart)
+            .map_err(|failure| {
+                if failure.unchanged {
+                    let _ = std::fs::remove_file(self.staging.join("retained.json"));
+                }
+                failure.error
+            })
+    }
+
     pub fn install(
         &self,
         _server_lock: muxy_core::file_lock::FileLock,
@@ -410,10 +425,7 @@ impl PreparedUpdate {
                 .ok_or_else(|| tr!("Missing application directory").to_string())?,
         )?;
         self.validate()?;
-        self.retain_bundle(server)?;
-        replacement::replace_and_restart(&self.installation.bundle, &self.candidate(), || {
-            restart(&self.installation.bundle)
-        })?;
+        self.replace(server, || restart(&self.installation.bundle))?;
         if let Err(error) = self.commit_retirement() {
             use std::io::Write;
             let _ = writeln!(
@@ -613,6 +625,32 @@ mod retirement_tests {
         assert!(!ended.exists());
         for folder in kept {
             assert!(folder.join("previous.app").is_dir(), "{}", folder.display());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_update_can_be_discarded_unless_it_holds_the_old_app() -> Result<()> {
+        for (swaps, restores) in [(false, true), (true, true), (true, false)] {
+            let root = tempfile::tempdir()?;
+            let update = update(root.path())?;
+            let socket = root.path().join("server.sock");
+            let installed = &update.installation.bundle;
+            let moved = root.path().join("moved.app");
+            std::fs::create_dir(update.candidate())?;
+            if swaps {
+                std::fs::create_dir(installed)?;
+            }
+            let result = update.replace(&muxy_protocol::ServerInfo::current(), || {
+                if !restores {
+                    std::fs::rename(installed, &moved)?;
+                }
+                Err("restart failed".into())
+            });
+            assert!(result.is_err());
+            update.discard(&socket)?;
+            assert_eq!(update.staging.exists(), !restores);
+            assert_eq!(update.candidate().exists(), !restores);
         }
         Ok(())
     }

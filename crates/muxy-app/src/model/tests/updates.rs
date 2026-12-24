@@ -393,11 +393,13 @@ fn a_deleted_server_app_offers_a_restart_that_waits_for_confirmation(cx: &mut Te
             (ServerId::local(), 1, Update::ServerChecked(Ok(status))),
             cx,
         );
-        let (action, _) = model
-            .update_details()
-            .and_then(|details| details.action)
-            .expect("action");
+        let details = model.update_details().expect("status");
+        let (action, _) = details.action.expect("action");
         assert_eq!(action, UpdateAction::RestartServer);
+        assert_eq!(
+            details.app_action.expect("app action").0,
+            UpdateAction::ReviewApp
+        );
         assert_eq!(restarts(), 0);
         model.perform_update_action(action, cx);
     });
