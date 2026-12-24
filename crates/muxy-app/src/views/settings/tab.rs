@@ -594,6 +594,11 @@ impl SettingsTab {
                     .model
                     .update(cx, |model, cx| model.change_preference(change.clone(), cx));
             }
+            SettingsEvent::EditCommand(command) => {
+                let _ = self
+                    .model
+                    .update(cx, |model, cx| model.open_command_form(command.clone(), cx));
+            }
             SettingsEvent::ResetTerminal => {
                 let _ = self.model.update(cx, |model, cx| {
                     model.confirm_terminal_reset(window.window_handle(), cx);

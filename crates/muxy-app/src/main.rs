@@ -24,6 +24,7 @@ mod views {
     pub(crate) mod browser;
     pub(crate) mod cached;
     pub(crate) mod clients;
+    pub(crate) mod command_form;
     pub(crate) mod command_palette;
     pub(crate) mod composer;
     pub(crate) mod confirm;

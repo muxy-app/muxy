@@ -788,6 +788,8 @@
 "Create" = "Create";
 "Create & Add" = "Create & Add";
 "Create & Add Project" = "Create & Add Project";
+"Create Custom Command" = "Create Custom Command";
+"Create Custom Command…" = "Create Custom Command…";
 "Create Extension…" = "Create Extension…";
 "Create PR" = "Create PR";
 "Create PR Prompt" = "Create PR Prompt";
@@ -899,6 +901,7 @@
 "Edit" = "Edit";
 "Edit %@" = "Edit %@";
 "Edit %@ with…" = "Edit %@ with…";
+"Edit Custom Command" = "Edit Custom Command";
 "Edit Paired Server" = "Edit Paired Server";
 "Edit Project Prompt…" = "Edit Project Prompt…";
 "Edit Remote Server" = "Edit Remote Server";
@@ -2668,6 +2671,7 @@
 "couldn't confirm the pull request" = "couldn't confirm the pull request";
 "couldn't open the pull request" = "couldn't open the pull request";
 "couldn't push" = "couldn't push";
+"create custom command" = "create custom command";
 "create extension" = "create extension";
 "decrease font size" = "decrease font size";
 "deny" = "deny";

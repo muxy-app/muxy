@@ -496,14 +496,14 @@ fn a_command_made_in_the_editor_types_into_the_focused_terminal(cx: &mut TestApp
     click(cx, "settings-field-command-text");
     cx.simulate_input("/voice call ");
     click(cx, "settings-segment-command-run-in-current-terminal");
-    click(cx, "settings-record-command-shortcut");
+    click(cx, "command-record-shortcut");
     cx.simulate_keystrokes(SHORTCUT);
     cx.run_until_parked();
     model.read_with(cx, |model, _| {
         assert!(model.settings.commands.is_empty(), "nothing is saved yet");
         assert_eq!(model.custom_bindings().count(), 0);
     });
-    click(cx, "settings-save-command");
+    click(cx, "command-save");
     return_to_terminal(&model, panes, cx);
     drain_work(&requests);
 
@@ -523,7 +523,7 @@ fn a_command_made_in_the_editor_types_into_the_focused_terminal(cx: &mut TestApp
     click(cx, "settings-field-command-text");
     cx.simulate_input(" ");
     click(cx, "settings-toggle-command-press-enter");
-    click(cx, "settings-save-command");
+    click(cx, "command-save");
     return_to_terminal(&model, panes, cx);
     drain_work(&requests);
 
@@ -594,6 +594,120 @@ fn a_current_terminal_command_does_nothing_without_a_live_terminal(cx: &mut Test
     assert_eq!(terminal_tabs(&model, cx), tabs);
 }
 
+fn open_from_palette(cx: &mut VisualTestContext) {
+    cx.simulate_keystrokes(ShortcutId::ToggleCommandPalette.definition().keys[0]);
+    cx.simulate_input("create custom command");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    redraw(cx);
+}
+
+#[muxy_ui::test]
+fn the_palette_creates_a_command_with_the_keyboard_alone(cx: &mut TestAppContext) {
+    let (model, cx, requests, _) = attached_split(cx);
+    let tabs = terminal_tabs(&model, cx);
+    open_from_palette(cx);
+    cx.simulate_input("Tests");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("cargo test");
+    cx.simulate_keystrokes("tab enter");
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.simulate_keystrokes("shift-tab enter");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        assert!(model.overlay.is_none(), "saving closes the form");
+        assert!(model.settings_tab.is_none(), "Settings stays closed");
+        let [command] = &model.settings.commands[..] else {
+            panic!("one command");
+        };
+        assert_eq!(
+            (command.name.as_str(), command.command.as_str()),
+            ("Tests", "cargo test")
+        );
+    });
+    drain_work(&requests);
+
+    cx.simulate_keystrokes(SHORTCUT);
+    cx.run_until_parked();
+    assert_eq!(terminal_tabs(&model, cx), tabs + 1);
+    cx.simulate_keystrokes(ShortcutId::ToggleCommandPalette.definition().keys[0]);
+    cx.simulate_input("Tests");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(terminal_tabs(&model, cx), tabs + 2);
+}
+
+#[muxy_ui::test]
+fn cancelling_the_form_saves_nothing_and_escape_first_ends_a_recording(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    for cancel in ["escape", "button"] {
+        open_from_palette(cx);
+        cx.simulate_input("Tests");
+        click(cx, "settings-field-command-text");
+        cx.simulate_input("cargo test");
+        click(cx, "command-record-shortcut");
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("command-form").is_some());
+        if cancel == "escape" {
+            cx.simulate_keystrokes("escape");
+            cx.run_until_parked();
+        } else {
+            click(cx, "command-cancel");
+        }
+        model.read_with(cx, |model, _| {
+            assert!(model.overlay.is_none(), "{cancel}");
+            assert!(model.settings.commands.is_empty(), "{cancel}");
+        });
+    }
+}
+
+#[muxy_ui::test]
+fn leaving_the_recorder_ends_the_recording(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    open_from_palette(cx);
+    cx.simulate_input("Tests");
+    click(cx, "command-record-shortcut");
+    click(cx, "settings-field-command-text");
+    cx.simulate_input("cargo test");
+    cx.simulate_keystrokes("tab");
+    cx.simulate_keystrokes(SHORTCUT);
+    click(cx, "command-save");
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.settings.commands[0].command, "cargo test");
+        assert_eq!(model.custom_bindings().count(), 0);
+    });
+}
+
+#[muxy_ui::test]
+fn an_invalid_command_keeps_the_form_open_until_it_is_fixed(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    show_commands(&model, cx);
+    click(cx, "settings-add-command");
+    cx.simulate_input("Tests");
+    cx.simulate_keystrokes("enter");
+    redraw(cx);
+    assert!(cx.debug_bounds("command-form-error").is_some());
+    model.read_with(cx, |model, cx| {
+        assert!(model.settings.commands.is_empty(), "nothing is saved");
+        let settings = model.settings_tab.as_ref().expect("settings");
+        assert!(
+            settings.view.read(cx).errors.is_empty(),
+            "only the form shows the error"
+        );
+    });
+    cx.simulate_keystrokes("tab");
+    cx.simulate_input("cargo test");
+    redraw(cx);
+    assert!(cx.debug_bounds("command-form-error").is_none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        assert!(model.overlay.is_none());
+        assert_eq!(model.settings.commands.len(), 1);
+    });
+}
+
 #[muxy_ui::test]
 fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestAppContext) {
     let (model, cx, _requests, _) = attached_split(cx);
@@ -611,10 +725,10 @@ fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestApp
     show_commands(&model, cx);
     click(cx, edit);
     cx.simulate_input("!");
-    click(cx, "settings-record-command-shortcut");
+    click(cx, "command-record-shortcut");
     cx.simulate_keystrokes(SHORTCUT);
-    click(cx, "settings-save-command");
-    assert!(cx.debug_bounds("settings-save-command").is_some());
+    click(cx, "command-save");
+    assert!(cx.debug_bounds("command-save").is_some());
     model.read_with(cx, |model, _| {
         assert_eq!(model.settings, before);
         let saved =
@@ -624,8 +738,8 @@ fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestApp
         assert_eq!(saved.keymap, before.keymap);
     });
 
-    click(cx, "settings-unassign-command-shortcut");
-    click(cx, "settings-save-command");
+    click(cx, "command-unassign-shortcut");
+    click(cx, "command-save");
     model.read_with(cx, |model, _| {
         assert_eq!(model.settings.commands[1].name, "Voice!");
         assert_eq!(model.settings.keymap, before.keymap);

@@ -114,7 +114,7 @@ you can give them a shortcut.
 | Projects | Rename project, remove project, copy project path, reveal project in Finder, toggle project focus, toggle worktrees, hide worktree, hidden worktrees, switch workspace, new workspace, servers |
 | Terminal | Clear screen, select all, scroll to top, reset font size, select command output |
 | Browser | Open page in default browser |
-| App | Keyboard shortcuts, reload configuration, toggle status bar, toggle top bar buttons, create extension, manage extensions, check for updates, show welcome tour, show Muxy tip |
+| App | Keyboard shortcuts, reload configuration, toggle status bar, toggle top bar buttons, create custom command, create extension, manage extensions, check for updates, show welcome tour, show Muxy tip |
 
 Clear screen, select all, scroll to top, and reset font size already have
 terminal keys (see [Terminal](#terminal)). A shortcut you give them in
@@ -129,9 +129,9 @@ terminal keys (see [Terminal](#terminal)). A shortcut you give them in
 - Terminal keys such as clear screen, line editing, and scrolling have built-in
   bindings. Add your own in **Settings → Terminal → Key bindings**; they take
   precedence while a terminal is focused.
-- Commands from **Settings → Commands** can have a shortcut too. Record it while
-  you create or edit the command, then save, or record it on the command's row.
-  It can [run the command in a new tab or type it into the current
+- Custom commands can have a shortcut too. Record it while you create or edit
+  the command, then save, or record it on the command's row in **Settings →
+  Commands**. It can [run the command in a new tab or type it into the current
   terminal](settings.md#custom-commands).
 - Commands from extensions can have shortcuts too.
 - The Quick Terminal shortcut is set in **Settings → Quick Terminal**.
