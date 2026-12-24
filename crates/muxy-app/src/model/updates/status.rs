@@ -94,6 +94,9 @@ impl AppModel {
                 )
             });
         }
+        if self.updates.server_app_deleted && self.ready(ServerId::local()) {
+            return Some(permissions_lost());
+        }
         if let Some(error) = &self.updates.app_error {
             return Some(
                 UpdateDetails::new(tr!("App update failed"), error.clone())
@@ -128,22 +131,19 @@ impl AppModel {
                     .action(UpdateAction::ReviewApp, tr_key!("Review app update…"))
             });
         }
-        if self.server_update_pending() {
-            let detail = UpdateDetails::new(
-                tr!("Server update pending"),
-                tr!(
-                    "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions."
-                ),
-            );
-            return Some(
-                if self.connection(ServerId::local()) == ConnectionState::Ready {
-                    detail.action(UpdateAction::RestartServer, tr_key!("Restart server…"))
-                } else {
-                    detail.action(UpdateAction::Connect, tr_key!("Connect to server"))
-                },
-            );
-        }
-        None
+        self.server_update_pending()
+            .then(|| self.pending_server_details())
+    }
+
+    fn pending_server_details(&self) -> UpdateDetails {
+        let detail = UpdateDetails::new(
+            tr!("Server update pending"),
+            tr!(
+                "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions."
+            ),
+        );
+        let (action, label) = self.server_update_action();
+        detail.action(action, label)
     }
 
     pub(crate) fn update_versions(&self) -> (String, String) {
@@ -250,6 +250,17 @@ impl AppModel {
         }
         cx.notify();
     }
+}
+
+pub(super) fn permissions_lost() -> UpdateDetails {
+    UpdateDetails::new(
+        tr!("Terminals lost their macOS permissions"),
+        tr!(
+            "The Muxy app that runs your terminals was deleted, so macOS blocks them from places such as Desktop, Documents, Downloads and removable drives. Restarting the server fixes this. It ends all terminal sessions, including idle and detached sessions."
+        ),
+    )
+    .action(UpdateAction::RestartServer, tr_key!("Restart server…"))
+    .failure()
 }
 
 fn scheduled_details(sessions: usize) -> UpdateDetails {

@@ -215,7 +215,13 @@ flowchart LR
   running and is replaced once no terminals are left.
 - Otherwise the update waits for every terminal to end, or ends them after the
   user confirms.
-- The old app bundle is kept until its server exits.
+- The old app bundle is kept until its server exits. On macOS it moves to
+  `~/Library/Application Support/Muxy Runtime/retired`, or stays in a hidden
+  folder next to the app if it can't be moved there.
+- macOS charges a terminal's privacy permissions to the Muxy app that runs its
+  server, and finds that app by its path. If the old bundle is deleted while its
+  server runs, macOS refuses access without asking. The app then says so and
+  offers to restart the server.
 - Linux user installs switch one symlink between complete version directories.
   Runtime leases keep old helpers available while apps, CLIs or servers use
   them; one previous version is also retained for rollback. Download checksums,

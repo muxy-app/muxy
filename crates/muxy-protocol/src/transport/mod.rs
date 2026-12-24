@@ -10,7 +10,7 @@ pub use stdio::{ChildProcess, ChildStream, relay};
 pub use stream::{ByteStream, Listener, StreamCancellation};
 #[cfg(unix)]
 pub use unix::peer_is_same_user;
-#[cfg(windows)]
+#[cfg(any(target_os = "macos", windows))]
 pub use unix::peer_pid;
 pub use unix::{
     LocalListener, LocalStream, SocketDirectoryLock, UnixSocketListener, connect, connect_local,

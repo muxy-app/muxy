@@ -1,7 +1,7 @@
 #[cfg(unix)]
 #[cfg_attr(
     not(any(target_os = "linux", target_os = "android")),
-    allow(unsafe_code, reason = "getpeereid")
+    allow(unsafe_code, reason = "getpeereid and LOCAL_PEERPID")
 )]
 mod credentials;
 #[cfg(windows)]
@@ -134,6 +134,11 @@ pub fn lock_socket_directory(parent: &Path) -> io::Result<SocketDirectoryLock> {
         .open(parent.join("server.lock"))?;
     file.lock()?;
     Ok(SocketDirectoryLock { _file: file })
+}
+
+#[cfg(target_os = "macos")]
+pub fn peer_pid(stream: &LocalStream) -> io::Result<u32> {
+    credentials::peer_pid(stream)
 }
 
 #[cfg(windows)]
@@ -332,8 +337,11 @@ mod unix_tests {
             let listener = UnixSocketListener::bind(&path).map_err(io::Error::other)?;
             assert_eq!(fs::metadata(&folder)?.permissions().mode() & 0o777, 0o700);
             let client = connect_local(&path)?;
-            drop(listener.accept()?);
+            let accepted = listener.accept()?;
             assert!(peer_is_same_user(&client)?);
+            #[cfg(target_os = "macos")]
+            assert_eq!(peer_pid(&client)?, std::process::id());
+            drop(accepted);
             Ok(())
         })();
         fs::remove_dir_all(&root)?;

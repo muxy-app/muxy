@@ -76,7 +76,6 @@
 "%@. Open the pull request from the published branch %@ on GitHub." = "%@. Open the pull request from the published branch %@ on GitHub.";
 "%@. The commit is saved locally; push it when you're ready." = "%@. The commit is saved locally; push it when you're ready.";
 "%@. The commit is saved on %@; push it and open the pull request manually." = "%@. The commit is saved on %@; push it and open the pull request manually.";
-"%@. The previous app is available at %@" = "%@. The previous app is available at %@";
 "%@. Your changes are still uncommitted on %@." = "%@. Your changes are still uncommitted on %@.";
 "%@: %@" = "%@: %@";
 "%@; this app needs a version that speaks protocol V%lld, like %@. %@" = "%@; this app needs a version that speaks protocol V%lld, like %@. %@";
@@ -709,7 +708,6 @@
 "Could not install the app update: %@" = "Could not install the app update: %@";
 "Could not install the update: %@" = "Could not install the update: %@";
 "Could not install update (%@) or restore the previous app (%@). The previous app is at %@" = "Could not install update (%@) or restore the previous app (%@). The previous app is at %@";
-"Could not install update; the previous app was restored: %@" = "Could not install update; the previous app was restored: %@";
 "Could not keep your theme as a custom theme: %@" = "Could not keep your theme as a custom theme: %@";
 "Could not load .muxy/layouts: %@" = "Could not load .muxy/layouts: %@";
 "Could not load layout “%@”: %@" = "Could not load layout “%@”: %@";
@@ -2236,6 +2234,7 @@
 "Terminal in Home" = "Terminal in Home";
 "Terminal size" = "Terminal size";
 "Terminal transparency" = "Terminal transparency";
+"Terminals lost their macOS permissions" = "Terminals lost their macOS permissions";
 "Terminals that keep running, organized around your projects. This short tour shows you around and sets up the essentials." = "Terminals that keep running, organized around your projects. This short tour shows you around and sets up the essentials.";
 "Test Connection" = "Test Connection";
 "Testing connection…" = "Testing connection…";
@@ -2250,6 +2249,7 @@
 "The CLI returned an empty prompt." = "The CLI returned an empty prompt.";
 "The GitHub CLI (gh) isn't installed." = "The GitHub CLI (gh) isn't installed.";
 "The GitHub CLI (gh) isn't signed in. Run gh auth login." = "The GitHub CLI (gh) isn't signed in. Run gh auth login.";
+"The Muxy app that runs your terminals was deleted, so macOS blocks them from places such as Desktop, Documents, Downloads and removable drives. Restarting the server fixes this. It ends all terminal sessions, including idle and detached sessions." = "The Muxy app that runs your terminals was deleted, so macOS blocks them from places such as Desktop, Documents, Downloads and removable drives. Restarting the server fixes this. It ends all terminal sessions, including idle and detached sessions.";
 "The PNG icon must be at most 1 MB." = "The PNG icon must be at most 1 MB.";
 "The Quick Terminal is not available on this platform yet." = "The Quick Terminal is not available on this platform yet.";
 "The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved." = "The Quick Terminal shortcut listener and shell are off. Your shortcut, size, and appearance settings are preserved.";
