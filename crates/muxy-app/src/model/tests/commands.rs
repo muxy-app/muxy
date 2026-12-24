@@ -747,6 +747,35 @@ fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestApp
 }
 
 #[muxy_ui::test]
+fn the_form_closes_when_its_command_changes_elsewhere(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    let command = CustomCommand::new("Voice".into(), "/voice call".into());
+    let other = CustomCommand::new("Build".into(), "cargo build".into());
+    let id = command.shortcut_id();
+    let chord = || Some(SHORTCUT.parse().expect("chord"));
+    for change in [
+        Change::Binding(id.clone(), Some("ctrl-alt-shift-j".parse().expect("chord"))),
+        Change::Binding(id.clone(), None),
+        Change::RemoveCommand(command.id.clone()),
+    ] {
+        model.update(cx, |model, cx| {
+            model.change_preference(Change::Command(command.clone(), chord()), cx);
+            model.open_command_form(Some(command.clone()), cx);
+            model.change_preference(Change::Command(other.clone(), None), cx);
+        });
+        redraw(cx);
+        assert!(
+            cx.debug_bounds("command-form").is_some(),
+            "another command's change leaves the form open"
+        );
+        model.update(cx, |model, cx| {
+            model.change_preference(change, cx);
+            assert!(model.overlay.is_none(), "the form can't undo the change");
+        });
+    }
+}
+
+#[muxy_ui::test]
 fn the_palette_types_into_the_detached_terminal_it_was_opened_from(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let home = project_id(&state);

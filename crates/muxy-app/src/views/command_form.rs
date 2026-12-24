@@ -21,7 +21,7 @@ const CURRENT_TERMINAL: &str = "current-terminal";
 
 pub(crate) struct CommandForm {
     command: CustomCommand,
-    editing: bool,
+    edited: Option<(CustomCommand, Option<KeyChord>)>,
     name: Entity<TextInput>,
     text: Entity<TextInput>,
     shortcut: Option<KeyChord>,
@@ -59,6 +59,7 @@ impl AppModel {
             .keymap
             .binding(&command.shortcut_id())
             .cloned();
+        let edited = editing.then(|| (command.clone(), shortcut.clone()));
         let name = form::input(self, "command-name", tr_key!("Name"), cx, |input| {
             input.with_text(command.name.clone())
         });
@@ -84,7 +85,7 @@ impl AppModel {
         self.open_overlay(
             Overlay::CommandForm(Box::new(CommandForm {
                 command,
-                editing,
+                edited,
                 name,
                 text,
                 shortcut,
@@ -97,6 +98,20 @@ impl AppModel {
             cx,
         );
         cx.notify();
+    }
+
+    pub(crate) fn close_outdated_command_form(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::CommandForm(form)) = &self.overlay else {
+            return;
+        };
+        let Some((command, shortcut)) = &form.edited else {
+            return;
+        };
+        let current = self.settings.commands.contains(command)
+            && self.settings.keymap.binding(&command.shortcut_id()) == shortcut.as_ref();
+        if !current {
+            self.close_overlay(cx);
+        }
     }
 
     fn change_command_form(
@@ -150,7 +165,10 @@ impl AppModel {
         };
         let change = form.submitted(cx);
         match self.try_change_preference(change, cx) {
-            Ok(()) => self.dismiss_overlay(cx),
+            Ok(()) if matches!(self.overlay, Some(Overlay::CommandForm(_))) => {
+                self.dismiss_overlay(cx);
+            }
+            Ok(()) => {}
             Err(error) => {
                 self.preference_result("commands", None, cx);
                 self.change_command_form(|form| form.error = Some(error), cx);
@@ -191,7 +209,7 @@ fn render(
     let hint =
         |id: &'static str, text: SharedString| fields.message(id, text, Paint::FgMuted, false);
     let typed = form.command.run_in == RunIn::CurrentTerminal;
-    let heading = if form.editing {
+    let heading = if form.edited.is_some() {
         tr!("Edit Custom Command")
     } else {
         tr!("Create Custom Command")
