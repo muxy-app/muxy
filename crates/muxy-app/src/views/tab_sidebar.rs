@@ -151,6 +151,12 @@ fn space(previous: Option<Kind>, kind: Kind) -> f32 {
 }
 
 impl AppModel {
+    fn hovers_row(&self, row: ListRow) -> bool {
+        self.hovered_row == Some(row)
+            && self.tab_drag.lifted().is_none()
+            && !self.layout_drag.active()
+    }
+
     pub(super) fn hover_list_row(&mut self, row: ListRow, hovered: bool, cx: &mut Context<Self>) {
         let next = if hovered {
             Some(row)
@@ -290,7 +296,7 @@ fn label(
         model.place_name(project),
         server.as_deref().unwrap_or_default()
     ));
-    let hovered = model.hovered_row == Some(key) && model.tab_drag.lifted().is_none();
+    let hovered = model.hovers_row(key);
     let shows_actions = hovered || focus.holds(key) || state.open;
     let selector = source.clone();
     let row = navigation::list_label(style, source, state)
@@ -548,7 +554,7 @@ fn tab_row(
         ..State::default()
     };
     let lifted = model.tab_drag.lifted();
-    let hovered = lifted.is_none() && model.hovered_row == Some(key);
+    let hovered = model.hovers_row(key);
     let tint = super::tab_strip::tint(tab);
     let colors = RowColors::new(&model.theme, state, hovered, tint);
     let status = tab_activity::tab_status(tab, model);
