@@ -242,6 +242,7 @@ pub enum ShortcutId {
     ShowFloatingTerminalInItsProject,
     CheckForUpdates,
     ShowWelcomeTour,
+    CreateCustomCommand,
     CreateExtension,
     ManageExtensions,
     ShowTip,
@@ -1565,6 +1566,12 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "show_welcome_tour",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "create_custom_command",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],

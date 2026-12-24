@@ -22,12 +22,13 @@ mod terminal_lists;
 
 pub(crate) use fields::prompt_setting;
 pub(crate) use fields::terminal_field;
+pub(crate) use keyboard::recorded_chord;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use muxy_app_core::settings::{Settings, TerminalSettings};
+use muxy_app_core::settings::{CustomCommand, Settings, TerminalSettings};
 use muxy_core::l10n::searchable;
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::controls::{self, Style};
@@ -122,6 +123,7 @@ pub(crate) enum SettingsEvent {
     QuickRecording(bool),
     Backup(backup::Action),
     Change(Change),
+    EditCommand(Option<CustomCommand>),
     PreviewTerminal(&'static str, String),
     ResetTerminal,
     Picker(PickerRequest),
@@ -167,7 +169,6 @@ pub(crate) struct Snapshot {
 
 struct RecorderFocus {
     chord: FocusHandle,
-    command: FocusHandle,
     recording: Option<FocusHandle>,
     restore: Option<FocusHandle>,
 }
@@ -176,7 +177,6 @@ impl RecorderFocus {
     fn new(cx: &mut Context<SettingsView>) -> Self {
         Self {
             chord: cx.focus_handle(),
-            command: cx.focus_handle(),
             recording: None,
             restore: None,
         }
@@ -219,7 +219,6 @@ pub(crate) struct SettingsView {
     pub(crate) errors: HashMap<String, String>,
     recording: Option<String>,
     recorder_focus: RecorderFocus,
-    command_editor: Option<commands::Editor>,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
     compact: bool,
@@ -339,7 +338,6 @@ impl SettingsView {
             errors: HashMap::new(),
             recording: None,
             recorder_focus: RecorderFocus::new(cx),
-            command_editor: None,
             file_rule_editor: None,
             focus_initialized: false,
             compact: false,
@@ -392,16 +390,6 @@ impl SettingsView {
                         InputEvent::Submitted => pane.save_file_rule(cx),
                         InputEvent::Cancelled => pane.cancel_file_rule(cx),
                         InputEvent::Changed => cx.notify(),
-                    }
-                    return;
-                }
-                if matches!(id, "command-name" | "command-text") {
-                    match event {
-                        InputEvent::Submitted => pane.save_command(cx),
-                        InputEvent::Cancelled => pane.cancel_command(cx),
-                        InputEvent::Changed => {
-                            cx.notify();
-                        }
                     }
                     return;
                 }
@@ -539,7 +527,6 @@ impl SettingsView {
         } else {
             self.errors.remove(id);
             match id {
-                "commands" => self.close_command_editor(),
                 "file-rules" => self.file_rule_editor = None,
                 "font-codepoint-map" => self.codepoint_editor = None,
                 "terminal-keybindings" => self.binding_editor = None,
@@ -796,18 +783,12 @@ fn announced_error(note: Stack, id: &str, error: &str) -> Stack<Identified> {
 }
 
 fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
-    [
-        "file-pattern",
-        "command-name",
-        "command-text",
-        "resume-allowlist",
-        "browser-profile-name",
-    ]
-    .into_iter()
-    .chain(terminal::PALETTE)
-    .chain(terminal_lists::EDITOR_FIELDS)
-    .map(|id| (id, false))
-    .chain(fields::inputs().map(|(field, multiline)| (field.setting.id, multiline)))
+    ["file-pattern", "resume-allowlist", "browser-profile-name"]
+        .into_iter()
+        .chain(terminal::PALETTE)
+        .chain(terminal_lists::EDITOR_FIELDS)
+        .map(|id| (id, false))
+        .chain(fields::inputs().map(|(field, multiline)| (field.setting.id, multiline)))
 }
 
 fn palette_index(id: &str) -> Option<&str> {

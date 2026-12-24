@@ -187,9 +187,6 @@ impl SettingsView {
             Ok(chord) if id == super::terminal_lists::BINDING_CHORD => {
                 self.record_terminal_chord(chord);
             }
-            Ok(chord) if id == super::commands::SHORTCUT => {
-                self.set_command_shortcut(Some(chord), cx);
-            }
             Ok(chord) => cx.emit(SettingsEvent::Change(Change::Binding(id, Some(chord)))),
             Err(error) => {
                 self.errors.insert(id, format!("{error}"));
@@ -199,7 +196,7 @@ impl SettingsView {
     }
 }
 
-fn recorded_chord(
+pub(crate) fn recorded_chord(
     keystroke: &Keystroke,
 ) -> muxy_app_core::settings::Result<muxy_app_core::settings::KeyChord> {
     let modifiers = keystroke.modifiers;

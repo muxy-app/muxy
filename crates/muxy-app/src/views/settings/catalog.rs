@@ -13,8 +13,6 @@ pub(super) fn control_label(id: &str) -> Option<&'static str> {
     setting(id).map(|setting| setting.label).or(match id {
         "file-pattern" => Some(tr_key!("File pattern")),
         "file-opener" => Some(tr_key!("Open with")),
-        "command-name" => Some(tr_key!("Name")),
-        "command-text" => Some(tr_key!("Command")),
         "quick-width" => Some(tr_key!("Width")),
         "quick-height" => Some(tr_key!("Height")),
         "browser-profile-name" => Some(tr_key!("Profile name")),

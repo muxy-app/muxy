@@ -383,3 +383,50 @@ fn a_state_file_without_proxy_choices_loads_and_none_are_written() -> Result {
     assert_eq!(store::load(&path)?.starting_proxy(pane), None);
     Ok(())
 }
+
+#[test]
+fn panel_sizes_survive_a_restart_and_leave_with_their_worktree_or_project() -> Result {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("state.json");
+    let mut state = AppState::bootstrap()?;
+    let root = state.add_project(ServerId::local(), directory.path().into())?;
+    let other = state.add_project(ServerId::local(), directory.path().into())?;
+    acknowledge(&mut state)?;
+    store::save(&path, &state)?;
+    assert!(!fs::read_to_string(&path)?.contains("panel_sizes"));
+
+    let size = |width| muxy_app_core::PanelSize {
+        right: Some(width),
+        bottom: None,
+        detached: Some([width, 444.0]),
+    };
+    let without_worktree = snapshot(&state);
+    let mut page = without_worktree.clone();
+    let mut worktree = page.projects[0].clone();
+    worktree.id = ProjectId::new();
+    worktree.parent_id = Some(root);
+    worktree.kind = Some(muxy_app_core::ProjectKind::Worktree);
+    let worktree_id = worktree.id;
+    page.projects.push(worktree);
+    state.apply_catalog(ServerId::local(), &page)?;
+    for (project, width) in [(root, 111.0), (worktree_id, 222.0), (other, 333.0)] {
+        let sizes = state.panel_sizes_mut(project).ok_or("project")?;
+        sizes.set("notes", "note", size(width));
+        sizes.set("notes", "note", size(f32::NAN));
+    }
+    store::save(&path, &state)?;
+    let mut state = store::load(&path)?;
+    state.apply_catalog(ServerId::local(), &page)?;
+    for (project, width) in [(root, 111.0), (worktree_id, 222.0), (other, 333.0)] {
+        let sizes = &state.project(project).ok_or("project")?.panel_sizes;
+        assert_eq!(sizes.get("notes", "note"), size(width));
+    }
+
+    state.apply_catalog(ServerId::local(), &without_worktree)?;
+    state.remove_project(other)?;
+    store::save(&path, &state)?;
+    let saved = fs::read_to_string(&path)?;
+    assert!(saved.contains("111.0"));
+    assert!(!saved.contains("222.0") && !saved.contains("333.0"));
+    Ok(())
+}

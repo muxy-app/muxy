@@ -14,6 +14,7 @@ pub mod localization;
 pub mod modal;
 pub mod opener;
 mod pane;
+mod panel_sizes;
 mod panes;
 mod project;
 pub mod project_layouts;
@@ -39,6 +40,7 @@ pub use groups::{TabGroup, TabGroups};
 pub use ids::{GroupId, PaneId, ProjectId, ServerId, TabId, TabWindowId, WorkspaceId};
 pub use layout::{Axis, Branch, Direction, Layout};
 pub use pane::{Pane, PaneContent};
+pub use panel_sizes::{PanelSize, PanelSizes};
 pub use panes::PlacedPane;
 pub use project::{
     Color, PROJECT_COLORS, Project, ProjectKind, ProjectStatus, RemovedProject, initial,

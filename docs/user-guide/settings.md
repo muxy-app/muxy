@@ -64,8 +64,9 @@ also opens any of these files in your system editor.
 
 ## Custom commands
 
-**Settings → Commands** saves commands that you run from the command palette or
-with a shortcut. Each one has:
+Custom commands run from the command palette or with a shortcut. To add one,
+choose **Create Custom Command…** in the command palette, or **Add Command** in
+**Settings → Commands**, where you can also edit and delete them. Each one has:
 
 - **Name** and **Command**, a single line.
 - **Shortcut** (optional). It takes effect when you save the command and works

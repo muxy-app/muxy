@@ -69,7 +69,7 @@ pub(crate) struct Webviews {
     pub panels: std::collections::BTreeMap<muxy_ui::panel::PanelId, panels::Panel>,
     registered_panels: HashMap<(String, String), panels::Definition>,
     pub(in crate::model) panel_sessions: panel_sessions::PanelSessions,
-    pub panel_size: panels::PanelSize,
+    projectless_panel_sizes: muxy_app_core::PanelSizes,
     pub area: runtime::Size<f32>,
     pub popover: Option<popover::Popover>,
     pub sidebar: Option<sidebar::SidebarSurface>,
