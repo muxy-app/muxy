@@ -1347,7 +1347,7 @@ impl Measure {
         Self::during_layout(style, move |bounds, _, cx| {
             if (width.get() - bounds.size.width).abs() > tolerance {
                 width.set(bounds.size.width);
-                cx.notify(owner);
+                cx.defer(move |cx| cx.notify(owner));
             }
         })
     }
