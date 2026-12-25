@@ -109,6 +109,8 @@ flowchart LR
   Worktrees appear under their parent.
 - It lists projects, or the open tabs of all projects grouped by project. See
   [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
+- Hold the pointer over a name that is cut off, such as a tab, project,
+  worktree or pane title, to read all of it.
 - One project order applies under every filter.
 - Picking a project shows its tabs.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a

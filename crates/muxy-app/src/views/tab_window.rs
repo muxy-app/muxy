@@ -293,13 +293,21 @@ pub(crate) fn title(
         .tab_project(tab.id)
         .map_or_default(|project| project.name.clone());
     let title = SharedString::from(model.webview_title(tab, cx).to_owned());
+    let id = format!("window-title-{}", tab.id);
+    let truncation = model.truncations.of(id.clone());
+    let tooltip =
+        (!model.hides_name_tooltips(cx)).then(|| truncation.tooltip(title.clone(), &model.style()));
     Stack::new(&model.style())
         .align(Align::Center)
         .gap(Space::S3)
         .min_width(Length::ZERO)
         .children(super::tab_strip::tint(tab).map(|color| tabs::title_mark(&model.style(), color)))
         .child(
-            tabs::title(&model.style(), title)
+            tabs::title(&model.style(), title.clone())
+                .id(SharedString::from(id))
+                .relative()
+                .child(truncation.watch(&model.style(), title))
+                .when_some(tooltip, Stack::tooltip_view)
                 .test_selector(|| "tab-window-title".into())
                 .when(muted, |title| title.text_paint(Paint::FgMuted)),
         )
