@@ -6,7 +6,6 @@ use muxy_ui::{
     Align, BorderWidth, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
 };
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
 use std::rc::Rc;
 
 use muxy_app_core::{Axis, Branch, GroupId, Layout, PaneContent, ProjectId, Tab, TabGroup, TabId};
@@ -101,16 +100,16 @@ pub(crate) fn render(
     let project = model.state.current_project()?;
     let content = match project.groups() {
         Some(groups) => {
-            let width = f32::from(super::titlebar::content_size(window).width)
-                - model.sidebar_width()
-                - super::rail::width(model);
-            let widths: HashMap<_, _> = groups
-                .layout()
-                .rects()
-                .into_iter()
-                .map(|(group, rect)| (group, width * rect[2]))
-                .collect();
-            group_node(groups.layout(), Vec::new(), project.id, &widths, model, cx)
+            let width = model.main_content.get().map_or_else(
+                || {
+                    f32::from(super::titlebar::content_size(window).width)
+                        - model.sidebar_width()
+                        - super::rail::width(model)
+                },
+                |bounds| f32::from(bounds.size.width),
+            );
+            let space = (width, window.scale_factor());
+            group_node(groups.layout(), Vec::new(), project.id, space, model, cx)
         }
         None => tab_content(tab, model, cx),
     };
@@ -206,7 +205,7 @@ fn group_node(
     layout: &Layout<GroupId>,
     path: Vec<Branch>,
     project: ProjectId,
-    widths: &HashMap<GroupId, f32>,
+    (width, scale): (f32, f32),
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -216,10 +215,7 @@ fn group_node(
             .current_project()
             .and_then(|project| project.groups())
             .and_then(|groups| groups.group(*id))
-            .and_then(|group| {
-                let width = widths.get(id).copied().unwrap_or_default();
-                group_element(group, width, model, cx)
-            })
+            .and_then(|group| group_element(group, width, model, cx))
             .unwrap_or_else(|| Stack::block(&model.style()).fill().into_any_element()),
         Layout::Split {
             axis,
@@ -231,8 +227,11 @@ fn group_node(
             first_path.push(Branch::First);
             let mut second_path = path.clone();
             second_path.push(Branch::Second);
-            let first = group_node(first, first_path, project, widths, model, cx);
-            let second = group_node(second, second_path, project, widths, model, cx);
+            let area = Bounds::new(Point::default(), Size::new(px(width), px(width)));
+            let [a, _, b] = SplitPane::bounds(area, split_axis(*axis), *ratio, scale);
+            let [a, b] = [a, b].map(|child| (f32::from(child.size.width), scale));
+            let first = group_node(first, first_path, project, a, model, cx);
+            let second = group_node(second, second_path, project, b, model, cx);
             split(
                 SplitOwner::Groups(project),
                 path,

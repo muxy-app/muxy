@@ -150,14 +150,10 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn open_project_apps_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn project_app_items(&self) -> Vec<crate::views::menu::Item> {
         use crate::views::menu::{Command, Item, MenuIcon};
-        use crate::views::overlays::Overlay;
-        let (Some(_), Some(listed)) = (
-            self.project_apps_directory(),
-            self.project_apps.listed.as_ref(),
-        ) else {
-            return;
+        let Some(listed) = self.project_apps.listed.as_ref() else {
+            return Vec::new();
         };
         let item = |index: usize, listed: &Listed| {
             Item::action(listed.app.name.clone(), Command::OpenProjectIn(index)).icon(
@@ -192,6 +188,18 @@ impl AppModel {
                     .into_iter()
                     .map(|(index, listed)| item(index, listed)),
             );
+        }
+        items
+    }
+
+    pub(crate) fn open_project_apps_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::views::overlays::Overlay;
+        if self.project_apps_directory().is_none() {
+            return;
+        }
+        let items = self.project_app_items();
+        if items.is_empty() {
+            return;
         }
         let anchor = self.project_apps.anchor.get();
         let position = anchor.map_or_else(

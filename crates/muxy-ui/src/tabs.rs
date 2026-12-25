@@ -6,13 +6,13 @@ use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Identified, Image, Justify, Length, Paint, Radius, Sides, Space,
-    Stack, Style, TextStyle,
+    Align, BorderWidth, Cursor, Drawing, Gradient, Identified, Image, Justify, Length, Paint,
+    Radius, ScrollState, Sides, Space, Stack, Style, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
     FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Role,
-    SharedString, StatefulInteractiveElement, Styled,
+    SharedString, StatefulInteractiveElement, Styled, point, px,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -283,6 +283,48 @@ pub fn close_button(
         .cursor(Cursor::PointingHand)
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(tile)
+}
+
+#[must_use]
+pub fn scroll_fade_width(style: &Style) -> Pixels {
+    style.metrics.scaled(24.0)
+}
+
+pub fn scroll_fades(style: &Style, state: &ScrollState) -> Stack {
+    let state = state.clone();
+    let shade = style.theme.bg;
+    let clear = shade.opacity(0.0);
+    let width = scroll_fade_width(style);
+    Drawing::new(style, move |bounds, drawing| {
+        let offset = state.offset().x;
+        let hidden_after = state.max_offset().x + offset;
+        let mut fade = |left: Pixels, from: Hsla, to: Hsla| {
+            drawing.gradient_polygon(
+                &[
+                    point(left, bounds.top()),
+                    point(left + width, bounds.top()),
+                    point(left + width, bounds.bottom()),
+                    point(left, bounds.bottom()),
+                ],
+                Gradient {
+                    angle: 90.0,
+                    from: Paint::Color(from),
+                    to: Paint::Color(to),
+                    opacity: 1.0,
+                },
+            );
+        };
+        if offset < px(-0.5) {
+            fade(bounds.left(), shade, clear);
+        }
+        if hidden_after > px(0.5) {
+            fade(bounds.right() - width, clear, shade);
+        }
+    })
+    .fill()
+    .into_element()
+    .absolute()
+    .inset(Sides::ALL, Length::ZERO)
 }
 
 pub fn drag_preview(

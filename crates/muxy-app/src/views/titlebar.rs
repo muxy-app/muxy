@@ -57,22 +57,36 @@ pub(super) fn actions(
     model: &AppModel,
     window: &Window,
     cx: &mut Context<AppModel>,
+    room: Option<f32>,
 ) -> (Stack, f32) {
     #[cfg(target_os = "macos")]
     let _ = window;
-    let entries = model.top_bar_entries();
-    let mut width = f32::from(u16::try_from(entries.len()).unwrap_or(u16::MAX))
-        * f32::from(model.metrics.control_medium() + model.metrics.spacing2());
-    let project_apps = super::project_apps::control(model, cx).map(|(control, used)| {
-        width += used;
-        control
-    });
+    let mut entries = model.top_bar_entries();
+    let unit = f32::from(model.metrics.control_medium() + model.metrics.spacing2());
+    let mut width = f32::from(u16::try_from(entries.len()).unwrap_or(u16::MAX)) * unit
+        + super::project_apps::width_shown(model);
+    #[cfg(target_os = "linux")]
+    let controls_width = linux::controls_width(window, model.metrics);
+    #[cfg(windows)]
+    let controls_width = windows::controls_width();
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let controls_width = 0.0;
+    let compact = room.is_some_and(|room| width > unit && width + controls_width > room);
+    model.top_bar_compact.set(compact);
+    let (project_apps, more) = if compact {
+        entries.clear();
+        width = unit;
+        (None, Some(super::top_bar_menu::button(model, cx)))
+    } else {
+        (super::project_apps::control(model, cx), None)
+    };
     let bar = Stack::new(&model.style())
         .align(Align::Center)
         .test_selector(|| "titlebar-actions".into())
         .fixed()
         .when(!cfg!(target_os = "macos"), |row| row.height(Length::FULL))
         .children(project_apps)
+        .children(more)
         .children(
             entries
                 .into_iter()
