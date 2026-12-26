@@ -28,12 +28,11 @@ impl Candidate {
         resolve: impl Fn(&str) -> Option<Target>,
         confirmed: impl Fn(&Target) -> bool,
     ) -> Option<(Target, Vec<Span>)> {
-        resolve(&self.text)
-            .map(|target| (target, vec![(self.row, self.columns.clone())]))
+        self.around
+            .iter()
+            .find_map(|(spans, text)| Some((resolve(text).filter(&confirmed)?, spans.clone())))
             .or_else(|| {
-                self.around.iter().find_map(|(spans, text)| {
-                    Some((resolve(text).filter(&confirmed)?, spans.clone()))
-                })
+                resolve(&self.text).map(|target| (target, vec![(self.row, self.columns.clone())]))
             })
             .or_else(|| {
                 self.wider
@@ -393,12 +392,17 @@ fn ends_word(rest: &str) -> bool {
 fn trim(text: &str) -> Range<usize> {
     let mut body = text.trim_start_matches(['(', '[', '<', '"', '\'', '`']);
     let start = text.len() - body.len();
+    let punctuation = ['.', ',', ';', '!', '"', '\'', '>', '`'];
+    body = body.trim_end_matches(punctuation);
+    if !body.ends_with([')', ']', '}']) {
+        return start..start + body.len();
+    }
     let mut unopened = [('(', ')'), ('[', ']'), ('{', '}')].map(|(open, close)| {
         let closers = body.matches(close).count();
         (close, closers.saturating_sub(body.matches(open).count()))
     });
     loop {
-        body = body.trim_end_matches(['.', ',', ';', '!', '"', '\'', '>', '`']);
+        body = body.trim_end_matches(punctuation);
         let Some((_, count)) = unopened
             .iter_mut()
             .find(|(close, count)| *count > 0 && body.ends_with(*close))
@@ -606,19 +610,20 @@ mod tests {
 
     #[test]
     fn a_path_wins_over_the_bracketed_part_of_it_that_is_also_a_file() {
-        let path = "/tmp/report(draft copy)";
-        let text = "see /tmp/report(draft copy) now";
-        for column in [4, 14, 16, 20, 22, 25] {
-            assert_eq!(
-                opened(
-                    &[text],
-                    80,
-                    Point { row: 0, column },
-                    &[path, "/draft copy"]
-                ),
-                Some((path.into(), 0, vec![(0, 4..27)])),
-                "column {column}"
-            );
+        for (path, columns) in [
+            ("/tmp/report(draft copy)", &[4, 14, 16, 20, 22, 25][..]),
+            ("/tmp/report (draft)", &[4, 14, 17, 21]),
+        ] {
+            let text = format!("see {path} now");
+            let end = 4 + u16::try_from(path.len()).unwrap();
+            let files = [path, "/draft copy", "/copy", "/draft"];
+            for &column in columns {
+                assert_eq!(
+                    opened(&[&text], 80, Point { row: 0, column }, &files),
+                    Some((path.into(), 0, vec![(0, 4..end)])),
+                    "{text} column {column}"
+                );
+            }
         }
     }
 
