@@ -12,9 +12,9 @@ use crate::model::AppModel;
 use crate::views::sidebar::DraggedProject;
 use crate::views::tab_strip::drag::{crossed, move_pointer};
 
-const EDGE: f32 = 28.0;
-const FASTEST: f32 = 12.0;
-const STEP: Duration = Duration::from_millis(16);
+pub(crate) const EDGE: f32 = 28.0;
+pub(crate) const FASTEST: f32 = 12.0;
+pub(crate) const STEP: Duration = Duration::from_millis(16);
 
 type GroupBounds = Rc<RefCell<Vec<(ProjectId, Bounds<Pixels>)>>>;
 
