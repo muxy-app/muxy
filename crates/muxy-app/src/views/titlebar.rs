@@ -78,7 +78,8 @@ pub(super) fn actions(
     let (project_apps, more) = if compact {
         entries.clear();
         width = unit;
-        (None, Some(super::top_bar_menu::button(model, cx)))
+        let more = super::top_bar_menu::button(model, cx).margin(Sides::RIGHT, Space::S2);
+        (None, Some(more))
     } else {
         (super::project_apps::control(model, cx), None)
     };

@@ -9,8 +9,8 @@ use std::rc::Rc;
 
 use muxy_app_core::{AppState, GroupId, Tab, TabGroup, TabId, TabSide};
 use muxy_ui::runtime::{
-    AccessibleAction, AnyElement, Color, Context, FluentBuilder, IntoElement, MouseButton, Role,
-    SharedString, Window,
+    AccessibleAction, AnyElement, Bounds, Color, Context, FluentBuilder, IntoElement, MouseButton,
+    Pixels, Role, SharedString, Window,
 };
 use muxy_ui::{
     Align, Identified, Justify, Length, Paint, PressInfo, ScrollState, Sides, Space, Stack, Style,
@@ -29,7 +29,13 @@ use muxy_ui::{Measure, Scroll, ScrollAxis};
 const ROOM_FOR_TABS: u16 = 3;
 
 type Revealed = (TabId, usize, u32, u32);
-type Reveal = (TabId, f32);
+type CellBounds = Rc<Cell<Option<Bounds<Pixels>>>>;
+
+struct Reveal {
+    tab: TabId,
+    margin: Option<f32>,
+    bounds: CellBounds,
+}
 
 #[derive(Default)]
 pub(crate) struct TabStrips(RefCell<HashMap<Option<GroupId>, StripState>>);
@@ -37,7 +43,8 @@ pub(crate) struct TabStrips(RefCell<HashMap<Option<GroupId>, StripState>>);
 #[derive(Clone, Default)]
 struct StripState {
     scroll: ScrollState,
-    revealed: Rc<Cell<Option<Revealed>>>,
+    revealed: Rc<Cell<Option<(Revealed, u32)>>>,
+    current: CellBounds,
 }
 
 impl TabStrips {
@@ -72,21 +79,40 @@ impl StripState {
         tabs: &[&Tab],
         current: Option<TabId>,
         width: f32,
+        space: f32,
         viewport: f32,
         model: &AppModel,
     ) -> Option<Reveal> {
-        if model.tab_drag.pending() {
-            return None;
-        }
         let Some(current) = current else {
             self.revealed.set(None);
             return None;
         };
         let index = tabs.iter().position(|tab| tab.id == current)?;
-        let shown = Some((current, index, width.to_bits(), viewport.to_bits()));
+        let reveal = |margin| Reveal {
+            tab: current,
+            margin,
+            bounds: self.current.clone(),
+        };
+        if model.tab_drag.pending() {
+            return Some(reveal(None));
+        }
+        let shown = (current, index, width.to_bits(), space.to_bits());
+        let span = viewport.to_bits();
+        let previous = self.revealed.replace(Some((shown, span)));
+        let moved = previous.is_none_or(|(last, last_span)| {
+            last != shown || (last_span != span && self.current_in_view())
+        });
         let fade = f32::from(tabs::scroll_fade_width(&model.style()));
         let margin = fade.min((viewport - width) / 2.0).max(0.0);
-        (self.revealed.replace(shown) != shown).then_some((current, margin))
+        Some(reveal(moved.then_some(margin)))
+    }
+
+    fn current_in_view(&self) -> bool {
+        let view = self.scroll.bounds();
+        let slack = muxy_ui::runtime::px(0.5);
+        self.current.get().is_some_and(|tab| {
+            tab.left() >= view.left() - slack && tab.right() <= view.right() + slack
+        })
     }
 }
 
@@ -157,19 +183,15 @@ pub(crate) fn tab_strip(
     };
     let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
     let new_button = new_tab_button(None, model, cx);
-    let available = (f32::from(titlebar::content_size(window).width)
-        - sidebar_width
-        - leading
-        - actions_width
-        - new_tab_width(model))
-    .max(0.0);
+    let space = f32::from(titlebar::content_size(window).width) - sidebar_width - leading;
+    let available = (space - actions_width - new_tab_width(model)).max(0.0);
     let count = u16::try_from(project.listed_tabs().count()).unwrap_or(u16::MAX);
     let ideal_width = available / f32::from(count.max(1));
     let width = tab_width(model, ideal_width, available);
     let tabs: Vec<_> = project.listed_tabs().collect();
     let state = model.tab_strips.strip(None);
-    let reveal = state.reveal(&tabs, model.active_tab(), width, available, model);
-    let mut cells = tab_cells(project.id, &tabs, width, true, reveal, model, cx);
+    let reveal = state.reveal(&tabs, model.active_tab(), width, space, available, model);
+    let mut cells = tab_cells(project.id, &tabs, width, true, reveal.as_ref(), model, cx);
     let pinned_button = if ideal_width < min_tab_width(model) {
         Some(new_button)
     } else {
@@ -240,8 +262,16 @@ pub(crate) fn group_strip(
     let cell_width = tab_width(model, ideal_width, room);
     let shown = group.selected();
     let state = model.tab_strips.strip(Some(group.id()));
-    let reveal = state.reveal(&tabs, Some(shown), cell_width, room, model);
-    let mut cells = tab_cells(project.id, &tabs, cell_width, focused, reveal, model, cx);
+    let reveal = state.reveal(&tabs, Some(shown), cell_width, room, room, model);
+    let mut cells = tab_cells(
+        project.id,
+        &tabs,
+        cell_width,
+        focused,
+        reveal.as_ref(),
+        model,
+        cx,
+    );
     let new_button = new_tab_button(group.tabs().last().copied(), model, cx);
     let pinned_button = if ideal_width < min_tab_width(model) {
         Some(new_button)
@@ -290,7 +320,7 @@ fn tab_cells(
     tabs: &[&Tab],
     width: f32,
     shortcuts: bool,
-    reveal: Option<Reveal>,
+    reveal: Option<&Reveal>,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Stack {
@@ -312,12 +342,18 @@ fn tab_cells(
                         .child(tab_cell(tab, index, width, shortcuts, model, cx)),
                 )
                 .when_some(
-                    reveal.filter(|(current, _)| *current == tab.id),
-                    |cell, (_, margin)| {
-                        cell.child(Measure::autoscroll(
-                            &model.style(),
-                            muxy_ui::runtime::px(margin),
-                        ))
+                    reveal.filter(|reveal| reveal.tab == tab.id),
+                    |cell, reveal| {
+                        let bounds = reveal.bounds.clone();
+                        cell.child(Measure::new(&model.style(), move |measured| {
+                            bounds.set(Some(measured));
+                        }))
+                        .when_some(reveal.margin, |cell, margin| {
+                            cell.child(Measure::autoscroll(
+                                &model.style(),
+                                muxy_ui::runtime::px(margin),
+                            ))
+                        })
                     },
                 )
                 .child(move_drag::zone(

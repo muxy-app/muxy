@@ -16,6 +16,17 @@ fn many_tabs(count: usize) -> (AppState, ProjectId, Vec<TabId>) {
     (state, home, tabs)
 }
 
+fn zed() -> Listed {
+    Listed {
+        app: ProjectApp {
+            id: "dev.zed.Zed".into(),
+            name: "Zed".into(),
+            path: PathBuf::from("/Applications/Zed.app"),
+        },
+        icon: None,
+    }
+}
+
 fn bounds(cx: &mut VisualTestContext, selector: &str) -> runtime::Bounds<runtime::Pixels> {
     cx.debug_bounds(selector.to_owned().leak())
         .unwrap_or_else(|| panic!("{selector}"))
@@ -155,6 +166,50 @@ fn a_narrow_group_keeps_new_tab_and_its_current_tab_in_view(cx: &mut TestAppCont
 }
 
 #[muxy_ui::test]
+fn a_new_title_bar_button_keeps_the_current_tab_in_view_only_if_it_was(cx: &mut TestAppContext) {
+    let (mut state, home, tabs) = many_tabs(40);
+    state.select_tab(home, tabs[39]).expect("select");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(900.0), px(600.0)));
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        cx.notify();
+    });
+    redraw(cx);
+    redraw(cx);
+    assert_inside(cx, "tab-cell-39", "tabs-scroll");
+    let show_button = |model: &mut AppModel, cx: &mut Context<AppModel>| {
+        model.project_apps.listed = Some(vec![zed()]);
+        cx.notify();
+    };
+    view.update(cx, show_button);
+    redraw(cx);
+    redraw(cx);
+    assert!(cx.debug_bounds("open-in-ide").is_some());
+    assert_inside(cx, "tab-cell-39", "tabs-scroll");
+    view.update(cx, |model, cx| {
+        model.project_apps.listed = None;
+        cx.notify();
+    });
+    redraw(cx);
+    view.read_with(cx, |model, _| {
+        let (_, scroll) = model.tab_strips.scrolls().remove(0);
+        scroll.set_offset(point(px(0.0), px(0.0)));
+    });
+    redraw(cx);
+    view.update(cx, show_button);
+    redraw(cx);
+    redraw(cx);
+    assert!(cx.debug_bounds("open-in-ide").is_some());
+    view.read_with(cx, |model, _| {
+        let (_, scroll) = model.tab_strips.scrolls().remove(0);
+        assert_eq!(scroll.offset().x, px(0.0));
+    });
+}
+
+#[muxy_ui::test]
 fn a_small_window_folds_the_title_bar_buttons_to_leave_room_for_tabs(cx: &mut TestAppContext) {
     let (state, _, _) = many_tabs(12);
     let (mut boot, _requests) = stub_boot(state);
@@ -167,14 +222,7 @@ fn a_small_window_folds_the_title_bar_buttons_to_leave_room_for_tabs(cx: &mut Te
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         acknowledge_catalog(model, cx);
-        model.project_apps.listed = Some(vec![Listed {
-            app: ProjectApp {
-                id: "dev.zed.Zed".into(),
-                name: "Zed".into(),
-                path: PathBuf::from("/Applications/Zed.app"),
-            },
-            icon: None,
-        }]);
+        model.project_apps.listed = Some(vec![zed()]);
         cx.notify();
     });
     redraw(cx);
