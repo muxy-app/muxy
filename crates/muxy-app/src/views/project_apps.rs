@@ -8,6 +8,7 @@ use muxy_ui::{Identified, Sides, Space, Stack};
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::project_apps::Listed;
+use crate::views::menu::Item;
 use crate::views::overlays::Overlay;
 
 fn shown(model: &AppModel) -> Option<&Listed> {
@@ -25,9 +26,20 @@ fn width(model: &AppModel) -> f32 {
     )
 }
 
-pub(super) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<(AnyElement, f32)> {
-    let shown = shown(model)?;
-    Some((render(shown, model, cx), width(model)))
+pub(super) fn width_shown(model: &AppModel) -> f32 {
+    shown(model).map_or(0.0, |_| width(model))
+}
+
+pub(super) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
+    Some(render(shown(model)?, model, cx))
+}
+
+pub(super) fn chooser(model: &AppModel) -> Option<Item> {
+    shown(model)?;
+    Some(Item::submenu(
+        tr!("Choose App to Open Project"),
+        model.project_app_items(),
+    ))
 }
 
 fn render(shown: &Listed, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {

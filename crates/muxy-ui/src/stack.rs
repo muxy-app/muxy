@@ -1352,6 +1352,13 @@ impl Measure {
         })
     }
 
+    #[track_caller]
+    pub fn autoscroll(style: &Style, margin: Pixels) -> Self {
+        Self::during_layout(style, move |bounds, window, _| {
+            window.request_autoscroll(bounds.dilate(margin));
+        })
+    }
+
     pub fn bounds_changes(
         style: &Style,
         known: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
@@ -1359,7 +1366,7 @@ impl Measure {
     ) -> Self {
         Self::during_layout(style, move |bounds, _, cx| {
             if known.replace(Some(bounds)) != Some(bounds) {
-                cx.notify(owner);
+                cx.defer(move |cx| cx.notify(owner));
             }
         })
     }

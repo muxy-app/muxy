@@ -10,6 +10,8 @@ use muxy_ui::runtime::{Bounds, Context, Pixels, Point, Window, point, px, size};
 
 use crate::model::AppModel;
 use crate::views::move_drag::Moving;
+use crate::views::tab_sidebar::drag::{EDGE, FASTEST, STEP};
+use muxy_ui::ScrollState;
 
 #[derive(Default)]
 pub(crate) struct TabDragState {
@@ -19,6 +21,7 @@ pub(crate) struct TabDragState {
     pub(crate) slides: Slides,
     pub(crate) rows: TabBounds,
     pub(crate) row_slides: Slides,
+    scrolling: Option<muxy_ui::runtime::Task<()>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,6 +161,7 @@ impl TabDragState {
     }
 
     pub(crate) fn end(&mut self) -> bool {
+        self.scrolling = None;
         self.slides.clear();
         self.row_slides.clear();
         self.gesture.take().is_some_and(|drag| drag.active)
@@ -277,6 +281,7 @@ impl AppModel {
             Pointer::Moved(at) => {
                 move_pointer(self, at, window, cx);
                 self.scroll_list_near(at, window, cx);
+                self.scroll_strip_near(at, window, cx);
                 return self.tab_drag.is_active();
             }
             Pointer::Lost => {
@@ -304,6 +309,70 @@ impl AppModel {
         }
         cx.notify();
         active
+    }
+
+    fn strip_scroll_step(&self, position: Point<Pixels>) -> Option<(ScrollState, Point<Pixels>)> {
+        let project = self.state.current_project()?;
+        let (_, scroll) = self
+            .tab_strips
+            .scrolls()
+            .into_iter()
+            .filter(|(group, _)| match group {
+                None => self.tabs_in_top_row(),
+                Some(group) => project
+                    .groups()
+                    .is_some_and(|groups| groups.group(*group).is_some()),
+            })
+            .find(|(_, scroll)| scroll.bounds().contains(&position))?;
+        let bounds = scroll.bounds();
+        let edge = self.metrics.scaled(EDGE);
+        let speed = |distance: Pixels| {
+            px(FASTEST) * (1.0 - f32::from(distance) / f32::from(edge)).clamp(0.0, 1.0)
+        };
+        let by = speed(position.x - bounds.left()) - speed(bounds.right() - position.x);
+        let from = scroll.offset();
+        let to = (from.x + by).clamp(-scroll.max_offset().x, px(0.0));
+        (to != from.x).then(|| (scroll, point(to, from.y)))
+    }
+
+    fn scroll_strip_near(
+        &mut self,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.tab_drag.scrolling.is_some()
+            || !self.tab_drag.is_active()
+            || self.strip_scroll_step(position).is_none()
+        {
+            return;
+        }
+        self.tab_drag.scrolling = Some(cx.spawn_in(window, async move |model, cx| {
+            loop {
+                cx.background_executor().timer(STEP).await;
+                let scrolled = model.update_in(cx, Self::scroll_strip_step);
+                if !scrolled.unwrap_or(false) {
+                    return;
+                }
+            }
+        }));
+    }
+
+    fn scroll_strip_step(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let position = window.mouse_position();
+        if self.tab_drag.is_active() {
+            move_pointer(self, position, window, cx);
+        }
+        let step = self
+            .strip_scroll_step(position)
+            .filter(|_| self.tab_drag.is_active());
+        let Some((scroll, offset)) = step else {
+            self.tab_drag.scrolling = None;
+            return false;
+        };
+        scroll.set_offset(offset);
+        cx.notify();
+        true
     }
 
     fn tab_drop_at(

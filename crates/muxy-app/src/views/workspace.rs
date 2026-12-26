@@ -501,7 +501,11 @@ impl AppModel {
         self.sync_window_accessibility(window, cx);
         let floats = super::floating_tab::cards(self, window, cx);
         self.sync_float_focus(window, cx);
-        let actions = (!self.main_top_bar_hidden()).then(|| titlebar::actions(self, window, cx));
+        self.top_bar_compact.set(false);
+        let actions = (!self.main_top_bar_hidden()).then(|| {
+            let room = tab_strip::actions_room(self, self.sidebar_width(), window);
+            titlebar::actions(self, window, cx, room)
+        });
         #[cfg(not(target_os = "macos"))]
         if let Some((_, width)) = &actions {
             self.fit_sidebar_to_window(window, *width, cx);

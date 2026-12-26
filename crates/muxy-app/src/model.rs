@@ -174,6 +174,8 @@ pub(crate) struct AppModel {
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
+    pub(crate) top_bar_compact: std::cell::Cell<bool>,
+    pub(crate) tab_strips: crate::views::tab_strip::TabStrips,
     pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
@@ -797,6 +799,8 @@ impl AppModel {
             host_filter_anchor: Rc::default(),
             new_tab_anchor: Rc::default(),
             top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
+            top_bar_compact: std::cell::Cell::new(false),
+            tab_strips: crate::views::tab_strip::TabStrips::default(),
             sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
@@ -2284,6 +2288,7 @@ impl AppModel {
             self.hide_quick_terminal(true, cx);
         }
         self.settle_selection(cx);
+        self.tab_strips.retain(&self.state);
         if self.appearance.sidebar_focus
             && self
                 .state
@@ -3767,6 +3772,7 @@ pub(crate) mod tests {
     mod tab_list_drag;
     mod tab_menu;
     mod tab_sidebar;
+    mod tab_strip;
     mod tab_windows;
     mod tips;
     #[cfg(target_os = "macos")]

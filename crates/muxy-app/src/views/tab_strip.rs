@@ -3,13 +3,18 @@ pub(super) mod drag;
 
 pub(crate) use drag::{TabDragState, TabDrop};
 
-use muxy_app_core::{Tab, TabGroup, TabId, TabSide};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use muxy_app_core::{AppState, GroupId, Tab, TabGroup, TabId, TabSide};
 use muxy_ui::runtime::{
     AccessibleAction, AnyElement, Color, Context, FluentBuilder, IntoElement, MouseButton, Role,
     SharedString, Window,
 };
 use muxy_ui::{
-    Align, Identified, Justify, Length, Paint, PressInfo, Sides, Space, Stack, Style, color,
+    Align, Identified, Justify, Length, Paint, PressInfo, ScrollState, Sides, Space, Stack, Style,
+    color,
 };
 
 use super::titlebar;
@@ -20,6 +25,110 @@ use muxy_ui::controls::IconButton;
 use muxy_ui::icon::Icon;
 use muxy_ui::tabs::{self, TabDrag, TabState};
 use muxy_ui::{Measure, Scroll, ScrollAxis};
+
+const ROOM_FOR_TABS: u16 = 3;
+
+type Revealed = (TabId, usize, u32, u32);
+type Reveal = (TabId, f32);
+
+#[derive(Default)]
+pub(crate) struct TabStrips(RefCell<HashMap<Option<GroupId>, StripState>>);
+
+#[derive(Clone, Default)]
+struct StripState {
+    scroll: ScrollState,
+    revealed: Rc<Cell<Option<Revealed>>>,
+}
+
+impl TabStrips {
+    fn strip(&self, group: Option<GroupId>) -> StripState {
+        self.0.borrow_mut().entry(group).or_default().clone()
+    }
+
+    pub(crate) fn retain(&self, state: &AppState) {
+        self.0.borrow_mut().retain(|group, _| {
+            group.is_none_or(|group| {
+                state.projects().iter().any(|project| {
+                    project
+                        .groups()
+                        .is_some_and(|groups| groups.group(group).is_some())
+                })
+            })
+        });
+    }
+
+    pub(crate) fn scrolls(&self) -> Vec<(Option<GroupId>, ScrollState)> {
+        self.0
+            .borrow()
+            .iter()
+            .map(|(group, strip)| (*group, strip.scroll.clone()))
+            .collect()
+    }
+}
+
+impl StripState {
+    fn reveal(
+        &self,
+        tabs: &[&Tab],
+        current: Option<TabId>,
+        width: f32,
+        viewport: f32,
+        model: &AppModel,
+    ) -> Option<Reveal> {
+        if model.tab_drag.pending() {
+            return None;
+        }
+        let Some(current) = current else {
+            self.revealed.set(None);
+            return None;
+        };
+        let index = tabs.iter().position(|tab| tab.id == current)?;
+        let shown = Some((current, index, width.to_bits(), viewport.to_bits()));
+        let fade = f32::from(tabs::scroll_fade_width(&model.style()));
+        let margin = fade.min((viewport - width) / 2.0).max(0.0);
+        (self.revealed.replace(shown) != shown).then_some((current, margin))
+    }
+}
+
+pub(crate) fn actions_room(model: &AppModel, sidebar_width: f32, window: &Window) -> Option<f32> {
+    let project = model
+        .state
+        .current_project()
+        .filter(|project| project.status() != muxy_app_core::ProjectStatus::Missing)?;
+    let count = u16::try_from(project.listed_tabs().count()).unwrap_or(u16::MAX);
+    if !model.tabs_in_top_row() || count == 0 {
+        return None;
+    }
+    let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
+    let tabs = min_tab_width(model) * f32::from(count.min(ROOM_FOR_TABS));
+    Some(
+        f32::from(titlebar::content_size(window).width)
+            - sidebar_width
+            - leading
+            - new_tab_width(model)
+            - tabs,
+    )
+}
+
+fn new_tab_width(model: &AppModel) -> f32 {
+    f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0)
+}
+
+fn scrolling(scroll: Scroll, state: &ScrollState, model: &AppModel) -> Stack {
+    let style = model.style();
+    Stack::new(&style)
+        .relative()
+        .flexible()
+        .min_width(Length::ZERO)
+        .height(Length::FULL)
+        .child(
+            scroll
+                .flexible()
+                .min_width(Length::ZERO)
+                .height(Length::FULL),
+        )
+        .child(tabs::scroll_fades(&style, state))
+}
 
 pub(crate) fn tab_strip(
     model: &AppModel,
@@ -46,18 +155,19 @@ pub(crate) fn tab_strip(
     };
     let leading = (titlebar::navigation_width(model) - sidebar_width).max(0.0);
     let new_button = new_tab_button(None, model, cx);
-    let new_tab_width = f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0);
     let available = (f32::from(titlebar::content_size(window).width)
         - sidebar_width
         - leading
         - actions_width
-        - new_tab_width)
-        .max(0.0);
+        - new_tab_width(model))
+    .max(0.0);
     let count = u16::try_from(project.listed_tabs().count()).unwrap_or(u16::MAX);
     let ideal_width = available / f32::from(count.max(1));
-    let width = ideal_width.clamp(min_tab_width(model), max_tab_width(model));
+    let width = tab_width(model, ideal_width, available);
     let tabs: Vec<_> = project.listed_tabs().collect();
-    let mut cells = tab_cells(project.id, &tabs, width, true, model, cx);
+    let state = model.tab_strips.strip(None);
+    let reveal = state.reveal(&tabs, model.active_tab(), width, available, model);
+    let mut cells = tab_cells(project.id, &tabs, width, true, reveal, model, cx);
     let pinned_button = if ideal_width < min_tab_width(model) {
         Some(new_button)
     } else {
@@ -66,17 +176,14 @@ pub(crate) fn tab_strip(
     };
     strip
         .padding_on(Sides::LEFT, Space::px(leading))
-        .child(
-            Scroll::new(&model.style(), "tabs-scroll")
+        .child(scrolling(
+            Scroll::with_state(&model.style(), "tabs-scroll", &state.scroll)
                 .axis(ScrollAxis::Horizontal)
                 .role(Role::TabList)
                 .accessibility_id("tabs-scroll")
                 .label(tr!("Tabs"))
                 .test_selector(|| "tabs-scroll".into())
                 .relative()
-                .flexible()
-                .min_width(Length::ZERO)
-                .height(Length::FULL)
                 .child(cells)
                 .child(move_drag::zone(
                     &model.style(),
@@ -84,7 +191,9 @@ pub(crate) fn tab_strip(
                     move_drag::Owner::Strip,
                     move_drag::ZoneKind::Strip(project.id),
                 )),
-        )
+            &state.scroll,
+            model,
+        ))
         .children(pinned_button)
         .child(actions)
         .into_any_element()
@@ -96,6 +205,13 @@ fn min_tab_width(model: &AppModel) -> f32 {
 
 fn max_tab_width(model: &AppModel) -> f32 {
     f32::from(model.metrics.scaled(200.0))
+}
+
+fn tab_width(model: &AppModel, ideal: f32, viewport: f32) -> f32 {
+    let smallest = f32::from(model.metrics.scaled(28.0));
+    ideal
+        .clamp(min_tab_width(model), max_tab_width(model))
+        .min(viewport.max(smallest))
 }
 
 pub(crate) fn group_strip(
@@ -116,15 +232,20 @@ pub(crate) fn group_strip(
         .active_tab()
         .is_some_and(|tab| group.tabs().contains(&tab));
     let count = u16::try_from(tabs.len()).unwrap_or(u16::MAX).max(1);
-    let control_width = f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0);
-    let cell_width = ((width - control_width) / f32::from(count))
-        .clamp(min_tab_width(model), max_tab_width(model));
-    let cells = tab_cells(project.id, &tabs, cell_width, focused, model, cx).child(new_tab_button(
-        group.tabs().last().copied(),
-        model,
-        cx,
-    ));
+    let room = (width - new_tab_width(model)).max(0.0);
+    let ideal_width = room / f32::from(count);
+    let cell_width = tab_width(model, ideal_width, room);
     let shown = group.selected();
+    let state = model.tab_strips.strip(Some(group.id()));
+    let reveal = state.reveal(&tabs, Some(shown), cell_width, room, model);
+    let mut cells = tab_cells(project.id, &tabs, cell_width, focused, reveal, model, cx);
+    let new_button = new_tab_button(group.tabs().last().copied(), model, cx);
+    let pinned_button = if ideal_width < min_tab_width(model) {
+        Some(new_button)
+    } else {
+        cells = cells.child(new_button);
+        None
+    };
     let strips = model.tab_drag.strips.clone();
     Stack::new(&model.style())
         .align(Align::Center)
@@ -132,20 +253,22 @@ pub(crate) fn group_strip(
         .relative()
         .height(Length::scaled(32.0))
         .fixed()
+        .clip(true)
         .background(Paint::Bg)
-        .child(
-            Scroll::new(
+        .child(scrolling(
+            Scroll::with_state(
                 &model.style(),
                 SharedString::from(format!("group-tabs-{}", group.id())),
+                &state.scroll,
             )
             .axis(ScrollAxis::Horizontal)
             .role(Role::TabList)
             .label(tr!("Tabs"))
-            .flexible()
-            .min_width(Length::ZERO)
-            .height(Length::FULL)
             .child(cells),
-        )
+            &state.scroll,
+            model,
+        ))
+        .children(pinned_button)
         .child(move_drag::zone(
             &model.style(),
             &model.move_drag.zones,
@@ -163,6 +286,7 @@ fn tab_cells(
     tabs: &[&Tab],
     width: f32,
     shortcuts: bool,
+    reveal: Option<Reveal>,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Stack {
@@ -182,6 +306,15 @@ fn tab_cells(
                         .left(model.tab_drag.slides.offset(tab.id))
                         .height(Length::FULL)
                         .child(tab_cell(tab, index, width, shortcuts, model, cx)),
+                )
+                .when_some(
+                    reveal.filter(|(current, _)| *current == tab.id),
+                    |cell, (_, margin)| {
+                        cell.child(Measure::autoscroll(
+                            &model.style(),
+                            muxy_ui::runtime::px(margin),
+                        ))
+                    },
                 )
                 .child(move_drag::zone(
                     &model.style(),
