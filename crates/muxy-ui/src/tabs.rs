@@ -197,13 +197,7 @@ pub fn pane_stack(style: &Style, front: impl IntoElement, behind: Behind) -> Sta
     )
 }
 
-pub fn tab_label(
-    style: &Style,
-    tab: impl Into<SharedString>,
-    glyph: impl IntoElement,
-    title: Option<SharedString>,
-    closes: bool,
-) -> Stack {
+pub fn tab_label(style: &Style, glyph: impl IntoElement, title: Option<SharedString>) -> Stack {
     let titled = title.is_some();
     Stack::new(style)
         .align(Align::Center)
@@ -220,14 +214,7 @@ pub fn tab_label(
                 label.justify(Justify::Center)
             }
         })
-        .child(
-            Stack::new(style)
-                .fixed()
-                .when(!titled && closes, |icon| {
-                    icon.group_hover(tab, |icon| icon.opacity(0.0))
-                })
-                .child(glyph),
-        )
+        .child(Stack::new(style).fixed().child(glyph))
         .children(title.map(|title| {
             Stack::block(style)
                 .flexible()
@@ -241,7 +228,6 @@ pub fn close_button(
     style: &Style,
     id: impl Into<SharedString>,
     tab: impl Into<SharedString>,
-    titled: bool,
     shown: bool,
 ) -> Stack<Identified> {
     let Style { theme, metrics } = style;
@@ -268,16 +254,8 @@ pub fn close_button(
         .align(Align::Center)
         .justify(Justify::Center)
         .height(Length::FULL)
-        .map(|close| {
-            if titled {
-                close.width(size.height()).right(Space::scaled(7.0))
-            } else {
-                close
-                    .width(Length::scaled(14.0))
-                    .left(Length::relative(0.5))
-                    .margin(Sides::LEFT, -Space::scaled(7.0))
-            }
-        })
+        .width(size.height())
+        .right(Space::scaled(7.0))
         .opacity(if shown { 1.0 } else { 0.0 })
         .group_hover(tab, |close| close.opacity(1.0))
         .cursor(Cursor::PointingHand)
