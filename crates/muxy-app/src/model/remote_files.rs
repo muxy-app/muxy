@@ -509,9 +509,12 @@ impl AppModel {
         };
         let mut wanted = candidate.clone();
         wanted.wider.truncate(REMOTE_LINK_TRIES);
-        let resolved = cx
-            .background_executor()
-            .spawn(async move { wanted.resolve(|text| files.resolve(text, &context.directory)) });
+        let resolved = cx.background_executor().spawn(async move {
+            wanted.resolve(
+                |text| files.resolve(text, &context.directory),
+                |target| matches!(target, Target::File(file) if files.reaches(&file.path)),
+            )
+        });
         cx.spawn(async move |_, cx| {
             let found = resolved.await;
             let () = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
