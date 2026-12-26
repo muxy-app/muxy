@@ -100,15 +100,11 @@ impl OverlayView for ProxyForm {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        if model.appearance.status_bar_visible {
-            Placement::Above(model.proxy.anchor.clone())
-        } else {
-            Placement::Modal
-        }
+        Placement::StatusBar(model.proxy.anchor.clone())
     }
 
-    fn marks_bounds(&self, model: &AppModel) -> bool {
-        model.appearance.status_bar_visible
+    fn marks_bounds(&self, _: &AppModel) -> bool {
+        true
     }
 
     fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {

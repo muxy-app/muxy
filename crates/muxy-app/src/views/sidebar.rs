@@ -328,7 +328,8 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                     footer
                         .height(model.metrics.status_bar_height())
                         .gap(Space::S1)
-                        .padding_on(Sides::HORIZONTAL, Space::S3)
+                        .padding_on(Sides::LEFT, Space::S3)
+                        .padding_on(Sides::RIGHT, Space::S4)
                 })
                 .when(!wide, |footer| {
                     footer.direction(Direction::Column).gap(Space::S3)
@@ -961,9 +962,17 @@ pub(super) fn server_heading(
         .group(group.clone())
         .fixed()
         .height(m.control_small())
-        .padding_on(Sides::LEFT, Space::S2)
-        .gap(Space::S2)
-        .child(IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted))
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .gap(Space::S3)
+        .child(
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .fixed()
+                .width(tile_size(model))
+                .test_selector(move || format!("sidebar-server-icon-{server}"))
+                .child(IconGlyph::new(Icon::Servers, m.icon_md(), theme.fg_muted)),
+        )
         .on_press(
             runtime::MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
@@ -979,6 +988,7 @@ pub(super) fn server_heading(
                 .truncate()
                 .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
                 .text_paint(Paint::FgMuted)
+                .test_selector(move || format!("sidebar-server-name-{server}"))
                 .child(name.clone()),
         )
         .child(server_menu_button(server, &name, group, model, cx))
@@ -1026,26 +1036,20 @@ fn server_divider(
         model.open_sidebar_server_menu(server, event.position, window, cx);
         model.mark_menu_source(&source);
     }))
-    .child(navigation::tile_glyph(
-        style,
-        id,
-        Icon::Servers,
-        Length::ICON_SM,
-        state,
-    ))
-    .children(offline.then(|| {
-        let failed = model.server_error(server).is_some();
+    .child(
         Stack::block(style)
-            .test_selector(move || format!("sidebar-server-state-{server}"))
-            .absolute()
-            .top(Length::ZERO)
-            .right(Length::ZERO)
-            .child(muxy_ui::activity::lamp(
+            .fixed()
+            .relative()
+            .test_selector(move || format!("sidebar-server-icon-{server}"))
+            .child(navigation::tile_glyph(
                 style,
-                muxy_ui::activity::LampSize::Small,
-                super::remote_servers::status_tone(model.status_of(server), failed, model),
+                id,
+                Icon::Servers,
+                Length::ICON_MD,
+                state,
             ))
-    }));
+            .children(offline.then(|| offline_dot(server, model))),
+    );
     Stack::new(style)
         .direction(Direction::Column)
         .align(Align::Center)
@@ -1064,6 +1068,31 @@ fn server_divider(
         .children(reconnect_button(server, &name, model, cx))
         .into_any_element()
 }
+
+fn offline_dot(server: ServerId, model: &AppModel) -> Stack {
+    let style = &model.style();
+    let failed = model.server_error(server).is_some();
+    muxy_ui::activity::corner_badge(
+        style,
+        px(0.0),
+        model.metrics.scaled(OFFLINE_BADGE),
+        sidebar_surface(model),
+    )
+    .flex_layout(Direction::Row)
+    .align(Align::Center)
+    .justify(Justify::Center)
+    .test_selector(move || format!("sidebar-server-state-{server}"))
+    .child(
+        muxy_ui::activity::lamp(
+            style,
+            muxy_ui::activity::LampSize::Small,
+            super::remote_servers::status_tone(model.status_of(server), failed, model),
+        )
+        .test_selector(move || format!("sidebar-server-lamp-{server}")),
+    )
+}
+
+const OFFLINE_BADGE: f32 = 11.0;
 
 fn reconnect_button(
     server: ServerId,

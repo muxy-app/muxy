@@ -587,7 +587,11 @@ impl AppModel {
                     )
                     .when(self.appearance.status_bar_visible, |column| {
                         column.child(status_bar::status_bar(self, cx))
-                    }),
+                    })
+                    .when(
+                        !self.appearance.status_bar_visible && self.status_popover_open(),
+                        |column| column.child(muxy_ui::unseen(status_bar::status_bar(self, cx))),
+                    ),
             )
             .child(sidebar_divider(self, sidebar_width))
             .child(titlebar::navigation(self, sidebar_width, window, cx))

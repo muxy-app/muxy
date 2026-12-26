@@ -571,6 +571,7 @@ fn surface(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> Scr
         .max_height(height.max(px(0.0)))
         .role(Role::Group)
         .accessibility_id("pull-request-popover")
+        .test_selector(|| "pull-request-popover".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
         .contain_focus(&model.overlay_focus)
         .on_action(

@@ -296,6 +296,14 @@ impl AppModel {
 
 pub(crate) use muxy_ui::popover::clamp_to_viewport as clamp;
 
+impl AppModel {
+    pub(crate) fn status_popover_open(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|overlay| {
+            matches!(overlay.view().placement(self), Placement::StatusBar(_))
+        })
+    }
+}
+
 pub(crate) fn place(
     placement: Placement,
     content: AnyElement,
@@ -303,8 +311,6 @@ pub(crate) fn place(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let centered =
-        matches!(placement, Placement::StatusBar(_)) && !model.appearance.status_bar_visible;
     let (anchor, above) = match placement {
         Placement::Above(anchor) | Placement::StatusBar(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
@@ -327,9 +333,7 @@ pub(crate) fn place(
     let dismiss = move |_: &mut Window, cx: &mut App| {
         let _ = owner.update(cx, AppModel::dismiss_overlay);
     };
-    if centered {
-        muxy_ui::popover::centered_popover(content)
-    } else if above {
+    if above {
         muxy_ui::popover::anchored_popover_above(anchor, content, dismiss)
     } else {
         muxy_ui::popover::anchored_popover(anchor, content, dismiss)

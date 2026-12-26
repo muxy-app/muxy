@@ -125,6 +125,47 @@ fn a_narrow_status_bar_never_hides_or_covers_its_actions(cx: &mut TestAppContext
 }
 
 #[muxy_ui::test]
+fn status_popovers_keep_their_place_while_the_bar_is_hidden(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1400.0), px(900.0)));
+    view.update(cx, |model, cx| open_repository(model, project, cx));
+    redraw(cx);
+    for (id, selector) in [
+        ("switch_branch", "git-picker"),
+        ("git_changes", "git-picker"),
+        ("show_pull_request", "pull-request-popover"),
+        ("proxy_settings", "proxy-popover"),
+        ("server_status", "server-popover"),
+    ] {
+        let mut places = Vec::new();
+        for _ in 0..2 {
+            run(&view, cx, id);
+            redraw(cx);
+            places.push((
+                cx.debug_bounds(selector).unwrap_or_else(|| panic!("{id}")),
+                cx.debug_bounds("project-status-bar").is_some(),
+            ));
+            view.update(cx, |model, cx| {
+                model.dismiss_overlay(cx);
+                model.toggle_status_bar(cx);
+            });
+            redraw(cx);
+        }
+        let [(shown, bar_shown), (hidden, bar_drawn)] = places[..] else {
+            panic!("{id}");
+        };
+        assert!(bar_shown && !bar_drawn, "{id}: the hidden bar is drawn");
+        assert_eq!(hidden.left(), shown.left(), "{id} moved sideways");
+        assert!(
+            hidden.bottom() > px(880.0),
+            "{id} is not at the bottom edge: {hidden:?}"
+        );
+    }
+}
+
+#[muxy_ui::test]
 fn a_missing_project_can_be_opened_and_removed_from_its_page(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("folder");
     let gone = folder.path().join("gone");
@@ -315,6 +356,118 @@ mod remote_server {
                 .filter(|work| matches!(work, Work::Connect))
                 .count()
         })
+    }
+
+    fn centre_x(cx: &mut VisualTestContext, selector: &str) -> runtime::Pixels {
+        cx.debug_bounds(selector.to_string().leak())
+            .unwrap_or_else(|| panic!("{selector}"))
+            .center()
+            .x
+    }
+
+    fn near(left: runtime::Pixels, right: runtime::Pixels) -> bool {
+        (f32::from(left) - f32::from(right)).abs() <= 0.5
+    }
+
+    fn offline_beside_worktrees(
+        cx: &mut TestAppContext,
+    ) -> (
+        Entity<AppModel>,
+        &mut VisualTestContext,
+        ServerId,
+        ProjectId,
+        tempfile::TempDir,
+    ) {
+        let (state, root, _, directory) = pruning_fixture();
+        let remote = ServerId::new();
+        let (boot, _, _remotes) = remote_boot(state, vec![entry(remote, "box")]);
+        let (view, cx) = launch(boot, cx);
+        cx.simulate_resize(size(px(1400.0), px(900.0)));
+        view.update(cx, |model, cx| {
+            connect_local(model, cx);
+            connect_remote(model, remote, vec![], &[], cx);
+            model.set_host_filter(muxy_app_core::settings::HostFilter::All, cx);
+            model.appearance.sidebar_expanded = true;
+            model.appearance.agents_panel_visible = true;
+            let generation = model.generation(remote);
+            model.receive(
+                (remote, generation, Update::Event(ClientEvent::Disconnected)),
+                cx,
+            );
+        });
+        redraw(cx);
+        (view, cx, remote, root, directory)
+    }
+
+    #[muxy_ui::test]
+    fn the_sidebar_controls_on_the_right_share_one_line(cx: &mut TestAppContext) {
+        let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
+        for scale in [1.0, 1.4] {
+            view.update(cx, |model, cx| {
+                model.metrics = Metrics::new(scale);
+                cx.notify();
+            });
+            redraw(cx);
+            let line = centre_x(cx, &format!("project-worktrees-toggle-{root}"));
+            for selector in [
+                format!("sidebar-server-reconnect-{remote}"),
+                "settings-button".into(),
+                "agents-panel-hide".into(),
+            ] {
+                let x = centre_x(cx, &selector);
+                assert!(
+                    near(x, line),
+                    "{selector} at {scale}: {x:?} beside {line:?}"
+                );
+            }
+        }
+    }
+
+    #[muxy_ui::test]
+    fn a_server_row_keeps_the_project_columns(cx: &mut TestAppContext) {
+        let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
+        for scale in [1.0, 1.4] {
+            view.update(cx, |model, cx| {
+                model.metrics = Metrics::new(scale);
+                cx.notify();
+            });
+            redraw(cx);
+            let tile = cx
+                .debug_bounds(format!("project-tile-{root}").leak())
+                .expect("tile");
+            let icon = cx
+                .debug_bounds(format!("sidebar-server-icon-{remote}").leak())
+                .expect("server icon");
+            let name = cx
+                .debug_bounds(format!("sidebar-server-name-{remote}").leak())
+                .expect("server name");
+            let gap = view.read_with(cx, |model, _| model.metrics.spacing3());
+            assert!(near(icon.center().x, tile.center().x), "icon at {scale}");
+            assert!(near(name.left(), tile.right() + gap), "name at {scale}");
+        }
+    }
+
+    #[muxy_ui::test]
+    fn the_offline_dot_sits_on_the_corner_of_the_server_icon(cx: &mut TestAppContext) {
+        let (view, cx, remote, _root, _directory) = offline_beside_worktrees(cx);
+        view.update_in(cx, AppModel::toggle_sidebar);
+        for scale in [1.0, 1.4] {
+            view.update(cx, |model, cx| {
+                model.metrics = Metrics::new(scale);
+                cx.notify();
+            });
+            redraw(cx);
+            let icon = cx
+                .debug_bounds(format!("sidebar-server-icon-{remote}").leak())
+                .expect("server icon");
+            let dot = cx
+                .debug_bounds(format!("sidebar-server-lamp-{remote}").leak())
+                .expect("dot");
+            assert!(
+                near(dot.center().x, icon.right()) && near(dot.center().y, icon.top()),
+                "at {scale}: dot {dot:?} beside icon {icon:?}"
+            );
+        }
     }
 
     #[muxy_ui::test]
