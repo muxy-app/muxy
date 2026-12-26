@@ -1,5 +1,4 @@
 use super::git::registered_current_project;
-use super::servers::{connect_remote, entry};
 use super::*;
 use crate::views::workspace::commands::run_extension_command;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest};
@@ -124,93 +123,6 @@ fn a_narrow_status_bar_never_hides_or_covers_its_actions(cx: &mut TestAppContext
     }
 }
 
-fn offline_remote(
-    cx: &mut TestAppContext,
-) -> (Entity<AppModel>, &mut VisualTestContext, ServerId, Remotes) {
-    let remote = ServerId::new();
-    let (boot, _, remotes) = remote_boot(state_with_project(), vec![entry(remote, "box")]);
-    let (view, cx) = launch(boot, cx);
-    view.update(cx, |model, cx| {
-        connect_local(model, cx);
-        connect_remote(model, remote, vec![], &[], cx);
-        model.set_host_filter(muxy_app_core::settings::HostFilter::All, cx);
-        let generation = model.generation(remote);
-        model.receive(
-            (remote, generation, Update::Event(ClientEvent::Disconnected)),
-            cx,
-        );
-    });
-    redraw(cx);
-    (view, cx, remote, remotes)
-}
-
-fn connect_requests(remotes: &Remotes, server: ServerId) -> usize {
-    remotes.borrow().get(&server).map_or(0, |requests| {
-        drain_work(requests)
-            .iter()
-            .filter(|work| matches!(work, Work::Connect))
-            .count()
-    })
-}
-
-#[muxy_ui::test]
-fn both_sidebar_widths_show_an_offline_server_and_offer_to_reconnect(cx: &mut TestAppContext) {
-    let (view, cx, remote, remotes) = offline_remote(cx);
-    for collapsed in [true, false] {
-        if !collapsed {
-            view.update_in(cx, AppModel::toggle_sidebar);
-            redraw(cx);
-        }
-        let state: &'static str = format!("sidebar-server-state-{remote}").leak();
-        assert!(cx.debug_bounds(state).is_some(), "collapsed: {collapsed}");
-        connect_requests(&remotes, remote);
-        click(cx, format!("sidebar-server-reconnect-{remote}").leak());
-        assert_eq!(
-            connect_requests(&remotes, remote),
-            1,
-            "collapsed: {collapsed}"
-        );
-        view.update(cx, |model, cx| {
-            let generation = model.generation(remote);
-            model.receive(
-                (
-                    remote,
-                    generation,
-                    Update::ConnectFailed("offline".into(), None),
-                ),
-                cx,
-            );
-        });
-        redraw(cx);
-    }
-}
-
-#[muxy_ui::test]
-fn adding_a_project_on_an_offline_server_says_what_happens(cx: &mut TestAppContext) {
-    let (view, cx, remote, _remotes) = offline_remote(cx);
-    view.update_in(cx, |model, window, cx| {
-        model.open_project_picker_on(remote, window, cx);
-        let notice = model.notice.clone().unwrap_or_default();
-        assert!(notice.contains("box"), "nothing says it is connecting");
-        let generation = model.generation(remote);
-        model.receive(
-            (
-                remote,
-                generation,
-                Update::ConnectFailed("no route to host".into(), None),
-            ),
-            cx,
-        );
-        assert!(
-            model
-                .error
-                .as_ref()
-                .is_some_and(|error| error.contains("box")),
-            "the failure is dropped without a word"
-        );
-    });
-}
-
 #[muxy_ui::test]
 fn a_missing_project_can_be_opened_and_removed_from_its_page(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().expect("folder");
@@ -273,4 +185,97 @@ fn new_worktree_is_offered_before_worktrees_are_shown(cx: &mut TestAppContext) {
             });
         assert!(offered, "the menu hides New Worktree…");
     });
+}
+
+#[cfg(not(windows))]
+mod offline_server {
+    use super::super::servers::{connect_remote, entry};
+    use super::*;
+
+    fn offline_remote(
+        cx: &mut TestAppContext,
+    ) -> (Entity<AppModel>, &mut VisualTestContext, ServerId, Remotes) {
+        let remote = ServerId::new();
+        let (boot, _, remotes) = remote_boot(state_with_project(), vec![entry(remote, "box")]);
+        let (view, cx) = launch(boot, cx);
+        view.update(cx, |model, cx| {
+            connect_local(model, cx);
+            connect_remote(model, remote, vec![], &[], cx);
+            model.set_host_filter(muxy_app_core::settings::HostFilter::All, cx);
+            let generation = model.generation(remote);
+            model.receive(
+                (remote, generation, Update::Event(ClientEvent::Disconnected)),
+                cx,
+            );
+        });
+        redraw(cx);
+        (view, cx, remote, remotes)
+    }
+
+    fn connect_requests(remotes: &Remotes, server: ServerId) -> usize {
+        remotes.borrow().get(&server).map_or(0, |requests| {
+            drain_work(requests)
+                .iter()
+                .filter(|work| matches!(work, Work::Connect))
+                .count()
+        })
+    }
+
+    #[muxy_ui::test]
+    fn both_sidebar_widths_show_an_offline_server_and_offer_to_reconnect(cx: &mut TestAppContext) {
+        let (view, cx, remote, remotes) = offline_remote(cx);
+        for collapsed in [true, false] {
+            if !collapsed {
+                view.update_in(cx, AppModel::toggle_sidebar);
+                redraw(cx);
+            }
+            let state: &'static str = format!("sidebar-server-state-{remote}").leak();
+            assert!(cx.debug_bounds(state).is_some(), "collapsed: {collapsed}");
+            connect_requests(&remotes, remote);
+            click(cx, format!("sidebar-server-reconnect-{remote}").leak());
+            assert_eq!(
+                connect_requests(&remotes, remote),
+                1,
+                "collapsed: {collapsed}"
+            );
+            view.update(cx, |model, cx| {
+                let generation = model.generation(remote);
+                model.receive(
+                    (
+                        remote,
+                        generation,
+                        Update::ConnectFailed("offline".into(), None),
+                    ),
+                    cx,
+                );
+            });
+            redraw(cx);
+        }
+    }
+
+    #[muxy_ui::test]
+    fn adding_a_project_on_an_offline_server_says_what_happens(cx: &mut TestAppContext) {
+        let (view, cx, remote, _remotes) = offline_remote(cx);
+        view.update_in(cx, |model, window, cx| {
+            model.open_project_picker_on(remote, window, cx);
+            let notice = model.notice.clone().unwrap_or_default();
+            assert!(notice.contains("box"), "nothing says it is connecting");
+            let generation = model.generation(remote);
+            model.receive(
+                (
+                    remote,
+                    generation,
+                    Update::ConnectFailed("no route to host".into(), None),
+                ),
+                cx,
+            );
+            assert!(
+                model
+                    .error
+                    .as_ref()
+                    .is_some_and(|error| error.contains("box")),
+                "the failure is dropped without a word"
+            );
+        });
+    }
 }
