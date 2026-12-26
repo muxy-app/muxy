@@ -113,6 +113,7 @@ Most 1.x extensions work unchanged. The differences:
 - **Lowercase names.** Pages only load for names made of `a-z`, `0-9`, `.`,
   and `-`.
 - **Background scripts run in-process,** in JavaScriptCore on their own thread.
+  On Windows, each runs in a hidden Edge WebView2 page of its own.
 - **Not supported yet:** remote methods for the phone app, home views, and the
   `worktree.offline` event.
 - **Bar items** go where the extension declares them: `topbarItems`,

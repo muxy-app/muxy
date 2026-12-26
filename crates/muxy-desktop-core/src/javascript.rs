@@ -12,15 +12,18 @@ pub enum Event {
     Error(String),
 }
 
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(not(windows))]
 #[cfg_attr(target_os = "macos", path = "javascript/macos.rs")]
 #[cfg_attr(target_os = "linux", path = "javascript/linux.rs")]
 mod api;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(not(windows))]
 mod jsc;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-mod unsupported;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
+#[cfg(windows)]
+mod webview2;
+#[cfg(not(windows))]
 pub use jsc::{CAPABILITY, Script, is_async_function_body, probe};
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-pub use unsupported::{CAPABILITY, Script, is_async_function_body, probe};
+#[cfg(windows)]
+pub use webview2::{CAPABILITY, Script, is_async_function_body, probe, set_data_directory};
+
+#[cfg(not(windows))]
+pub fn set_data_directory(_directory: &std::path::Path) {}

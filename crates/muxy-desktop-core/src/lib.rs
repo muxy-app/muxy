@@ -11,10 +11,7 @@ pub mod extensions;
 pub mod favicon;
 #[cfg(any(target_os = "linux", windows, test))]
 pub mod instance;
-#[allow(
-    unsafe_code,
-    reason = "JavaScriptCore contexts confined to script threads"
-)]
+#[allow(unsafe_code, reason = "JavaScript engines confined to script threads")]
 pub mod javascript;
 pub mod logo;
 pub mod opener;

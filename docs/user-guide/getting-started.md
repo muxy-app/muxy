@@ -164,9 +164,14 @@ Visual C++ v14 Redistributable for your PC and open Muxy again.
 [Microsoft’s runtime downloads](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
 
 Terminals run PowerShell 7 when it's installed, and Windows PowerShell
-otherwise. Not available on Windows yet: browser panes, the Quick Terminal,
-remote servers over SSH, extensions that run scripts or show pages, and
-automatic updates. Settings says why for each one.
+otherwise. Extension scripts run on the Microsoft Edge WebView2 Runtime, which
+comes with Windows 11. If Settings says it's missing,
+[install it](https://developer.microsoft.com/microsoft-edge/webview2/) and
+reopen Muxy.
+
+Not available on Windows yet: browser panes, the Quick Terminal, remote servers
+over SSH, extension pages such as tabs, panels and popovers, and automatic
+updates. Settings says why for each one.
 
 **Update manually.** Finish your terminal sessions and quit Muxy. In a separate
 PowerShell window, run `.\muxy.exe server stop` from the old install folder.
