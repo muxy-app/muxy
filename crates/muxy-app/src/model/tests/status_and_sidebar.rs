@@ -380,7 +380,7 @@ mod remote_server {
     ) {
         let (state, root, _, directory) = pruning_fixture();
         let remote = ServerId::new();
-        let (boot, _, _remotes) = remote_boot(state, vec![entry(remote, "box")]);
+        let (boot, _, _remotes) = remote_boot(state, vec![entry(remote, "Build server")]);
         let (view, cx) = launch(boot, cx);
         cx.simulate_resize(size(px(1400.0), px(900.0)));
         view.update(cx, |model, cx| {
@@ -444,6 +444,84 @@ mod remote_server {
             let gap = view.read_with(cx, |model, _| model.metrics.spacing3());
             assert!(near(icon.center().x, tile.center().x), "icon at {scale}");
             assert!(near(name.left(), tile.right() + gap), "name at {scale}");
+        }
+    }
+
+    #[muxy_ui::test]
+    fn a_server_row_keeps_its_name_by_dropping_the_state_word(cx: &mut TestAppContext) {
+        let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
+        let mut word_dropped = Vec::new();
+        for (scale, window, width) in [
+            (1.0, 1400.0, Some(320.0)),
+            (1.4, 720.0, None),
+            (1.0, 720.0, Some(200.0)),
+        ] {
+            cx.simulate_resize(size(px(window), px(520.0)));
+            let natural = cx.update(|window, cx| {
+                view.update(cx, |model, cx| {
+                    model.metrics = Metrics::new(scale);
+                    model.appearance.sidebar_expanded_width = width;
+                    cx.notify();
+                    muxy_ui::testing::text_width(
+                        window,
+                        "Build server",
+                        model.metrics.font_footnote(),
+                        ".SystemUIFont",
+                        runtime::FontWeight::SEMIBOLD,
+                    )
+                })
+            });
+            redraw(cx);
+            let name = cx
+                .debug_bounds(format!("sidebar-server-name-{remote}").leak())
+                .expect("server name");
+            let state = cx
+                .debug_bounds(format!("sidebar-server-state-{remote}").leak())
+                .expect("state");
+            assert!(
+                name.size.width >= natural,
+                "at {scale} in {window}: {name:?} needs {natural:?}"
+            );
+            word_dropped.push(state.size.width < px(30.0 * scale));
+        }
+        assert_eq!(word_dropped, [false, true, true]);
+        view.update(cx, |model, cx| model.reconnect_remote_server(remote, cx));
+        redraw(cx);
+        let dot = centre_x(cx, &format!("sidebar-server-state-{remote}"));
+        let line = centre_x(cx, &format!("project-worktrees-toggle-{root}"));
+        assert!(near(dot, line), "connecting: {dot:?} beside {line:?}");
+    }
+
+    #[muxy_ui::test]
+    fn the_sidebar_footer_starts_on_the_project_column(cx: &mut TestAppContext) {
+        let (view, cx, _remote, root, _directory) = offline_beside_worktrees(cx);
+        for scale in [1.0, 1.4] {
+            view.update(cx, |model, cx| {
+                model.metrics = Metrics::new(scale);
+                cx.notify();
+            });
+            redraw(cx);
+            let column = centre_x(cx, &format!("project-tile-{root}"));
+            let views = centre_x(cx, "sidebar-host-filter");
+            assert!(
+                near(views, column),
+                "at {scale}: {views:?} beside {column:?}"
+            );
+            let button = cx.debug_bounds("sidebar-filter").expect("filter button");
+            view.update_in(cx, AppModel::open_sidebar_filter);
+            cx.executor().advance_clock(Duration::from_millis(1));
+            redraw(cx);
+            let field = cx
+                .debug_bounds("sidebar-filter-field")
+                .expect("filter field");
+            assert!(
+                (field.left() - button.left()).abs() <= px(1.0)
+                    && (field.size.width - button.size.width).abs() <= px(2.0),
+                "at {scale}: field {field:?} grows from {button:?}"
+            );
+            view.update(cx, AppModel::close_sidebar_filter);
+            cx.executor().advance_clock(Duration::from_secs(1));
+            redraw(cx);
         }
     }
 

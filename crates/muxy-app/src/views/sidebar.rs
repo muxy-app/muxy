@@ -299,8 +299,9 @@ fn top_inset(model: &AppModel) -> Pixels {
     }
 }
 
-const FOOTER_INSET: f32 = 6.0;
-const FOOTER_STEP: f32 = 34.0;
+const FOOTER_INSET: f32 = 8.0;
+const FOOTER_STEP: f32 = 26.0;
+const FILTER_FIELD_INSET: f32 = 6.0;
 
 fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let wide = model.sidebar_wide();
@@ -328,8 +329,7 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                     footer
                         .height(model.metrics.status_bar_height())
                         .gap(Space::S1)
-                        .padding_on(Sides::LEFT, Space::S3)
-                        .padding_on(Sides::RIGHT, Space::S4)
+                        .padding_on(Sides::HORIZONTAL, Space::S4)
                 })
                 .when(!wide, |footer| {
                     footer.direction(Direction::Column).gap(Space::S3)
@@ -353,8 +353,8 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 })
                 .when(field, |footer| {
                     footer.child(filter::field(
-                        between(FOOTER_INSET + FOOTER_STEP, FOOTER_INSET),
-                        between(FOOTER_INSET + FOOTER_STEP * buttons, FOOTER_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP, FILTER_FIELD_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP * buttons, FILTER_FIELD_INSET),
                         model,
                         cx,
                     ))
@@ -981,6 +981,26 @@ pub(super) fn server_heading(
                 model.mark_menu_source(&source);
             }),
         )
+        .child(muxy_ui::fit([Some(status), None].map(|word| {
+            server_title(server, &name, &group, word, model, cx)
+        })))
+        .children(reconnect_button(server, &name, model, cx))
+        .into_any_element()
+}
+
+fn server_title(
+    server: ServerId,
+    name: &SharedString,
+    row: &SharedString,
+    word: Option<SharedString>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .width(Length::FULL)
+        .height(Length::FULL)
+        .gap(Space::S3)
         .child(
             Stack::block(&model.style())
                 .flexible()
@@ -991,9 +1011,8 @@ pub(super) fn server_heading(
                 .test_selector(move || format!("sidebar-server-name-{server}"))
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, &name, group, model, cx))
-        .children(server_state(server, status, model))
-        .children(reconnect_button(server, &name, model, cx))
+        .child(server_menu_button(server, name, row.clone(), model, cx))
+        .children(server_state(server, word, model))
         .into_any_element()
 }
 
@@ -1100,7 +1119,7 @@ fn reconnect_button(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
-    (!server.is_local() && model.status_of(server) == ServerStatus::Disconnected).then(|| {
+    offers_reconnect(server, model).then(|| {
         let style = &model.style();
         let id = SharedString::from(format!("sidebar-server-reconnect-{server}"));
         let label = tr!("Reconnect to %@", name.as_ref());
@@ -1126,6 +1145,10 @@ fn reconnect_button(
         ))
         .into_any_element()
     })
+}
+
+fn offers_reconnect(server: ServerId, model: &AppModel) -> bool {
+    !server.is_local() && model.status_of(server) == ServerStatus::Disconnected
 }
 
 fn server_menu_id(server: ServerId) -> SharedString {
@@ -1185,7 +1208,7 @@ pub(super) fn server_status_label(server: ServerId, model: &AppModel) -> SharedS
     translate(model.status_of(server).label())
 }
 
-fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Option<Stack> {
+fn server_state(server: ServerId, word: Option<SharedString>, model: &AppModel) -> Option<Stack> {
     let state = model.status_of(server);
     if state == ServerStatus::Connected {
         return None;
@@ -1201,8 +1224,14 @@ fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Opt
             .test_selector(move || format!("sidebar-server-state-{server}"))
             .align(Align::Center)
             .fixed()
+            .justify(Justify::Center)
             .gap(Space::S3)
-            .padding_on(Sides::RIGHT, Space::S4)
+            .when(word.is_some(), |shown| {
+                shown.padding_on(Sides::RIGHT, Space::S4)
+            })
+            .when(word.is_none() && !offers_reconnect(server, model), |dot| {
+                dot.width(model.metrics.control_small())
+            })
             .text_style(TextStyle::FOOTNOTE)
             .text_paint(Paint::FgMuted)
             .child(muxy_ui::activity::lamp(
@@ -1210,7 +1239,7 @@ fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Opt
                 muxy_ui::activity::LampSize::Small,
                 super::remote_servers::status_tone(state, failed, model),
             ))
-            .child(status),
+            .children(word),
     )
 }
 
