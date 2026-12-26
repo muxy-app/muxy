@@ -150,7 +150,8 @@ them:
 
 The active profile is saved, so it is still active after a restart. Custom
 commands and extension shortcuts belong to the profile that holds them: give
-them a shortcut again after switching.
+them a shortcut again after switching. Deleting a command removes its shortcut
+from every profile.
 
 Your profiles are stored in `settings.toml` under `[keymap_profiles]`, with the
 active one in `active`.

@@ -888,7 +888,8 @@ impl AppModel {
             Change::Command(command, chord) => {
                 command.validate()?;
                 let id = command.shortcut_id();
-                if settings.keymap.binding(&id) != chord.as_ref() {
+                let rebound = settings.keymap.binding(&id) != chord.as_ref();
+                if rebound {
                     if let Some(chord) = &chord {
                         self.validate_shortcut(&id, chord)?;
                     }
@@ -905,19 +906,12 @@ impl AppModel {
                 }
                 settings.validate_command_shortcuts(&self.terminal)?;
                 settings.save_commands(&path)?;
+                if rebound {
+                    settings.set_active_keymap(settings.keymap.clone(), &path)?;
+                }
             }
             Change::RemoveCommand(id) => {
-                settings.commands.retain(|command| command.id != id);
-                if settings.keymap.read_only() {
-                    settings.save_commands(&path)?;
-                } else {
-                    let keymap = settings
-                        .keymap
-                        .with_binding(&format!("command.{id}"), None)?;
-                    settings.keymap = keymap.clone();
-                    settings.save_commands(&path)?;
-                    settings.set_active_keymap(keymap, &path)?;
-                }
+                settings.remove_command(&id, &path)?;
             }
             Change::Binding(id, chord) => {
                 if let Some(chord) = &chord {

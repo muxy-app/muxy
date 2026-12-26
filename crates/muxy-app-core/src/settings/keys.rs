@@ -3,6 +3,8 @@ use std::path::PathBuf;
 use super::{Error, Result, Settings, TerminalSettings};
 
 pub const TERMINAL: &str = "terminal";
+const PROFILES: &str = "keymap_profiles";
+const PROFILE_DEPTH: usize = 3;
 const READ_ONLY: &[&str] = &["servers"];
 
 #[derive(Clone, Debug)]
@@ -33,7 +35,7 @@ impl Profile {
     pub fn effective(&self) -> Result<toml::Table> {
         let settings = Settings::load(&self.settings_path())?;
         let terminal = TerminalSettings::load_native(&self.terminal_path())?;
-        let mut table = to_table(&settings, "settings.toml")?;
+        let mut table = app_table(&settings)?;
         table.insert(
             TERMINAL.into(),
             toml::Value::Table(to_table(&terminal, "terminal.toml")?),
@@ -63,6 +65,7 @@ impl Profile {
         match scope(segments)? {
             Scope::App(segments) => {
                 let terminal = TerminalSettings::load_native(&self.terminal_path())?;
+                let segments = self.in_active_profile(key, segments)?;
                 self.edit_app(key, &segments, &terminal, |document| {
                     insert(document, &segments, value.clone()).map_err(|error| error.to_string())
                 })?;
@@ -84,8 +87,25 @@ impl Profile {
         match scope(segments)? {
             Scope::App(segments) => {
                 let terminal = TerminalSettings::load_native(&self.terminal_path())?;
-                self.edit_app(key, &segments, &terminal, |document| {
-                    if remove(document, &segments) || known {
+                let target = self.in_active_profile(key, segments.clone())?;
+                let redirected = target != segments;
+                self.edit_app(key, &target, &terminal, |document| {
+                    let removed = match target.split_at_checked(PROFILE_DEPTH) {
+                        Some((table, rest))
+                            if table[0] == PROFILES && (redirected || !rest.is_empty()) =>
+                        {
+                            lookup_table_mut(document, table).is_some_and(|table| {
+                                if rest.is_empty() {
+                                    table.clear();
+                                    true
+                                } else {
+                                    remove(table, rest)
+                                }
+                            })
+                        }
+                        _ => remove(document, &target),
+                    };
+                    if removed || known {
                         Ok(())
                     } else {
                         Err(UNKNOWN.to_owned())
@@ -105,6 +125,24 @@ impl Profile {
         }
     }
 
+    fn in_active_profile(&self, key: &str, mut segments: Vec<String>) -> Result<Vec<String>> {
+        if segments.first().map(String::as_str) != Some("keymap") {
+            return Ok(segments);
+        }
+        let settings = Settings::load(&self.settings_path())?;
+        if settings.keymap.read_only() {
+            return Err(Error::new(
+                key,
+                "can't be changed in a built-in profile; duplicate the profile first",
+            ));
+        }
+        let active = settings.active_profile();
+        if active != super::MUXY_PROFILE {
+            segments.splice(..1, [PROFILES, "profiles", active].map(str::to_owned));
+        }
+        Ok(segments)
+    }
+
     fn edit_app<T>(
         &self,
         key: &str,
@@ -117,10 +155,13 @@ impl Profile {
             let admitted = Settings::admit(document.clone())?;
             let settings = admitted.value;
             settings.validate_command_shortcuts(terminal)?;
+            if segments.first().map(String::as_str) == Some(PROFILES) {
+                check_profiles(segments, &settings, document)?;
+            }
             check_used(
                 segments,
                 &admitted.kept,
-                &to_table(&settings, "settings.toml")?,
+                &app_table(&settings)?,
                 document,
                 |path| rejects_text::<Settings>(&admitted.kept, path),
             )?;
@@ -256,6 +297,53 @@ fn to_table(value: &impl serde::Serialize, file: &str) -> Result<toml::Table> {
         toml::Value::Table(table) => Ok(table),
         _ => Err(Error::new(file, "is not a table")),
     }
+}
+
+fn app_table(settings: &Settings) -> Result<toml::Table> {
+    let mut table = to_table(settings, "settings.toml")?;
+    let profiles = table
+        .entry(PROFILES)
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if let Some(profiles) = profiles.as_table_mut() {
+        profiles.insert("active".into(), settings.active_profile().into());
+    }
+    Ok(table)
+}
+
+fn check_profiles(
+    segments: &[String],
+    settings: &Settings,
+    document: &toml::Table,
+) -> std::result::Result<(), Error> {
+    let edited = segments.get(PROFILE_DEPTH - 1).filter(|name| {
+        lookup_table(
+            document,
+            &[PROFILES.to_owned(), "profiles".to_owned(), (*name).clone()],
+        )
+        .is_some()
+    });
+    if let Some(name) = edited {
+        settings.profile_keymap(name)?;
+    }
+    let chosen = document
+        .get(PROFILES)
+        .and_then(|profiles| profiles.get("active"))
+        .and_then(toml::Value::as_str);
+    if let Some(chosen) = chosen
+        && chosen != settings.active_profile()
+    {
+        settings.profile_keymap(chosen)?;
+    }
+    Ok(())
+}
+
+fn lookup_table_mut<'a>(
+    table: &'a mut toml::Table,
+    segments: &[String],
+) -> Option<&'a mut toml::Table> {
+    segments.iter().try_fold(table, |table, segment| {
+        table.get_mut(segment)?.as_table_mut()
+    })
 }
 
 fn parse_value(raw: &str, current: Option<&toml::Value>) -> toml::Value {

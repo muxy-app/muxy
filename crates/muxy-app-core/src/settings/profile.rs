@@ -127,6 +127,12 @@ pub(super) fn save_profile(
     .map_err(error)
 }
 
+fn remove_binding(table: Option<&mut toml::Value>, id: &str) {
+    if let Some(table) = table.and_then(toml::Value::as_table_mut) {
+        table.remove(id);
+    }
+}
+
 fn save_state(path: &Path, profiles: &KeymapProfiles) -> Result<()> {
     let error = |error| Error::new("keymap_profiles", error);
     let value = toml::Value::try_from(profiles).map_err(|source| error(source.into()))?;
@@ -289,6 +295,40 @@ impl Settings {
         if renamed_active {
             self.keymap = Keymap::from_legacy_table(&name, table)?;
         }
+        Ok(())
+    }
+
+    pub fn remove_command(&mut self, id: &str, path: &Path) -> Result<()> {
+        let mut next = self.clone();
+        next.commands.retain(|command| command.id != id);
+        let shortcut = format!("command.{id}");
+        next.keymap = next.keymap.without(&shortcut)?;
+        if let Some(muxy) = &mut next.keymap_profiles.muxy {
+            *muxy = muxy.without(&shortcut)?;
+        }
+        for table in next.keymap_profiles.profiles.values_mut() {
+            table.remove(&shortcut);
+        }
+        next.validate_commands()?;
+        let commands =
+            toml::Value::try_from(&next.commands).map_err(|error| Error::new("commands", error))?;
+        crate::settings::document::edit_document(path, |document| {
+            document.insert("commands".into(), commands);
+            remove_binding(document.get_mut("keymap"), &shortcut);
+            let profiles = document
+                .get_mut("keymap_profiles")
+                .and_then(|section| section.get_mut("profiles"))
+                .and_then(toml::Value::as_table_mut);
+            for (_, table) in profiles
+                .into_iter()
+                .flat_map(|profiles| profiles.iter_mut())
+            {
+                remove_binding(Some(table), &shortcut);
+            }
+            Ok(())
+        })
+        .map_err(|error| Error::new("commands", error))?;
+        *self = next;
         Ok(())
     }
 

@@ -677,6 +677,7 @@ fn key_step(text: &str) -> Option<String> {
     let key = match named {
         Some(name) => name.to_owned(),
         None if rest.chars().count() == 1 => {
+            shift |= alt && !control && rest.chars().all(char::is_uppercase);
             if control || alt {
                 rest.to_lowercase()
             } else {
@@ -827,6 +828,23 @@ mod tests {
             resolution.table.contains_key("new_tab")
                 || resolution.table.contains_key("split_right")
         );
+    }
+
+    #[test]
+    fn alt_bindings_that_differ_only_in_shift_both_survive() {
+        let import = parse(
+            "bind -n M-h select-pane -L\nbind -n M-H resize-pane -L\n",
+            false,
+        );
+        assert_eq!(chord_of(&import, "focus_pane_left"), ["alt-h"]);
+        assert_eq!(chord_of(&import, "resize_pane_left"), ["alt-shift-h"]);
+    }
+
+    #[test]
+    fn a_prefix_that_text_fields_also_use_keeps_its_pass_through() {
+        let resolution = parse("set -g prefix C-a\nbind C-a send-prefix\n", true).resolve();
+        assert_eq!(resolution.conflicts, []);
+        assert!(resolution.table.contains_key(SEND_KEY));
     }
 
     #[test]

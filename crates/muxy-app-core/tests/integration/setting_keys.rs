@@ -194,3 +194,61 @@ fn set_refuses_a_value_the_app_would_only_partly_use() {
         Vec::<String>::new()
     );
 }
+
+#[test]
+fn shortcut_keys_read_and_write_the_active_profile() {
+    let (directory, profile) = profile().expect("profile");
+    let path = directory.path().join("settings.toml");
+    profile
+        .set("keymap_profiles.active", "tmux")
+        .expect("switch to a built-in profile");
+    let before = std::fs::read_to_string(&path).expect("file");
+    assert!(profile.set("keymap.new_tab", "cmd-alt-n").is_err());
+    assert!(profile.unset("keymap.new_tab").is_err());
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), before);
+
+    profile
+        .set("keymap_profiles.active", "muxy")
+        .expect("back to Muxy without custom profiles");
+    assert_eq!(
+        display(&profile.get("keymap_profiles.active").expect("get")),
+        "muxy"
+    );
+    let muxy_new_tab = display(&profile.get("keymap.new_tab").expect("get"));
+
+    let mut settings = Settings::load(&path).expect("load");
+    settings
+        .duplicate_profile("tmux", "Mine", &path)
+        .expect("duplicate");
+    profile
+        .set("keymap_profiles.active", "Mine")
+        .expect("switch");
+    let saved = profile.set("keymap.new_tab", "cmd-alt-n").expect("set");
+    assert_eq!(display(&saved), "cmd-alt-n");
+    let loaded = Settings::load(&path).expect("load");
+    assert_eq!(
+        loaded.keymap.binding("new_tab").map(ToString::to_string),
+        Some("cmd-alt-n".into())
+    );
+    assert_eq!(
+        loaded
+            .muxy_keymap()
+            .binding("new_tab")
+            .map(ToString::to_string),
+        Some(muxy_new_tab.clone())
+    );
+
+    let before = std::fs::read_to_string(&path).expect("file");
+    assert!(profile.set("keymap.close_tab", "cmd-alt-n").is_err());
+    assert!(profile.set("keymap.not_an_action", "cmd-alt-m").is_err());
+    assert!(profile.set("keymap_profiles.active", "Typo").is_err());
+    assert_eq!(std::fs::read_to_string(&path).expect("file"), before);
+
+    profile.unset("keymap.new_tab").expect("unset");
+    let loaded = Settings::load(&path).expect("load");
+    assert_eq!(loaded.active_profile(), "Mine");
+    assert_eq!(
+        loaded.keymap.binding("new_tab").map(ToString::to_string),
+        Some(muxy_new_tab)
+    );
+}

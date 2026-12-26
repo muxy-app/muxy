@@ -1753,3 +1753,54 @@ fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppC
         assert_eq!(kept(cx)[index], 0, "{title}");
     }
 }
+
+#[muxy_ui::test]
+fn command_shortcuts_follow_the_active_profile_and_leave_none_behind(cx: &mut TestAppContext) {
+    use crate::model::preferences::ProfileChange;
+    use muxy_app_core::settings::{CustomCommand, KeyChord, RunIn, Settings};
+    let root = tempfile::tempdir().expect("directory");
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.state_path = root.path().join("state.json");
+    let path = root.path().join("settings.toml");
+    let (model, cx) = settings_tab(boot, cx);
+    let chord: KeyChord = "ctrl-alt-y".parse().expect("chord");
+    let command = CustomCommand {
+        id: "build".into(),
+        name: "Build".into(),
+        command: "make".into(),
+        run_in: RunIn::default(),
+        press_enter: true,
+    };
+    let switch = |name: &str| Change::Profile(ProfileChange::Switch(name.into()));
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::Command(command.clone(), Some(chord.clone())), cx);
+        model.change_preference(
+            Change::Profile(ProfileChange::Duplicate {
+                source: "muxy".into(),
+                name: "Kept".into(),
+            }),
+            cx,
+        );
+        model.change_preference(
+            Change::Profile(ProfileChange::Duplicate {
+                source: "tmux".into(),
+                name: "Mine".into(),
+            }),
+            cx,
+        );
+        model.change_preference(Change::Command(command.clone(), Some(chord.clone())), cx);
+    });
+    let saved = Settings::load(&path).expect("settings");
+    assert_eq!(saved.keymap.binding("command.build"), Some(&chord));
+
+    model.update(cx, |model, cx| {
+        model.change_preference(switch("tmux"), cx);
+        model.change_preference(Change::RemoveCommand("build".into()), cx);
+    });
+    for name in ["muxy", "Kept", "Mine"] {
+        model.update(cx, |model, cx| model.change_preference(switch(name), cx));
+        let saved = Settings::load(&path).expect("settings");
+        assert_eq!(saved.active_profile(), name);
+        assert_eq!(saved.keymap.binding("command.build"), None, "{name}");
+    }
+}

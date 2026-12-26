@@ -171,6 +171,10 @@ muxy config reload                        # apply hand edits
   elsewhere in the file are left alone; a change to `terminal.toml` rewrites it
   with only the values the app uses. `set` and `unset` then have a running desktop app
   apply it. They never start the app, which reads the files when it starts.
+- `keymap.` keys read and change the active
+  [shortcut profile](../user-guide/keyboard-shortcuts.md#profiles). `set` and
+  `unset` refuse them while a built-in profile is active. Switch with
+  `muxy config set keymap_profiles.active <name>`.
 - Remote servers are read-only here; manage them in **Settings → Remote Servers**.
   Server settings use `muxy settings`.
 - `config` works on this computer's profile and doesn't take `--host`. Every

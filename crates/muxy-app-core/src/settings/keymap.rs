@@ -240,6 +240,14 @@ impl Keymap {
         Self::from_parts(&self.profile, overrides, self.extras.clone())
     }
 
+    pub(crate) fn without(&self, id: &str) -> Result<Self> {
+        let mut overrides = self.custom.clone();
+        overrides.remove(id);
+        let mut extras = self.extras.clone();
+        extras.remove(id);
+        Self::from_parts(&self.profile, overrides, extras)
+    }
+
     fn ensure_editable(&self) -> Result<()> {
         if self.read_only() {
             return Err(Error::new(
@@ -533,22 +541,26 @@ fn known_action(id: &str) -> bool {
     shortcuts::find(id).is_some() || extension_action(id) || command_action(id) || id == SEND_KEY
 }
 
+const OUTSIDE_TERMINAL: [&str; 8] = [
+    "text_input.",
+    "popover.",
+    "menu.",
+    "button.",
+    "settings.",
+    "composer.",
+    "form.",
+    "browser.",
+];
+
+fn outside_terminal(id: &str) -> bool {
+    OUTSIDE_TERMINAL.iter().any(|prefix| id.starts_with(prefix))
+}
+
 fn sequence_action(id: &str) -> bool {
-    const LOCAL: [&str; 9] = [
-        "text_input.",
-        "popover.",
-        "menu.",
-        "button.",
-        "settings.",
-        "composer.",
-        "form.",
-        "browser.",
-        "terminal.",
-    ];
     id == SEND_KEY
         || extension_action(id)
         || command_action(id)
-        || (shortcuts::find(id).is_some() && !LOCAL.iter().any(|prefix| id.starts_with(prefix)))
+        || (shortcuts::find(id).is_some() && !outside_terminal(id) && !id.starts_with("terminal."))
 }
 
 fn check_chord(id: &str, chord: &KeyChord) -> Result<()> {
@@ -685,7 +697,10 @@ fn command_action(id: &str) -> bool {
 }
 
 fn same_scope(left: &str, right: &str) -> bool {
-    if command_action(left) || command_action(right) || left == SEND_KEY || right == SEND_KEY {
+    if left == SEND_KEY || right == SEND_KEY {
+        return !outside_terminal(left) && !outside_terminal(right);
+    }
+    if command_action(left) || command_action(right) {
         return true;
     }
     match (extension_action(left), extension_action(right)) {

@@ -686,6 +686,9 @@ fn key_step(text: &str) -> Option<String> {
             if mapped.is_empty() {
                 (*key).to_owned()
             } else {
+                if key.chars().all(char::is_uppercase) && !mapped.contains(&"shift") {
+                    mapped.push("shift");
+                }
                 key.to_lowercase()
             }
         }
@@ -823,5 +826,15 @@ keybinds clear-defaults=true {
         assert_eq!(key_step("H").as_deref(), Some("H"));
         assert_eq!(key_step("Esc").as_deref(), Some("escape"));
         assert_eq!(key_step("Hyper x"), None);
+    }
+
+    #[test]
+    fn alt_bindings_that_differ_only_in_shift_both_survive() {
+        let import = parse(
+            "keybinds clear-defaults=true {\n normal {\n bind \"Alt h\" { MoveFocus \"Left\"; }\n bind \"Alt H\" { Resize \"Left\"; }\n }\n}",
+            true,
+        );
+        assert_eq!(chords(&import, "focus_pane_left"), ["alt-h"]);
+        assert_eq!(chords(&import, "resize_pane_left"), ["alt-shift-h"]);
     }
 }
