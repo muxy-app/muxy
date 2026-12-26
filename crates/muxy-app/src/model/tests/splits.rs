@@ -767,7 +767,7 @@ fn the_pane_headers_setting_is_saved(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppContext) {
+fn a_narrow_pane_keeps_close_and_more_inside_it(cx: &mut TestAppContext) {
     let (mut state, tab, panes) = split_state();
     state.set_ratio(tab, &[], 0.15).expect("ratio");
     state.focus_pane(panes[0]).expect("focus");
@@ -780,7 +780,7 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
         .debug_bounds(format!("pane-{}", panes[0]).leak())
         .expect("pane");
     assert!(pane.size.width < px(200.0), "{pane:?}");
-    for part in ["split-right", "close"] {
+    for part in ["more", "close"] {
         let button = cx
             .debug_bounds(format!("pane-{part}-{}", panes[0]).leak())
             .expect(part);
@@ -802,13 +802,7 @@ fn a_narrow_pane_keeps_its_actions_ahead_of_its_icon_and_title(cx: &mut TestAppC
         .debug_bounds(format!("pane-close-{}", panes[0]).leak())
         .expect("close");
     assert!(close.right() <= narrow.right(), "{close:?} in {narrow:?}");
-    let first = cx
-        .debug_bounds(format!("pane-split-right-{}", panes[0]).leak())
-        .expect("split right");
-    assert!(
-        first.left() >= narrow.left() || first.top() >= close.bottom(),
-        "a button that doesn't fit moves out of the row instead of being cut: {first:?} in {narrow:?}"
-    );
+    assert!(!shown(cx, "split-right", panes[0]));
 }
 
 #[muxy_ui::test]
@@ -963,4 +957,60 @@ fn a_pane_header_meets_its_terminal_at_every_interface_size(cx: &mut TestAppCont
         let terminal = cx.debug_bounds("terminal-pane").expect("terminal");
         assert_eq!(header.bottom(), terminal.top(), "{size:?}");
     }
+}
+
+#[muxy_ui::test]
+fn dimming_an_unfocused_pane_leaves_its_header_alone(cx: &mut TestAppContext) {
+    let (state, _, panes) = split_state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| attach_panes(model, &panes, cx));
+    cx.run_until_parked();
+    let header = cx
+        .debug_bounds(format!("pane-header-{}", panes[0]).leak())
+        .expect("header");
+    let dim = cx
+        .debug_bounds(format!("pane-dim-{}", panes[0]).leak())
+        .expect("dim");
+    assert_eq!(dim.top(), header.bottom());
+}
+
+#[muxy_ui::test]
+fn a_narrow_pane_keeps_its_name_and_moves_buttons_into_a_menu(cx: &mut TestAppContext) {
+    let (state, tab, panes) = split_state();
+    let pane = panes[0];
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1000.0), px(600.0)));
+    view.update(cx, |model, cx| {
+        attach_panes(model, &panes, cx);
+        model.state.set_ratio(tab, &[], 0.2).expect("ratio");
+        model.focus_pane(pane, cx);
+        cx.notify();
+    });
+    redraw(cx);
+    redraw(cx);
+    let handle = cx
+        .debug_bounds(format!("pane-handle-{pane}").leak())
+        .expect("handle");
+    let more = cx
+        .debug_bounds(format!("pane-more-{pane}").leak())
+        .expect("more");
+    assert!(handle.right() <= more.left(), "{handle:?} {more:?}");
+    assert!(shown(cx, "close", pane));
+    assert!(!shown(cx, "split-right", pane));
+    assert!(
+        shown(cx, "split-right", panes[1]),
+        "wide panes keep buttons"
+    );
+    assert!(!shown(cx, "more", panes[1]));
+
+    click(cx, format!("pane-more-{pane}").leak());
+    let labels = view.read_with(cx, |model, _| {
+        let Some(Overlay::Menu(menu)) = &model.overlay else {
+            panic!("menu");
+        };
+        menu.popup.items.len()
+    });
+    assert!(labels >= 2);
 }
