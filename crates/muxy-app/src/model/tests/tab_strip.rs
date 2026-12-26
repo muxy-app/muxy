@@ -119,27 +119,29 @@ fn dragging_a_tab_to_the_edge_scrolls_the_strip(cx: &mut TestAppContext) {
 
 #[muxy_ui::test]
 fn a_narrow_group_keeps_new_tab_and_its_current_tab_in_view(cx: &mut TestAppContext) {
-    let (mut state, home, tabs) = many_tabs(8);
+    let (mut state, home, tabs) = many_tabs(2);
     state
-        .split_tab(tabs[7], tabs[0], Direction::Right)
+        .split_tab(tabs[1], tabs[0], Direction::Right)
         .expect("group");
     state.set_group_ratio(home, &[], 0.82).expect("ratio");
-    state.select_tab(home, tabs[0]).expect("select");
+    state.select_tab(home, tabs[1]).expect("select");
+    let mut narrow = vec![tabs[1]];
+    narrow.extend((0..6).map(|_| state.open_terminal_tab(home).expect("tab")));
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(900.0), px(600.0)));
-    redraw(cx);
-    redraw(cx);
-    let narrow = format!("group-strip-{}", tabs[7]);
-    assert_inside(cx, &format!("group-tab-{}", tabs[7]), &narrow);
-    let wide = view.read_with(cx, |model, _| model.visible_tabs()[0]);
-    assert_eq!(wide, tabs[0]);
-    view.update(cx, |model, cx| model.select_tab(tabs[6], cx));
-    redraw(cx);
-    redraw(cx);
-    let strip = format!("group-strip-{}", tabs[6]);
-    assert_inside(cx, &format!("group-tab-{}", tabs[6]), &strip);
-    view.update(cx, |model, cx| model.close_tab(tabs[7], cx));
+    for index in [6, 0, 6] {
+        let tab = narrow[index];
+        view.update(cx, |model, cx| model.select_tab(tab, cx));
+        redraw(cx);
+        redraw(cx);
+        let strip = format!("group-strip-{tab}");
+        assert_inside(cx, &format!("group-tab-{tab}"), &strip);
+        assert_inside(cx, "group-new-tab-button", &strip);
+    }
+    for tab in narrow {
+        view.update(cx, |model, cx| model.close_tab(tab, cx));
+    }
     redraw(cx);
     view.read_with(cx, |model, _| {
         assert!(
