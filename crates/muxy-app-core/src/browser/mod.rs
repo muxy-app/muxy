@@ -143,7 +143,8 @@ fn is_loopback(host: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WebAddress<'a> {
-    pub site: &'a str,
+    pub host: &'a str,
+    pub port: &'a str,
     pub rest: &'a str,
     pub insecure: bool,
 }
@@ -160,7 +161,8 @@ pub fn web_address(url: &str) -> Option<WebAddress<'_>> {
         .map_or(authority, |(_, site)| site);
     let host = url_host(url)?;
     Some(WebAddress {
-        site,
+        host,
+        port: site.strip_prefix(host)?,
         rest: if rest == "/" { "" } else { rest },
         insecure: plain && !is_loopback(host),
     })
@@ -392,19 +394,23 @@ mod tests {
 
     #[test]
     fn an_address_names_the_site_it_is_on_and_marks_unencrypted_pages() {
-        let address = |url| web_address(url).map(|address| (address.site, address.insecure));
+        let address =
+            |url| web_address(url).map(|address| (address.host, address.port, address.insecure));
         assert_eq!(
             address("https://bank.example@evil.example/login"),
-            Some(("evil.example", false))
+            Some(("evil.example", "", false))
         );
         assert_eq!(
             address("http://bank.example:8080/a@b"),
-            Some(("bank.example:8080", true))
+            Some(("bank.example", ":8080", true))
         );
-        assert_eq!(address("http://192.168.1.4/"), Some(("192.168.1.4", true)));
+        assert_eq!(
+            address("http://192.168.1.4/"),
+            Some(("192.168.1.4", "", true))
+        );
         assert_eq!(
             address("http://localhost.evil.example/"),
-            Some(("localhost.evil.example", true))
+            Some(("localhost.evil.example", "", true))
         );
         for local in [
             "http://localhost:3000/",

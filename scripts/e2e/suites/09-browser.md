@@ -12,7 +12,7 @@ Start: run `$E g $VM reset`, then `$E g $VM http-start` (prints
 2. Run `$E g $VM muxy browser wait <id> --text 'Hello from Muxy E2E' --timeout-ms 30000`.
    Check: prints `true`.
 3. Wait: `sleep 2`. **Shot** `t09-1-page`. Check: a tab titled "E2E Home" with a
-   globe icon; an address bar with `http://127.0.0.1:8765/`; a light yellow page
+   globe icon; an address bar with `127.0.0.1:8765`; a light yellow page
    with the heading "Hello from Muxy E2E", a text field, a "Save" button and the
    link "Go to the second page".
 

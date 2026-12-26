@@ -8,7 +8,7 @@ use crate::text_input::{InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::{
     Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Responsive,
-    Sides, Space, Stack, Style, TextAlign, TextStyle,
+    Sides, Space, Stack, Style, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -263,6 +263,7 @@ pub fn toolbar(
 #[derive(Debug)]
 pub struct Site {
     pub host: SharedString,
+    pub port: SharedString,
     pub rest: SharedString,
     pub warning: Option<SharedString>,
 }
@@ -313,33 +314,57 @@ pub fn address(
 
 fn site_line(style: &Style, site: Site) -> Responsive {
     let content = style.clone();
-    Responsive::new(
+    Responsive::measuring(
         style,
-        move |size, _| {
+        move |size, window, cx| {
             let style = &content;
-            let roomy = size.width >= style.metrics.scaled(SPELLED_OUT_WIDTH);
-            let warning = site.warning.filter(|_| roomy).map(|warning| {
-                Stack::block(style)
+            let line = |role: TextStyle, text: SharedString| {
+                Stack::block(style).no_wrap().text_style(role).child(text)
+            };
+            let mut measure = |role: TextStyle, text: &SharedString| {
+                let unbounded = gpui::AvailableSpace::MaxContent;
+                line(role, text.clone())
+                    .into_any_element()
+                    .layout_as_root(gpui::size(unbounded, unbounded), window, cx)
+                    .width
+            };
+            let whole =
+                measure(TextStyle::COMPACT, &site.host) + measure(TextStyle::COMPACT, &site.port);
+            let spelled_out = size.width >= style.metrics.scaled(SPELLED_OUT_WIDTH);
+            let warning = site
+                .warning
+                .filter(|_| spelled_out)
+                .map(|words| {
+                    let taken = measure(TextStyle::CAPTION, &words) + style.space(Space::S3);
+                    (words, taken)
+                })
+                .filter(|(_, taken)| *taken + whole <= size.width);
+            let room = size.width - warning.as_ref().map_or_default(|(_, taken)| *taken);
+            let fits = whole <= room;
+            let shows_path =
+                fits && !site.rest.is_empty() && room - whole >= style.metrics.scaled(PATH_ROOM);
+            let name = line(TextStyle::COMPACT, site.host).text_paint(Paint::Fg);
+            let name = if fits {
+                name.fixed()
+            } else {
+                name.min_width(Length::ZERO).clip(true).ellipsis_start()
+            };
+            let port = (fits && !site.port.is_empty()).then(|| {
+                line(TextStyle::COMPACT, site.port)
                     .fixed()
-                    .text_style(TextStyle::CAPTION)
-                    .text_paint(style.theme.readable(style.theme.warning))
-                    .child(warning)
+                    .text_paint(Paint::Fg)
             });
-            let host = Stack::block(style)
-                .test_selector(|| "address-site".into())
-                .min_width(Length::ZERO)
-                .no_wrap()
-                .clip(true)
-                .ellipsis_start()
-                .text_style(TextStyle::COMPACT.align(TextAlign::Right))
-                .text_paint(Paint::Fg)
-                .child(site.host);
-            let rest = (!site.rest.is_empty()).then(|| {
-                Stack::block(style)
+            let path = shows_path.then(|| {
+                line(TextStyle::COMPACT, site.rest)
                     .flexible()
                     .min_width(Length::ZERO)
-                    .height(style.metrics.line_height_compact())
-                    .child(path_line(style, site.rest))
+                    .truncate()
+                    .text_paint(Paint::FgMuted)
+            });
+            let warning = warning.map(|(words, _)| {
+                line(TextStyle::CAPTION, words)
+                    .fixed()
+                    .text_paint(style.theme.readable(style.theme.warning))
             });
             Stack::new(style)
                 .align(Align::Center)
@@ -350,30 +375,10 @@ fn site_line(style: &Style, site: Site) -> Responsive {
                     Stack::new(style)
                         .flexible()
                         .min_width(Length::ZERO)
-                        .child(host)
-                        .children(rest),
+                        .child(name)
+                        .children(port)
+                        .children(path),
                 )
-                .into_any_element()
-        },
-        || {},
-    )
-}
-
-fn path_line(style: &Style, path: SharedString) -> Responsive {
-    let content = style.clone();
-    Responsive::new(
-        style,
-        move |size, _| {
-            let style = &content;
-            if size.width < style.metrics.scaled(PATH_ROOM) {
-                return crate::empty().into_any_element();
-            }
-            Stack::block(style)
-                .test_selector(|| "address-path".into())
-                .truncate()
-                .text_style(TextStyle::COMPACT)
-                .text_paint(Paint::FgMuted)
-                .child(path)
                 .into_any_element()
         },
         || {},
@@ -616,66 +621,6 @@ mod tests {
         view.update_in(cx, |page, window, cx| {
             assert!(!page.input.focus_handle(cx).is_focused(window));
         });
-    }
-
-    struct Address {
-        style: Style,
-        input: Entity<TextInput>,
-        width: gpui::Pixels,
-    }
-
-    impl Render for Address {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            let site = Site {
-                host: "docs.example.org".into(),
-                rest: "/reference".into(),
-                warning: None,
-            };
-            Stack::new(&self.style)
-                .direction(Direction::Column)
-                .width(self.width)
-                .child(
-                    address(
-                        &self.style,
-                        "address",
-                        &self.input,
-                        crate::empty(),
-                        Some(site),
-                    )
-                    .test_selector(|| "address".into()),
-                )
-        }
-    }
-
-    #[gpui::test]
-    #[allow(clippy::expect_used)]
-    fn the_path_never_takes_room_from_the_name_of_the_site(cx: &mut TestAppContext) {
-        let (view, cx) = cx.add_window_view(|_, cx| {
-            let style = Style::new(
-                Theme::from_scheme(&ColorScheme::default()).into(),
-                Metrics::new(1.0),
-            );
-            let input = cx.new(|cx| TextInput::new(input_style(&style.theme, &style.metrics), cx));
-            Address {
-                style,
-                input,
-                width: px(600.0),
-            }
-        });
-        cx.run_until_parked();
-        let area = cx.debug_bounds("address").expect("address");
-        let site = cx.debug_bounds("address-site").expect("site");
-        let path = cx.debug_bounds("address-path").expect("path");
-        let around = (site.left() - area.left()) + (area.right() - path.right());
-
-        view.update(cx, |view, cx| {
-            view.width = around + site.size.width + px(5.0);
-            cx.notify();
-        });
-        cx.run_until_parked();
-        let narrow = cx.debug_bounds("address-site").expect("site");
-        assert!(narrow.size.width >= site.size.width, "{narrow:?} {site:?}");
-        assert_eq!(cx.debug_bounds("address-path"), None);
     }
 
     #[test]

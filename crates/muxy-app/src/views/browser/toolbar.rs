@@ -216,7 +216,8 @@ fn address(view: &BrowserView, editing: bool, cx: &mut Context<BrowserView>) -> 
         IconGlyph::new(Icon::Globe, view.metrics.icon_sm(), view.theme.fg_dim).into_any_element()
     };
     let site = site.map(|site| find::Site {
-        host: site.site.to_owned().into(),
+        host: site.host.to_owned().into(),
+        port: site.port.to_owned().into(),
         rest: site.rest.to_owned().into(),
         warning,
     });
