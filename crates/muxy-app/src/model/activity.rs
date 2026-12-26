@@ -155,24 +155,42 @@ impl AppModel {
         }
     }
 
-    fn activity_notification_events<'a>(
-        &'a self,
+    fn unseen_activity(
+        &self,
         server: ServerId,
-        ids: &'a [u64],
-    ) -> impl Iterator<Item = &'a muxy_protocol::ActivityEvent> {
+    ) -> impl Iterator<Item = &muxy_protocol::ActivityEvent> {
         let focused = self.focused_activity_session();
         self.activity(server)
             .into_iter()
             .flat_map(|activity| &activity.snapshot.events)
             .filter(move |event| {
-                ids.contains(&event.id)
-                    && !event.read
+                !event.read
                     && self.has_activity_pane(server, event.session)
                     && Some((server, event.session)) != focused
             })
     }
 
+    pub(super) fn sync_badge(&self) {
+        let count = self
+            .servers
+            .ids()
+            .into_iter()
+            .filter(|server| self.ready(*server))
+            .map(|server| self.unseen_activity(server).count())
+            .sum();
+        self.notifications.badge(count);
+    }
+
+    pub(crate) fn quick_terminal_focus_changed(&mut self, focused: bool, cx: &mut Context<Self>) {
+        self.quick.focused = focused;
+        self.acknowledge_focused_activity(cx);
+        cx.notify();
+    }
+
     fn focused_activity_session(&self) -> Option<(ServerId, SessionId)> {
+        if self.quick.visible && self.quick.focused {
+            return self.state.pane_session(self.state.quick_terminal()?.id);
+        }
         let active = self.window_active
             || self
                 .tab_windows
@@ -230,8 +248,9 @@ impl AppModel {
                 self.activity_notifications_posted(server, &ids, cx);
                 self.sync_activity_panes(server, self.state.session_references(server));
                 let ids: Vec<_> = self
-                    .activity_notification_events(server, &ids)
+                    .unseen_activity(server)
                     .map(|event| event.id)
+                    .filter(|id| ids.contains(id))
                     .collect();
                 let agent_panes: Vec<_> = self
                     .state
@@ -396,7 +415,10 @@ impl AppModel {
         let Ok(ids) = result else {
             return;
         };
-        for event in self.activity_notification_events(server, &ids) {
+        for event in self
+            .unseen_activity(server)
+            .filter(|event| ids.contains(&event.id))
+        {
             let project = self
                 .state
                 .project(event.project)
