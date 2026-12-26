@@ -114,7 +114,7 @@ fn new_tab_width(model: &AppModel) -> f32 {
     f32::from(model.metrics.control_medium() + model.metrics.spacing2() * 2.0)
 }
 
-fn scrolling(scroll: Scroll, state: &ScrollState, model: &AppModel) -> Stack {
+fn scrolling(scroll: Scroll, state: &ScrollState, fades: bool, model: &AppModel) -> Stack {
     let style = model.style();
     Stack::new(&style)
         .relative()
@@ -127,7 +127,9 @@ fn scrolling(scroll: Scroll, state: &ScrollState, model: &AppModel) -> Stack {
                 .min_width(Length::ZERO)
                 .height(Length::FULL),
         )
-        .child(tabs::scroll_fades(&style, state))
+        .when(fades, |strip| {
+            strip.child(tabs::scroll_fades(&style, state))
+        })
 }
 
 pub(crate) fn tab_strip(
@@ -192,6 +194,7 @@ pub(crate) fn tab_strip(
                     move_drag::ZoneKind::Strip(project.id),
                 )),
             &state.scroll,
+            pinned_button.is_some(),
             model,
         ))
         .children(pinned_button)
@@ -266,6 +269,7 @@ pub(crate) fn group_strip(
             .label(tr!("Tabs"))
             .child(cells),
             &state.scroll,
+            pinned_button.is_some(),
             model,
         ))
         .children(pinned_button)
