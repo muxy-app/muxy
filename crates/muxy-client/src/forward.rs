@@ -1,13 +1,15 @@
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
+use std::time::Duration;
 
 use crate::{Client, ClientError};
 
 const UPLINK_CHUNK: usize = 256 * 1024;
 const PORT_ATTEMPTS: usize = 16;
+const PROBE_TIMEOUT: Duration = Duration::from_millis(100);
 
 type Changed = Arc<dyn Fn() + Send + Sync>;
 type Slot = Arc<Mutex<Option<Client>>>;
@@ -217,7 +219,11 @@ impl Drop for Forwards {
 }
 
 fn listen(port: u16) -> io::Result<Vec<TcpListener>> {
-    let mut listening = listen_on_loopbacks(port);
+    let mut listening = if answers_on_loopback(port) {
+        Err(io::ErrorKind::AddrInUse.into())
+    } else {
+        listen_on_loopbacks(port)
+    };
     for _ in 0..PORT_ATTEMPTS {
         if listening.is_ok() {
             break;
@@ -225,6 +231,17 @@ fn listen(port: u16) -> io::Result<Vec<TcpListener>> {
         listening = listen_on_loopbacks(0);
     }
     listening
+}
+
+fn answers_on_loopback(port: u16) -> bool {
+    [
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V6(Ipv6Addr::LOCALHOST),
+    ]
+    .into_iter()
+    .any(|address| {
+        TcpStream::connect_timeout(&SocketAddr::new(address, port), PROBE_TIMEOUT).is_ok()
+    })
 }
 
 fn listen_on_loopbacks(port: u16) -> io::Result<Vec<TcpListener>> {

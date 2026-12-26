@@ -200,7 +200,7 @@ fn forwards(model: &AppModel, server: ServerId, cx: &mut Context<AppModel>) -> O
     let rows = model.server_forwards(server).into_iter().map(|forward| {
         let port = forward.port;
         let buttons = Stack::new(style)
-            .gap(Space::S6)
+            .gap(Space::S3)
             .child(
                 controls::Button::new(
                     style,

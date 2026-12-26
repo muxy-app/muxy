@@ -907,7 +907,6 @@ impl AppModel {
         model.start_tips(window, cx);
         model.sync_ssh_proxy(cx);
         model.start_servers(cx);
-        model.connect_forwarding_servers(cx);
         if stopped_in_background {
             model.explain_background_stop(cx);
         }

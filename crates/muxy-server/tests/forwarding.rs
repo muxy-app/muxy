@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -94,6 +94,14 @@ fn forwards() -> Forwards {
     Forwards::new(|| {})
 }
 
+fn forward_past_the_probe(forwards: &Forwards, service: &TcpListener) -> Result<u16> {
+    let local = forwards
+        .add(service.local_addr()?.port())
+        .ok_or("no local port")?;
+    drop(service.accept()?);
+    Ok(local)
+}
+
 #[test]
 fn a_forwarded_port_carries_a_large_stream_in_both_directions() -> Result {
     let server = server()?;
@@ -173,6 +181,23 @@ fn a_local_service_on_the_ipv6_loopback_moves_the_forward_to_a_free_port() -> Re
 }
 
 #[test]
+fn a_local_service_on_every_address_moves_the_forward_to_a_free_port() -> Result {
+    let server = server()?;
+    let forwards = forwards();
+    forwards.attach(server.client.clone());
+    for address in [
+        IpAddr::V4(Ipv4Addr::UNSPECIFIED),
+        IpAddr::V6(Ipv6Addr::UNSPECIFIED),
+    ] {
+        let service = serve_echo(TcpListener::bind((address, 0))?)?;
+        let local = forwards.add(service).ok_or("no local port")?;
+        assert_ne!(local, service, "the forward took over {address}");
+        assert_eq!(round_trip(local, b"moved")?, b"moved");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_remote_port_nobody_listens_on_reports_why() -> Result {
     let server = server()?;
     let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -220,7 +245,9 @@ fn removing_a_forward_frees_its_local_port() -> Result {
 fn an_upload_survives_a_service_that_stops_reading_for_a_while() -> Result {
     let server = server()?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    let service = listener.local_addr()?.port();
+    let forwards = forwards();
+    forwards.attach(server.client.clone());
+    let local = forward_past_the_probe(&forwards, &listener)?;
     let receiving = std::thread::spawn(move || -> std::io::Result<Vec<u8>> {
         let (mut stream, _) = listener.accept()?;
         std::thread::sleep(Duration::from_secs(7));
@@ -228,9 +255,6 @@ fn an_upload_survives_a_service_that_stops_reading_for_a_while() -> Result {
         stream.read_to_end(&mut received)?;
         Ok(received)
     });
-    let forwards = forwards();
-    forwards.attach(server.client.clone());
-    let local = forwards.add(service).ok_or("no local port")?;
     let payload: Vec<u8> = (0..=250).cycle().take(32 * 1024 * 1024).collect();
     let mut stream = reach(local)?;
     stream.write_all(&payload)?;
@@ -245,10 +269,9 @@ fn an_upload_survives_a_service_that_stops_reading_for_a_while() -> Result {
 fn a_local_client_that_resets_hangs_up_on_the_service() -> Result {
     let muxy = server()?;
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    let service = listener.local_addr()?.port();
     let forwards = forwards();
     forwards.attach(muxy.client.clone());
-    let local = forwards.add(service).ok_or("no local port")?;
+    let local = forward_past_the_probe(&forwards, &listener)?;
     let stream = reach(local)?;
     let (mut served, _) = listener.accept()?;
     served.write_all(b"hello")?;

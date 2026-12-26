@@ -29,8 +29,24 @@ fn a_servers_saved_forwards_are_restored_when_the_app_starts(cx: &mut TestAppCon
         assert_ne!(
             model.connection(server),
             ConnectionState::Disconnected,
-            "a server with saved forwards connects at start so they are restored"
+            "a saved server connects at start, which restores its forwards"
         );
+    });
+}
+
+#[muxy_ui::test]
+fn saved_forwards_do_not_run_a_custom_command_at_launch(cx: &mut TestAppContext) {
+    let mut saved = ServerEntry::new("devbox".into(), String::new());
+    saved.ssh_command = Some("vm ssh box --".into());
+    saved.forwards = vec![3000];
+    let server = saved.id;
+    let (boot, _, remotes) = boot_with(vec![saved]);
+    let (view, cx) = launch(boot, cx);
+    let worker = remotes.borrow_mut().remove(&server).expect("worker");
+    assert!(worker.try_recv().is_err(), "the command waits for you");
+    view.update(cx, |model, _| {
+        assert_eq!(model.connection(server), ConnectionState::Disconnected);
+        assert_eq!(ports(model, server), [3000]);
     });
 }
 

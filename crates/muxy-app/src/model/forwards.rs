@@ -33,23 +33,6 @@ impl AppModel {
             })
     }
 
-    pub(crate) fn connect_forwarding_servers(&mut self, cx: &mut Context<Self>) {
-        let servers: Vec<_> = self
-            .settings
-            .servers
-            .iter()
-            .filter(|entry| !entry.forwards.is_empty())
-            .map(|entry| entry.id)
-            .collect();
-        let servers: Vec<_> = servers
-            .into_iter()
-            .filter(|server| !self.server_needs_password(*server))
-            .collect();
-        for server in servers {
-            self.connect_on_demand(server, cx);
-        }
-    }
-
     pub(crate) fn add_server_forward(
         &mut self,
         server: ServerId,
