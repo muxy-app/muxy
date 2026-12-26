@@ -11,6 +11,8 @@ use super::state::ImageDelivery;
 #[derive(Debug, Default)]
 pub(super) struct Outbox {
     control: VecDeque<Message>,
+    tunnel: VecDeque<Message>,
+    tunnel_went_last: bool,
     metadata: HashMap<ChannelId, Vec<MetadataEvent>>,
     frames: HashMap<ChannelId, ScreenFrame>,
     credit: HashMap<ChannelId, bool>,
@@ -20,6 +22,10 @@ pub(super) struct Outbox {
 }
 
 impl Outbox {
+    pub(super) fn push_tunnel_data(&mut self, message: Message) {
+        self.tunnel.push_back(message);
+    }
+
     pub(super) fn push_control(&mut self, message: Message) {
         if let Some(key) = message.coalesce_key()
             && let Some(queued) = self
@@ -102,7 +108,21 @@ impl Outbox {
         self.control.pop_front().map(|message| (CONTROL, message))
     }
 
-    pub(super) fn next_channel(&mut self, images: ImageDelivery) -> Option<(ChannelId, Message)> {
+    pub(super) fn next_output(&mut self, images: ImageDelivery) -> Option<(ChannelId, Message)> {
+        if self.tunnel_went_last
+            && let Some(next) = self.next_channel(images)
+        {
+            self.tunnel_went_last = false;
+            return Some(next);
+        }
+        if let Some(message) = self.tunnel.pop_front() {
+            self.tunnel_went_last = true;
+            return Some((CONTROL, message));
+        }
+        self.next_channel(images)
+    }
+
+    fn next_channel(&mut self, images: ImageDelivery) -> Option<(ChannelId, Message)> {
         if let Some(channel) = self.metadata.keys().next().copied()
             && let Some(pending) = self.metadata.get_mut(&channel)
         {
@@ -166,7 +186,10 @@ impl Outbox {
 
     #[cfg(test)]
     pub(super) fn take_control(&mut self) -> Vec<Message> {
-        self.control.drain(..).collect()
+        self.control
+            .drain(..)
+            .chain(self.tunnel.drain(..))
+            .collect()
     }
 }
 

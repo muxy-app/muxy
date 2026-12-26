@@ -1,5 +1,5 @@
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -7,6 +7,7 @@ use std::thread;
 use crate::{Client, ClientError};
 
 const UPLINK_CHUNK: usize = 256 * 1024;
+const PORT_ATTEMPTS: usize = 16;
 
 type Changed = Arc<dyn Fn() + Send + Sync>;
 type Slot = Arc<Mutex<Option<Client>>>;
@@ -46,13 +47,16 @@ struct EntryState {
 
 struct Listener {
     local: u16,
+    addresses: Vec<SocketAddr>,
     stop: Arc<AtomicBool>,
 }
 
 impl Drop for Listener {
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Release);
-        let _ = TcpStream::connect(SocketAddr::from((Ipv4Addr::LOCALHOST, self.local)));
+        for address in &self.addresses {
+            let _ = TcpStream::connect(address);
+        }
     }
 }
 
@@ -162,28 +166,38 @@ impl Forwards {
         if entry.listener.is_some() {
             return;
         }
-        match listen(entry.port) {
+        match listen(entry.port).and_then(|sockets| self.serve(entry, sockets)) {
             Ok(listener) => {
                 entry.failure = None;
-                let local = listener.local_addr().map_or(0, |address| address.port());
-                let stop = Arc::new(AtomicBool::new(false));
-                let accepting = Accepting {
-                    remote: entry.port,
-                    client: Arc::clone(&self.client),
-                    stop: Arc::clone(&stop),
-                    shared: Arc::clone(&entry.shared),
-                    changed: Arc::clone(&self.changed),
-                };
-                let spawned = thread::Builder::new()
-                    .name("muxy-forward".into())
-                    .spawn(move || accepting.run(&listener));
-                match spawned {
-                    Ok(_) => entry.listener = Some(Listener { local, stop }),
-                    Err(error) => entry.failure = Some(error.to_string()),
-                }
+                entry.listener = Some(listener);
             }
             Err(error) => entry.failure = Some(error.to_string()),
         }
+    }
+
+    fn serve(&self, entry: &Entry, sockets: Vec<TcpListener>) -> io::Result<Listener> {
+        let addresses = sockets
+            .iter()
+            .map(TcpListener::local_addr)
+            .collect::<io::Result<Vec<_>>>()?;
+        let listener = Listener {
+            local: addresses.first().map_or(0, SocketAddr::port),
+            addresses,
+            stop: Arc::default(),
+        };
+        for socket in sockets {
+            let accepting = Accepting {
+                remote: entry.port,
+                client: Arc::clone(&self.client),
+                stop: Arc::clone(&listener.stop),
+                shared: Arc::clone(&entry.shared),
+                changed: Arc::clone(&self.changed),
+            };
+            thread::Builder::new()
+                .name("muxy-forward".into())
+                .spawn(move || accepting.run(&socket))?;
+        }
+        Ok(listener)
     }
 }
 
@@ -202,9 +216,32 @@ impl Drop for Forwards {
     }
 }
 
-fn listen(port: u16) -> io::Result<TcpListener> {
-    TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))
-        .or_else(|_| TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))))
+fn listen(port: u16) -> io::Result<Vec<TcpListener>> {
+    let mut listening = listen_on_loopbacks(port);
+    for _ in 0..PORT_ATTEMPTS {
+        if listening.is_ok() {
+            break;
+        }
+        listening = listen_on_loopbacks(0);
+    }
+    listening
+}
+
+fn listen_on_loopbacks(port: u16) -> io::Result<Vec<TcpListener>> {
+    let ipv4 = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, port)))?;
+    let port = ipv4.local_addr()?.port();
+    match TcpListener::bind(SocketAddr::from((Ipv6Addr::LOCALHOST, port))) {
+        Ok(ipv6) => Ok(vec![ipv4, ipv6]),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::AddrInUse | io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            Err(error)
+        }
+        Err(_) => Ok(vec![ipv4]),
+    }
 }
 
 struct Accepting {

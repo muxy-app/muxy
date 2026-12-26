@@ -158,7 +158,8 @@ servers reply "unsupported" and servers advertise `PORT_FORWARDING`.
 - Each tunnel has at most one `TunnelRead` waiting. The server answers it when
   bytes arrive, at the end of the stream, or with no bytes after 20 seconds, and
   the app asks again. Unread bytes stop the server reading the socket, so a
-  slow app slows the service.
+  slow app slows the service. A reply carries at most 256 KiB, and the server
+  sends it after other replies and in turn with terminal output.
 - `TunnelWrite` replies once the bytes were written to the socket, and can end
   the app's side of the stream. The app sends one at a time.
 - `CloseTunnel`, a closed connection, or a failed write closes the socket.

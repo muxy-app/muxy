@@ -1,6 +1,6 @@
 use std::error::Error;
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, Shutdown, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Ipv6Addr, Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
@@ -42,7 +42,10 @@ fn server() -> Result<Server> {
 }
 
 fn echo() -> Result<u16> {
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    serve_echo(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?)
+}
+
+fn serve_echo(listener: TcpListener) -> Result<u16> {
     let port = listener.local_addr()?.port();
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -71,7 +74,10 @@ fn reach(port: u16) -> Result<TcpStream> {
 }
 
 fn round_trip(port: u16, payload: &[u8]) -> Result<Vec<u8>> {
-    let mut stream = reach(port)?;
+    exchange(reach(port)?, payload)
+}
+
+fn exchange(mut stream: TcpStream, payload: &[u8]) -> Result<Vec<u8>> {
     let mut writing = stream.try_clone()?;
     let payload = payload.to_vec();
     let sender = std::thread::spawn(move || -> std::io::Result<()> {
@@ -152,6 +158,21 @@ fn another_local_port_is_used_when_the_same_one_is_taken() -> Result {
 }
 
 #[test]
+fn a_local_service_on_the_ipv6_loopback_moves_the_forward_to_a_free_port() -> Result {
+    let server = server()?;
+    let service = serve_echo(TcpListener::bind((Ipv6Addr::LOCALHOST, 0))?)?;
+    let forwards = forwards();
+    forwards.attach(server.client.clone());
+    let local = forwards.add(service).ok_or("no local port")?;
+    assert_ne!(local, service);
+    assert_eq!(round_trip(local, b"ipv4")?, b"ipv4");
+    let ipv6 = TcpStream::connect((Ipv6Addr::LOCALHOST, local))?;
+    ipv6.set_read_timeout(Some(WAIT))?;
+    assert_eq!(exchange(ipv6, b"ipv6")?, b"ipv6");
+    Ok(())
+}
+
+#[test]
 fn a_remote_port_nobody_listens_on_reports_why() -> Result {
     let server = server()?;
     let service = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
@@ -186,7 +207,9 @@ fn removing_a_forward_frees_its_local_port() -> Result {
     let local = forwards.add(service).ok_or("no local port")?;
     forwards.remove(service);
     let deadline = Instant::now() + WAIT;
-    while TcpListener::bind((Ipv4Addr::LOCALHOST, local)).is_err() {
+    while TcpListener::bind((Ipv4Addr::LOCALHOST, local)).is_err()
+        || TcpListener::bind((Ipv6Addr::LOCALHOST, local)).is_err()
+    {
         assert!(Instant::now() < deadline, "the port stayed in use");
         std::thread::sleep(Duration::from_millis(10));
     }

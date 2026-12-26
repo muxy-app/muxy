@@ -190,8 +190,9 @@ addresses.
 - Right-click a server in the **Servers** popover and choose **Forwarded
   Ports → Forward a Port…**, or use **Forward a Port…** in the status bar's
   server popover. Enter the port on the server.
-- Muxy listens on the same port here when it's free, and on another port when
-  it isn't. The menu and the popover show each forward as
+- Muxy listens on both loopback addresses, `127.0.0.1` and `::1`. It uses the
+  same port here when it's free on both, and another port when it isn't. The
+  menu and the popover show each forward as
   `localhost:<port here> → <port there>`.
 - **Open in Browser Pane** opens `http://localhost:<port here>` next to your
   terminal. **Stop Forwarding** removes a forward and frees its port here.

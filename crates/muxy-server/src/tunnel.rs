@@ -15,6 +15,7 @@ use crate::ServerError;
 use crate::connection::Connection;
 
 const BUFFER_LIMIT: usize = 2 * MAX_TUNNEL_CHUNK;
+const REPLY_CHUNK: usize = 256 * 1024;
 const PENDING_WRITES: usize = 8;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 const POLL: Duration = Duration::from_millis(250);
@@ -397,7 +398,7 @@ impl Tunnel {
 }
 
 fn take(inbound: &mut Inbound) -> TunnelData {
-    let length = inbound.buffer.len().min(MAX_TUNNEL_CHUNK);
+    let length = inbound.buffer.len().min(REPLY_CHUNK);
     let bytes: Vec<u8> = inbound.buffer.drain(..length).collect();
     TunnelData {
         end: inbound.ended && inbound.buffer.is_empty(),

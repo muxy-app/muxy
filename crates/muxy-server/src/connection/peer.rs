@@ -323,7 +323,17 @@ impl Connection {
         {
             return;
         }
-        inner.outbox.push_control(message);
+        if matches!(
+            message,
+            Message::Reply {
+                body: ReplyBody::TunnelData(_),
+                ..
+            }
+        ) {
+            inner.outbox.push_tunnel_data(message);
+        } else {
+            inner.outbox.push_control(message);
+        }
         self.ready.notify_one();
     }
 
@@ -533,12 +543,12 @@ impl Connection {
             if let Some(next) = inner.outbox.next_control() {
                 return Some(next);
             }
+            let images = inner.state.images;
+            if let Some(next) = inner.outbox.next_output(images) {
+                return Some(next);
+            }
             if inner.closed {
                 return None;
-            }
-            let images = inner.state.images;
-            if let Some(next) = inner.outbox.next_channel(images) {
-                return Some(next);
             }
             inner = self.ready.wait(inner).unpoison();
         }
@@ -802,6 +812,46 @@ mod tests {
             !connection.references(session, true),
             "watching is not showing the session"
         );
+    }
+
+    #[test]
+    fn tunnel_data_yields_to_replies_and_takes_turns_with_terminal_output()
+    -> Result<(), ServerError> {
+        let connection = Connection::new(Arc::default());
+        let (handle, _commands) = SessionHandle::fake();
+        let channel = ChannelId(1);
+        let id = AttachmentId(1);
+        connection.attach(
+            channel,
+            id,
+            RequestId(1),
+            handle,
+            SessionCommand::Detach(id),
+        )?;
+        let data = |request| Message::Reply {
+            id: RequestId(request),
+            body: ReplyBody::TunnelData(muxy_protocol::TunnelData {
+                bytes: vec![0; 4],
+                end: false,
+            }),
+        };
+        let reply = Message::Reply {
+            id: RequestId(4),
+            body: ReplyBody::TunnelClosed,
+        };
+        connection.push_control(data(2));
+        connection.push_control(data(3));
+        assert!(connection.push_metadata(channel, MetadataEvent::Bell));
+        connection.push_control(reply.clone());
+        for expected in [
+            (muxy_protocol::CONTROL, reply),
+            (muxy_protocol::CONTROL, data(2)),
+            (channel, Message::Metadata(MetadataEvent::Bell)),
+            (muxy_protocol::CONTROL, data(3)),
+        ] {
+            assert_eq!(connection.next(), Some(expected));
+        }
+        Ok(())
     }
 
     #[test]
