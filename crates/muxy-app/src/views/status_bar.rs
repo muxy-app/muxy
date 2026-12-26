@@ -160,6 +160,7 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
     let local = project.server_id.is_local();
     let display = model.project_path_label(project);
     let name = folder_name(&display);
+    let full = display.clone();
     let count = display.chars().count();
     let display = if count > 40 {
         format!("…{}", display.chars().skip(count - 39).collect::<String>())
@@ -169,6 +170,7 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
     let mut item = StatusItem::new(&model.style(), "status-path", name)
         .icon(Icon::Folder)
         .label(display)
+        .tooltip(full)
         .shrinks()
         .passive(!(available && local));
     if available {
@@ -475,7 +477,9 @@ fn repository_chip(
         Kind::Changes => changes_name(&label),
     };
     let open = matches!(&model.overlay, Some(Overlay::Git(picker)) if picker.kind == kind);
+    let full = (kind == Kind::Branches && !open).then(|| label.clone());
     StatusItem::new(&model.style(), id, name)
+        .when_some(full, StatusItem::tooltip)
         .anchor(anchor)
         .icon(icon)
         .label(label)

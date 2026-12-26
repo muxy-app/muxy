@@ -7,7 +7,7 @@ use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
 use crate::{
     Align, BorderWidth, Cursor, Identified, Image, Justify, Length, Paint, Radius, Sides, Space,
-    Stack, Style, TextStyle,
+    Stack, Style, TextStyle, Truncation,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -35,10 +35,10 @@ pub struct TabState {
 impl TabState {
     #[must_use]
     pub fn foreground(self) -> Paint {
-        if self.current && !self.inactive_group {
-            Paint::Fg
-        } else {
-            Paint::FgMuted
+        match (self.current, self.inactive_group) {
+            (true, false) => Paint::Fg,
+            (true, true) => Paint::FgAlpha(0.85),
+            (false, _) => Paint::FgMuted,
         }
     }
 }
@@ -203,6 +203,7 @@ pub fn tab_label(
     glyph: impl IntoElement,
     title: Option<SharedString>,
     closes: bool,
+    truncation: &Truncation,
 ) -> Stack {
     let titled = title.is_some();
     Stack::new(style)
@@ -230,10 +231,12 @@ pub fn tab_label(
         )
         .children(title.map(|title| {
             Stack::block(style)
+                .relative()
                 .flexible()
                 .min_width(Length::ZERO)
                 .truncate()
-                .child(title)
+                .child(title.clone())
+                .child(truncation.watch(style, title))
         }))
 }
 

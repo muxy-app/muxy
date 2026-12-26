@@ -437,8 +437,15 @@ fn tab_cell(
             cx,
         )
     };
+    let truncation = model.truncations.of(format!("tab-{id}"));
+    if !shows_title {
+        truncation.set(true);
+    }
+    let tooltip = (!state.open && !model.hides_name_tooltips(cx))
+        .then(|| truncation.tooltip(spoken.clone().into(), &style));
     tabs::tab(&style, group.clone(), spoken.clone(), width, state)
         .when_some(description, Stack::description)
+        .when_some(tooltip, Stack::tooltip_view)
         .on_accessible_action(
             AccessibleAction::Click,
             muxy_ui::accessibility::press(cx, move |model, window, cx| {
@@ -514,6 +521,7 @@ fn tab_cell(
             glyph,
             shows_title.then(|| title.into()),
             !tab.pinned,
+            &truncation,
         ))
         .when(!tab.pinned, |cell| cell.child(close))
 }

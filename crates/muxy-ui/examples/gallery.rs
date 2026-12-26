@@ -918,6 +918,7 @@ impl Gallery {
                         icon,
                         Some(name.into()),
                         true,
+                        &muxy_ui::Truncation::default(),
                     ))
                     .child(
                         tabs::close_button(style, format!("close-{id}"), id, true, state.current)

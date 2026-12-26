@@ -71,6 +71,7 @@ mod views {
     pub(crate) mod tips;
     pub(crate) mod titlebar;
     pub(crate) mod top_bar_menu;
+    pub(crate) mod truncation;
     pub(crate) mod updates;
     pub(crate) mod terminal {
         pub(crate) mod clipboard;

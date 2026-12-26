@@ -174,6 +174,7 @@ pub(crate) struct AppModel {
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
+    pub(crate) truncations: crate::views::truncation::Truncations,
     pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
@@ -797,6 +798,7 @@ impl AppModel {
             host_filter_anchor: Rc::default(),
             new_tab_anchor: Rc::default(),
             top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
+            truncations: crate::views::truncation::Truncations::default(),
             sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
@@ -3733,6 +3735,7 @@ pub(crate) mod tests {
     #[cfg(unix)]
     mod manage_servers;
     mod menu_bar;
+    mod names;
     mod navigation;
     mod new_tab;
     mod new_tab_list;

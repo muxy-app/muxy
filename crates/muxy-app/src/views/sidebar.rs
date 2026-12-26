@@ -1400,6 +1400,12 @@ fn project_row(
         ..State::default()
     };
     let source = group.clone();
+    let truncation = model.truncations.of(format!("project-{id}"));
+    if !wide {
+        truncation.set(true);
+    }
+    let tooltip = (!state.open && !model.hides_name_tooltips(cx))
+        .then(|| truncation.tooltip(name.clone(), &model.style()));
     let row = if wide {
         navigation::tree_row(&model.style(), group.clone(), state)
     } else {
@@ -1409,9 +1415,9 @@ fn project_row(
             collapsed_item_size(model),
             state,
         )
-        .when(!state.open, |row| row.tooltip(name.clone()))
     };
-    row.accessibility_id(format!("project-row-{}", project.name))
+    row.when_some(tooltip, Stack::tooltip_view)
+        .accessibility_id(format!("project-row-{}", project.name))
         .map(|row| filter::held(row, focus.holds(ListRow::Project(id)), model))
         .label(name.clone())
         .level(project_level(project))
@@ -1462,11 +1468,13 @@ fn project_row(
         .when(wide, |row| {
             row.child(
                 Stack::block(&model.style())
+                    .relative()
                     .flexible()
                     .min_width(Length::ZERO)
                     .truncate()
                     .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                    .child(filter::matched_text(&name, model)),
+                    .child(filter::matched_text(&name, model))
+                    .child(truncation.watch(&model.style(), name.clone())),
             )
         })
         .when(dimmed, |row| {
