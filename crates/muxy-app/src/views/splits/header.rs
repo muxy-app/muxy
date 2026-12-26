@@ -1,8 +1,8 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
+use muxy_app_core::{AppState, Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
@@ -28,6 +28,17 @@ pub(crate) struct HeaderWidths(RefCell<HashMap<PaneId, Rc<Cell<Pixels>>>>);
 impl HeaderWidths {
     fn of(&self, pane: PaneId) -> Rc<Cell<Pixels>> {
         self.0.borrow_mut().entry(pane).or_default().clone()
+    }
+
+    pub(crate) fn retain(&self, state: &AppState) {
+        let panes: HashSet<_> = state
+            .projects()
+            .iter()
+            .flat_map(|project| &project.tabs)
+            .flat_map(|tab| &tab.panes)
+            .map(|pane| pane.id)
+            .collect();
+        self.0.borrow_mut().retain(|pane, _| panes.contains(pane));
     }
 }
 

@@ -2286,6 +2286,7 @@ impl AppModel {
             self.hide_quick_terminal(true, cx);
         }
         self.settle_selection(cx);
+        self.header_widths.retain(&self.state);
         if self.appearance.sidebar_focus
             && self
                 .state
