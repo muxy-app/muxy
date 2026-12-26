@@ -1079,7 +1079,7 @@ impl Render for ExtensionsView {
                                     cx.notify();
                                 }
                             }))
-                            .fill()
+                            .height(Length::FULL)
                             .gap(Space::S7)
                             .margin(Sides::HORIZONTAL, -controls::FOCUS_ROOM)
                             .padding_on(Sides::HORIZONTAL, controls::FOCUS_ROOM)

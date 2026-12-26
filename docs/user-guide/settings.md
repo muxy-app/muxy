@@ -193,10 +193,10 @@ contrast against their background: text at least 7:1, accent colors at least
 4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Outside
 the terminals, muted text and status words are strengthened to at least 4.5:1,
 also in custom themes, as far as the background allows. So are the labels of
-filled and Delete buttons, the edges of fields, checkboxes and switches, and the
-keyboard focus ring. Pick the app's light and dark themes in
-**Settings → Appearance**, or press `Cmd+Shift+K`. Muxy follows the macOS
-appearance.
+filled and Delete buttons. The edges of fields and empty checkboxes, off
+switches and the keyboard focus ring are strengthened to at least 3:1. Pick the
+app's light and dark themes in **Settings → Appearance**, or press
+`Cmd+Shift+K`. Muxy follows the macOS appearance.
 
 Earlier versions shipped about 490. If your selected theme is no longer
 included, Muxy saves it to the profile's `themes/` folder unchanged, so it
