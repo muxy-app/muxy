@@ -272,10 +272,7 @@ impl BrowserView {
                 muxy_ui::webview::Event::Menu(menu) => self.menu = menu,
                 muxy_ui::webview::Event::Failed(message) => {
                     self.page.loading = false;
-                    self.page.error = Some(LoadError {
-                        url: self.page.url.clone(),
-                        message,
-                    });
+                    self.fail(self.page.url.clone(), message, cx);
                 }
                 muxy_ui::webview::Event::Escape => {
                     self.cancel_element_picker(cx);
@@ -307,15 +304,14 @@ impl BrowserView {
                 self.cancel_element_picker(cx);
                 self.page.loads += 1;
                 self.page.loading = true;
-                self.page.error = None;
+                if self.page.error.take().is_some() {
+                    self.sync_address(cx);
+                }
                 self.page.title.clear();
             }
             BrowserEvent::UrlChanged { url } => {
                 self.page.url.clone_from(&url);
-                if !self.editing {
-                    self.address
-                        .update(cx, |input, cx| input.set_text(display_address(&url), cx));
-                }
+                self.sync_address(cx);
                 cx.emit(BrowserViewEvent::Navigated(Some(url)));
             }
             BrowserEvent::TitleChanged { title } => {
@@ -331,10 +327,7 @@ impl BrowserView {
             }
             BrowserEvent::LoadFailed { url, error } => {
                 self.page.loading = false;
-                self.page.error = Some(LoadError {
-                    url,
-                    message: error,
-                });
+                self.fail(url, error, cx);
             }
             BrowserEvent::ProgressChanged { progress } => {
                 self.page.progress = progress;
@@ -384,16 +377,31 @@ impl BrowserView {
             return;
         }
         if let Err(error) = self.native.browser().load_url(url) {
-            self.page.error = Some(LoadError {
-                url: url.to_owned(),
-                message: error.to_string(),
-            });
+            self.fail(url.to_owned(), error.to_string(), cx);
         } else {
             self.page.loading = true;
             self.address
                 .update(cx, |input, cx| input.set_text(display_address(url), cx));
         }
         cx.notify();
+    }
+
+    fn fail(&mut self, url: String, message: String, cx: &mut Context<Self>) {
+        self.page.error = Some(LoadError { url, message });
+        self.sync_address(cx);
+    }
+
+    fn sync_address(&mut self, cx: &mut Context<Self>) {
+        if self.editing {
+            return;
+        }
+        let url = self
+            .page
+            .error
+            .as_ref()
+            .map_or(&self.page.url, |error| &error.url);
+        let url = display_address(url);
+        self.address.update(cx, |input, cx| input.set_text(url, cx));
     }
 
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
@@ -413,12 +421,14 @@ impl BrowserView {
 
     pub(crate) fn go_back(&mut self, cx: &mut Context<Self>) {
         self.page.error = None;
+        self.sync_address(cx);
         let _ = self.native.browser().go_back();
         cx.notify();
     }
 
     pub(crate) fn go_forward(&mut self, cx: &mut Context<Self>) {
         self.page.error = None;
+        self.sync_address(cx);
         let _ = self.native.browser().go_forward();
         cx.notify();
     }
@@ -544,8 +554,7 @@ impl BrowserView {
     fn address_blurred(&mut self, cx: &mut Context<Self>) {
         self.editing = false;
         self.suggestions.open = false;
-        let url = display_address(&self.page.url);
-        self.address.update(cx, |input, cx| input.set_text(url, cx));
+        self.sync_address(cx);
         cx.notify();
     }
 

@@ -168,3 +168,49 @@ fn suggestions_open_by_key_or_press_and_escape_leaves_the_page_alone(cx: &mut Te
     let guide = "https://docs.example.org/guide".to_owned();
     assert_eq!(state(cx), (guide, false, false));
 }
+
+#[cfg(target_os = "macos")]
+#[muxy_ui::test]
+fn an_address_that_failed_to_load_stays_in_the_field_to_be_corrected(cx: &mut TestAppContext) {
+    use crate::views::browser::BrowserView;
+    use muxy_ui::browser::polybrowser::BrowserEvent;
+    use muxy_ui::runtime::Focusable;
+
+    cx.update(|cx| cx.set_global(muxy_ui::testing::native::NativeFixtures));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, AppModel::new_browser_tab);
+    cx.run_until_parked();
+    let browser = view.read_with(cx, |model, _| model.active_browser().expect("browser"));
+    let leave = |cx: &mut VisualTestContext| {
+        browser.update_in(cx, |browser, window, cx| {
+            browser.focus_handle(cx).focus(window, cx);
+        });
+        cx.run_until_parked();
+    };
+    let shown = |cx: &mut VisualTestContext| {
+        browser.read_with(cx, |browser, cx| browser.address_text(cx).to_owned())
+    };
+    leave(cx);
+    browser.update(cx, |browser, cx| {
+        browser.fixture_event(
+            BrowserEvent::UrlChanged {
+                url: "https://docs.example.org/".into(),
+            },
+            cx,
+        );
+        browser.fixture_event(
+            BrowserEvent::LoadFailed {
+                url: "https://docs.exmaple.org/".into(),
+                error: "A server with the specified hostname could not be found.".into(),
+            },
+            cx,
+        );
+    });
+    assert_eq!(shown(cx), "https://docs.exmaple.org/");
+
+    browser.update_in(cx, BrowserView::focus_address);
+    cx.run_until_parked();
+    leave(cx);
+    assert_eq!(shown(cx), "https://docs.exmaple.org/");
+}

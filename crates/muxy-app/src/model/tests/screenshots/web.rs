@@ -56,6 +56,31 @@ impl Screens<'_> {
         );
         self.update(|_, window, cx| browser.update(cx, |view, cx| view.fixture_load(window, cx)));
         self.browser_scene(&browser, "browser-loading-narrow", "browser-stop");
+        self.update(|_, window, cx| {
+            browser.update(cx, |view, cx| {
+                view.fixture_address(
+                    "http://accounts.docs.example.org/reference/signing-in?step=2",
+                    window,
+                    cx,
+                );
+            });
+        });
+        self.browser_scene(&browser, "browser-insecure-narrow", "browser-not-secure");
+        self.web_size(false);
+        self.browser_scene(&browser, "browser-insecure", "browser-not-secure");
+        self.update(|_, window, cx| {
+            browser.update(cx, |view, cx| {
+                view.fixture_address(
+                    "https://accounts.google.com.sign-in.security-check.evil.example.net/reference/a/very/long/path/that/goes/on?and=on&and=on",
+                    window,
+                    cx,
+                );
+            });
+        });
+        self.browser_scene(&browser, "browser-long-host", "browser-stop");
+        self.web_size(true);
+        self.browser_scene(&browser, "browser-long-host-narrow", "browser-stop");
+        self.update(|_, window, cx| browser.update(cx, |view, cx| view.fixture_load(window, cx)));
         self.update(|_, _, cx| browser.update(cx, BrowserView::fixture_error));
         self.browser_scene(&browser, "browser-error-narrow", "browser-error");
         self.web_size(false);

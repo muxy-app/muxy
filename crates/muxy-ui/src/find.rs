@@ -7,13 +7,16 @@ use crate::popover::surface_color;
 use crate::text_input::{InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
-    Space, Stack, Style, TextStyle,
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Responsive,
+    Sides, Space, Stack, Style, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Entity, Hsla, InteractiveElement, IntoElement, MouseButton, Role, SharedString, Styled,
 };
+
+const SPELLED_OUT_WIDTH: f32 = 200.0;
+const PATH_ROOM: f32 = 20.0;
 
 pub struct ToolbarButton<'a> {
     style: &'a Style,
@@ -257,11 +260,20 @@ pub fn toolbar(
         }))
 }
 
+#[derive(Debug)]
+pub struct Site {
+    pub host: SharedString,
+    pub port: SharedString,
+    pub rest: SharedString,
+    pub warning: Option<SharedString>,
+}
+
 pub fn address(
     style: &Style,
     id: &'static str,
     input: &Entity<TextInput>,
     mark: impl IntoElement,
+    site: Option<Site>,
 ) -> Stack<Identified> {
     let slot = ControlSize::Small.icon();
     input_area(style, id, input)
@@ -284,7 +296,93 @@ pub fn address(
                 .size(slot)
                 .child(mark),
         )
-        .child(text(style, input))
+        .child(match site {
+            Some(site) => Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .relative()
+                .child(Stack::block(style).opacity(0.0).child(input.clone()))
+                .child(
+                    Stack::new(style)
+                        .absolute()
+                        .inset(Sides::ALL, Length::ZERO)
+                        .child(site_line(style, site)),
+                ),
+            None => text(style, input),
+        })
+}
+
+fn site_line(style: &Style, site: Site) -> Responsive {
+    let content = style.clone();
+    Responsive::measuring(
+        style,
+        move |size, window, cx| {
+            let style = &content;
+            let line = |role: TextStyle, text: SharedString| {
+                Stack::block(style).no_wrap().text_style(role).child(text)
+            };
+            let mut measure = |role: TextStyle, text: &SharedString| {
+                let unbounded = gpui::AvailableSpace::MaxContent;
+                line(role, text.clone())
+                    .into_any_element()
+                    .layout_as_root(gpui::size(unbounded, unbounded), window, cx)
+                    .width
+            };
+            let whole =
+                measure(TextStyle::COMPACT, &site.host) + measure(TextStyle::COMPACT, &site.port);
+            let spelled_out = size.width >= style.metrics.scaled(SPELLED_OUT_WIDTH);
+            let warning = site
+                .warning
+                .filter(|_| spelled_out)
+                .map(|words| {
+                    let taken = measure(TextStyle::CAPTION, &words) + style.space(Space::S3);
+                    (words, taken)
+                })
+                .filter(|(_, taken)| *taken + whole <= size.width);
+            let room = size.width - warning.as_ref().map_or_default(|(_, taken)| *taken);
+            let fits = whole <= room;
+            let shows_path =
+                fits && !site.rest.is_empty() && room - whole >= style.metrics.scaled(PATH_ROOM);
+            let name = line(TextStyle::COMPACT, site.host).text_paint(Paint::Fg);
+            let name = if fits {
+                name.fixed()
+            } else {
+                name.min_width(Length::ZERO).clip(true).ellipsis_start()
+            };
+            let port = (fits && !site.port.is_empty()).then(|| {
+                line(TextStyle::COMPACT, site.port)
+                    .fixed()
+                    .text_paint(Paint::Fg)
+            });
+            let path = shows_path.then(|| {
+                line(TextStyle::COMPACT, site.rest)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .truncate()
+                    .text_paint(Paint::FgMuted)
+            });
+            let warning = warning.map(|(words, _)| {
+                line(TextStyle::CAPTION, words)
+                    .fixed()
+                    .text_paint(style.theme.readable(style.theme.warning))
+            });
+            Stack::new(style)
+                .align(Align::Center)
+                .fill()
+                .gap(Space::S3)
+                .children(warning)
+                .child(
+                    Stack::new(style)
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .child(name)
+                        .children(port)
+                        .children(path),
+                )
+                .into_any_element()
+        },
+        || {},
+    )
 }
 
 fn text(style: &Style, input: &Entity<TextInput>) -> Stack {

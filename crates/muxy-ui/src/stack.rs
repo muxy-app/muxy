@@ -1210,9 +1210,17 @@ impl Responsive {
         build: impl FnOnce(gpui::Size<Pixels>, &mut App) -> AnyElement + 'static,
         after_layout: impl FnOnce() + 'static,
     ) -> Self {
+        Self::measuring(style, |size, _, cx| build(size, cx), after_layout)
+    }
+
+    pub fn measuring(
+        style: &Style,
+        build: impl FnOnce(gpui::Size<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
+        after_layout: impl FnOnce() + 'static,
+    ) -> Self {
         let content = gpui::canvas(
             move |bounds, window, cx| {
-                let mut content = build(bounds.size, cx);
+                let mut content = build(bounds.size, window, cx);
                 content.layout_as_root(bounds.size.into(), window, cx);
                 content.prepaint_at(bounds.origin, window, cx);
                 after_layout();
