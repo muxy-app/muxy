@@ -25,6 +25,7 @@ use crate::session::{
 use crate::spawn::Shell;
 
 const TICK: Duration = Duration::from_millis(16);
+const SETTLE: Duration = Duration::from_millis(2);
 const SYNC_TIMEOUT: Duration = Duration::from_secs(1);
 const CHECKPOINT: Duration = Duration::from_secs(1);
 const CANCEL: &[u8] = b"\x18";
@@ -114,6 +115,7 @@ struct Owner {
     prompts: Vec<u16>,
     frame_state: Option<(muxy_protocol::Cursor, muxy_protocol::Modes)>,
     next_tick: Option<Instant>,
+    settle_deadline: Option<Instant>,
     tick_deferred: bool,
     synchronized_since: Option<Instant>,
     output_state: OutputState,
@@ -212,6 +214,7 @@ pub(crate) fn start(
                 prompts: Vec::new(),
                 frame_state: None,
                 next_tick: None,
+                settle_deadline: None,
                 tick_deferred: false,
                 synchronized_since: None,
                 output_state: OutputState::Open,
@@ -465,9 +468,19 @@ impl Owner {
         }
         self.output_pending = true;
         self.compress_pending = true;
-        self.next_checkpoint
-            .get_or_insert_with(|| Instant::now() + CHECKPOINT);
+        let now = Instant::now();
+        self.settle(now);
+        self.next_checkpoint.get_or_insert(now + CHECKPOINT);
         Ok(())
+    }
+
+    fn settle(&mut self, now: Instant) {
+        if self.next_tick.is_none() {
+            self.settle_deadline = Some(now + TICK);
+        }
+        if let Some(deadline) = self.settle_deadline {
+            self.next_tick = Some((now + SETTLE).min(deadline));
+        }
     }
 
     fn terminal_input(&mut self, input: muxy_protocol::TerminalInput) -> Result<(), Fault> {
@@ -677,6 +690,7 @@ impl Owner {
 
     fn tick(&mut self) -> Result<(), Fault> {
         let now = Instant::now();
+        self.settle_deadline = None;
         if self.terminal.synchronized_output()? {
             let since = self.synchronized_since.get_or_insert(now);
             if now.duration_since(*since) < SYNC_TIMEOUT {

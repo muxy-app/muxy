@@ -115,7 +115,7 @@ sequenceDiagram
     Connection->>Session: Forward right away
     Session->>Shell: Write to the PTY
     Shell-->>Session: Output
-    Note over Session: Next tick, about 16 ms later
+    Note over Session: Next tick: about 2 ms after output settles, 16 ms at most
     Session-->>Connection: Rows that changed
     Connection-->>App: Screen frame
     App->>Connection: Ack, ready for the next frame

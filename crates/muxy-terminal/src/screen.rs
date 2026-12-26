@@ -1,4 +1,6 @@
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::BuildHasher;
+
+use foldhash::quality::FixedState;
 
 pub use muxy_protocol::{
     Color, Cursor, CursorShape, InputModes, Modes, Modifiers, MouseAction, MouseButton, MouseEvent,
@@ -6,7 +8,5 @@ pub use muxy_protocol::{
 };
 
 pub(crate) fn hash_runs(runs: &[Run]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    runs.hash(&mut hasher);
-    hasher.finish()
+    FixedState::default().hash_one(runs)
 }

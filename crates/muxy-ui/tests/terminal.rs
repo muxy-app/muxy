@@ -53,8 +53,6 @@ fn sliding_rows_leave_live_slots_and_hidden_cursor_glyphs_intact() {
         blink_visible: false,
     });
     let stable: Vec<_> = frame.rows().collect();
-    assert!(!stable[0].collect_glyphs);
-    assert!(stable[1].collect_glyphs);
     frame.slide = Slide {
         offset: 1.25,
         ghost_rows: 2,
@@ -71,7 +69,6 @@ fn sliding_rows_leave_live_slots_and_hidden_cursor_glyphs_intact() {
     for (before, during) in stable.iter().zip(live) {
         assert_eq!(before.slot, during.slot);
         assert!(std::ptr::eq(before.runs, during.runs));
-        assert_eq!(before.collect_glyphs, during.collect_glyphs);
         assert_eq!(before.selected, during.selected);
     }
 
@@ -160,6 +157,53 @@ fn selected_foreground_changes_are_compared_once_and_visible_changes_repaint(
     });
     cx.run_until_parked();
     assert!(COUNTS.take().misses > 0 && CLONES.get() > 0 && PROJECTIONS.get() > 0);
+}
+
+#[gpui::test]
+fn rows_that_scroll_or_slide_are_painted_again_without_being_prepared(cx: &mut TestAppContext) {
+    let (pane, cx) = cx.add_window_view(|window, cx| {
+        let mut pane = Demo::new(window, cx);
+        pane.rows = ["one", "two", "three"]
+            .map(|text| vec![text.into()])
+            .to_vec();
+        pane.selected = None;
+        pane
+    });
+    cx.run_until_parked();
+    let _ = COUNTS.take();
+    pane.update(cx, |pane, cx| {
+        let scrolled = pane.rows.remove(0);
+        pane.ghosts = vec![scrolled];
+        pane.rows.push(vec!["four".into()]);
+        pane.host.slide.ghost_rows = 1;
+        pane.host.slide.offset = 0.75;
+        pane.terminal_state().source_changed(pane);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(COUNTS.take().misses, 1);
+    pane.update(cx, |pane, cx| {
+        pane.host.slide.offset = 0.25;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    let counts = COUNTS.take();
+    assert!(counts.hits >= 4);
+    assert_eq!(counts.misses, 0);
+
+    pane.update(cx, |pane, cx| {
+        pane.rows[1] = vec![Run::new("\u{e0b0}", 1)];
+        pane.terminal_state().source_changed(pane);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(COUNTS.take().misses, 1);
+    pane.update(cx, |pane, cx| {
+        pane.host.slide.offset = 0.0;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(COUNTS.take().misses, 1);
 }
 
 #[gpui::test]

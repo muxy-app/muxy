@@ -160,20 +160,17 @@ pub struct FrameRow<'a, R> {
     pub index: Option<usize>,
     pub runs: &'a [R],
     pub selected: Option<Range<u16>>,
-    pub collect_glyphs: bool,
 }
 
 impl<'a, S: GridSource> TerminalFrame<'a, S> {
     pub fn rows(&self) -> impl Iterator<Item = FrameRow<'a, S::Run>> + '_ {
         let count = usize::from(self.viewport.rows) + usize::from(self.pixel_remainder < px(0.0));
-        let thick = self.thicken > 0.0;
         let ghosts = (0..self.slide.visible()).map(move |above| FrameRow {
             slot: count + usize::from(above),
             offset: -1 - i32::from(above),
             index: None,
             runs: self.source.ghost_row(usize::from(above)),
             selected: None,
-            collect_glyphs: thick,
         });
         let available = self.content_rows.saturating_sub(self.first_row);
         let visible = (0..=self.viewport.rows)
@@ -191,7 +188,6 @@ impl<'a, S: GridSource> TerminalFrame<'a, S> {
                         .as_ref()
                         .and_then(|_| self.source.selected_columns(index))
                         .filter(|columns| !columns.is_empty()),
-                    collect_glyphs: thick || self.cursor.is_some_and(|c| c.cell.row == row),
                 }
             });
         ghosts.chain(visible)

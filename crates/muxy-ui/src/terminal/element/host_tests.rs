@@ -160,3 +160,85 @@ fn a_text_only_frame_clears_placements_even_if_live_pixels_remain(cx: &mut TestA
         assert_eq!(textures.borrow_mut().retired().count(), 1);
     });
 }
+
+#[gpui::test]
+fn a_changed_row_shapes_only_words_it_has_not_shown_before(cx: &mut TestAppContext) {
+    let (pane, cx) = cx.add_window_view(|window, cx| {
+        let mut pane = Demo::new(window, cx);
+        pane.rows = vec![vec![" alpha beta gamma ".into()]];
+        pane.selected = None;
+        pane
+    });
+    cx.run_until_parked();
+    assert_eq!(SHAPED.take(), 3);
+    let show = |cx: &mut gpui::VisualTestContext, text: &'static str, bold: bool| {
+        pane.update(cx, |pane, cx| {
+            pane.rows[0] = vec![text.into()];
+            pane.rows[0][0].style.bold = bold;
+            pane.terminal_state().source_changed(pane);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        SHAPED.take()
+    };
+    assert_eq!(show(cx, " gamma alpha beta gamma ", false), 0);
+    assert_eq!(show(cx, " alpha delta gamma ", false), 1);
+    assert_eq!(show(cx, " alpha delta gamma ", true), 3);
+}
+
+#[test]
+fn every_character_belongs_to_one_word_and_keeps_its_place() {
+    for text in [
+        "a",
+        " a ",
+        "ab  cd e",
+        "   ",
+        "",
+        "end ",
+        "== !=",
+        "ل",
+        "👩‍💻",
+        "e\u{301}",
+    ] {
+        let run = Run {
+            text,
+            width: 1,
+            style: Style::default(),
+        };
+        let mut seen = vec![0; text.len()];
+        for (start, word) in words::split(&run) {
+            assert_eq!(text.get(start..start + word.len()), Some(word));
+            for (index, byte) in word.bytes().enumerate() {
+                if byte != b' ' {
+                    seen[start + index] += 1;
+                }
+            }
+        }
+        for (byte, seen) in text.bytes().zip(seen) {
+            assert_eq!(seen, usize::from(byte != b' '), "{text:?}");
+        }
+    }
+}
+
+#[gpui::test]
+fn terminals_with_the_same_font_share_shaped_words(cx: &mut TestAppContext) {
+    let demo = |window: &mut Window, cx: &mut gpui::Context<Demo>| {
+        let mut pane = Demo::new(window, cx);
+        pane.rows = vec![vec![" alpha beta ".into()]];
+        pane.selected = None;
+        pane
+    };
+    let _first = cx.add_window(demo);
+    cx.run_until_parked();
+    assert_eq!(SHAPED.take(), 2);
+    let _second = cx.add_window(demo);
+    cx.run_until_parked();
+    assert_eq!(SHAPED.take(), 0);
+    let _larger = cx.add_window(move |window, cx| {
+        let mut pane = demo(window, cx);
+        pane.host.style.font_size += px(4.0);
+        pane
+    });
+    cx.run_until_parked();
+    assert_eq!(SHAPED.take(), 2);
+}
