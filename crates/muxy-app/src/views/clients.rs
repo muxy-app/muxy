@@ -402,7 +402,7 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                 format!("settings-button-clients-revoke-{id}"),
                                 &tr!("Revoke"),
                             )
-                            .kind(ButtonKind::Danger)
+                            .kind(ButtonKind::RowDanger)
                             .named(&tr!("Revoke %@", device.name.as_str()))
                             .test_selector(move || format!("settings-button-clients-revoke-{id}"))
                             .enabled(!busy)

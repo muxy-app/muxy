@@ -402,11 +402,13 @@ impl SettingsView {
                     .flexible()
                     .min_width(Length::ZERO)
                     .min_height(Length::ZERO)
+                    .margin(Sides::HORIZONTAL, -controls::FOCUS_ROOM)
                     .clip(true)
                     .child(
-                        muxy_ui::VirtualList::new(
+                        muxy_ui::VirtualList::inset(
                             &self.layout_style(),
                             &self.results.state,
+                            controls::FOCUS_ROOM,
                             move |index, _, cx| view.update(cx, |view, cx| view.result(index, cx)),
                         )
                         .fill(),

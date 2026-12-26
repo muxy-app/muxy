@@ -7,8 +7,8 @@ const TEXT_CONTRAST: f32 = 4.5;
 const EDGE_CONTRAST: f32 = 3.0;
 const ROUNDING_MARGIN: f32 = 0.05;
 const MUTED_PERCENT: u8 = 65;
+const EDGE_PERCENT: u8 = 20;
 const SELECTION_PERCENT: std::ops::RangeInclusive<u8> = 10..=35;
-const INPUT_FILLS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Appearance {
@@ -125,8 +125,30 @@ impl Theme {
         self.fg_alpha(self.fg_muted.a.max(alpha))
     }
 
+    pub fn footer(&self) -> Hsla {
+        self.popover().blend(self.backdrop.opacity(0.14))
+    }
+
+    pub fn control_edge(&self) -> Hsla {
+        let fills = self.control_fills();
+        (EDGE_PERCENT..100)
+            .map(|percent| blend(self.fg_alpha(f32::from(percent) / 100.0), self.bg))
+            .find(|edge| reaches(*edge, &fills, EDGE_CONTRAST))
+            .unwrap_or(self.fg)
+    }
+
+    pub fn focus(&self) -> Hsla {
+        let mut fills = self.control_fills().to_vec();
+        fills.push(self.footer());
+        self.adjusted(self.accent, &fills, EDGE_CONTRAST)
+    }
+
+    pub(crate) fn readable_on(&self, color: Hsla, fills: &[Hsla]) -> Hsla {
+        self.adjusted(color, fills, TEXT_CONTRAST)
+    }
+
     pub fn selection(&self) -> Hsla {
-        let fills = &self.text_fills()[..INPUT_FILLS];
+        let fills = self.control_fills();
         let keeps_text_readable = |selection: &Hsla| {
             fills.iter().all(|fill| {
                 contrast_ratio(fill.blend(self.fg), fill.blend(*selection)) >= TEXT_CONTRAST
@@ -140,8 +162,7 @@ impl Theme {
     }
 
     pub fn caret(&self) -> Hsla {
-        let fills = self.text_fills();
-        self.adjusted(self.accent, &fills[..INPUT_FILLS], EDGE_CONTRAST)
+        self.adjusted(self.accent, &self.control_fills(), EDGE_CONTRAST)
     }
 
     pub fn fg_alpha(&self, alpha: f32) -> Hsla {
@@ -154,14 +175,24 @@ impl Theme {
         contrast_ratio(self.bg, gpui::black()) < 1.11
     }
 
-    fn text_fills(&self) -> [Hsla; 8] {
-        let popover = self.popover();
+    fn control_fills(&self) -> [Hsla; 5] {
         [
             self.bg,
             self.sunken(),
             self.raised(),
-            popover,
+            self.popover(),
             self.sidebar(),
+        ]
+    }
+
+    fn text_fills(&self) -> [Hsla; 8] {
+        let [bg, sunken, raised, popover, sidebar] = self.control_fills();
+        [
+            bg,
+            sunken,
+            raised,
+            popover,
+            sidebar,
             self.bg.blend(self.fg_alpha(Strengths::of(self).current)),
             popover.blend(self.hover),
             popover.blend(self.surface),

@@ -1081,12 +1081,19 @@ impl Render for ExtensionsView {
                             }))
                             .fill()
                             .gap(Space::S7)
+                            .margin(Sides::HORIZONTAL, -controls::FOCUS_ROOM)
+                            .padding_on(Sides::HORIZONTAL, controls::FOCUS_ROOM)
                             .padding_on(Sides::BOTTOM, Space::S7)
-                            .when(
-                                self.selected.is_some()
+                            .padding_on(
+                                Sides::TOP,
+                                if self.selected.is_some()
                                     || self.layout(cx)
-                                        == muxy_app_core::settings::ExtensionsLayout::Grid,
-                                |scroll| scroll.padding_on(Sides::TOP, Space::S7),
+                                        == muxy_app_core::settings::ExtensionsLayout::Grid
+                                {
+                                    Space::S7
+                                } else {
+                                    controls::FOCUS_ROOM
+                                },
                             )
                             .children(children),
                     ),

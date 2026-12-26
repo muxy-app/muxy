@@ -1,4 +1,4 @@
-use super::appearance::{button_fill, emphasis, tint};
+use super::appearance::{button_fill, detached_focus_ring, emphasis, tint};
 use super::{ControlSize, DISABLED, card, focus_ring, pressed, toggled};
 use crate::components::{IconGlyph, h_flex};
 use crate::form::Form;
@@ -133,11 +133,14 @@ impl Entry {
                     card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
                         .background(hover)
                 })
-                .focused(|card| card.border_paint(emphasis(theme, theme.accent, active))),
+                .focus_visible(|card| {
+                    card.border_paint(theme.focus())
+                        .ring(focus_ring(style, false))
+                }),
             Self::Row => list_row(style)
                 .id(id.clone())
                 .hover(|row| row.background(hover))
-                .focused(|row| row.background(selection_fill(style))),
+                .focus_visible(|row| row.background(fill).ring(detached_focus_ring(style))),
         };
         item.active(|item| item.background(active))
             .role(Role::Button)
@@ -277,7 +280,7 @@ impl Filter {
                         .hover(|hover| hover.bg(theme.bg.blend(theme.hover)).text_color(theme.fg))
                         .active(|active| active.bg(fill))
                 })
-                .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
+                .focus_visible(|focus| focus.shadow(focus_ring(style, true)))
         });
         Stack::from_element(style, surface)
             .accessibility_id(selector.clone())

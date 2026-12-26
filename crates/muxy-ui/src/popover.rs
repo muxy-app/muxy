@@ -264,7 +264,7 @@ pub(crate) fn dialog_footer(style: &Style) -> gpui::Div {
         .border_t_1()
         .border_color(divider_color(theme))
         .rounded_b(metrics.scaled(DIALOG_RADIUS))
-        .bg(surface_color(theme).blend(theme.backdrop.opacity(0.14)))
+        .bg(theme.footer())
 }
 
 fn frame_surface(

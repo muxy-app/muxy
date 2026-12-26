@@ -5,10 +5,11 @@ use crate::components::{ButtonInteraction, IconGlyph, h_flex, v_flex};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
 use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, Stack, TextStyle};
+pub use appearance::ButtonColors;
 pub use appearance::ControlSize;
 pub use appearance::DISABLED;
+use appearance::{detached_focus_ring, field_fill, lift, slider_hover_ring, switch_colors};
 pub(crate) use appearance::{emphasis, focus_ring, pressed};
-use appearance::{field_fill, focus_color, lift, slider_hover_ring};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
@@ -21,6 +22,7 @@ use std::rc::Rc;
 
 pub const CONTROL_WIDTH: f32 = 210.0;
 pub const SLIDER_WIDTH: f32 = 220.0;
+pub const FOCUS_ROOM: Space = Space::S2;
 
 pub use crate::Style;
 
@@ -49,11 +51,11 @@ pub(crate) fn field_surface(
     invalid: bool,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &style.theme;
-    let edge = appearance::field_edge(theme);
+    let edge = theme.control_edge();
     let highlight = if invalid {
         emphasis(theme, theme.danger, theme.bg)
     } else {
-        focus_color(theme)
+        theme.focus()
     };
     element
         .px(style.space(if size == ControlSize::Small {
@@ -66,7 +68,7 @@ pub(crate) fn field_surface(
         .border_1()
         .border_color(if focused || invalid { highlight } else { edge })
         .when(!focused && !invalid, |field| {
-            field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.18))))
+            field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.35))))
         })
 }
 
@@ -117,18 +119,7 @@ fn switch_surface(switch: Switch) -> gpui::Stateful<gpui::Div> {
     } = switch;
     let selector = id.to_string();
     let Style { theme, metrics } = style;
-    let track = if value {
-        theme.accent
-    } else {
-        theme.bg.blend(theme.fg_alpha(0.26))
-    };
-    let thumb = if value {
-        theme.accent_foreground
-    } else if theme.bg.l >= 0.5 {
-        theme.bg
-    } else {
-        theme.fg
-    };
+    let (track, thumb) = switch_colors(theme, value);
     let knob = div()
         .size(style.length(Length::ICON_MD))
         .flex_none()
@@ -159,7 +150,7 @@ fn switch_surface(switch: Switch) -> gpui::Stateful<gpui::Div> {
                 .cursor_pointer()
                 .hover(|hover| hover.bg(track.blend(theme.hover)))
                 .active(|active| active.bg(track.blend(pressed(theme))))
-                .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
+                .focus_visible(|focus| focus.shadow(detached_focus_ring(style)))
         })
         .child(knob)
 }
@@ -292,7 +283,7 @@ impl<'a> Checkbox<'a> {
             .when(enabled, |control| {
                 control
                     .cursor_pointer()
-                    .focus_visible(|focus| focus.shadow(focus_ring(style, false)))
+                    .focus_visible(|focus| focus.shadow(detached_focus_ring(style)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             })
             .child(mark);
@@ -313,7 +304,7 @@ pub(crate) fn checkbox_mark(
     let edge = if on {
         theme.accent
     } else {
-        theme.border_solid().blend(theme.fg_alpha(0.22))
+        theme.control_edge()
     };
     h_flex()
         .id("mark")
@@ -326,7 +317,7 @@ pub(crate) fn checkbox_mark(
         .border_color(edge)
         .when_some(group, |mark, group| {
             mark.group_hover(group.clone(), |hover| {
-                hover.border_color(edge.blend(theme.fg_alpha(0.25)))
+                hover.border_color(edge.blend(theme.fg_alpha(0.35)))
             })
             .group_active(group, |active| active.bg(fill.blend(pressed(theme))))
         })
@@ -349,6 +340,7 @@ pub enum ButtonKind {
     #[default]
     Secondary,
     Danger,
+    RowDanger,
     Outlined,
     Ghost,
     Link,
@@ -397,6 +389,10 @@ impl<'a> Button<'a> {
 
     pub fn danger(label: &'a str) -> Self {
         Self::config(ButtonKind::Danger, label)
+    }
+
+    pub fn row_danger(label: &'a str) -> Self {
+        Self::config(ButtonKind::RowDanger, label)
     }
 
     pub fn ghost(label: &'a str) -> Self {
@@ -556,7 +552,7 @@ fn button_surface(
     let accessibility_id = id.to_string();
     let theme = &style.theme;
     let size = button.size;
-    let colors = appearance::ButtonColors::new(theme, button.kind);
+    let colors = ButtonColors::new(theme, button.kind);
     let text = size.text().weight(FontWeight::MEDIUM).paint(colors.label);
     let square = button.label.is_empty() && button.icon.is_some();
     h_flex()
@@ -613,7 +609,9 @@ fn button_surface(
                 .active(|active| active.bg(colors.pressed))
                 .focus_visible(|focus| {
                     if matches!(button.kind, ButtonKind::Recorder { .. }) {
-                        focus.border_color(focus_color(theme))
+                        focus.border_color(theme.focus())
+                    } else if button.kind == ButtonKind::Primary {
+                        focus.shadow(detached_focus_ring(style))
                     } else {
                         focus.shadow(focus_ring(style, colors.fill.a < 1.0))
                     }
@@ -955,7 +953,7 @@ impl<'a> PickerTrigger<'a> {
             placeholder,
         } = self;
         let Style { theme, metrics } = style;
-        let highlight = focus_color(theme);
+        let highlight = theme.focus();
         let id = SharedString::from(format!("settings-picker-{id}"));
         let field = crate::accessibility::value(
             h_flex()
@@ -1113,8 +1111,8 @@ fn segments(
                         })
                         .focus_visible(|focus| {
                             focus
-                                .border_color(focus_color(theme))
-                                .shadow(focus_ring(style, false))
+                                .border_color(theme.focus())
+                                .shadow(focus_ring(style, true))
                         })
                         .button_interaction(move |_, window, cx| {
                             if !is_selected {
