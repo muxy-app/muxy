@@ -66,9 +66,11 @@ pub(super) fn actions(
     let mut width = f32::from(u16::try_from(entries.len()).unwrap_or(u16::MAX)) * unit
         + super::project_apps::width_shown(model);
     #[cfg(target_os = "linux")]
-    let controls_width = linux::controls_width(window, model.metrics);
+    let controls_width = Some(linux::controls_width(window, model.metrics))
+        .filter(|width| *width > 0.0)
+        .map_or(0.0, |width| width + 1.0);
     #[cfg(windows)]
-    let controls_width = windows::controls_width();
+    let controls_width = windows::controls_width() + f32::from(model.metrics.spacing2());
     #[cfg(not(any(target_os = "linux", windows)))]
     let controls_width = 0.0;
     let compact = room.is_some_and(|room| width > unit && width + controls_width > room);
@@ -104,13 +106,13 @@ pub(super) fn actions(
                     .border_width(Sides::LEFT, BorderWidth::Hairline)
                     .border_paint(Paint::Border),
             ),
-            width + linux::controls_width(window, model.metrics) + 1.0,
+            width + controls_width,
         );
     }
     #[cfg(windows)]
     return (
         bar.child(windows::controls(window, &model.style()).margin(Sides::LEFT, Space::S2)),
-        width + windows::controls_width() + f32::from(model.metrics.spacing2()),
+        width + controls_width,
     );
     #[cfg(not(windows))]
     (bar, width)

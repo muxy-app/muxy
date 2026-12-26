@@ -139,6 +139,17 @@ fn a_narrow_group_keeps_new_tab_and_its_current_tab_in_view(cx: &mut TestAppCont
     redraw(cx);
     let strip = format!("group-strip-{}", tabs[6]);
     assert_inside(cx, &format!("group-tab-{}", tabs[6]), &strip);
+    view.update(cx, |model, cx| model.close_tab(tabs[7], cx));
+    redraw(cx);
+    view.read_with(cx, |model, _| {
+        assert!(
+            model
+                .tab_strips
+                .scrolls()
+                .iter()
+                .all(|(group, _)| group.is_none())
+        );
+    });
 }
 
 #[muxy_ui::test]

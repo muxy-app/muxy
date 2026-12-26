@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use muxy_app_core::{GroupId, Tab, TabGroup, TabId, TabSide};
+use muxy_app_core::{AppState, GroupId, Tab, TabGroup, TabId, TabSide};
 use muxy_ui::runtime::{
     AccessibleAction, AnyElement, Color, Context, FluentBuilder, IntoElement, MouseButton, Role,
     SharedString, Window,
@@ -43,6 +43,18 @@ struct StripState {
 impl TabStrips {
     fn strip(&self, group: Option<GroupId>) -> StripState {
         self.0.borrow_mut().entry(group).or_default().clone()
+    }
+
+    pub(crate) fn retain(&self, state: &AppState) {
+        self.0.borrow_mut().retain(|group, _| {
+            group.is_none_or(|group| {
+                state.projects().iter().any(|project| {
+                    project
+                        .groups()
+                        .is_some_and(|groups| groups.group(group).is_some())
+                })
+            })
+        });
     }
 
     pub(crate) fn scrolls(&self) -> Vec<(Option<GroupId>, ScrollState)> {

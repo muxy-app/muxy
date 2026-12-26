@@ -296,6 +296,7 @@ pub fn scroll_fades(style: &Style, state: &ScrollState) -> Stack {
     let clear = shade.opacity(0.0);
     let width = scroll_fade_width(style);
     Drawing::new(style, move |bounds, drawing| {
+        let width = width.min(bounds.size.width);
         let offset = state.offset().x;
         let hidden_after = state.max_offset().x + offset;
         let mut fade = |left: Pixels, from: Hsla, to: Hsla| {
