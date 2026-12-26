@@ -439,11 +439,7 @@ impl ExtensionsView {
                 tr_key!("Open Pull Request"),
                 Icon::External,
                 false,
-                move |view, _, _| {
-                    if let Err(error) = crate::opener::open_url(&url, None) {
-                        view.error = Some(error.to_string());
-                    }
-                },
+                move |view, _, cx| view.open_link(url.clone(), cx),
                 cx,
             ));
         }
@@ -652,11 +648,7 @@ impl ExtensionsView {
                 id,
                 label,
                 ButtonKind::Link,
-                move |view, _, _| {
-                    if let Err(error) = crate::opener::open_url(&url, None) {
-                        view.error = Some(error.to_string());
-                    }
-                },
+                move |view, _, cx| view.open_link(url.clone(), cx),
                 cx,
             )
         };

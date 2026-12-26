@@ -739,24 +739,59 @@ impl ExtensionsView {
     }
 
     fn reveal(&mut self, path: std::path::PathBuf, cx: &mut Context<Self>) {
-        match crate::opener::submit(move || crate::opener::reveal(&path)) {
+        self.open_in_background(
+            move || crate::opener::reveal(&path),
+            |error| tr!("Could not show the file: %@", error).to_string(),
+            cx,
+        );
+    }
+
+    fn open_link(&mut self, url: String, cx: &mut Context<Self>) {
+        self.open_in_background(
+            move || crate::opener::open_url(&url, None),
+            |error| tr!("Could not open link: %@", error).to_string(),
+            cx,
+        );
+    }
+
+    fn open_in_background(
+        &mut self,
+        open: impl FnOnce() -> std::io::Result<()> + Send + 'static,
+        describe: fn(String) -> String,
+        cx: &mut Context<Self>,
+    ) {
+        let page = self.current_page();
+        match crate::opener::submit(open) {
             Ok(result) => then(
                 cx,
                 async move { result.recv().await },
                 move |view, result, cx| {
                     if let Ok(Err(error)) = result {
-                        view.error =
-                            Some(tr!("Could not show the file: %@", error.to_string()).to_string());
-                        cx.notify();
+                        view.show_open_error(&page, describe(error.to_string()), cx);
                     }
                 },
             )
             .detach(),
-            Err(error) => {
-                self.error =
-                    Some(tr!("Could not show the file: %@", error.to_string()).to_string());
-            }
+            Err(error) => self.error = Some(describe(error.to_string())),
         }
+    }
+
+    fn current_page(&self) -> (Tab, Option<String>) {
+        let selected = self.selected.as_ref().map(|details| details.name.clone());
+        (self.tab, selected)
+    }
+
+    fn show_open_error(
+        &mut self,
+        page: &(Tab, Option<String>),
+        error: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.current_page() != *page {
+            return;
+        }
+        self.error = Some(error);
+        cx.notify();
     }
 
     fn reload(&mut self, cx: &mut Context<Self>) {
