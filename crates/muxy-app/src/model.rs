@@ -675,6 +675,7 @@ impl AppModel {
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
             model.sync_menu_bar();
+            model.sync_badge();
         });
         let quit = cx.on_app_quit(|model: &mut Self, cx| {
             #[cfg(not(test))]

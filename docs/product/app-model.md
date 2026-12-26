@@ -348,6 +348,8 @@ one is working, waiting for you, or done.
 - The desktop app notifies you about agents in the background, and the server
   notifies paired phones. Looking at the terminal clears the alert in every
   app.
+- On macOS the Dock icon counts the open terminals with an alert you haven't
+  seen.
 - Detached terminals show no alerts, and no notification history is kept.
 
 ## Accessibility

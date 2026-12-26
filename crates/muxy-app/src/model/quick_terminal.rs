@@ -28,6 +28,7 @@ use muxy_ui::theme::Theme;
 pub(crate) struct QuickTerminalRuntime {
     pub(crate) panel: Option<WindowHandle<QuickTerminalView>>,
     pub(crate) visible: bool,
+    pub(super) focused: bool,
     pub(super) opening: Option<bool>,
     recording: bool,
     shortcuts: DropDownPanelShortcutService,
@@ -112,6 +113,7 @@ impl QuickTerminalRuntime {
             panel: None,
             opening: None,
             visible: false,
+            focused: false,
             recording: false,
             shortcuts,
             accessibility: Self::accessibility(),

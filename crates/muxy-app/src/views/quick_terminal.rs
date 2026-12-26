@@ -81,6 +81,12 @@ impl QuickTerminalView {
                 |_| window.is_window_active(),
                 |panel| panel.is_active(window),
             );
+            let owner = view.owner.clone();
+            cx.defer(move |cx| {
+                let _ = owner.update(cx, |model, cx| {
+                    model.quick_terminal_focus_changed(active, cx);
+                });
+            });
             if hide_for_activation_change(view.visible, view.model.pinned, active) {
                 view.visible = false;
                 let owner = view.owner.clone();
