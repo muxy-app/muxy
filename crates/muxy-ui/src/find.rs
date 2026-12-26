@@ -347,6 +347,18 @@ pub fn result(style: &Style, text: impl IntoElement, missing: bool) -> Stack {
         .child(text)
 }
 
+fn suggestion_row(theme: &Theme) -> Hsla {
+    surface_color(theme).blend(theme.fg_alpha(Strengths::of(theme).current))
+}
+
+fn suggestion_address(theme: &Theme, selected: bool) -> Hsla {
+    if selected {
+        theme.fg_at_least(theme.muted_over(&[suggestion_row(theme)]).a)
+    } else {
+        theme.fg_muted
+    }
+}
+
 pub fn suggestion(
     style: &Style,
     id: impl Into<gpui::ElementId>,
@@ -370,7 +382,7 @@ pub fn suggestion(
         Radius::SM,
         selected,
         theme.fg_alpha(strengths.hover),
-        surface_color(theme).blend(theme.fg_alpha(strengths.current)),
+        suggestion_row(theme),
     );
     Stack::from_element(style, row)
         .direction(Direction::Column)
@@ -382,7 +394,13 @@ pub fn suggestion(
         .description(address.clone())
         .selected(selected)
         .children(title.map(|title| line(TextStyle::BODY, Paint::Fg).child(title)))
-        .child(line(TextStyle::CAPTION, Paint::FgMuted).child(address))
+        .child(
+            line(
+                TextStyle::CAPTION,
+                suggestion_address(theme, selected).into(),
+            )
+            .child(address),
+        )
 }
 
 pub fn search_link(
@@ -430,7 +448,8 @@ pub fn search_link(
 #[cfg(all(test, debug_assertions, feature = "test-support"))]
 mod tests {
     use super::*;
-    use crate::theme::ColorScheme;
+    use crate::assets::Assets;
+    use crate::theme::{ColorScheme, contrast_ratio};
     use gpui::{
         AppContext, Context, FocusHandle, Focusable, Modifiers, Render, TestAppContext, Window,
         point, px,
@@ -504,5 +523,22 @@ mod tests {
         view.update_in(cx, |page, window, cx| {
             assert!(!page.input.focus_handle(cx).is_focused(window));
         });
+    }
+
+    #[test]
+    fn the_address_of_a_selected_suggestion_is_readable_in_every_bundled_theme() -> gpui::Result<()>
+    {
+        let faint: Vec<_> = Assets::default()
+            .themes()?
+            .into_iter()
+            .filter_map(|(name, scheme)| {
+                let theme = Theme::from_scheme(&scheme);
+                let row = suggestion_row(&theme);
+                let ratio = contrast_ratio(row.blend(suggestion_address(&theme, true)), row);
+                (ratio < 4.5).then_some((name, ratio))
+            })
+            .collect();
+        assert!(faint.is_empty(), "{} faint: {faint:?}", faint.len());
+        Ok(())
     }
 }
