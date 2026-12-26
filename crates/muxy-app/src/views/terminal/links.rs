@@ -89,39 +89,28 @@ pub(crate) fn detect(runs: &[Run], point: Point, links: &[LinkSpan]) -> Option<C
                 }
             })
             .map_or(text.len(), |(offset, _)| body + offset);
-        let value = trim(&text[body..end]);
-        let offset = body + text[body..end].len()
-            - text[body..end]
-                .trim_start_matches(['(', '[', '<', '"', '\''])
-                .len();
-        let link_start = ["https://", "http://", "file://"]
+        let pointed = word_links(&text[body..end])
             .into_iter()
-            .filter_map(|prefix| value.find(prefix))
-            .min()
-            .unwrap_or(0);
-        let value = &value[link_start..];
-        let begin = offset + link_start;
-        let finish = begin + value.len();
-        if begin <= byte
-            && byte < finish
-            && !value.is_empty()
-            && value.len() <= muxy_protocol::MAX_LINK_URI
+            .map(|link| body + link.start..body + link.end)
+            .find(|link| link.contains(&byte));
+        if let Some(link) = pointed
+            && link.len() <= muxy_protocol::MAX_LINK_URI
         {
             let first = mapping
                 .iter()
-                .find(|(bytes, _)| bytes.contains(&begin))?
+                .find(|(bytes, _)| bytes.contains(&link.start))?
                 .1
                 .start;
             let last = mapping
                 .iter()
                 .rev()
-                .find(|(bytes, _)| bytes.start < finish)?
+                .find(|(bytes, _)| bytes.start < link.end)?
                 .1
                 .end;
             return Some(Candidate {
                 row: point.row,
                 columns: first..last,
-                text: value.into(),
+                text: text[link].into(),
                 wider: Vec::new(),
             });
         }
@@ -135,9 +124,46 @@ pub(crate) fn detect(runs: &[Run], point: Point, links: &[LinkSpan]) -> Option<C
     None
 }
 
+fn word_links(word: &str) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    let mut from = 0;
+    while let Some(offset) = ["https://", "http://", "file://"]
+        .into_iter()
+        .filter_map(|scheme| word[from..].find(scheme))
+        .min()
+    {
+        let start = from + offset;
+        from = start + url_length(&word[start..]);
+        found.push(start..from);
+    }
+    if found.is_empty() {
+        found.push(trim(word));
+    }
+    found
+}
+
+fn url_length(text: &str) -> usize {
+    let mut closers = Vec::new();
+    let end = text.char_indices().find_map(|(index, character)| {
+        match character {
+            '"' | '<' | '>' | '`' => return Some(index),
+            '(' => closers.push(')'),
+            '[' => closers.push(']'),
+            '{' => closers.push('}'),
+            ')' | ']' | '}' => return (closers.pop() != Some(character)).then_some(index),
+            _ => {}
+        }
+        None
+    });
+    text[..end.unwrap_or(text.len())]
+        .trim_end_matches(['.', ',', ';', '!', '\''])
+        .len()
+}
+
 const WIDER_ROWS: isize = 3;
 const WIDER_WORDS: usize = 10;
 const WIDER_LIMIT: usize = 128;
+const WIDER_PAIRS: usize = 8;
 
 pub(crate) fn widen<'a>(
     row: impl Fn(isize) -> Option<&'a [Run]>,
@@ -253,44 +279,88 @@ fn wider(text: &str, byte: usize) -> Vec<Range<usize>> {
         return Vec::new();
     };
     let after = (words.len() - 1 - pointed).min(WIDER_WORDS);
-    let mut stretches = Vec::new();
+    let path = |range: &Range<usize>| {
+        !range.is_empty()
+            && range.len() <= muxy_protocol::MAX_LINK_URI
+            && !text[range.clone()].contains("://")
+    };
+    let mut stretches: Vec<_> = enclosed(text, byte).into_iter().filter(path).collect();
     for before in 0..=pointed {
         for after in 0..=after {
             if stretches.len() == WIDER_LIMIT {
                 return stretches;
             }
-            let raw = &text[words[pointed - before].start..words[pointed + after].end];
-            let value = trim(raw);
-            let begin = words[pointed - before].start + raw.len()
-                - raw.trim_start_matches(['(', '[', '<', '"', '\'']).len();
-            if !value.is_empty()
-                && value.len() <= muxy_protocol::MAX_LINK_URI
-                && !value.contains("://")
-            {
-                stretches.push(begin..begin + value.len());
+            let start = words[pointed - before].start;
+            let value = trim(&text[start..words[pointed + after].end]);
+            let value = start + value.start..start + value.end;
+            if path(&value) {
+                stretches.push(value);
             }
         }
     }
     stretches
 }
 
-fn trim(text: &str) -> &str {
-    let mut text = text
-        .trim_start_matches(['(', '[', '<', '"', '\''])
-        .trim_end_matches(['.', ',', ';', '!', '"', '\'', '>']);
+fn enclosed(text: &str, byte: usize) -> Vec<Range<usize>> {
+    let mut open: Vec<(usize, char)> = Vec::new();
+    let mut pairs = Vec::new();
+    for (index, character) in text.char_indices() {
+        let opener = match character {
+            '(' | '[' | '{' => {
+                open.push((index, character));
+                continue;
+            }
+            ')' => '(',
+            ']' => '[',
+            '}' => '{',
+            '`' => '`',
+            _ => continue,
+        };
+        match open.iter().rposition(|&(_, found)| found == opener) {
+            Some(depth) => {
+                pairs.push(open[depth].0 + 1..index);
+                open.truncate(depth);
+            }
+            None if character == '`' => open.push((index, character)),
+            None => {}
+        }
+    }
+    pairs
+        .into_iter()
+        .rev()
+        .filter(|pair| pair.contains(&byte) && ends_word(&text[pair.end + 1..]))
+        .take(WIDER_PAIRS)
+        .map(|pair| {
+            let inner = trim(&text[pair.clone()]);
+            pair.start + inner.start..pair.start + inner.end
+        })
+        .filter(|inner| inner.contains(&byte))
+        .collect()
+}
+
+fn ends_word(rest: &str) -> bool {
+    rest.chars()
+        .take_while(|character| !character.is_whitespace())
+        .all(|character| ".,;:!?\u{2026})]}>\"'`".contains(character))
+}
+
+fn trim(text: &str) -> Range<usize> {
+    let mut body = text.trim_start_matches(['(', '[', '<', '"', '\'', '`']);
+    let start = text.len() - body.len();
     loop {
-        let pair = match text.chars().last() {
+        body = body.trim_end_matches(['.', ',', ';', '!', '"', '\'', '>', '`']);
+        let pair = match body.chars().last() {
             Some(')') => ('(', ')'),
             Some(']') => ('[', ']'),
             Some('}') => ('{', '}'),
             _ => break,
         };
-        if text.matches(pair.1).count() <= text.matches(pair.0).count() {
+        if body.matches(pair.1).count() <= body.matches(pair.0).count() {
             break;
         }
-        text = &text[..text.len() - 1];
+        body = &body[..body.len() - 1];
     }
-    text
+    start..start + body.len()
 }
 
 impl TerminalPane {
@@ -400,6 +470,40 @@ mod tests {
             ("src/main.rs:12:3", "src/main.rs:12:3"),
             ("\"/tmp/my file.rs\"", "/tmp/my file.rs"),
             ("file:///tmp/my%20file.rs", "file:///tmp/my%20file.rs"),
+            (
+                "Fetch(https://example.com/files.md)",
+                "https://example.com/files.md",
+            ),
+            (
+                "Fetch(https://example.com/a_(b))",
+                "https://example.com/a_(b)",
+            ),
+            ("[docs](https://example.com/a)", "https://example.com/a"),
+            (
+                "[https://example.com/a](https://example.com/b)",
+                "https://example.com/a",
+            ),
+            (
+                "[https://example.com/a](https://example.com/b)",
+                "https://example.com/b",
+            ),
+            ("see[https://example.com/a]", "https://example.com/a"),
+            ("{https://example.com/a}", "https://example.com/a"),
+            ("(https://example.com/a.)", "https://example.com/a"),
+            ("(https://example.com/a): see", "https://example.com/a"),
+            ("`https://example.com/a`", "https://example.com/a"),
+            (
+                "<a href=\"https://example.com/a\">docs</a>",
+                "https://example.com/a",
+            ),
+            ("Read(file:///tmp/a.rs)", "file:///tmp/a.rs"),
+            ("http://[::1]:80/a?b=[c]", "http://[::1]:80/a?b=[c]"),
+            (
+                "https://example.com/?to=https://example.org/a",
+                "https://example.com/?to=https://example.org/a",
+            ),
+            ("`src/main.rs`", "src/main.rs"),
+            ("(src/main.rs.)", "src/main.rs"),
         ] {
             let byte = text.find(expected).unwrap();
             let candidate = detect(
@@ -492,6 +596,62 @@ mod tests {
             None,
             "an empty row ends it"
         );
+    }
+
+    #[test]
+    fn a_path_is_found_inside_the_brackets_or_backticks_around_it() {
+        for (text, path) in [
+            ("Read(src/main.rs)", "src/main.rs"),
+            ("[main](src/main.rs)", "src/main.rs"),
+            ("`src/main.rs`", "src/main.rs"),
+            ("in:`src/main.rs`.", "src/main.rs"),
+            ("see Read(src/main.rs), then more", "src/main.rs"),
+            ("Read(\"src/main.rs\")", "src/main.rs"),
+            ("Read(src/my dir/a.rs)", "src/my dir/a.rs"),
+            ("app/(shop)/page.tsx", "app/(shop)/page.tsx"),
+            ("Update(app/(shop)/page.tsx)", "app/(shop)/page.tsx"),
+            ("Read(app/[id]/page.tsx)", "app/[id]/page.tsx"),
+        ] {
+            let start = u16::try_from(text.find(path).unwrap()).unwrap();
+            let end = start + u16::try_from(path.len()).unwrap();
+            for column in [start, start + 5, end - 1] {
+                assert_eq!(
+                    found(&[text], 80, Point { row: 0, column }, &format!("/{path}")),
+                    Some((0, vec![(0, start..end)])),
+                    "{text} column {column}"
+                );
+            }
+        }
+        assert_eq!(
+            found(
+                &["Read(src/main.rs:3)"],
+                80,
+                Point { row: 0, column: 8 },
+                "/src/main.rs"
+            ),
+            Some((3, vec![(0, 5..18)]))
+        );
+        assert_eq!(
+            found(
+                &["Read(/tmp/di", "r/a.rs)"],
+                12,
+                Point { row: 1, column: 2 },
+                "/tmp/dir/a.rs"
+            ),
+            Some((0, vec![(0, 5..12), (1, 0..6)]))
+        );
+        for (text, column, file) in [
+            ("Read(src/main.rs)", 1, "/src/main.rs"),
+            ("Read(src/main.rs)", 4, "/src/main.rs"),
+            ("Read(src/main.rs)", 16, "/src/main.rs"),
+            ("My (old)/notes.txt", 5, "/old"),
+        ] {
+            assert_eq!(
+                found(&[text], 80, Point { row: 0, column }, file),
+                None,
+                "{text} column {column}"
+            );
+        }
     }
 
     #[test]
