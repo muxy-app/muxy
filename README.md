@@ -4,57 +4,67 @@
 
 <h1 align="center">Muxy</h1>
 
-<p align="center">Lightweight and Memory efficient terminal multiplexer built with Rust, GPUI and libghostty.</p>
-<p align="center"><a href="#install">Mac</a> | <a href="docs/user-guide/getting-started.md#windows-desktop-app">Windows</a> | <a href="docs/user-guide/getting-started.md#linux-desktop-app">Linux</a> | <a href="https://apps.apple.com/de/app/muxy/id6762464046?l=en-GB">iOS</a> | <a href="https://play.google.com/store/apps/details?id=com.muxy.app">Android</a> | <a href="https://discord.gg/4eMXAmJQ2n">Discord</a></p>
+<p align="center">A lightweight, memory-efficient terminal multiplexer built with Rust, GPUI and libghostty.</p>
+<p align="center"><a href="docs/user-guide/getting-started.md#macos-desktop-app">Mac</a> | <a href="docs/user-guide/getting-started.md#windows-desktop-app">Windows</a> | <a href="docs/user-guide/getting-started.md#linux-desktop-app">Linux</a> | <a href="https://apps.apple.com/app/muxy/id6762464046">iOS</a> | <a href="https://play.google.com/store/apps/details?id=com.muxy.app">Android</a> | <a href="https://discord.gg/4eMXAmJQ2n">Discord</a></p>
 
-## Screenshots
+## Screenshot
 
-<img height="1592" alt="image" src="https://github.com/user-attachments/assets/eca8fb92-b2f4-4a53-a25f-6f75316222af" />
+<img height="1592" alt="The Muxy desktop app with projects, a terminal and source control" src="https://github.com/user-attachments/assets/eca8fb92-b2f4-4a53-a25f-6f75316222af" />
 
-## Top level features
+## Features
 
-- Background sessions
-- Remote sessions
-- Split panes
-- Git worktrees
-- Extensions
-- Mobile companion apps (iOS & Android)
-- AI coding agent integrations
-- 82 themes tuned for readable contrast
-- TUI
+Terminals run in a background server, so they keep running when you quit the
+app, and the desktop app, terminal UI and phone apps can show the same terminal.
+
+- **[Terminals](docs/features/terminal.md):** tabs, split and floating panes, and a drop-down Quick Terminal
+- **[Projects](docs/features/projects.md):** workspaces, Git worktrees and [layouts](docs/layouts/overview.md) you can check in
+- **[AI agents](docs/features/ai-agents.md):** see which agents are working, waiting for you or done, with no setup
+- **[Composer](docs/features/composer.md):** write long prompts with files and images
+- **[Git](docs/features/git.md):** review changes, commit, push and open pull requests
+- **[Browser](docs/features/browser.md):** open web pages in tabs and splits, and control them from the CLI
+- **[Remote servers](docs/features/remote-servers.md):** work on other computers over SSH or by pairing
+- **[Mobile apps](docs/features/mobile.md):** use your terminals from iOS and Android, with push notifications
+- **[Terminal UI](docs/features/terminal-ui.md) and [CLI](docs/features/muxy-cli.md):** use Muxy from any terminal, or script it
+- **[Extensions](docs/extensions/overview.md):** add tabs, panels, commands and more with web tooling
+- **[Themes](docs/user-guide/settings.md#themes):** 82 themes tuned for readable contrast
 
 ## Install
 
-The desktop app runs on macOS 14 or newer, on Apple Silicon or Intel.
+| Platform | Requires | Install |
+| --- | --- | --- |
+| [macOS](docs/user-guide/getting-started.md#macos-desktop-app) | macOS 14 or newer, Apple Silicon or Intel | Homebrew or DMG |
+| [Windows](docs/user-guide/getting-started.md#windows-desktop-app) | Windows 11, x64 or ARM64 | Portable ZIP |
+| [Linux](docs/user-guide/getting-started.md#linux-desktop-app) (experimental) | Ubuntu 24.04, x86_64 or ARM64 | Quick installer, `.deb` or AppImage |
+
+On macOS, install the desktop app with Homebrew:
 
 ```bash
 brew install --cask muxy-app/tap/muxy
 ```
 
-Or download the DMG for your Mac from the [latest release](https://github.com/muxy-app/muxy/releases/latest).
+For the other options, download from the
+[latest release](https://github.com/muxy-app/muxy/releases/latest) and follow the
+guide linked for your platform. Browser panes, the Quick Terminal, remote servers
+over SSH and some extensions are not available on Windows yet.
 
-On **Windows 11**, download the portable ZIP for x64 or ARM64, extract it and
-run `muxy-app.exe`. See the [Windows guide](docs/user-guide/getting-started.md#windows-desktop-app)
-for stable and beta downloads, checksums and manual updates.
-
-On **Ubuntu 24.04**, use the [quick installer](docs/user-guide/getting-started.md#quick-installer-with-in-app-updates)
-for the latest stable release and in-app updates, or download a **`.deb`** or
-**AppImage** from the [latest release](https://github.com/muxy-app/muxy/releases/latest).
-The [Linux section](docs/user-guide/getting-started.md#linux-desktop-app) covers all
-three formats. See [Beta builds](docs/user-guide/getting-started.md#beta) for beta
-installs. Linux support is experimental, targeting x86_64 and ARM64.
-
-The `muxy` CLI and server also run on their own, on macOS and Linux:
+To install only the `muxy` CLI and server on macOS or Linux:
 
 ```bash
 brew install muxy-app/tap/muxy-cli
 ```
 
-See [Getting started](docs/user-guide/getting-started.md) for the install script, upgrading from 1.x, and beta builds.
+[Getting started](docs/user-guide/getting-started.md) also covers the CLI install
+script, updates, [beta builds](docs/user-guide/getting-started.md#beta) and
+[upgrading from 1.x](docs/user-guide/getting-started.md#upgrading-from-muxy-1x).
 
 ## Documentation
 
-See [docs](https://muxy.app/docs).
+Read the docs at [muxy.app/docs](https://muxy.app/docs) or in [`docs/`](docs/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and checks, and
+[SECURITY.md](SECURITY.md) to report a vulnerability.
 
 ## License
 

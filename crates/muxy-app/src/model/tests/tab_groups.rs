@@ -139,3 +139,26 @@ fn closing_an_unselected_tab_from_its_button_leaves_the_selection_alone(cx: &mut
         assert!(model.tab(b).is_none());
     });
 }
+
+#[muxy_ui::test]
+fn clicking_the_middle_of_a_narrow_tab_only_selects_it(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    let tabs: Vec<_> = (0..30)
+        .map(|_| state.open_terminal_tab(home).expect("tab"))
+        .collect();
+    state.select_tab(home, tabs[0]).expect("select");
+    let (view, cx) = open(state, cx);
+    let narrow = cx.debug_bounds("tab-cell-1").expect("tab");
+    assert!(narrow.size.width < px(80.0), "{:?}", narrow.size.width);
+    assert!(cx.debug_bounds("close-tab-button").is_none());
+    for _ in 0..2 {
+        cx.simulate_mouse_move(narrow.center(), None, Modifiers::none());
+        cx.simulate_click(narrow.center(), Modifiers::none());
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            assert_eq!(model.active_tab(), Some(tabs[1]));
+            assert_eq!(first_project(&model.state).tabs.len(), tabs.len());
+        });
+    }
+}

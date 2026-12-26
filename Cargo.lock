@@ -4799,6 +4799,7 @@ name = "muxy-terminal"
 version = "2.0.0-beta-0"
 dependencies = [
  "base64 0.22.1",
+ "foldhash",
  "image",
  "libc",
  "libghostty-vt",

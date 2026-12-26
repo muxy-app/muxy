@@ -48,6 +48,11 @@ pub(crate) enum Command {
     ToggleZoomPane(muxy_app_core::PaneId),
     EqualizeSplits(muxy_app_core::PaneId),
     ClosePane(muxy_app_core::PaneId),
+    PaneAction(
+        muxy_app_core::PaneId,
+        super::splits::Perform,
+        Option<muxy_core::shortcuts::ShortcutId>,
+    ),
     TerminalCopy(muxy_app_core::PaneId),
     TerminalPaste(muxy_app_core::PaneId),
     TerminalSelectAll(muxy_app_core::PaneId),
@@ -243,6 +248,7 @@ impl menu::Host<Command> for AppModel {
             }
             Command::EqualizeSplits(id) => self.equalize_splits(id, cx),
             Command::ClosePane(id) => self.close_pane(id, cx),
+            Command::PaneAction(id, perform, _) => perform.run(self, id, cx),
             Command::TerminalCopy(id)
             | Command::TerminalPaste(id)
             | Command::TerminalSelectAll(id)

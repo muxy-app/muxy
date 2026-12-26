@@ -2,6 +2,8 @@ use muxy_ui::{CachedRegion, Drawing, Measure, SplitAxis, SplitPane};
 pub(crate) mod drag;
 mod header;
 
+pub(crate) use header::{HeaderWidths, Perform};
+
 use muxy_ui::{
     Align, BorderWidth, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
 };
@@ -580,6 +582,7 @@ fn pane_element(
         })
         .child(
             Stack::new(&model.style())
+                .relative()
                 .flexible()
                 .min_width(Length::ZERO)
                 .min_height(Length::ZERO)
@@ -588,21 +591,21 @@ fn pane_element(
                         .border_width(Sides::TOP, BorderWidth::Hairline)
                         .border_paint(Paint::Border)
                 })
-                .child(pane_content(id, model, cx)),
+                .child(pane_content(id, model, cx))
+                .when(dimmed, |content| {
+                    content.child(
+                        Stack::block(&model.style())
+                            .test_selector(move || format!("pane-dim-{id}"))
+                            .absolute()
+                            .inset(Sides::ALL, Length::ZERO)
+                            .background(
+                                header::surface(id, model, cx)
+                                    .background
+                                    .opacity(UNFOCUSED_DIM),
+                            ),
+                    )
+                }),
         )
-        .when(dimmed, |element| {
-            element.child(
-                Stack::block(&model.style())
-                    .test_selector(move || format!("pane-dim-{id}"))
-                    .absolute()
-                    .inset(Sides::ALL, Length::ZERO)
-                    .background(
-                        header::surface(id, model, cx)
-                            .background
-                            .opacity(UNFOCUSED_DIM),
-                    ),
-            )
-        })
         .into_any_element()
 }
 

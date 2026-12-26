@@ -220,6 +220,7 @@ pub(crate) struct AppModel {
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
     pub(crate) list_drag: crate::views::tab_sidebar::drag::ListDrag,
     pub(crate) main_content: Rc<std::cell::Cell<Option<runtime::Bounds<runtime::Pixels>>>>,
+    pub(crate) header_widths: crate::views::splits::HeaderWidths,
     #[cfg(target_os = "macos")]
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
     #[cfg(test)]
@@ -840,6 +841,7 @@ impl AppModel {
             layout_drag: crate::views::splits::drag::LayoutDragState::default(),
             list_drag: crate::views::tab_sidebar::drag::ListDrag::default(),
             main_content: Rc::default(),
+            header_widths: crate::views::splits::HeaderWidths::default(),
             #[cfg(target_os = "macos")]
             window_drag: muxy_ui::window_drag::WindowDrag::new(window),
             #[cfg(test)]
@@ -2289,6 +2291,7 @@ impl AppModel {
         }
         self.settle_selection(cx);
         self.tab_strips.retain(&self.state);
+        self.header_widths.retain(&self.state);
         if self.appearance.sidebar_focus
             && self
                 .state
