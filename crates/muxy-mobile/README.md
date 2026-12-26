@@ -41,9 +41,9 @@ screen and sends input.
 - Store `ServerCredential` in the Keychain or behind an Android Keystore key.
   Never log pairing links or credentials.
 - Never work around `IdentityMismatch`. The user must pair again.
-- Call `resize` and `endSession` only when the user asks. Both affect every
-  client showing the session. Once the phone has set the size, typing,
-  tapping, or scrolling takes it back after the desktop changes it.
+- `resize` and `endSession` affect every client showing the session. Call
+  `endSession` only when the user asks. See [Terminal size](#terminal-size) for
+  when to call `resize`.
 - Don't edit the generated bindings. Change the Rust SDK in
   `crates/muxy-mobile`, then rebuild it.
 - The SDK talks to any server that shares a protocol version with it; see
@@ -221,6 +221,7 @@ Swift names are shown. Kotlin uses the same names without argument labels.
 | `connection.findSession(sessionId:)` | `Session?` | yes |
 | `connection.createSession(projectId:columns:rows:)` | `Session` | yes |
 | `connection.endSession(sessionId:)` | — | yes |
+| `connection.setResizeMode(mode:)` | — | no |
 | `connection.attach(sessionId:columns:rows:)` | `Terminal` | yes |
 | `connection.activity()` | `Activity` | yes |
 | `connection.acknowledgeActivity(eventIds:)` | — | yes |
@@ -258,6 +259,7 @@ to the server can throw.
 | `Session` | `id`, `projectId`, `directory`, `status`, `owner?`, `attached`, `title` |
 | `SessionStatus` | `starting`, `live`, `ended`, `unavailable` |
 | `ClientKind` | `desktop`, `tui`, `cli`, `mobile`, `other` |
+| `ResizeMode` | `auto`, `manual`, `never` |
 | `Screen` | `columns`, `rows`, `lines`, `cursor`, `title`, `directory`, `historyRows`, `applicationCursorKeys`, `bracketedPaste`, `mouseTracking`, `alternateScroll` |
 | `Line` | `spans` |
 | `Span` | `text`, `width` (terminal cells), `style` |
@@ -624,10 +626,9 @@ A project is a folder on the computer. A session is a terminal running in it.
 ## Terminals
 
 `attach(sessionId:columns:rows:)` returns a `Terminal`, and `screen()` returns
-its current contents. Attach sets the session's size only when no other client
-is showing it. When the desktop already shows the session, it keeps the
-desktop's size. Always lay out `screen.columns` by `screen.rows` cells, and let
-the user zoom or scroll sideways when that is wider than the phone.
+its current contents. Always lay out `screen.columns` by `screen.rows` cells,
+and let the user zoom or scroll sideways when that is wider than the phone.
+[Terminal size](#terminal-size) says when attaching changes the size.
 
 `screenChanged` can arrive many times a second. Set a flag, then read
 `screen()` and draw once per display frame, using `CADisplayLink` on iOS or
@@ -726,18 +727,32 @@ withContext(sdk) {
 - `pastePaths` quotes absolute paths for a shell, separates them with spaces,
   and sends them together, marked as a paste when the program asks for that. A
   path that isn't absolute fails with `Server`.
+## Terminal size
+
+A session has one size, shared by every client showing it. Let the user choose
+how the phone treats it, save the choice, and pass it to `setResizeMode` after
+connecting. It applies to attached terminals and later ones, and starts as
+`auto`.
+
+| Mode | `attach` | `resize` | After another client resizes | What the app does |
+| --- | --- | --- | --- | --- |
+| `auto` | Takes the phone's size if no other client shows the session | Resizes | Typing, tapping, or scrolling takes back a size the phone set | Calls `resize` to fit the screen |
+| `manual` | Keeps the size | Resizes | Keeps that size | Calls `resize` only from an action such as "Fit to phone" |
+| `never` | Keeps the size | Does nothing | Keeps that size | Hides the action |
+
 - `resize(columns:rows:)` resizes the session for every client, and the
-  desktop's pane reflows to match. Offer it as an explicit action, such as
-  "Fit to phone".
-- Whoever works in the session last gets their size. When the user focuses
-  the desktop's pane, or types, clicks, scrolls, or moves the pointer over it,
-  the desktop takes back its size. After that, `sendInput`, `sendKey`,
-  `paste`, `pastePaths`, `click`, and `scroll` first resize the session back
-  to the phone's size, but only if the phone had set it, through `resize` or
-  an `attach` that took the phone's size. A session the phone has always
-  shown at the desktop's size keeps it. A `click` or `scroll` that takes the
-  size back isn't sent, since it was aimed at the desktop's layout; read
-  `screen()` again and the next tap lands where the user sees it.
+  desktop's pane reflows to match.
+- `createSession(columns:rows:)` starts a new session at that size in every
+  mode.
+- In `auto`, whoever works in the session last gets their size. When the user
+  focuses the desktop's pane, or types, clicks, scrolls, or moves the pointer
+  over it, the desktop takes back its size. After that, `sendInput`, `sendKey`,
+  `paste`, `pastePaths`, `click`, and `scroll` first resize the session back to
+  the phone's size, but only if the phone had set it, through `resize` or an
+  `attach` that took the phone's size. A session the phone has always shown at
+  the desktop's size keeps it. A `click` or `scroll` that takes the size back
+  isn't sent, since it was aimed at the desktop's layout; read `screen()` again
+  and the next tap lands where the user sees it.
 
 ## Scrollback
 

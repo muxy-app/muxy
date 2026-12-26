@@ -10,7 +10,9 @@ use crate::channel::BridgeChannel;
 use crate::files::ProjectFiles;
 use crate::git::GitRepository;
 use crate::push::{PushEnvironment, PushPlatform, PushRegistration};
-use crate::records::{Activity, Project, ServerCredential, Session, SessionStatus, text};
+use crate::records::{
+    Activity, Project, ResizeMode, ServerCredential, Session, SessionStatus, text,
+};
 use crate::terminal::Terminal;
 use crate::terminals::{Delivery, Terminals};
 use crate::titles::Titles;
@@ -270,7 +272,14 @@ impl Connection {
         Ok(self.client.end_session(session(session_id)?)?)
     }
 
-    #[doc = " Attaches without resizing a session other clients already show."]
+    #[doc = " Chooses when this phone changes a session's size, for attached terminals"]
+    #[doc = " and later ones. `Auto` until called. Doesn't talk to the server."]
+    pub fn set_resize_mode(&self, mode: ResizeMode) {
+        self.terminals.set_resize_mode(mode);
+    }
+
+    #[doc = " Attaches without resizing a session other clients already show. Outside"]
+    #[doc = " `ResizeMode::Auto`, it never resizes."]
     pub fn attach(
         &self,
         session_id: u64,
@@ -283,12 +292,20 @@ impl Connection {
             cols: columns,
             rows,
         };
-        if let Err(error) = self.client.attach(tag, session, size) {
+        let resizes = self.terminals.resize_mode() == ResizeMode::Auto;
+        let requested = if resizes {
+            self.client.attach(tag, session, size)
+        } else {
+            self.client.attach_without_resize(tag, session)
+        };
+        if let Err(error) = requested {
             self.terminals.cancel_attach(tag);
             return Err(error.into());
         }
         let view = attached.recv().map_err(|_| MobileError::Disconnected)?;
-        view.lock().claim_if_shown(size);
+        if resizes {
+            view.lock().claim_if_shown(size);
+        }
         Ok(Arc::new(Terminal {
             client: self.client.clone(),
             view,
@@ -334,7 +351,7 @@ impl Connection {
         }
     }
 
-    fn start(
+    pub(crate) fn start(
         client: Client,
         listener: Arc<dyn ConnectionListener>,
         paired: bool,

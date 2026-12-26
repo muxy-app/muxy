@@ -13,6 +13,8 @@ mod keys;
 mod mouse;
 mod push;
 mod records;
+#[cfg(test)]
+mod resize_tests;
 mod scrollback;
 mod terminal;
 mod terminals;
@@ -36,8 +38,8 @@ pub use mouse::{MouseButton, ScrollDirection};
 pub use push::{PushEnvironment, PushPlatform, PushRegistration, PushStatus};
 pub use records::{
     Activity, ActivityEvent, ActivityKind, Agent, AgentState, ClientKind, Cursor, CursorShape,
-    Line, PairingLink, Project, Screen, ServerCredential, Session, SessionStatus, Span, Style,
-    TerminalColor, Underline,
+    Line, PairingLink, Project, ResizeMode, Screen, ServerCredential, Session, SessionStatus, Span,
+    Style, TerminalColor, Underline,
 };
 pub use scrollback::Scrollback;
 pub use terminal::Terminal;

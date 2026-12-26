@@ -7,6 +7,8 @@ use muxy_protocol::{
     ChannelId, InputModes, MetadataEvent, ScreenFrame, ServerPath, SessionId, Size,
 };
 
+use crate::ResizeMode;
+
 #[derive(Default)]
 pub(crate) struct Terminals {
     state: Mutex<State>,
@@ -18,6 +20,7 @@ struct State {
     waiting: HashMap<u64, SyncSender<Arc<View>>>,
     next_tag: u64,
     last_channel: u32,
+    resize_mode: ResizeMode,
 }
 
 pub(crate) struct View {
@@ -48,6 +51,14 @@ impl Terminals {
         state.next_tag = state.next_tag.wrapping_add(1);
         state.waiting.insert(tag, sender);
         (tag, receiver)
+    }
+
+    pub(crate) fn resize_mode(&self) -> ResizeMode {
+        self.lock().resize_mode
+    }
+
+    pub(crate) fn set_resize_mode(&self, mode: ResizeMode) {
+        self.lock().resize_mode = mode;
     }
 
     pub(crate) fn cancel_attach(&self, tag: u64) {

@@ -4,6 +4,7 @@ use muxy_client::{Client, ClientError};
 use muxy_protocol::{ErrorCode, Size};
 
 use crate::MobileError;
+use crate::ResizeMode;
 use crate::keys::{self, Key, Modifiers};
 use crate::mouse::{self, MouseButton, ScrollDirection};
 use crate::records::{Screen, text};
@@ -51,8 +52,8 @@ impl Terminal {
         Scrollback::take(&self.client, self.view.channel, max_rows).map(Arc::new)
     }
 
-    #[doc = " Takes back the size this phone gave the session first, if the"]
-    #[doc = " desktop resized it since."]
+    #[doc = " In `ResizeMode::Auto`, takes back the size this phone gave the session"]
+    #[doc = " first, if the desktop resized it since."]
     pub fn send_input(&self, bytes: Vec<u8>) -> Result<(), MobileError> {
         self.reclaim_size();
         Ok(self.client.send_input(self.view.channel, &bytes)?)
@@ -130,9 +131,13 @@ impl Terminal {
     }
 
     #[doc = " Resizes the session for every client viewing it, not just this device."]
-    #[doc = " Typing, tapping, or scrolling here takes this size back after the"]
-    #[doc = " desktop resizes the session."]
+    #[doc = " In `ResizeMode::Auto`, typing, tapping, or scrolling here takes this"]
+    #[doc = " size back after the desktop resizes the session. Does nothing in"]
+    #[doc = " `ResizeMode::Never`."]
     pub fn resize(&self, columns: u16, rows: u16) -> Result<(), MobileError> {
+        if self.terminals.resize_mode() == ResizeMode::Never {
+            return Ok(());
+        }
         let size = Size {
             cols: columns,
             rows,
@@ -144,6 +149,9 @@ impl Terminal {
     }
 
     fn reclaim_size(&self) -> bool {
+        if self.terminals.resize_mode() != ResizeMode::Auto {
+            return false;
+        }
         let Some((size, seq)) = self.view.lock().reclaim() else {
             return false;
         };

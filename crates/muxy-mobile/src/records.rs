@@ -76,6 +76,20 @@ impl From<&ProjectDescriptor> for Project {
     }
 }
 
+#[doc = " When this phone changes a session's size, which is shared by every client"]
+#[doc = " viewing it."]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, uniffi::Enum)]
+pub enum ResizeMode {
+    #[doc = " Attaching to a session no other client shows takes the phone's size,"]
+    #[doc = " and working in a terminal takes back a size the phone set."]
+    #[default]
+    Auto,
+    #[doc = " Only `Terminal::resize` changes the size."]
+    Manual,
+    #[doc = " The phone never changes the size; `Terminal::resize` does nothing."]
+    Never,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq, uniffi::Enum)]
 pub enum SessionStatus {
     Starting,
