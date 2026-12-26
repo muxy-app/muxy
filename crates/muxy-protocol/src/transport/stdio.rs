@@ -1,10 +1,11 @@
 use std::io::{self, Read, Write};
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
 use muxy_core::process::ExitWatch;
+use muxy_core::sync::Unpoison;
 
 use crate::transport::unix::{shut_down, socket_pair};
 use crate::transport::{ByteStream, LocalStream, StreamCancellation};
@@ -147,16 +148,13 @@ impl ChildProcess {
     }
 
     fn lock(&self) -> MutexGuard<'_, Child> {
-        self.process
-            .child
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        self.process.child.lock().unpoison()
     }
 }
 
 impl Drop for Process {
     fn drop(&mut self) {
-        kill(self.child.get_mut().unwrap_or_else(PoisonError::into_inner));
+        kill(self.child.get_mut().unpoison());
     }
 }
 

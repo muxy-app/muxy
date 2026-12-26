@@ -3,13 +3,13 @@ use super::git;
 use super::*;
 use crate::model::{PendingRemote, RemoteIntent};
 use crate::views::overlays::Overlay;
-use gpui::Focusable;
 use muxy_app_core::Direction;
+use muxy_ui::runtime::Focusable;
 
 fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let first = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let first = first_project(&state).tabs[0].panes[0].id;
     let second = state.split_pane(first, Direction::Right).expect("split");
     for (index, pane) in [first, second].into_iter().enumerate() {
         state
@@ -17,25 +17,9 @@ fn split_workspace(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTes
             .expect("session");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.servers.local.connection = ConnectionState::Ready;
-        for (index, pane) in [first, second].into_iter().enumerate() {
-            let session = model.state.pane_session(pane).expect("session").1;
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment_on(u32::try_from(index + 1).expect("channel")),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
-        }
+        attach_panes(model, &[first, second], cx);
         model.focus_pane(first, cx);
     });
     cx.run_until_parked();
@@ -60,23 +44,16 @@ fn project_workspace(
 ) -> (Entity<AppModel>, &mut VisualTestContext, PaneId, ProjectId) {
     let (mut state, project) = git::registered_current_project();
     let tab = state.open_terminal_tab(project).expect("tab");
-    let tabs = &state.current_project().tabs;
+    let tabs = &state.current_project().expect("project").tabs;
     let pane = tabs.iter().find(|open| open.id == tab).expect("tab").panes[0].id;
     state
         .set_pane_session(pane, SessionId::new(100))
         .expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        let session = model.state.pane_session(pane).expect("session").1;
-        let attached = Update::Attached {
-            pane,
-            session,
-            attachment: attachment_on(1),
-            created: false,
-        };
-        model.receive((ServerId::local(), 1, attached), cx);
+        attach(model, pane, attachment_on(1), cx);
         model.focus_pane(pane, cx);
     });
     cx.run_until_parked();
@@ -85,7 +62,7 @@ fn project_workspace(
 
 const OPEN_WITHOUT_THE_KEYBOARD: [&str; 2] = ["agents", "git form"];
 
-#[gpui::test]
+#[muxy_ui::test]
 fn each_overlay_hands_the_keyboard_back_to_the_active_pane(cx: &mut TestAppContext) {
     let (view, cx, pane, project) = project_workspace(cx);
     assert!(pane_focused(&view, pane, cx));
@@ -110,7 +87,7 @@ fn each_overlay_hands_the_keyboard_back_to_the_active_pane(cx: &mut TestAppConte
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn each_overlay_dismiss_cancels_only_its_own_work(cx: &mut TestAppContext) {
     let (view, cx, _, project) = project_workspace(cx);
     for (name, open) in openers(project) {
@@ -138,7 +115,7 @@ fn each_overlay_dismiss_cancels_only_its_own_work(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn session_providers_hand_the_keyboard_back_to_the_search_unless_it_hides(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     let search_focused = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
@@ -168,7 +145,7 @@ fn session_providers_hand_the_keyboard_back_to_the_search_unless_it_hides(cx: &m
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_return_belongs_to_the_overlay_that_closes(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     view.update_in(cx, AppModel::toggle_agent_sessions);
@@ -201,7 +178,7 @@ fn a_return_belongs_to_the_overlay_that_closes(cx: &mut TestAppContext) {
     assert!(pane_focused(&view, pane, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_find_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     view.update_in(cx, |model, window, cx| {
@@ -218,27 +195,83 @@ fn closing_find_hands_the_keyboard_back_to_its_pane(cx: &mut TestAppContext) {
     assert!(pane_focused(&view, pane, cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn with_no_pane_the_workspace_keeps_the_keyboard_but_leaves_other_surfaces_alone(
     cx: &mut TestAppContext,
 ) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         assert!(model.active_pane().is_none());
         assert!(model.focus.is_focused(window));
-        model.focus_agents_panel(window);
+        model.focus_agents_panel(window, cx);
         cx.notify();
     });
     cx.run_until_parked();
     view.update_in(cx, |model, window, cx| {
         assert!(model.agents_panel.focus.is_focused(window));
-        window.blur();
+        window.blur(cx);
         cx.notify();
     });
     cx.run_until_parked();
     view.update_in(cx, |model, window, _| {
         assert!(model.focus.is_focused(window));
     });
+}
+
+#[muxy_ui::test]
+fn clicking_a_panel_header_button_keeps_typing_in_the_terminal(cx: &mut TestAppContext) {
+    use muxy_ui::panel::{PanelId, PanelPosition};
+    let panel = PanelId::new(crate::model::agent_sessions::PANEL);
+    let (view, cx, pane) = split_workspace(cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        model.focus_active(window, cx);
+    });
+    cx.run_until_parked();
+    let position = |cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            model.panels.placement(&panel).expect("placement").position
+        })
+    };
+    assert!(pane_focused(&view, pane, cx));
+    click(cx, "agent-sessions-position");
+    assert_eq!(position(cx), PanelPosition::Bottom);
+    assert!(pane_focused(&view, pane, cx));
+
+    let reached = (0..80).any(|_| {
+        cx.update(Window::focus_next);
+        muxy_ui::testing::accessibility_tree(cx)
+            .iter()
+            .any(|node| node["label"] == "Move to Right" && node["focused"] == true)
+    });
+    assert!(reached, "the keyboard cannot reach the panel header");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(position(cx), PanelPosition::Right);
+}
+
+#[muxy_ui::test]
+fn tab_reaches_the_controls_of_a_popover_without_leaving_it(cx: &mut TestAppContext) {
+    let (view, cx, pane, project) = project_workspace(cx);
+    for (name, open) in openers(project) {
+        if !["updates", "server", "proxy"].contains(&name) {
+            continue;
+        }
+        view.update_in(cx, |model, window, cx| {
+            model.appearance.status_bar_visible = true;
+            open(model, window, cx);
+        });
+        cx.run_until_parked();
+        let reached = (0..12).any(|_| {
+            cx.simulate_keystrokes("tab");
+            assert!(!pane_focused(&view, pane, cx), "{name} let Tab out");
+            muxy_ui::testing::accessibility_tree(cx)
+                .iter()
+                .any(|node| node["label"] == "Close" && node["focused"] == true)
+        });
+        assert!(reached, "Tab cannot reach Close in {name}");
+        view.update(cx, AppModel::dismiss_overlay);
+        cx.run_until_parked();
+    }
 }

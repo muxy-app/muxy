@@ -1,53 +1,19 @@
+use super::fields::Choices;
 use super::pickers::FontSlot;
 use super::slider::{Commit, Slider};
 use super::terminal_lists::{self, BINDING_ACTION};
 use super::{Category, PickerKind, SettingsEvent, SettingsView, catalog};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Styled, Window, div, px,
+use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
+use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Length, Paint, Radius, Sides, Space, Stack, TextStyle, controls,
 };
-use muxy_app_core::settings::{
-    CellHeight, NewPaneDirectory, PaddingColor, PaneSettings, TerminalColor, TerminalSettings,
-};
-use muxy_ui::controls;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
 
-pub(super) const SECTIONS: &[&str] = &[
-    tr_key!("Font"),
-    tr_key!("Background"),
-    tr_key!("Colors"),
-    tr_key!("Cursor"),
-    tr_key!("Selection"),
-    tr_key!("Scrolling"),
-    tr_key!("Input"),
-    tr_key!("Insert Path"),
-    tr_key!("Key bindings"),
-    tr_key!("Migration"),
-    tr_key!("Reset"),
-];
-pub(super) const PICKERS: &[&str] = &[
-    "cursor-style",
-    "cursor-style-blink",
-    "macos-option-as-alt",
-    "adjust-cell-height",
-    "adjust-cell-width",
-    "adjust-cursor-thickness",
-    "window-padding-color",
-    BINDING_ACTION,
-];
 const PERCENT_RANGE: (f32, f32) = (-50.0, 200.0);
 const PIXEL_RANGE: (f32, f32) = (-5.0, 20.0);
-const COLORS: [&str; 6] = [
-    "background",
-    "foreground",
-    "cursor-color",
-    "cursor-text",
-    "selection-foreground",
-    "selection-background",
-];
-const PALETTE: [&str; 16] = [
+pub(super) const PALETTE: [&str; 16] = [
     "palette-0",
     "palette-1",
     "palette-2",
@@ -71,30 +37,10 @@ pub(super) fn owns(id: &str) -> bool {
         || catalog::setting(id).is_some_and(|setting| setting.category == Category::Terminal)
 }
 
-pub(super) fn fields() -> impl Iterator<Item = &'static str> {
-    ["font-feature", "selection-word-chars"]
-        .into_iter()
-        .chain(COLORS)
-        .chain(PALETTE)
-}
-
-pub(super) fn field_values(
+pub(super) fn palette_values(
     terminal: &TerminalSettings,
 ) -> impl Iterator<Item = (&'static str, String)> + '_ {
-    [
-        ("font-feature", terminal.font.feature_list()),
-        (
-            "selection-word-chars",
-            terminal.options.selection_word_chars.clone(),
-        ),
-    ]
-    .into_iter()
-    .chain(
-        COLORS
-            .into_iter()
-            .map(|id| (id, color(terminal, id).map_or_else(String::new, color_text))),
-    )
-    .chain(PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
+    PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
         (
             id,
             terminal
@@ -103,22 +49,10 @@ pub(super) fn field_values(
                 .get(&index)
                 .map_or_else(String::new, |rgb| format!("#{rgb:06x}")),
         )
-    }))
+    })
 }
 
-fn color(terminal: &TerminalSettings, id: &str) -> Option<TerminalColor> {
-    let options = &terminal.options;
-    match id {
-        "background" => options.background.map(TerminalColor::Rgb),
-        "foreground" => options.foreground.map(TerminalColor::Rgb),
-        "cursor-color" => options.cursor_color,
-        "cursor-text" => options.cursor_text,
-        "selection-foreground" => options.selection_foreground,
-        _ => options.selection_background,
-    }
-}
-
-fn color_text(color: TerminalColor) -> String {
+pub(super) fn color_text(color: TerminalColor) -> String {
     match color {
         TerminalColor::Rgb(rgb) => format!("#{rgb:06x}"),
         other => String::from(other),
@@ -126,18 +60,18 @@ fn color_text(color: TerminalColor) -> String {
 }
 
 fn swatch(pane: &SettingsView, color: Option<TerminalColor>) -> AnyElement {
-    div()
-        .size(pane.layout_metrics.scaled(16.0))
-        .flex_none()
-        .rounded(pane.layout_metrics.scaled(3.0))
-        .border_1()
-        .border_color(pane.theme.border)
+    Stack::block(&pane.layout_style())
+        .size(Length::scaled(16.0))
+        .fixed()
+        .radius(Radius::scaled(3.0))
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
         .when_some(
             color.and_then(|color| match color {
                 TerminalColor::Rgb(rgb) => Some(rgb),
                 _ => None,
             }),
-            |swatch, rgb| swatch.bg(gpui::rgb(rgb)),
+            |swatch, rgb| swatch.background(muxy_ui::color::rgb(rgb)),
         )
         .into_any_element()
 }
@@ -145,83 +79,68 @@ fn swatch(pane: &SettingsView, color: Option<TerminalColor>) -> AnyElement {
 pub(super) fn change_button(
     pane: &SettingsView,
     id: &str,
-    label: &str,
-    name: &str,
-    enabled: bool,
+    button: controls::Button<'_>,
     change: Change,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    controls::button(
-        pane.style(),
-        id,
-        controls::Button::secondary(label)
-            .named(name)
-            .enabled(enabled),
-        cx.listener(move |pane, _, _, cx| {
+    button
+        .target(&pane.layout_style(), format!("settings-button-{id}"))
+        .on_activate(cx.listener(move |pane, _, _, cx| {
             pane.recording = None;
             cx.emit(SettingsEvent::Change(change.clone()));
-        }),
-    )
-    .into_any_element()
+        }))
+        .into_any_element()
 }
 
-fn color_control(
+pub(super) fn color_control(
     pane: &SettingsView,
     id: &'static str,
+    label: &str,
+    color: Option<TerminalColor>,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let color = color(&pane.snapshot.terminal, id);
-    div()
-        .flex()
-        .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .gap(Space::S4)
         .child(swatch(pane, color))
         .child(pane.field(id))
         .child(change_button(
             pane,
             &format!("{id}-theme"),
-            &tr!("Use Theme"),
-            &tr!("Use Theme for %@", &super::control_name(id)),
-            color.is_some(),
+            controls::Button::secondary(&tr!("Use Theme"))
+                .named(&tr!("Use Theme for %@", label))
+                .enabled(color.is_some()),
             Change::Terminal(id, String::new()),
             cx,
         ))
         .into_any_element()
 }
 
-fn palette_control(pane: &SettingsView) -> AnyElement {
+pub(super) fn palette_control(pane: &SettingsView, _: &mut Context<SettingsView>) -> AnyElement {
     let palette = &pane.snapshot.terminal.options.palette;
-    div()
-        .flex()
-        .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(pane.layout_metrics.scaled(8.0))
+            Stack::new(&pane.layout_style())
+                .wrap(true)
+                .gap(Space::S4)
                 .children(PALETTE.into_iter().zip(0_u8..).map(|(id, index)| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(pane.layout_metrics.scaled(4.0))
+                    Stack::new(&pane.layout_style())
+                        .align(Align::Center)
+                        .gap(Space::S2)
                         .child(
-                            div()
-                                .w(pane.layout_metrics.scaled(18.0))
-                                .text_size(pane.layout_metrics.scaled(12.0))
-                                .text_color(pane.theme.fg_muted)
+                            Stack::block(&pane.layout_style())
+                                .width(Length::scaled(18.0))
+                                .text_style(TextStyle::BODY)
+                                .text_paint(Paint::FgMuted)
                                 .child(index.to_string()),
                         )
                         .child(swatch(
                             pane,
                             palette.get(&index).copied().map(TerminalColor::Rgb),
                         ))
-                        .child(controls::text_field(
-                            pane.style(),
-                            id,
-                            &pane.fields[id],
-                            Some(84.0),
-                        ))
+                        .child(pane.text_field(id, Some(84.0)))
                 })),
         )
         .children(PALETTE.into_iter().filter_map(|id| {
@@ -232,7 +151,12 @@ fn palette_control(pane: &SettingsView) -> AnyElement {
         .into_any_element()
 }
 
-fn style_font(pane: &SettingsView, slot: FontSlot, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn style_font(
+    pane: &SettingsView,
+    slot: FontSlot,
+    label: &str,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
     let font = &pane.snapshot.terminal.font;
     let current = match slot {
         FontSlot::Bold => font.bold.first(),
@@ -240,13 +164,13 @@ fn style_font(pane: &SettingsView, slot: FontSlot, cx: &mut Context<SettingsView
         _ => font.bold_italic.first(),
     };
     let default = tr!("Default");
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S4)
         .child(pane.picker(
             PickerKind::Font(slot),
+            label,
             current.map_or(default.as_ref(), String::as_str),
             cx,
         ))
@@ -254,9 +178,8 @@ fn style_font(pane: &SettingsView, slot: FontSlot, cx: &mut Context<SettingsView
             row.child(change_button(
                 pane,
                 &format!("{}-default", slot.id()),
-                &tr!("Use Default"),
-                &tr!("Use Default for %@", &super::control_name(slot.id())),
-                true,
+                controls::Button::secondary(&tr!("Use Default"))
+                    .named(&tr!("Use Default for %@", label)),
                 Change::Terminal(slot.id(), String::new()),
                 cx,
             ))
@@ -264,92 +187,9 @@ fn style_font(pane: &SettingsView, slot: FontSlot, cx: &mut Context<SettingsView
         .into_any_element()
 }
 
-fn adjustment(terminal: &TerminalSettings, id: &str) -> CellHeight {
-    match id {
-        "adjust-cell-height" => terminal.cell_height,
-        "adjust-cell-width" => terminal.font.cell_width,
-        _ => terminal.options.cursor_thickness,
-    }
-}
-
-pub(super) fn choices(pane: &SettingsView, id: &str) -> (String, Vec<(&'static str, String)>) {
-    let terminal = &pane.snapshot.terminal;
-    let (selected, items) = match id {
-        "cursor-style" => (
-            match terminal.options.cursor_style {
-                None => "",
-                Some(muxy_protocol::CursorShape::Bar) => "bar",
-                Some(muxy_protocol::CursorShape::Underline) => "underline",
-                Some(muxy_protocol::CursorShape::Hollow) => "block_hollow",
-                Some(_) => "block",
-            }
-            .to_owned(),
-            vec![
-                ("", tr!("Default")),
-                ("block", tr!("Block")),
-                ("bar", tr!("Bar")),
-                ("underline", tr!("Underline")),
-                ("block_hollow", tr!("Outline")),
-            ],
-        ),
-        "cursor-style-blink" => (
-            match terminal.options.cursor_blink {
-                None => "",
-                Some(true) => "true",
-                Some(false) => "false",
-            }
-            .to_owned(),
-            vec![
-                ("", tr!("Default")),
-                ("true", tr!("On")),
-                ("false", tr!("Off")),
-            ],
-        ),
-        "macos-option-as-alt" => (
-            terminal.macos_option_as_alt.to_string(),
-            vec![
-                ("true", tr!("Both")),
-                ("false", tr!("Neither")),
-                ("left", tr!("Left")),
-                ("right", tr!("Right")),
-            ],
-        ),
-        "window-padding-color" => (
-            match terminal.options.padding_color {
-                PaddingColor::Background => "background",
-                PaddingColor::Extend => "extend",
-                PaddingColor::ExtendAlways => "extend-always",
-            }
-            .to_owned(),
-            vec![
-                ("background", tr!("Background")),
-                ("extend", tr!("Extend")),
-                ("extend-always", tr!("Extend always")),
-            ],
-        ),
-        BINDING_ACTION => return terminal_lists::action_choices(pane),
-        _ => (
-            (if matches!(adjustment(terminal, id), CellHeight::Percent(_)) {
-                "percent"
-            } else {
-                "pixels"
-            })
-            .to_owned(),
-            vec![("pixels", tr!("Pixels")), ("percent", tr!("Percent"))],
-        ),
-    };
-    (
-        selected,
-        items
-            .into_iter()
-            .map(|(id, label)| (id, label.to_string()))
-            .collect(),
-    )
-}
-
 pub(super) fn choice_change(pane: &SettingsView, id: &'static str, value: &str) -> Change {
-    if id.starts_with("adjust-") {
-        let amount = match adjustment(&pane.snapshot.terminal, id) {
+    if let Some(adjustment) = super::fields::adjustment(&pane.snapshot.terminal, id) {
+        let amount = match adjustment {
             CellHeight::Natural => 0.0,
             CellHeight::Pixels(value) => f32::from(value),
             CellHeight::Percent(value) => value,
@@ -369,41 +209,25 @@ pub(super) fn choice_change(pane: &SettingsView, id: &'static str, value: &str) 
     Change::Terminal(id, value.to_owned())
 }
 
-fn picker(pane: &SettingsView, id: &'static str, cx: &mut Context<SettingsView>) -> AnyElement {
-    let (selected, choices) = choices(pane, id);
-    let label = choices
-        .iter()
-        .find(|(id, _)| *id == selected)
-        .map_or("", |(_, label)| label.as_str());
-    pane.picker(PickerKind::Terminal(id), label, cx)
+const PIXELS: (&str, &str) = ("pixels", tr_key!("Pixels"));
+const PERCENT: (&str, &str) = ("percent", tr_key!("Percent"));
+pub(super) const UNITS: Choices = &[PIXELS, PERCENT];
+
+pub(super) fn unit(adjustment: CellHeight) -> (&'static str, &'static str) {
+    match adjustment {
+        CellHeight::Percent(_) => PERCENT,
+        CellHeight::Natural | CellHeight::Pixels(_) => PIXELS,
+    }
 }
 
-fn slider(
+pub(super) fn adjustment_slider(
     pane: &SettingsView,
     id: &'static str,
-    value: f32,
-    range: (f32, f32),
-    step: f32,
-    suffix: &'static str,
+    label: &str,
+    adjustment: CellHeight,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let control = pane.slider(
-        Slider::new(id, range, step, suffix, Commit::Terminal),
-        value,
-        cx,
-    );
-    div()
-        .debug_selector(move || format!("terminal-slider-{id}"))
-        .child(control)
-        .into_any_element()
-}
-
-fn adjustment_slider(
-    pane: &SettingsView,
-    id: &'static str,
-    cx: &mut Context<SettingsView>,
-) -> AnyElement {
-    let (value, suffix) = match adjustment(&pane.snapshot.terminal, id) {
+    let (value, suffix) = match adjustment {
         CellHeight::Natural => (0.0, ""),
         CellHeight::Pixels(value) => (f32::from(value), ""),
         CellHeight::Percent(value) => (value, "%"),
@@ -413,253 +237,118 @@ fn adjustment_slider(
     } else {
         PIXEL_RANGE
     };
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(pane.layout_metrics.scaled(8.0))
-        .child(slider(pane, id, value, range, 1.0, suffix, cx))
-        .child(picker(pane, id, cx))
+    Stack::new(&pane.layout_style())
+        .align(Align::Center)
+        .wrap(true)
+        .gap(Space::S4)
+        .child(pane.slider(
+            Slider::new(id, range, 1.0, suffix, Commit::Terminal),
+            label,
+            value,
+            cx,
+        ))
+        .child(pane.picker(
+            PickerKind::Terminal(id),
+            &tr!("%@ unit", label),
+            &translate(unit(adjustment).1),
+            cx,
+        ))
         .into_any_element()
 }
 
-#[allow(clippy::too_many_lines)]
-pub(super) fn rows(
+pub(super) fn padding(
     pane: &SettingsView,
-    _: &Window,
+    horizontal: bool,
     cx: &mut Context<SettingsView>,
-) -> Vec<AnyElement> {
-    let terminal = &pane.snapshot.terminal;
-    let options = &terminal.options;
-    let mut rows = Vec::new();
-    for setting in SECTIONS
-        .iter()
-        .flat_map(|section| {
-            catalog::SETTINGS.iter().filter(move |setting| {
-                setting.category == Category::Terminal && setting.section == *section
-            })
-        })
-        .filter(|setting| pane.matches(Category::Terminal, setting.label))
-    {
-        let id = setting.id;
-        let toggle = match id {
-            "font-ligatures" => Some(terminal.ligatures_enabled()),
-            "font-thicken" => Some(terminal.font.thicken),
-            "bold-is-bright" => Some(options.bold_is_bright),
-            "background-opacity-cells" => Some(options.background_opacity_cells),
-            "window-padding-balance" => Some(options.padding_balance),
-            "copy-on-select" => Some(
-                options
-                    .copy_on_select
-                    .unwrap_or(pane.snapshot.settings.clipboard.copy_on_select),
-            ),
-            "selection-clear-on-typing" => Some(options.selection_clear_on_typing),
-            "selection-clear-on-copy" => Some(options.selection_clear_on_copy),
-            "scroll-on-keystroke" => Some(options.scroll_on_keystroke),
-            "scroll-on-output" => Some(options.scroll_on_output),
-            "output-scroll-animation" => Some(options.output_scroll_animation),
-            "swipe-switch-tabs" => Some(options.swipe_switches_tabs),
-            "mouse-reporting" => Some(options.mouse_reporting),
-            "keybind-clear-defaults" => Some(terminal.keybindings.clear_defaults),
-            _ => None,
-        };
-        let control = if id == "directory" {
-            let current =
-                pane.snapshot.settings.panes.new_pane_directory == NewPaneDirectory::Current;
-            pane.toggle(
-                id,
-                current,
-                Change::Directory(if current {
-                    NewPaneDirectory::Project
-                } else {
-                    NewPaneDirectory::Current
-                }),
-                cx,
-            )
-        } else if id == "insert-path-recents" {
-            let recents = pane.snapshot.settings.panes.insert_path_recents;
-            pane.toggle(id, recents, Change::InsertPathRecents(!recents), cx)
-        } else if let Some(value) = toggle {
-            pane.toggle(id, value, Change::Terminal(id, (!value).to_string()), cx)
-        } else {
-            match id {
-                "font-family" => pane.picker(
-                    PickerKind::Font(FontSlot::Regular),
-                    terminal
-                        .font_families
-                        .first()
-                        .map_or("Menlo", String::as_str),
-                    cx,
-                ),
-                "font-size" => slider(pane, id, terminal.font_size, (6.0, 48.0), 0.5, "", cx),
-                "font-family-bold" => style_font(pane, FontSlot::Bold, cx),
-                "font-family-italic" => style_font(pane, FontSlot::Italic, cx),
-                "font-family-bold-italic" => style_font(pane, FontSlot::BoldItalic, cx),
-                "font-feature" | "selection-word-chars" => pane.field(id),
-                "font-thicken-strength" => slider(
-                    pane,
-                    id,
-                    f32::from(terminal.font.thicken_strength),
-                    (0.0, 255.0),
-                    1.0,
-                    "",
-                    cx,
-                ),
-                "minimum-contrast" => slider(
-                    pane,
-                    id,
-                    options.minimum_contrast,
-                    (1.0, 21.0),
-                    0.5,
-                    ":1",
-                    cx,
-                ),
-                "cursor-opacity" => slider(
-                    pane,
-                    id,
-                    options.cursor_opacity * 100.0,
-                    (0.0, 100.0),
-                    1.0,
-                    "%",
-                    cx,
-                ),
-                "background"
-                | "foreground"
-                | "cursor-color"
-                | "cursor-text"
-                | "selection-foreground"
-                | "selection-background" => color_control(pane, id, cx),
-                "font-fallbacks" | "font-codepoint-map" | "terminal-keybindings" => {
-                    let (action, items) = match id {
-                        "font-fallbacks" => terminal_lists::fallbacks(pane, cx),
-                        "font-codepoint-map" => terminal_lists::codepoint_maps(pane, cx),
-                        _ => terminal_lists::bindings(pane, cx),
-                    };
-                    rows.push(pane.list_row(id, setting.label, action, items));
-                    continue;
-                }
-                "palette" => {
-                    rows.push(pane.row_with(id, setting.label, palette_control(pane), true));
-                    continue;
-                }
-                "background-transparency" => slider(
-                    pane,
-                    id,
-                    (1.0 - options.background_opacity.unwrap_or(1.0)) * 100.0,
-                    (0.0, 100.0),
-                    1.0,
-                    "%",
-                    cx,
-                ),
-                "background-vibrancy" => slider(
-                    pane,
-                    id,
-                    f32::from(options.background_vibrancy),
-                    (0.0, 100.0),
-                    1.0,
-                    "%",
-                    cx,
-                ),
-                "adjust-cell-height" | "adjust-cell-width" | "adjust-cursor-thickness" => {
-                    adjustment_slider(pane, id, cx)
-                }
-                "scroll-precision" | "scroll-discrete" => slider(
-                    pane,
-                    id,
-                    if id == "scroll-precision" {
-                        options.scroll_precision
-                    } else {
-                        options.scroll_discrete
-                    },
-                    (0.01, 10.0),
-                    0.01,
-                    "",
-                    cx,
-                ),
-                "window-padding-x" | "window-padding-y" => {
-                    let items = if id == "window-padding-x" {
-                        [
-                            ("padding-left", tr!("Left"), options.padding_x[0]),
-                            ("padding-right", tr!("Right"), options.padding_x[1]),
-                        ]
-                    } else {
-                        [
-                            ("padding-top", tr!("Top"), options.padding_y[0]),
-                            ("padding-bottom", tr!("Bottom"), options.padding_y[1]),
-                        ]
-                    };
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap(pane.layout_metrics.scaled(8.0))
-                        .children(items.into_iter().map(|(id, label, value)| {
-                            div()
-                                .flex()
-                                .items_center()
-                                .gap(pane.layout_metrics.scaled(8.0))
-                                .child(div().w(pane.layout_metrics.scaled(60.0)).child(label))
-                                .child(slider(pane, id, value, (0.0, 64.0), 1.0, "", cx))
-                        }))
-                        .into_any_element()
-                }
-                "cursor-style"
-                | "cursor-style-blink"
-                | "macos-option-as-alt"
-                | "window-padding-color" => picker(pane, id, cx),
-                "terminal-import-notes" if !terminal.diagnostics.is_empty() => {
-                    let messages = terminal.diagnostics.iter().map(|note| {
-                        note.split_once(": ")
-                            .map_or(note.as_str(), |(_, text)| text)
-                    });
-                    let notes = div()
-                        .w_full()
-                        .min_w(px(0.0))
-                        .flex()
-                        .flex_col()
-                        .gap(pane.layout_metrics.scaled(8.0))
-                        .children(messages.map(|text| div().min_w(px(0.0)).child(text.to_owned())))
-                        .into_any_element();
-                    let control = div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap(pane.layout_metrics.scaled(8.0))
-                        .child(notes)
-                        .child(div().flex().child(change_button(
-                            pane,
-                            "dismiss-import-notes",
-                            &tr!("Dismiss"),
-                            &tr!("Dismiss %@", &super::control_name(id)),
-                            true,
-                            Change::Terminal("dismiss-import-notes", String::new()),
-                            cx,
-                        )))
-                        .into_any_element();
-                    rows.push(pane.row_with_description(id, setting.label, None, control, true));
-                    continue;
-                }
-                "terminal-reset" => controls::button(
-                    pane.style(),
-                    id,
-                    controls::Button::secondary(&tr!("Reset"))
-                        .named(&super::control_name(id))
-                        .enabled(
-                            *terminal != TerminalSettings::default()
-                                || pane.snapshot.settings.panes != PaneSettings::default(),
-                        ),
-                    cx.listener(|pane, _, _, cx| {
-                        pane.recording = None;
-                        cx.emit(SettingsEvent::ResetTerminal);
-                    }),
+) -> AnyElement {
+    let options = &pane.snapshot.terminal.options;
+    let items = if horizontal {
+        [
+            ("padding-left", tr!("Left"), options.padding_x[0]),
+            ("padding-right", tr!("Right"), options.padding_x[1]),
+        ]
+    } else {
+        [
+            ("padding-top", tr!("Top"), options.padding_y[0]),
+            ("padding-bottom", tr!("Bottom"), options.padding_y[1]),
+        ]
+    };
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S4)
+        .children(items.into_iter().map(|(id, label, value)| {
+            Stack::new(&pane.layout_style())
+                .align(Align::Center)
+                .gap(Space::S4)
+                .child(
+                    Stack::block(&pane.layout_style())
+                        .width(Length::scaled(60.0))
+                        .child(label),
                 )
-                .debug_selector(|| "settings-button-terminal-reset".into())
-                .into_any_element(),
-                _ => continue,
-            }
-        };
-        rows.push(pane.row(id, setting.label, control));
-    }
-    rows
+                .child(pane.slider(
+                    Slider::new(id, (0.0, 64.0), 1.0, "", Commit::Terminal),
+                    &super::control_name(id),
+                    value,
+                    cx,
+                ))
+        }))
+        .into_any_element()
+}
+
+pub(super) fn import_notes(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    let terminal = &pane.snapshot.terminal;
+    let messages = terminal.diagnostics.iter().map(|note| {
+        note.split_once(": ")
+            .map_or(note.as_str(), |(_, text)| text)
+    });
+    let notes = Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .width(Length::FULL)
+        .min_width(Length::ZERO)
+        .gap(Space::S4)
+        .children(messages.map(|text| {
+            Stack::block(&pane.layout_style())
+                .min_width(Length::ZERO)
+                .child(text.to_owned())
+        }))
+        .into_any_element();
+    Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .width(Length::FULL)
+        .gap(Space::S4)
+        .child(notes)
+        .child(Stack::new(&pane.layout_style()).child(change_button(
+            pane,
+            "dismiss-import-notes",
+            controls::Button::secondary(&tr!("Dismiss")).named(&tr!(
+                "Dismiss %@",
+                &super::control_name("terminal-import-notes")
+            )),
+            Change::Terminal("dismiss-import-notes", String::new()),
+            cx,
+        )))
+        .into_any_element()
+}
+
+pub(super) fn reset(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    let terminal = &pane.snapshot.terminal;
+    let id = "terminal-reset";
+    controls::Button::new(
+        &pane.layout_style(),
+        format!("settings-button-{id}"),
+        &tr!("Reset"),
+    )
+    .named(&super::control_name(id))
+    .enabled(
+        *terminal != TerminalSettings::default()
+            || pane.snapshot.settings.panes != PaneSettings::default(),
+    )
+    .on_activate(cx.listener(|pane, _, _, cx| {
+        pane.recording = None;
+        cx.emit(SettingsEvent::ResetTerminal);
+    }))
+    .test_selector(|| "settings-button-terminal-reset".into())
+    .into_any_element()
 }
 
 impl SettingsView {

@@ -7,7 +7,6 @@ pub enum Appearance {
     Dark,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub struct Theme {
     pub bg: Hsla,
@@ -67,10 +66,8 @@ impl Theme {
     }
 
     pub fn sidebar(&self) -> Hsla {
-        blend(
-            self.fg_alpha(if self.bg.l > 0.5 { 0.052 } else { 0.037 }),
-            self.bg,
-        )
+        let alpha = if self.bg.l > 0.5 { 0.04 } else { 0.25 };
+        blend(gpui::hsla(0.0, 0.0, 0.0, alpha), self.bg)
     }
 
     pub fn sunken(&self) -> Hsla {
@@ -102,6 +99,22 @@ fn blend(top: Hsla, bottom: Hsla) -> Hsla {
         a: 1.0,
     }
     .into()
+}
+
+pub fn contrast_ratio(first: Hsla, second: Hsla) -> f32 {
+    let relative = |color: Hsla| {
+        let color = Rgba::from(color);
+        let linear = |channel: f32| {
+            if channel <= 0.040_45 {
+                channel / 12.92
+            } else {
+                ((channel + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * linear(color.r) + 0.7152 * linear(color.g) + 0.0722 * linear(color.b)
+    };
+    let (first, second) = (relative(first), relative(second));
+    (first.max(second) + 0.05) / (first.min(second) + 0.05)
 }
 
 pub fn contrasting_foreground(color: Rgba) -> Rgba {

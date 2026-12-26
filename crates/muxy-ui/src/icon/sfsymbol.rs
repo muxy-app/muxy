@@ -3,7 +3,7 @@ use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSImage, NSImageSymbolConfiguration, NSImageSymbolScale};
 use objc2_foundation::NSString;
 
-use super::raster::Mask;
+use super::raster::{Mask, extract_alpha};
 use crate::bitmap;
 
 #[allow(
@@ -37,10 +37,7 @@ pub(super) fn rasterize(symbol: &str, point_size: f32, weight: f32, scale: f32) 
         let width = dimension(natural.width * f64::from(scale))?;
         let height = dimension(natural.height * f64::from(scale))?;
 
-        let alpha = bitmap::render_rgba(&image, width, height)?
-            .chunks_exact(4)
-            .map(|pixel| pixel[3])
-            .collect();
+        let alpha = extract_alpha(&bitmap::render_rgba(&image, width, height)?);
         Some(Mask {
             width,
             height,
@@ -86,10 +83,7 @@ pub(super) fn rasterize_svg(bytes: &[u8], point_size: f32, scale: f32) -> Option
         let (logical_width, logical_height) = (natural.width * fit, natural.height * fit);
         let width = dimension(logical_width * f64::from(scale))?;
         let height = dimension(logical_height * f64::from(scale))?;
-        let alpha = bitmap::render_rgba(&image, width, height)?
-            .chunks_exact(4)
-            .map(|pixel| pixel[3])
-            .collect();
+        let alpha = extract_alpha(&bitmap::render_rgba(&image, width, height)?);
         Some(Mask {
             width,
             height,

@@ -51,7 +51,7 @@ class DesktopLinuxTests(unittest.TestCase):
                 self.doCleanups()
 
     def test_any_failed_check_stops_the_run(self):
-        for failed_step in range(5):
+        for failed_step in range(6):
             with self.subTest(failed_step=failed_step):
                 run = self.environment()
                 run.side_effect = [None] * failed_step + [subprocess.CalledProcessError(1, "check")]
@@ -64,6 +64,7 @@ class DesktopLinuxTests(unittest.TestCase):
         run = self.environment()
         CHECK.main()
         self.assertEqual([call.args[0] for call in run.call_args_list], [
+            [sys.executable, "scripts/check-desktop-core-deps.py"],
             [sys.executable, "-m", "unittest", "discover", "-s", "scripts/tests"],
             ["cargo", "fmt", "--all", "--check"],
             ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--all-features", "--", "-D", "warnings"],
@@ -105,7 +106,8 @@ class DesktopLinuxTests(unittest.TestCase):
 
     def test_ci_runs_lint_and_test_in_parallel_on_x86_64_beside_the_headless_and_macos_jobs(self):
         for expected in [
-            'python3 scripts/check-desktop-macos.py --part "${{ matrix.part }}" --scope "$SCOPE"',
+            'python3 scripts/check-desktop-macos.py --part lint --scope "$SCOPE"',
+            'python3 scripts/check-desktop-macos.py --part test --scope "$SCOPE"',
             "python3 scripts/check-headless.py --target x86_64-unknown-linux-gnu",
             "python3 scripts/check-desktop-linux.py --target x86_64-unknown-linux-gnu\n"
             '          --part "${{ matrix.part }}" --scope "$SCOPE"',

@@ -120,19 +120,16 @@ impl Page {
     pub(in crate::webview::linux) fn install_browser(&self, runtime: &Runtime) -> Result<()> {
         let g = runtime.g;
         if let Some(browser) = &self.browser {
-            match unsafe { polybrowser::webkitgtk::NativeView::from_raw(self.view) } {
-                Ok(native) => {
-                    browser.native.replace(Some(native));
-                }
-                Err(failure) => return Err(failure),
-            }
+            let native = unsafe { polybrowser::webkitgtk::NativeView::from_raw(self.view) }?;
+            browser.native.replace(Some(native));
         }
+        let world = cstring(&crate::identity::current().browser_world);
         unsafe {
             let script = g.webkit_user_script_new_for_world(
                 cstring(&guard(&self.token)).as_ptr(),
                 ffi::INJECT_TOP_FRAME,
                 ffi::INJECT_AT_DOCUMENT_START,
-                c"muxy-browser".as_ptr(),
+                world.as_ptr(),
                 ptr::null(),
                 ptr::null(),
             );

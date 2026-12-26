@@ -1,11 +1,11 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
+use muxy_ui::runtime::{self, Entity, TestAppContext, VisualTestContext};
 
 use super::*;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{click, launch, pump_until, stub_boot};
 use crate::views::settings::SettingsView;
 
 fn package(path: &Path, name: &str, version: &str) {
@@ -15,17 +15,6 @@ fn package(path: &Path, name: &str, version: &str) {
         serde_json::json!({"name": name, "version": version, "muxy": {}}).to_string(),
     )
     .unwrap();
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("extension check did not finish");
 }
 
 fn idle(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
@@ -49,11 +38,10 @@ fn open_model(
     Registry::load(root.path()).load_unpacked(&dev).unwrap();
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().unwrap());
     boot.state_path = root.path().join("state.json");
-    let (model, cx) = cx.add_window_view(|window, cx| {
-        let mut model = AppModel::new(boot, window, cx);
-        model.extensions.checks.resolve = resolve;
-        model
+    let _seed = cx.update(|cx| {
+        cx.observe_new::<AppModel>(move |model, _, _| model.extensions.checks.resolve = resolve)
     });
+    let (model, cx) = launch(boot, cx);
     idle(&model, cx);
     (root, model, cx)
 }
@@ -84,10 +72,10 @@ fn click_check(cx: &mut VisualTestContext) {
     let button = cx
         .debug_bounds("extension-check-updates")
         .expect("check for extension updates");
-    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.simulate_click(button.center(), runtime::Modifiers::none());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn manual_checks_refresh_available_updates_without_installing(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     show_extensions(&model, cx);
@@ -116,7 +104,7 @@ fn manual_checks_refresh_available_updates_without_installing(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_manual_check_can_retry_and_clear_stale_updates(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(Some(|names| Ok(newer(names))), cx);
     show_extensions(&model, cx);
@@ -151,7 +139,7 @@ fn a_failed_manual_check_can_retry_and_clear_stale_updates(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn startup_checks_disabled_packages_after_loading_and_excludes_developer_folders(
     cx: &mut TestAppContext,
 ) {
@@ -169,7 +157,7 @@ fn startup_checks_disabled_packages_after_loading_and_excludes_developer_folders
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn updates_are_checked_again_while_the_app_stays_open(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     pump_until(cx, |cx| {
@@ -188,10 +176,10 @@ fn updates_are_checked_again_while_the_app_stays_open(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
-    cx.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(800.0)));
+    cx.simulate_resize(runtime::size(runtime::px(1200.0), runtime::px(800.0)));
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-extensions-dot").is_none());
     model.update(cx, |model, cx| {
@@ -210,11 +198,9 @@ fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
         model.extensions.checks.resolve =
             Some(|_| Ok(BTreeMap::from([("reader".into(), "3.0.0".into())])));
     });
-    cx.simulate_click(button.center(), gpui::Modifiers::none());
+    cx.simulate_click(button.center(), runtime::Modifiers::none());
     cx.run_until_parked();
-    let manage = cx.debug_bounds("menu-item-1").expect("Manage Extensions");
-    cx.simulate_click(manage.center(), gpui::Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "menu-item-1");
     assert!(cx.debug_bounds("settings-view").is_some());
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {
@@ -223,7 +209,7 @@ fn the_footer_marks_available_updates_with_a_dot(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_extension_sidebar_leaves_settings_in_the_top_bar(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     model.update(cx, |model, cx| {
@@ -239,7 +225,7 @@ fn an_extension_sidebar_leaves_settings_in_the_top_bar(cx: &mut TestAppContext) 
     assert!(actions.contains(&button.center()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_extensions_settings_refreshes_available_updates(cx: &mut TestAppContext) {
     let (_root, model, cx) = open_model(None, cx);
     cx.update(|window, cx| {
@@ -271,7 +257,7 @@ fn opening_extensions_settings_refreshes_available_updates(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn overlapping_checks_coalesce_and_late_results_ignore_removed_or_updated_packages(
     cx: &mut TestAppContext,
 ) {
@@ -321,7 +307,7 @@ fn overlapping_checks_coalesce_and_late_results_ignore_removed_or_updated_packag
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn failed_checks_keep_known_updates_allow_retry_and_clear_after_installation(
     cx: &mut TestAppContext,
 ) {

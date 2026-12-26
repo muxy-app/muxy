@@ -1,37 +1,67 @@
 use super::{Result, error, path, read, run, server_path, validate_branch, validate_member};
 use crate::{Registry, catalog::GitReceipt};
 use muxy_core::files::FileId;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
-    GitReply, ProjectDescriptor, ProjectId, ProjectIntent, ProjectKind, ProjectMutation,
-    ServerPath, WorktreeAction, WorktreeIntent, WorktreeRemoval,
+    GitReply, GitWorktree, ProjectDescriptor, ProjectId, ProjectIntent, ProjectKind,
+    ProjectMutation, ServerPath, WorktreeAction, WorktreeIntent, WorktreeRemoval,
 };
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
-use std::sync::PoisonError;
 
 impl Registry {
-    pub(crate) fn validate_worktree_registration(&self, project: &ProjectDescriptor) -> Result<()> {
+    pub(crate) fn validate_worktree_registration(
+        &self,
+        project: &ProjectDescriptor,
+    ) -> Result<Option<ProjectId>> {
         let parent = self.catalog.project(
             project
                 .parent_id
                 .ok_or_else(|| error("Missing worktree parent"))?,
         )?;
-        if parent.home || parent.parent_id.is_some() {
+        if parent.parent_id.is_some() {
             return Err(error("Invalid worktree parent"));
         }
         let directory = path(&project.directory)?;
-        if self
+        let registered = self
             .catalog
             .child_at(parent.id, &directory)
-            .is_some_and(|id| id != project.id)
-        {
+            .filter(|id| *id != project.id);
+        if registered.is_some_and(|id| {
+            self.open_worktree_tabs()
+                .is_none_or(|open| !self.catalog.worktree_unused(id, &open))
+        }) {
             return Err(error("Worktree is already registered under this parent"));
         }
         let entry = validate_member(&path(&parent.directory)?, &directory)?;
         if entry.primary {
             return Err(error("Cannot register the primary worktree as a child"));
         }
-        Ok(())
+        Ok(registered)
+    }
+
+    pub(crate) fn set_worktree_hidden(&self, id: ProjectId, hidden: bool) -> Result<u64> {
+        let project = self.catalog.worktree(id)?;
+        if project.hidden && !hidden {
+            self.validate_worktree_exists(&project)?;
+        }
+        let _operation = self.session_operation();
+        self.git.operations.check_projects(&[id])?;
+        self.catalog.set_worktree_hidden(id, hidden)?;
+        Ok(self.catalog.revision())
+    }
+
+    fn validate_worktree_exists(&self, project: &ProjectDescriptor) -> Result<()> {
+        let parent = self.catalog.project(
+            project
+                .parent_id
+                .ok_or_else(|| error("Missing worktree parent"))?,
+        )?;
+        let directory = path(&project.directory)?;
+        if !directory.try_exists().map_err(error)? {
+            return Err(error("The worktree's folder no longer exists"));
+        }
+        validate_member(&path(&parent.directory)?, &directory).map(drop)
     }
 
     pub(super) fn inspect_removal(&self, project: &ProjectDescriptor) -> Result<WorktreeRemoval> {
@@ -72,7 +102,7 @@ impl Registry {
         intent: &WorktreeIntent,
     ) -> Result<GitReply> {
         let token = self.git.operations.tokens.get(intent.operation);
-        let _token = token.lock().unwrap_or_else(PoisonError::into_inner);
+        let _token = token.lock().unpoison();
         let previous = self.catalog.git_receipt(intent.operation);
         if let Some(receipt) = &previous {
             self.catalog.ensure_durable()?;
@@ -107,32 +137,50 @@ impl Registry {
             parent.clone()
         };
         let lock = self.git.lock_for(&path(&repository.directory)?)?;
-        let _guard = lock.write().unwrap_or_else(PoisonError::into_inner);
+        let _guard = lock.write().unpoison();
         let (project, removal) = match &intent.action {
             WorktreeAction::Create { project, .. }
             | WorktreeAction::Register { project, .. }
             | WorktreeAction::CheckoutPullRequest { project, .. } => (*project, None),
             WorktreeAction::Remove { .. } => (owner, Some(path(&parent.directory)?)),
         };
-        let _reservation = {
+        let needs_slot = previous.is_none() && removal.is_none();
+        let reserved = {
             let _operation = self.session_operation();
             self.catalog.project(repository.id)?;
             if previous.as_ref().is_none_or(|receipt| !receipt.applied) {
                 self.catalog.project(owner)?;
             }
-            self.git
-                .operations
-                .reserve(vec![owner, repository.id, project], removal)?
+            let slot = needs_slot
+                .then(|| self.catalog.reserve_worktree_slot(parent.id))
+                .transpose();
+            slot.and_then(|slot| {
+                let projects = vec![owner, repository.id, project];
+                let reservation = self.git.operations.reserve(projects, removal)?;
+                Ok((reservation, slot))
+            })
         };
+        if previous.is_none()
+            && let WorktreeAction::Register { directory, .. } = &intent.action
+            && let Some(registered) = self.catalog.child_at(repository.id, &path(directory)?)
+        {
+            return self.catalog.project(registered).map(GitReply::Project);
+        }
+        let _reserved = reserved?;
         if let Some(receipt) = previous {
             return self.finish_worktree_attempt(receipt);
         }
         let receipt = self.prepare_worktree_receipt(owner, intent, &parent)?;
-        self.catalog.save_git(receipt.clone())?;
+        if let Err(cause) = self.catalog.save_git(receipt.clone()) {
+            if self.catalog.git_receipt(intent.operation).is_none() {
+                Self::release_worktree_folder(&receipt)?;
+            }
+            return Err(cause);
+        }
         self.finish_worktree_attempt(receipt)
     }
 
-    fn prepare_worktree_receipt(
+    pub(super) fn prepare_worktree_receipt(
         &self,
         owner: ProjectId,
         intent: &WorktreeIntent,
@@ -200,18 +248,13 @@ impl Registry {
                 if entry.primary || same_folder(&parent_directory, &directory_path) {
                     return Err(error("This worktree is already the parent project"));
                 }
-                let folder = directory_path.file_name().map(OsStr::to_string_lossy);
                 Self::new_worktree_receipt(
                     owner,
                     intent,
                     parent,
                     *project,
                     directory,
-                    entry
-                        .branch
-                        .as_deref()
-                        .or(folder.as_deref())
-                        .unwrap_or("Detached worktree"),
+                    &worktree_name(&entry, &directory_path),
                 )?
             }
             WorktreeAction::Remove { expected } => {
@@ -243,7 +286,7 @@ impl Registry {
         id: ProjectId,
         directory: &ServerPath,
     ) -> Result<()> {
-        if parent.home || parent.parent_id.is_some() || parent.kind.is_some() {
+        if parent.parent_id.is_some() || parent.kind.is_some() {
             return Err(error("Worktrees require an ordinary top-level parent"));
         }
         let directory = path(directory)?;
@@ -268,25 +311,16 @@ impl Registry {
     ) -> Result<GitReceipt> {
         let canonical = muxy_core::files::canonicalize(&path(directory)?).map_err(error)?;
         let identity = FileId::of_link(&canonical).map_err(error)?;
-        let project = ProjectDescriptor {
+        let project = worktree_project(
             id,
-            directory: server_path(&canonical)?,
-            home: false,
-            name: intent
+            (parent.id, &parent.color),
+            &canonical,
+            intent
                 .options
                 .as_ref()
                 .and_then(|options| options.name.as_deref())
-                .unwrap_or(name)
-                .into(),
-            icon: None,
-            logo: None,
-            color: parent.color.clone(),
-            kind: Some(ProjectKind::Worktree),
-            parent_id: Some(parent.id),
-        };
-        project
-            .validate()
-            .map_err(|_| error("Invalid worktree project"))?;
+                .unwrap_or(name),
+        )?;
         Ok(GitReceipt {
             owner,
             intent: intent.clone(),
@@ -303,6 +337,21 @@ impl Registry {
         })
     }
 
+    fn release_worktree_folder(receipt: &GitReceipt) -> Result<()> {
+        if !receipt.applied
+            && matches!(
+                receipt.intent.action,
+                WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
+            )
+        {
+            let target = path(&receipt.project.directory)?;
+            if same_identity(&target, receipt.device, receipt.inode) {
+                let _ = std::fs::remove_dir(target);
+            }
+        }
+        Ok(())
+    }
+
     fn finish_worktree_attempt(&self, receipt: GitReceipt) -> Result<GitReply> {
         let result = self.apply_worktree(receipt.clone());
         if let Err(e) = &result {
@@ -313,17 +362,7 @@ impl Registry {
                 .catalog
                 .git_receipt(receipt.intent.operation)
                 .unwrap_or(receipt);
-            if !current.applied
-                && matches!(
-                    current.intent.action,
-                    WorktreeAction::Create { .. } | WorktreeAction::CheckoutPullRequest { .. }
-                )
-            {
-                let target = path(&current.project.directory)?;
-                if same_identity(&target, current.device, current.inode) {
-                    let _ = std::fs::remove_dir(target);
-                }
-            }
+            Self::release_worktree_folder(&current)?;
             if matches!(current.intent.action, WorktreeAction::Remove { .. })
                 && !path(&current.project.directory)?
                     .try_exists()
@@ -569,6 +608,40 @@ impl Registry {
             }
         }
     }
+}
+
+pub(super) fn worktree_name(entry: &GitWorktree, directory: &Path) -> String {
+    let folder = directory.file_name().map(OsStr::to_string_lossy);
+    entry
+        .branch
+        .as_deref()
+        .or(folder.as_deref())
+        .unwrap_or("Detached worktree")
+        .into()
+}
+
+pub(super) fn worktree_project(
+    id: ProjectId,
+    (parent, color): (ProjectId, &str),
+    directory: &Path,
+    name: &str,
+) -> Result<ProjectDescriptor> {
+    let project = ProjectDescriptor {
+        id,
+        directory: server_path(directory)?,
+        home: false,
+        name: name.into(),
+        icon: None,
+        logo: None,
+        color: color.into(),
+        kind: Some(ProjectKind::Worktree),
+        parent_id: Some(parent),
+        hidden: false,
+    };
+    project
+        .validate()
+        .map_err(|_| error("Invalid worktree project"))?;
+    Ok(project)
 }
 
 fn remove_registered(repository: &Path, target: &Path) -> Result<()> {

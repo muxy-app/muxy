@@ -1,16 +1,18 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, FocusHandle, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Render, Role, SharedString, StatefulInteractiveElement, Styled, Subscription,
-    WeakEntity, Window, div, px, relative,
-};
 use muxy_app_core::{Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, FocusHandle, IntoElement, Render, SharedString,
+    Subscription, WeakEntity, Window,
+};
+use muxy_ui::{
+    Align, ClickInfo, Direction, FontFamily, Length, Paint, Sides, Space, Stack, TextStyle,
+    controls::IconButton, tabs,
+};
 
 use super::overlays::Overlay;
 use super::{move_drag, overlays, splits, titlebar};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::Surface;
 
@@ -28,6 +30,10 @@ impl TabWindowView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = muxy_ui::window_drag::WindowDrag::new(window) {
+            let _ = model.update(cx, |model, _| model.tab_windows.set_drag(id, drag));
+        }
         let activation = cx.observe_window_activation(window, |view: &mut Self, window, cx| {
             let (id, active) = (view.id, window.is_window_active());
             let _ = view
@@ -67,7 +73,7 @@ impl Render for TabWindowView {
                     model.render_tab_window(id, &focus, window, cx)
                 })
             })
-            .unwrap_or_else(|_| div().into_any_element())
+            .unwrap_or_else(|_| muxy_ui::empty())
     }
 }
 
@@ -80,17 +86,18 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(tab) = self.window_tab(id).and_then(|tab| self.tab(tab)).cloned() else {
-            return div().into_any_element();
+            return muxy_ui::empty();
         };
         self.metrics.apply_to_window(window);
         self.prepare_tab_window(id, &tab, window, cx);
-        let theme = &self.theme;
+
         let menu = self.tab_windows.overlay == Surface::Tab(id)
             && matches!(self.overlay, Some(Overlay::Menu(_)));
         let bare = self.headers_on_top(&tab);
         let body = splits::tab_window_body(&tab, self, cx);
-        let content = super::workspace::action_handlers(cx)
-            .capture_any_mouse_down(cx.listener(move |model, _, _, _| {
+        let content = super::workspace::action_handlers(&self.style(), cx)
+            .when_some(self.split_resize.cursor(window), Stack::window_cursor)
+            .on_press_capture(cx.listener(move |model, _, _, _| {
                 model.enter_surface(Surface::Tab(id));
             }))
             .capture_key_down(cx.listener(move |model, event, window, cx| {
@@ -99,38 +106,43 @@ impl AppModel {
             }))
             .track_focus(focus)
             .relative()
-            .flex()
-            .flex_col()
-            .size_full()
-            .bg(theme.bg)
-            .text_color(theme.fg)
-            .font_family(".SystemUIFont")
-            .line_height(relative(1.2))
+            .direction(Direction::Column)
+            .fill()
+            .background(Paint::Bg)
+            .text_paint(Paint::Fg)
+            .text_style(TextStyle::default().family(FontFamily::Ui))
+            .text_style(TextStyle::default().line_height(Length::relative(1.2)))
             .when(!bare, |content| {
-                content
-                    .child(titlebar(id, &tab, self, window, cx))
-                    .child(div().h(px(1.0)).flex_none().bg(theme.border))
+                content.child(titlebar(id, &tab, self, window, cx)).child(
+                    Stack::block(&self.style())
+                        .height(Length::px(1.0))
+                        .fixed()
+                        .background(Paint::Border),
+                )
             })
             .child(
-                div()
-                    .debug_selector(|| "tab-window-content".into())
-                    .flex_1()
-                    .min_h(px(0.0))
-                    .overflow_hidden()
+                Stack::block(&self.style())
+                    .test_selector(|| "tab-window-content".into())
+                    .flexible()
+                    .min_height(Length::ZERO)
+                    .clip(true)
                     .child(body),
             )
-            .child(splits::drag::track_pointer(cx))
+            .child(move_drag::pane_input(self, cx))
             .children(
                 bare.then(|| window_controls(id, self, window, cx))
                     .flatten(),
             )
-            .child(move_drag::track_carry(id, cx))
-            .child(move_drag::overlay(self, window, cx))
+            .children(move_drag::overlay(self, window, cx))
             .when(menu, |content| {
-                content.child(titlebar::overlay(overlays::layer(self, window, cx), window))
+                content.child(titlebar::overlay(
+                    &self.style(),
+                    overlays::layer(self, window, cx),
+                    window,
+                ))
             });
         #[cfg(target_os = "linux")]
-        let content = titlebar::frame::render(content, theme, None, None, window);
+        let content = titlebar::frame::render(content, &self.style(), None, None, window);
         content.into_any_element()
     }
 
@@ -149,6 +161,7 @@ impl AppModel {
         self.settle_move(cx);
         self.layout_drag.geometry.clear(here);
         self.move_drag.zones.note_window(window);
+        #[cfg(target_os = "macos")]
         window.set_traffic_light_position(titlebar::traffic_light_position(
             self.metrics,
             window.scale_factor(),
@@ -186,34 +199,34 @@ fn titlebar(
         m.spacing5()
     };
     let weak = cx.weak_entity();
-    let drag = titlebar::background_with("tab-window-titlebar", move |event, window, cx| {
-        let position = event.position;
-        let _ = weak.update(cx, |model, cx| model.begin_carry(id, position, window, cx));
-    })
-    .flex()
-    .flex_1()
-    .min_w(px(0.0))
-    .h_full()
-    .items_center()
-    .pl(leading)
-    .child(title(tab, model, cx));
-    let bar = div()
-        .debug_selector(|| "tab-window-titlebar".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(m.title_bar_height())
+    let drag = titlebar::background_with(
+        &model.style(),
+        "tab-window-titlebar",
+        move |_, window, cx| {
+            let _ = weak.update(cx, |model, _| model.begin_tab_window_move(id, window));
+        },
+    )
+    .flexible()
+    .min_width(Length::ZERO)
+    .height(Length::FULL)
+    .align(Align::Center)
+    .padding_on(Sides::LEFT, Space::px(f32::from(leading)))
+    .child(title(tab, false, model, cx));
+    let bar = Stack::new(&model.style())
+        .align(Align::Center)
+        .test_selector(|| "tab-window-titlebar".into())
+        .fixed()
+        .height(m.title_bar_height())
         .child(drag)
         .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(m.spacing2())
-                .px(m.spacing3())
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .gap(Space::S2)
+                .padding_on(Sides::HORIZONTAL, Space::S3)
                 .child(button(
                     "tab-window-return",
-                    Icon::AppWindow,
+                    Icon::Window,
                     &tr!("Move to Main Window"),
                     Some(ShortcutId::MoveTabToMainWindow),
                     model,
@@ -223,12 +236,15 @@ fn titlebar(
     #[cfg(target_os = "linux")]
     if let Some(controls) = titlebar::linux::controls(
         window,
-        &model.theme,
-        m,
+        &model.style(),
         cx.listener(move |model, _, _, cx| model.close_tab_window(id, cx)),
     ) {
         return bar
-            .child(controls.border_l_1().border_color(model.theme.border))
+            .child(
+                controls
+                    .border_width(Sides::LEFT, muxy_ui::BorderWidth::Hairline)
+                    .border_paint(Paint::Border),
+            )
             .into_any_element();
     }
     #[cfg(not(target_os = "linux"))]
@@ -246,18 +262,16 @@ fn window_controls(
     {
         let controls = titlebar::linux::controls(
             window,
-            &model.theme,
-            model.metrics,
+            &model.style(),
             cx.listener(move |model, _, _, cx| model.close_tab_window(id, cx)),
         )?;
         Some(
-            div()
+            Stack::new(&model.style())
+                .align(Align::Center)
                 .absolute()
-                .top_0()
-                .right_0()
-                .h(model.metrics.title_bar_height())
-                .flex()
-                .items_center()
+                .top(Length::ZERO)
+                .right(Length::ZERO)
+                .height(model.metrics.title_bar_height())
                 .child(controls)
                 .into_any_element(),
         )
@@ -269,46 +283,32 @@ fn window_controls(
     }
 }
 
-pub(crate) fn title(tab: &Tab, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
+pub(crate) fn title(
+    tab: &Tab,
+    muted: bool,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
     let project = model
         .tab_project(tab.id)
-        .map(|project| model.project_title(project))
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.clone());
     let title = SharedString::from(model.webview_title(tab, cx).to_owned());
-    let color = tab
-        .color
-        .as_ref()
-        .and_then(|color| muxy_ui::theme::parse_hex(color.as_str()))
-        .map(gpui::Hsla::from);
-    div()
-        .flex()
-        .items_center()
-        .gap(m.spacing3())
-        .min_w(px(0.0))
-        .when_some(color, |row, color| {
-            row.child(
-                div()
-                    .size(m.scaled(8.0))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(color),
-            )
-        })
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .gap(Space::S3)
+        .min_width(Length::ZERO)
+        .children(super::tab_strip::tint(tab).map(|color| tabs::title_mark(&model.style(), color)))
         .child(
-            div()
-                .debug_selector(|| "tab-window-title".into())
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_size(m.font_body())
-                .child(title),
+            tabs::title(&model.style(), title)
+                .test_selector(|| "tab-window-title".into())
+                .when(muted, |title| title.text_paint(Paint::FgMuted)),
         )
         .child(
-            div()
-                .debug_selector(|| "tab-window-project".into())
-                .flex_none()
-                .text_size(m.font_footnote())
-                .text_color(model.theme.fg_muted)
+            Stack::block(&model.style())
+                .test_selector(|| "tab-window-project".into())
+                .fixed()
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
                 .child(project),
         )
         .into_any_element()
@@ -320,32 +320,13 @@ pub(crate) fn button(
     label: &SharedString,
     shortcut: Option<ShortcutId>,
     model: &AppModel,
-    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
+    on_click: impl Fn(&ClickInfo, &mut Window, &mut runtime::App) + 'static,
 ) -> AnyElement {
-    let m = model.metrics;
-    let hover = model.theme.fg.opacity(0.08);
-    titlebar::with_tooltip(
-        div()
-            .id(id)
-            .debug_selector(move || id.into())
-            .role(Role::Button)
-            .aria_label(label.clone())
-            .flex()
-            .items_center()
-            .justify_center()
-            .size(m.control_medium())
-            .rounded(m.radius_md())
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_click(on_click)
-            .child(muxy_ui::components::IconGlyph::new(
-                icon,
-                m.icon_md(),
-                model.theme.fg_muted,
-            )),
-        shortcut.map_or_else(|| label.clone(), |id| model.tooltip(label.clone(), id)),
-        model,
-    )
-    .into_any_element()
+    let tooltip = shortcut.map_or_else(|| label.clone(), |id| model.tooltip(label.clone(), id));
+    IconButton::toolbar(&model.style(), id, tooltip, icon)
+        .label(label.clone())
+        .test_selector(move || id.into())
+        .margin(Sides::RIGHT, Space::ZERO)
+        .on_click(on_click)
+        .into_any_element()
 }

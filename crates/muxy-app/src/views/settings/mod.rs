@@ -7,6 +7,7 @@ mod catalog;
 mod commands;
 mod composer;
 pub(crate) mod extensions;
+mod fields;
 mod files;
 mod keyboard;
 mod layout;
@@ -20,32 +21,37 @@ pub(crate) mod tab;
 mod terminal;
 mod terminal_lists;
 
-pub(crate) use ai::prompt_action;
+pub(crate) use fields::prompt_setting;
+pub(crate) use fields::terminal_field;
+pub(crate) use keyboard::recorded_chord;
 pub(crate) use pickers::{PickerAnchor, PickerKind, PickerRequest};
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable,
-    InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
-};
-use muxy_app_core::settings::{Settings, TerminalSettings};
-use muxy_core::l10n::{searchable, translate};
-use muxy_core::tr_key;
-use muxy_ui::accessibility;
+use muxy_app_core::settings::{CustomCommand, Settings, TerminalSettings};
+use muxy_core::l10n::searchable;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::controls::{self, Style};
-use muxy_ui::form;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, EventEmitter, FluentBuilder, FocusHandle,
+    Focusable, IntoElement, Render, Subscription, Window,
+};
+use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::{Metrics, Theme};
+use muxy_ui::{
+    FontFamily, Identified, KeystrokeRecorder, Length, LiveRegion, Measure, Paint, Responsive,
+    Sides, Space, Stack, TextStyle,
+};
 
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
     model: &crate::model::AppModel,
-    cx: &gpui::App,
+    cx: &runtime::App,
 ) {
     super::workspace::commands::register_placed(
         registry,
@@ -66,14 +72,16 @@ pub(crate) enum Category {
     Keyboard,
     Commands,
     Browser,
-    Servers,
+    LocalServer,
+    RemoteServers,
+    Clients,
     Extensions,
     Backup,
     About,
 }
 
 impl Category {
-    pub(crate) const ALL: [Self; 13] = [
+    pub(crate) const ALL: [Self; 15] = [
         Self::General,
         Self::QuickTerminal,
         Self::Composer,
@@ -82,7 +90,9 @@ impl Category {
         Self::Commands,
         Self::Terminal,
         Self::Browser,
-        Self::Servers,
+        Self::LocalServer,
+        Self::RemoteServers,
+        Self::Clients,
         Self::Extensions,
         Self::Ai,
         Self::Backup,
@@ -100,7 +110,9 @@ impl Category {
             Self::Keyboard => tr_key!("Keyboard"),
             Self::Commands => tr_key!("Commands"),
             Self::Browser => tr_key!("Browser"),
-            Self::Servers => tr_key!("Servers"),
+            Self::LocalServer => tr_key!("Local Server"),
+            Self::RemoteServers => tr_key!("Remote Servers"),
+            Self::Clients => tr_key!("Clients"),
             Self::Extensions => tr_key!("Extensions"),
             Self::Backup => tr_key!("Backup & Restore"),
             Self::About => tr_key!("About"),
@@ -112,9 +124,10 @@ pub(crate) enum SettingsEvent {
     QuickRecording(bool),
     Backup(backup::Action),
     Change(Change),
+    EditCommand(Option<CustomCommand>),
     PreviewTerminal(&'static str, String),
     ResetTerminal,
-    Picker(PickerKind, PickerAnchor),
+    Picker(PickerRequest),
     ServerControl { restart: bool },
     OpenLoginItems,
     ReadServer,
@@ -123,13 +136,20 @@ pub(crate) enum SettingsEvent {
     Connect,
     OpenConfiguration(&'static str),
     DismissProblem,
+    Fail(String),
     ShowWelcomeTour,
     AskAgent,
 }
 
 #[derive(Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent facts the settings pages read"
+)]
 pub(crate) struct Snapshot {
     pub(crate) settings: Settings,
+    pub(crate) agents_panel: bool,
+    pub(crate) tab_view: bool,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     pub(crate) quick_shortcut_status: String,
     pub(crate) terminal: TerminalSettings,
@@ -148,21 +168,42 @@ pub(crate) struct Snapshot {
     pub(crate) browser_sources: Vec<(String, bool)>,
 }
 
+struct RecorderFocus {
+    chord: FocusHandle,
+    recording: Option<FocusHandle>,
+    restore: Option<FocusHandle>,
+}
+
+impl RecorderFocus {
+    fn new(cx: &mut Context<SettingsView>) -> Self {
+        Self {
+            chord: cx.focus_handle(),
+            recording: None,
+            restore: None,
+        }
+    }
+}
+
 pub(crate) struct SettingsView {
     backup_busy: bool,
     backup_import: Option<crate::backup::PreparedImport>,
     backup_status: String,
     pub(crate) extensions: Option<Entity<extensions::ExtensionsView>>,
     pub(crate) servers: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
+    pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     navigation_view: Entity<super::cached::CachedView<Self>>,
     content_view: Entity<super::cached::CachedView<Self>>,
-    quick_recording: Option<(muxy_ui::quick_terminal::ShortcutRecording, gpui::Task<()>)>,
+    quick_recording: Option<(
+        muxy_ui::drop_down_panel::ShortcutRecording,
+        runtime::Task<()>,
+    )>,
     slider: Option<slider::Drag>,
+    slider_drag: controls::SliderDrag,
     codepoint_editor: Option<terminal_lists::CodepointEditor>,
     binding_editor: Option<terminal_lists::BindingEditor>,
     pub(crate) focus: FocusHandle,
     snapshot: Snapshot,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     layout_metrics: Metrics,
     search: Entity<TextInput>,
@@ -178,14 +219,16 @@ pub(crate) struct SettingsView {
     dirty: HashSet<&'static str>,
     pub(crate) errors: HashMap<String, String>,
     recording: Option<String>,
-    command_editor: Option<muxy_app_core::settings::CustomCommand>,
     profile_editor: Option<profiles::Editor>,
     sequence: keyboard::Sequence,
+    recorder_focus: RecorderFocus,
     file_rule_editor: Option<files::RuleEditor>,
     focus_initialized: bool,
     compact: bool,
+    active_picker: Option<PickerKind>,
     picker_anchors: HashMap<PickerKind, PickerAnchor>,
     subscriptions: Vec<Subscription>,
+    _recorder: KeystrokeRecorder,
     #[cfg(test)]
     pub(crate) render_count: usize,
     #[cfg(test)]
@@ -196,6 +239,11 @@ impl EventEmitter<SettingsEvent> for SettingsView {}
 
 #[cfg(test)]
 impl SettingsView {
+    #[cfg(unix)]
+    pub(crate) fn category(&self) -> Category {
+        self.category
+    }
+
     pub(crate) fn scale(&self) -> (u32, u32) {
         (
             self.layout_metrics.multiplier().to_bits(),
@@ -205,27 +253,36 @@ impl SettingsView {
 }
 
 const CONTENT_SCALE: f32 = 1.15;
+const CONTENT_LINE_HEIGHT: f32 = 1.3;
+
+pub(super) fn compact(model: &crate::model::AppModel, cx: &runtime::App) -> bool {
+    model
+        .settings_tab
+        .as_ref()
+        .is_some_and(|tab| tab.view.read(cx).compact)
+}
 
 pub(crate) fn content_metrics(metrics: Metrics) -> Metrics {
     metrics.times(CONTENT_SCALE)
 }
 
-fn layout_metrics(content: Metrics) -> Metrics {
-    Metrics::new(content.multiplier() / CONTENT_SCALE)
-}
-
 impl SettingsView {
+    #[allow(clippy::too_many_lines, reason = "Builds the whole view state")]
     pub(crate) fn new(
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
         let metrics = content_metrics(layout_metrics);
         let search = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&theme, &metrics), cx)
-                .with_placeholder_key(tr_key!("Search settings…"))
-                .with_accessibility_id("settings-search")
+            TextInput::new(
+                controls::ControlSize::Medium
+                    .input_style(&Style::new(theme.clone(), layout_metrics)),
+                cx,
+            )
+            .with_placeholder_key(tr_key!("Search settings…"))
+            .with_accessibility_id("settings-search")
         });
         let search_subscription = cx.subscribe(&search, |pane: &mut Self, _, event, cx| {
             if matches!(event, InputEvent::Changed) {
@@ -236,18 +293,16 @@ impl SettingsView {
         });
         let focus = cx.focus_handle();
         let weak = cx.weak_entity();
-        let recorder = cx.intercept_keystrokes(move |event, window, cx| {
+        let recorder = KeystrokeRecorder::new(&focus, cx, move |key, cx| {
             let _ = weak.update(cx, |pane: &mut Self, cx| {
-                if pane.focus.is_focused(window) {
-                    if pane
-                        .quick_recording
-                        .as_ref()
-                        .is_some_and(|(recorder, _)| recorder.record(&event.keystroke))
-                    {
-                        cx.stop_propagation();
-                    } else {
-                        pane.record_key(&event.keystroke, cx);
-                    }
+                if pane
+                    .quick_recording
+                    .as_ref()
+                    .is_some_and(|(recorder, _)| recorder.record(key))
+                {
+                    cx.stop_propagation();
+                } else {
+                    pane.record_key(key, cx);
                 }
             });
         });
@@ -257,13 +312,12 @@ impl SettingsView {
             backup_status: String::new(),
             extensions: None,
             servers: None,
-            navigation_view: super::cached::CachedView::new(
-                |view, window, cx| view.navigation(window, cx),
-                cx,
-            ),
+            clients: None,
+            navigation_view: super::cached::CachedView::new(|view, _, cx| view.navigation(cx), cx),
             content_view: super::cached::CachedView::new(|view, _, cx| view.content(cx), cx),
             quick_recording: None,
             slider: None,
+            slider_drag: controls::SliderDrag::default(),
             codepoint_editor: None,
             binding_editor: None,
             focus,
@@ -287,19 +341,20 @@ impl SettingsView {
             dirty: HashSet::new(),
             errors: HashMap::new(),
             recording: None,
-            command_editor: None,
             profile_editor: None,
             sequence: keyboard::Sequence::default(),
+            recorder_focus: RecorderFocus::new(cx),
             file_rule_editor: None,
             focus_initialized: false,
             compact: false,
+            active_picker: None,
             picker_anchors: [
                 PickerKind::Theme(false),
                 PickerKind::Theme(true),
                 PickerKind::QuickTheme(false),
                 PickerKind::QuickTheme(true),
-                PickerKind::AiProvider(crate::repository_actions::Action::Commit),
-                PickerKind::AiProvider(crate::repository_actions::Action::CreatePullRequest),
+                PickerKind::AiProvider(AiAction::Commit),
+                PickerKind::AiProvider(AiAction::CreatePullRequest),
                 PickerKind::PromptProvider,
                 PickerKind::ExtensionSidebar,
                 PickerKind::FileOpener,
@@ -307,10 +362,11 @@ impl SettingsView {
             ]
             .into_iter()
             .chain(pickers::FontSlot::ALL.map(PickerKind::Font))
-            .chain(terminal::PICKERS.iter().copied().map(PickerKind::Terminal))
-            .map(|kind| (kind, PickerAnchor::default()))
+            .chain(fields::terminal_pickers())
+            .map(|kind| (kind, PickerAnchor::new(cx)))
             .collect(),
-            subscriptions: vec![search_subscription, recorder],
+            subscriptions: vec![search_subscription],
+            _recorder: recorder,
             #[cfg(test)]
             render_count: 0,
             #[cfg(test)]
@@ -322,15 +378,15 @@ impl SettingsView {
     }
 
     fn create_fields(&mut self, cx: &mut Context<Self>) {
-        let (theme, metrics) = (self.theme.clone(), self.metrics);
+        let style = controls::ControlSize::Medium.input_style(&self.layout_style());
         for (id, multiline) in field_ids() {
             let input = cx.new(|cx| {
-                let mut input = TextInput::new(InputStyle::field(&theme, &metrics), cx)
-                    .with_accessibility_id(format!("settings-field-{id}"));
+                let mut input =
+                    TextInput::new(style, cx).with_accessibility_id(format!("settings-field-{id}"));
                 if let Some(label) = catalog::control_label(id) {
                     input = input.with_accessible_label(label);
                 } else if let Some(index) = palette_index(id) {
-                    input.set_accessible_name(muxy_ui::tr!("Palette color %@", index));
+                    input.set_accessible_name(tr!("Palette color %@", index));
                 }
                 if multiline { input.multiline() } else { input }
             });
@@ -349,16 +405,6 @@ impl SettingsView {
                         InputEvent::Submitted => pane.save_profile_editor(cx),
                         InputEvent::Cancelled => pane.cancel_profile_editor(cx),
                         InputEvent::Changed => cx.notify(),
-                    }
-                    return;
-                }
-                if matches!(id, "command-name" | "command-text") {
-                    match event {
-                        InputEvent::Submitted => pane.save_command(cx),
-                        InputEvent::Cancelled => pane.cancel_command(cx),
-                        InputEvent::Changed => {
-                            cx.notify();
-                        }
                     }
                     return;
                 }
@@ -394,7 +440,7 @@ impl SettingsView {
     pub(crate) fn sync(
         &mut self,
         snapshot: Snapshot,
-        theme: Theme,
+        theme: Rc<Theme>,
         layout_metrics: Metrics,
         cx: &mut Context<Self>,
     ) {
@@ -408,13 +454,11 @@ impl SettingsView {
         self.metrics = content_metrics(layout_metrics);
         if let Some(extensions) = &self.extensions {
             extensions.update(cx, |view, cx| {
-                view.sync_appearance(self.theme.clone(), self.metrics, cx);
+                view.sync_appearance(self.theme.clone(), self.layout_metrics, cx);
             });
         }
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        self.search
-            .update(cx, |input, cx| input.set_style(style, cx));
-        for input in self.fields.values() {
+        let style = controls::ControlSize::Medium.input_style(&self.layout_style());
+        for input in std::iter::once(&self.search).chain(self.fields.values()) {
             input.update(cx, |input, cx| input.set_style(style, cx));
         }
         self.sync_fields(cx);
@@ -422,71 +466,17 @@ impl SettingsView {
     }
 
     fn sync_fields(&self, cx: &mut Context<Self>) {
-        let settings = &self.snapshot.settings;
-        let server = self.snapshot.server.as_ref();
-        let shell = server
-            .and_then(|server| server.default_shell.as_ref())
-            .map_or_else(String::new, |path| {
-                String::from_utf8_lossy(&path.0).into_owned()
-            });
-        let resume = server
+        let resume = self
+            .snapshot
+            .server
+            .as_ref()
             .and_then(|server| server.resume_allowlist.as_ref())
             .map_or_else(String::new, |programs| programs.join(", "));
-        let budget = server.map_or_else(String::new, |server| {
-            (server.history_budget_bytes / (1024 * 1024)).to_string()
-        });
-        for (id, value) in [
-            ("composer-font", settings.composer.font_family.clone()),
-            (
-                "worktree-template",
-                settings.worktrees.default_location.path_template.clone(),
-            ),
-            (
-                "worktree-folder",
-                settings.worktrees.default_location.parent_path.clone(),
-            ),
-            ("width", settings.window.default_size[0].to_string()),
-            ("height", settings.window.default_size[1].to_string()),
-            ("default-shell", shell),
-            ("history-budget", budget),
-            ("resume-allowlist", resume),
-            ("browser-home-page", settings.browser.home_page.clone()),
-        ]
-        .into_iter()
-        .chain(terminal::field_values(&self.snapshot.terminal))
-        .chain(ai::PROMPTS.iter().map(|(action, id)| {
-            (
-                *id,
-                settings
-                    .ai
-                    .prompts
-                    .get(action.key())
-                    .filter(|prompt| !prompt.trim().is_empty())
-                    .cloned()
-                    .unwrap_or_else(|| action.default_prompt().into()),
-            )
-        }))
-        .chain([
-            (
-                crate::prompt::PROMPT_MODEL,
-                settings
-                    .ai
-                    .prompts
-                    .get(crate::prompt::PROMPT_MODEL)
-                    .cloned()
-                    .unwrap_or_default(),
-            ),
-            (
-                crate::prompt::PROMPT_INSTRUCTIONS,
-                settings
-                    .ai
-                    .prompts
-                    .get(crate::prompt::PROMPT_INSTRUCTIONS)
-                    .filter(|prompt| !prompt.trim().is_empty())
-                    .cloned()
-                    .unwrap_or_else(|| crate::prompt::DEFAULT_INSTRUCTIONS.into()),
-            ),
-        ]) {
+        for (id, value) in fields::inputs()
+            .map(|(field, _)| (field.setting.id, field.value(&self.snapshot)))
+            .chain([("resume-allowlist", resume)])
+            .chain(terminal::palette_values(&self.snapshot.terminal))
+        {
             if !self.dirty.contains(id)
                 && self.dragging() != Some(id)
                 && !self.errors.contains_key(id)
@@ -552,7 +542,6 @@ impl SettingsView {
         } else {
             self.errors.remove(id);
             match id {
-                "commands" => self.command_editor = None,
                 "profiles" => self.profile_editor = None,
                 "file-rules" => self.file_rule_editor = None,
                 "font-codepoint-map" => self.codepoint_editor = None,
@@ -600,31 +589,37 @@ impl SettingsView {
     }
 
     pub(crate) fn show_extensions(&mut self, cx: &mut Context<Self>) {
-        self.category = Category::Extensions;
-        self.query.clear();
-        self.search.update(cx, |input, cx| input.set_text("", cx));
-        cx.emit(SettingsEvent::CheckExtensionUpdates);
-        cx.notify();
+        self.show_page(Category::Extensions, cx);
     }
 
-    pub(crate) fn show_servers(&mut self, cx: &mut Context<Self>) {
-        self.category = Category::Servers;
+    pub(crate) fn show_page(&mut self, category: Category, cx: &mut Context<Self>) {
+        self.category = category;
         self.section = None;
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |input, cx| input.set_text("", cx));
-        cx.emit(SettingsEvent::ReadServer);
+        match category {
+            Category::LocalServer => cx.emit(SettingsEvent::ReadServer),
+            Category::Extensions => cx.emit(SettingsEvent::CheckExtensionUpdates),
+            _ => {}
+        }
         cx.notify();
     }
 
-    pub(crate) fn servers_shown(&self) -> bool {
-        self.category == Category::Servers && self.query.is_empty()
+    pub(crate) fn clients_shown(&self) -> bool {
+        self.category == Category::Clients && self.query.is_empty()
     }
 
     fn matches(&self, category: Category, label: &str) -> bool {
-        let setting = catalog::SETTINGS
-            .iter()
-            .find(|setting| setting.category == category && setting.label == label);
+        self.matches_setting(category, label, None)
+    }
+
+    fn matches_setting(
+        &self,
+        category: Category,
+        label: &str,
+        setting: Option<&catalog::Setting>,
+    ) -> bool {
         if self.query.is_empty() {
             category == self.category
                 && self
@@ -653,43 +648,39 @@ impl SettingsView {
 
     fn configuration_file(&self) -> &'static str {
         match self.category {
-            Category::Servers => "server.toml",
+            Category::LocalServer | Category::Clients => "server.toml",
             Category::Terminal => "terminal.toml",
             _ => "settings.toml",
         }
     }
 
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    fn style(&self) -> Style {
+        Style::new(self.theme.clone(), self.metrics)
     }
 
-    fn layout_style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.layout_metrics,
-        }
+    pub(super) fn confirm_removal(
+        &mut self,
+        [title, message, label]: [String; 3],
+        change: Change,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.recording = None;
+        let parent = muxy_ui::dialog::Parent::new(window.window_handle(), self.style());
+        cx.spawn(async move |pane, cx| {
+            let answer =
+                crate::views::confirm::prompt_delete(&parent, &title, &message, &label, cx).await;
+            let _ = pane.update(cx, |_, cx| match answer {
+                Ok(true) => cx.emit(SettingsEvent::Change(change)),
+                Ok(false) => {}
+                Err(error) => cx.emit(SettingsEvent::Fail(error)),
+            });
+        })
+        .detach();
     }
 
-    fn row(&self, id: &str, label: &str, control: AnyElement) -> AnyElement {
-        self.row_with(id, label, control, self.compact)
-    }
-
-    fn row_with(&self, id: &str, label: &str, control: AnyElement, stacked: bool) -> AnyElement {
-        self.row_with_description(id, label, None, control, stacked)
-    }
-
-    fn row_with_description(
-        &self,
-        id: &str,
-        label: &str,
-        description: Option<&str>,
-        control: AnyElement,
-        stacked: bool,
-    ) -> AnyElement {
-        self.text_row(id, &translate(label), description, control, stacked)
+    fn layout_style(&self) -> Style {
+        Style::new(self.theme.clone(), self.layout_metrics)
     }
 
     fn text_row(
@@ -700,69 +691,35 @@ impl SettingsView {
         control: AnyElement,
         stacked: bool,
     ) -> AnyElement {
-        self.framed_row(id, description, |description| {
-            form::row(self.layout_style(), label, description, control, stacked)
-        })
+        self.framed_row(
+            id,
+            None,
+            Form::new(&self.layout_style()).row(label, description, control, stacked),
+        )
     }
 
-    fn list_row(
-        &self,
-        id: &str,
-        label: &str,
-        action: AnyElement,
-        items: Option<AnyElement>,
-    ) -> AnyElement {
-        let label = translate(label);
-        self.framed_row(id, None, |description| {
-            form::list_row(
-                self.layout_style(),
-                &label,
-                description,
-                action,
-                items,
-                self.compact,
-            )
-        })
-    }
-
-    fn framed_row(
-        &self,
-        id: &str,
-        description: Option<&str>,
-        body: impl FnOnce(Option<&str>) -> gpui::Div,
-    ) -> AnyElement {
-        let setting = catalog::setting(id);
-        let catalog_description = setting.map(|setting| translate(setting.description));
-        let description = description.or(catalog_description.as_deref());
-        let section = setting.filter(|setting| {
-            !catalog::SETTINGS
-                .iter()
-                .take_while(|previous| previous.id != id)
-                .any(|previous| {
-                    previous.category == setting.category
-                        && previous.section == setting.section
-                        && self.matches(previous.category, previous.label)
-                })
-        });
+    fn framed_row(&self, id: &str, section: Option<&catalog::Setting>, body: Stack) -> AnyElement {
         let focus = self.results.row_focus[id].clone();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.get() == Some(id);
-        div()
+        Form::new(&self.layout_style())
+            .frame()
             .relative()
             .track_focus(&focus)
-            .debug_selector({
+            .test_selector({
                 let id = id.to_owned();
                 move || format!("settings-row-{id}")
             })
-            .min_w(px(0.0))
-            .border_b_1()
-            .border_color(self.theme.border)
             .when_some(section, |row, setting| {
                 row.child(self.subsection_heading(setting.category, setting.section))
             })
-            .child(body(description))
+            .child(body)
             .when_some(self.errors.get(id), |row, error| {
-                row.child(announced_error(self.note(error, true).pt_0(), id, error))
+                row.child(announced_error(
+                    self.note(error, true).padding_on(Sides::TOP, Space::ZERO),
+                    id,
+                    error,
+                ))
             })
             .when(id == "quick-size", |row| {
                 row.children(
@@ -772,8 +729,8 @@ impl SettingsView {
                             self.errors.get(id).map(|error| {
                                 announced_error(
                                     self.note(error, true)
-                                        .pt_0()
-                                        .debug_selector(move || format!("settings-error-{id}")),
+                                        .padding_on(Sides::TOP, Space::ZERO)
+                                        .test_selector(move || format!("settings-error-{id}")),
                                     id,
                                     error,
                                 )
@@ -781,48 +738,20 @@ impl SettingsView {
                         }),
                 )
             })
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        if reveal.get() && focus.contains_focused(window, cx) {
-                            reveal.set(false);
-                            window.request_autoscroll(bounds);
-                        } else if reveal_row {
-                            window.request_autoscroll(bounds);
-                        }
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .top_0()
-                .left_0()
-                .size_full(),
-            )
+            .child(Measure::reveal(&self.style(), focus, reveal, reveal_row))
             .into_any_element()
     }
 
-    fn note(&self, text: &str, error: bool) -> gpui::Div {
-        form::note(self.style(), text, error)
+    fn note(&self, text: &str, error: bool) -> Stack {
+        Form::new(&self.style()).note(text, error)
     }
 
     fn readable_note(&self, id: &'static str, text: &str) -> AnyElement {
         self.note(text, false)
             .id(id)
-            .role(gpui::Role::Label)
-            .aria_value(text.to_owned())
+            .role(runtime::Role::Label)
+            .value_only(text.to_owned())
             .into_any_element()
-    }
-
-    fn stored(&self, id: &str, value: &str) -> AnyElement {
-        controls::button(
-            self.style(),
-            id,
-            controls::Button::secondary(value)
-                .named(&muxy_ui::tr!("%@: %@", &control_name(id), value))
-                .enabled(false),
-            |_, _, _| {},
-        )
-        .into_any_element()
     }
 
     fn field(&self, id: &'static str) -> AnyElement {
@@ -830,83 +759,66 @@ impl SettingsView {
     }
 
     fn field_with_width(&self, id: &'static str, width: f32) -> AnyElement {
-        let selector = format!("settings-field-{id}");
-        div()
-            .flex()
-            .min_w(px(0.0))
-            .debug_selector(move || selector.clone())
-            .child(controls::text_field(
-                self.style(),
-                id,
-                &self.fields[id],
-                (!self.compact).then_some(width),
-            ))
+        self.text_field(id, (!self.compact).then_some(width))
+    }
+
+    fn text_field(&self, id: &'static str, width: Option<f32>) -> AnyElement {
+        controls::TextField::new(&self.layout_style(), id, &self.fields[id])
+            .width(width.map(|width| self.metrics.scaled(width)))
+            .invalid(self.errors.contains_key(id))
             .into_any_element()
     }
 
     fn toggle(
         &self,
         id: &'static str,
+        label: &str,
         value: bool,
         change: Change,
+        enabled: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        controls::toggle(
-            self.style(),
-            id,
-            &control_name(id),
+        controls::Switch::new(
+            &self.layout_style(),
+            format!("settings-toggle-{id}"),
+            label,
             value,
-            cx.listener(move |_, _, _, cx| {
-                cx.emit(SettingsEvent::Change(change.clone()));
-            }),
         )
+        .enabled(enabled)
+        .on_activate(cx.listener(move |_, _, _, cx| {
+            cx.emit(SettingsEvent::Change(change.clone()));
+        }))
         .into_any_element()
     }
 }
 
-fn announced_error(note: gpui::Div, id: &str, error: &str) -> accessibility::LiveRegion {
-    accessibility::announced(
-        note.id(gpui::SharedString::from(format!("settings-error-{id}"))),
-        error.to_owned(),
-        true,
-    )
+fn announced_error(note: Stack, id: &str, error: &str) -> Stack<Identified> {
+    note.id(runtime::SharedString::from(format!("settings-error-{id}")))
+        .label(error.to_owned())
+        .live_region(LiveRegion::Assertive)
 }
 
 fn field_ids() -> impl Iterator<Item = (&'static str, bool)> {
     [
         "file-pattern",
-        "command-name",
-        "command-text",
+        "resume-allowlist",
+        "browser-profile-name",
         "profile-name",
         "profile-path",
-        "composer-font",
-        "worktree-template",
-        "worktree-folder",
-        "width",
-        "height",
-        "default-shell",
-        "history-budget",
-        "resume-allowlist",
-        "browser-home-page",
-        "browser-profile-name",
     ]
     .into_iter()
-    .chain(terminal::fields())
+    .chain(terminal::PALETTE)
     .chain(terminal_lists::EDITOR_FIELDS)
     .map(|id| (id, false))
-    .chain(ai::PROMPTS.iter().map(|(_, id)| (*id, true)))
-    .chain([
-        (crate::prompt::PROMPT_MODEL, false),
-        (crate::prompt::PROMPT_INSTRUCTIONS, true),
-    ])
+    .chain(fields::inputs().map(|(field, multiline)| (field.setting.id, multiline)))
 }
 
 fn palette_index(id: &str) -> Option<&str> {
     id.strip_prefix("palette-")
 }
 
-fn control_name(id: &str) -> gpui::SharedString {
-    catalog::control_label(id).map_or_else(Default::default, muxy_ui::l10n::translate)
+fn control_name(id: &str) -> runtime::SharedString {
+    catalog::control_label(id).map_or_else(Default::default, translate)
 }
 
 impl Render for SettingsView {
@@ -916,32 +828,32 @@ impl Render for SettingsView {
             self.render_count += 1;
         }
         self.initialize_focus(window, cx);
+        if let Some(focus) = self.recorder_focus.restore.take() {
+            focus.focus(window, cx);
+        }
         let view = cx.entity();
         let reveal = self.results.reveal_focus.clone();
         let reveal_row = self.results.reveal_row.clone();
-        div()
+        Stack::new(&self.style())
             .id("settings-view")
-            .on_mouse_move(cx.listener(|view, event: &gpui::MouseMoveEvent, _, cx| {
-                view.move_slider(event.position, cx);
-            }))
-            .on_mouse_up(
-                gpui::MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.finish_slider(cx)),
+            .slider_drag(
+                &self.slider_drag,
+                cx.listener(|view, fraction: &f32, _, cx| view.slide_to(*fraction, cx)),
+                cx.listener(|view, (), _, cx| view.finish_slider(cx)),
             )
-            .on_mouse_up_out(
-                gpui::MouseButton::Left,
-                cx.listener(|view, _, _, cx| view.finish_slider(cx)),
-            )
-            .debug_selector(|| "settings-view".into())
+            .test_selector(|| "settings-view".into())
             .track_focus(&self.focus)
             .tab_group()
-            .font_family(".SystemUIFont")
-            .line_height(gpui::relative(1.3))
+            .text_style(
+                TextStyle::default()
+                    .family(FontFamily::Ui)
+                    .line_height(Length::relative(CONTENT_LINE_HEIGHT)),
+            )
             .on_action(cx.listener(|view, _: &SearchSettings, window, cx| {
-                view.search.focus_handle(cx).focus(window);
+                view.search.focus_handle(cx).focus(window, cx);
             }))
-            .on_action(cx.listener(|view, _: &FocusSettingsNavbar, window, _| {
-                view.navbar_focus.focus(window);
+            .on_action(cx.listener(|view, _: &FocusSettingsNavbar, window, cx| {
+                view.navbar_focus.focus(window, cx);
             }))
             .on_action(cx.listener(|view, _: &NextSettingsControl, window, cx| {
                 view.advance_focus(false, window, cx);
@@ -951,32 +863,24 @@ impl Render for SettingsView {
                     view.advance_focus(true, window, cx);
                 }),
             )
-            .size_full()
+            .fill()
             .relative()
-            .flex()
-            .overflow_hidden()
-            .bg(self.theme.bg)
-            .text_color(self.theme.fg)
-            .text_size(self.metrics.font_body())
-            .child(
-                canvas(
-                    move |bounds, window, cx| {
-                        let mut content = view
-                            .update(cx, |pane, cx| pane.layout_content(bounds.size, window, cx));
-                        content.layout_as_root(bounds.size.into(), window, cx);
-                        content.prepaint_at(bounds.origin, window, cx);
-                        reveal.set(false);
-                        reveal_row.set(None);
-                        content
-                    },
-                    |_, mut content, window, cx| content.paint(window, cx),
-                )
-                .size_full(),
-            )
+            .clip(true)
+            .background(Paint::Bg)
+            .text_paint(Paint::Fg)
+            .text_style(TextStyle::BODY)
+            .child(Responsive::new(
+                &self.style(),
+                move |size, cx| view.update(cx, |pane, cx| pane.layout_content(size, cx)),
+                move || {
+                    reveal.set(false);
+                    reveal_row.set(None);
+                },
+            ))
     }
 }
 
-gpui::actions!(
+muxy_ui::actions!(
     settings,
     [
         CloseSettings,
@@ -987,7 +891,7 @@ gpui::actions!(
     ]
 );
 
-pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(crate) fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     use muxy_core::shortcuts::ShortcutId;
     registry.register(ShortcutId::CloseSettings, &CloseSettings);
     registry.register(ShortcutId::SearchSettings, &SearchSettings);
@@ -1003,11 +907,36 @@ pub(crate) fn register_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_interface_size_is_found_by_its_other_names() {
-        assert!(catalog::search_aliases("interface-size").contains("zoom"));
-        assert!(catalog::search_aliases("interface-size").contains("density"));
-        assert!(catalog::search_aliases("sidebar").is_empty());
+    use crate::model::tests::{accessibility_id, accessibility_tree, launch, stub_boot};
+    use muxy_core::capability::Feature;
+    use muxy_ui::runtime::{TestAppContext, VisualTestContext, px};
+
+    fn settings(cx: &mut TestAppContext) -> (Entity<SettingsView>, &mut VisualTestContext) {
+        let (boot, _requests) = stub_boot(muxy_app_core::AppState::bootstrap().unwrap());
+        let (model, cx) = launch(boot, cx);
+        let view = cx.update(|window, cx| {
+            model.update(cx, |model, cx| {
+                model.open_settings(window, cx);
+                model.settings_tab.as_ref().unwrap().view.clone()
+            })
+        });
+        (view, cx)
+    }
+
+    #[muxy_ui::test]
+    fn the_interface_size_is_found_by_its_other_names(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, |view, _| {
+            for query in ["zoom", "density"] {
+                view.query = query.into();
+                let matches = |id| {
+                    let setting = catalog::setting(id).unwrap();
+                    view.matches_setting(setting.category, setting.label, Some(setting))
+                };
+                assert!(matches("interface-size"));
+                assert!(!matches("sidebar"));
+            }
+        });
     }
 
     #[test]
@@ -1020,33 +949,140 @@ mod tests {
         }
     }
 
-    #[test]
-    fn every_picker_and_slider_has_a_name() {
-        let pickers = pickers::FontSlot::ALL
-            .map(PickerKind::Font)
-            .into_iter()
-            .chain(terminal::PICKERS.iter().copied().map(PickerKind::Terminal))
-            .chain([
-                PickerKind::Theme(false),
-                PickerKind::Theme(true),
-                PickerKind::QuickTheme(false),
-                PickerKind::QuickTheme(true),
-                PickerKind::AiProvider(crate::repository_actions::Action::Commit),
-                PickerKind::AiProvider(crate::repository_actions::Action::CreatePullRequest),
-                PickerKind::PromptProvider,
-                PickerKind::ExtensionSidebar,
-                PickerKind::FileOpener,
-                PickerKind::AppLanguage,
-            ])
-            .map(PickerKind::id);
-        let padding = [
-            "padding-left",
-            "padding-right",
-            "padding-top",
-            "padding-bottom",
-        ];
-        for id in pickers.chain(padding) {
-            assert!(catalog::control_label(id).is_some(), "{id} has no name");
+    #[muxy_ui::test]
+    fn a_shortcut_can_be_cancelled_and_recorded_from_the_keyboard(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, SettingsView::show_keyboard);
+        cx.run_until_parked();
+        let id = muxy_core::shortcuts::ALL[0].id;
+        let binding = |cx: &VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.snapshot.settings.keymap.binding(id).cloned()
+            })
+        };
+        let original = binding(cx);
+        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][0].clone());
+        cx.update(|window, cx| focus.focus(window, cx));
+        cx.simulate_keystrokes("tab shift-tab enter");
+        assert_eq!(
+            view.read_with(cx, |view, _| view.recording.clone())
+                .as_deref(),
+            Some(id)
+        );
+        cx.simulate_keystrokes("escape");
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+        assert_eq!(binding(cx), original);
+        cx.update(|window, cx| {
+            assert!(view.read(cx).focus.contains_focused(window, cx));
+            focus.focus(window, cx);
+        });
+        cx.simulate_keystrokes("space ctrl-alt-shift-k");
+        cx.run_until_parked();
+        assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+    }
+
+    #[muxy_ui::test]
+    fn refreshing_settings_keeps_the_pasted_prompt_and_its_focus(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        let input = view.update(cx, |view, cx| {
+            view.show_page(Category::Ai, cx);
+            view.fields["ai-commit-prompt"].clone()
+        });
+        cx.run_until_parked();
+        let draft = "First line\nSecond line";
+        cx.update(|window, cx| {
+            input.focus_handle(cx).focus(window, cx);
+            input.update(cx, TextInput::select_all_text);
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(draft.to_owned()));
+        });
+        cx.dispatch_action(muxy_ui::text_input::Paste);
+        cx.run_until_parked();
+        view.update(cx, |view, cx| {
+            view.sync(
+                view.snapshot.clone(),
+                view.theme.clone(),
+                Metrics::new(1.4),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.simulate_input("!");
+        cx.update(|window, cx| {
+            assert!(input.focus_handle(cx).is_focused(window));
+            assert_eq!(input.read(cx).text(), format!("{draft}!"));
+        });
+    }
+
+    #[muxy_ui::test]
+    fn every_picker_and_slider_has_a_name(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        cx.simulate_accessibility_activation();
+        cx.simulate_resize(runtime::size(px(1600.0), px(20000.0)));
+        for category in Category::ALL {
+            let feature = match category {
+                Category::QuickTerminal => Some(Feature::QuickTerminal),
+                Category::Browser => Some(Feature::BrowserPanes),
+                _ => None,
+            };
+            let unavailable = view.read_with(cx, |view, _| {
+                feature.is_some_and(|feature| view.snapshot.capabilities.reason(feature).is_some())
+            });
+            if fields::sections(category).is_empty() || unavailable {
+                continue;
+            }
+            view.update(cx, |view, cx| view.show_page(category, cx));
+            let tree = accessibility_tree(cx);
+            let mut named = HashSet::new();
+            for node in tree["nodes"].as_object().unwrap().values() {
+                let aria = &node["aria"];
+                if matches!(aria["role"].as_str(), Some("ComboBox" | "Slider")) {
+                    assert!(
+                        aria["label"]
+                            .as_str()
+                            .is_some_and(|label| !label.trim().is_empty()),
+                        "{category:?} {node}"
+                    );
+                    named.insert(node["element_id"].as_str().unwrap());
+                }
+            }
+            view.read_with(cx, |view, _| {
+                for id in
+                    fields::matching(view, category).flat_map(fields::MatchedField::control_ids)
+                {
+                    let id = accessibility_id(id);
+                    assert!(named.contains(id.as_str()), "missing {id:?}");
+                }
+            });
         }
+    }
+
+    #[muxy_ui::test]
+    fn cancelling_a_new_bindings_first_key_leaves_the_keyboard_on_its_recorder(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = settings(cx);
+        crate::model::tests::click(cx, "settings-search");
+        cx.simulate_input("keys the terminal handles");
+        let focused = |cx: &mut VisualTestContext| {
+            muxy_ui::testing::accessibility_tree(cx)
+                .into_iter()
+                .find(|node| node["focused"] == true)
+                .map(|node| node["label"].clone())
+        };
+        let reached = (0..40).any(|_| {
+            cx.simulate_keystrokes("tab");
+            focused(cx).is_some_and(|label| label == "Add Binding")
+        });
+        assert!(reached, "Tab cannot reach Add Binding");
+        cx.simulate_keystrokes("enter");
+        assert!(view.read_with(cx, |view, _| view.recording.is_some()));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+        assert_eq!(
+            focused(cx).expect("nothing has the keyboard"),
+            "Key: Record Key"
+        );
     }
 }

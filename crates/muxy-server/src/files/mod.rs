@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
-use std::sync::{PoisonError, RwLock};
+use std::sync::RwLock;
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ErrorCode, FilesAction, FilesReply, FilesRequest, PathEntry, ServerPath};
 
 use crate::{Registry, ServerError, locks::KeyedLocks};
@@ -114,8 +115,8 @@ impl Registry {
         let root = root::Root::open(&path(&project.directory)?)?;
         let lock = self.files.locks.get(root.path.clone());
         let read = is_read(&request.action);
-        let _read = read.then(|| lock.read().unwrap_or_else(PoisonError::into_inner));
-        let _write = (!read).then(|| lock.write().unwrap_or_else(PoisonError::into_inner));
+        let _read = read.then(|| lock.read().unpoison());
+        let _write = (!read).then(|| lock.write().unpoison());
         let reply = match &request.action {
             FilesAction::List(value) => FilesReply::Entries(root.list(&path(value)?)?),
             FilesAction::Read(value) => FilesReply::Content(root.read(&path(value)?)?),

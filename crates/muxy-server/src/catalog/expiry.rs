@@ -33,6 +33,7 @@ pub(super) fn now_millis() -> u64 {
 
 impl State {
     pub(super) fn expire_records(&mut self, now: u64) {
+        self.expire_worktree_tabs(now);
         let creations: Vec<_> = self
             .creations
             .iter()
@@ -271,7 +272,7 @@ mod tests {
     fn full_catalog_forgets_the_oldest_discarded_creation_and_answers_recent_retries()
     -> Result<(), crate::ServerError> {
         let catalog = Catalog::memory(std::sync::Arc::default());
-        let project = catalog.home();
+        let project = catalog.page(None, None)?.home;
         let directory = catalog.project(project)?.directory;
         let mut created = Vec::new();
         for id in 1..=u64::try_from(MAX_RECORDS).expect("small") + 1 {

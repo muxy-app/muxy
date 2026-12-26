@@ -16,8 +16,9 @@ Common problems and fixes. If yours isn't here, please
 
 ## The app doesn't open
 
-Usually `settings.toml` has an error or an unknown key. Start the app from a
-terminal to see why:
+Usually `settings.toml` isn't valid TOML, for example after an unfinished
+hand edit. Unknown keys and unusable values are ignored, so they are not the
+cause. Start the app from a terminal to see why:
 
 ```bash
 "/Applications/Muxy.app/Contents/MacOS/muxy-app"
@@ -46,6 +47,22 @@ export PATH="$HOME/.local/bin:$PATH"
 
 If `muxy --version` shows 1.x, Muxy 1.x's CLI comes first on your `PATH`.
 
+## A terminal can't open a folder or drive on macOS
+
+Programs in a terminal fail with `Operation not permitted`, for example in
+Desktop, Documents, Downloads or on a USB drive.
+
+- **macOS asks for Muxy.** Terminals use the permissions of the app that started
+  the server: **Muxy** or **Muxy Beta**. If a command such as `muxy` in another
+  terminal app started it, they use that app's permissions.
+- **Change your answer** in **System Settings → Privacy & Security → Files &
+  Folders**. For everything at once, turn on Muxy under **Full Disk Access**.
+- **Muxy says terminals lost their macOS permissions:** the Muxy app that runs
+  the server was deleted. After an update, that is the old version, which stays
+  in `~/Library/Application Support/Muxy Runtime` until its terminals end.
+  Restart the server from the status bar or **Settings → Local Server**. This
+  ends all terminals.
+
 ## A remote server won't connect
 
 - **Host key not trusted:** run `ssh <host>` once and accept the key.
@@ -60,7 +77,7 @@ If `muxy --version` shows 1.x, Muxy 1.x's CLI comes first on your `PATH`.
 
 ## A phone can't connect
 
-- Check that **Status** in **Settings → Servers** says it is listening.
+- Check that **Status** in **Settings → Clients** says it is listening.
 - On macOS, allow `muxy-server` if the firewall asks.
 - On iOS, allow the Muxy app to use the local network.
 - The phone must reach the computer: same network, a VPN, or an address added

@@ -28,7 +28,6 @@ flowchart TB
 | --- | --- |
 | Server | Runs on a computer. Owns projects, terminal sessions, and server settings. |
 | Project | A folder on a server, with a name, color, and optional icon or logo. |
-| Home | The built-in project for your home folder. |
 | Worktree project | A Git worktree, shown under the project it came from. |
 | Workspace | A group of projects in one app, used to filter the sidebar. |
 | Tab | Belongs to one project and holds one or more panes. |
@@ -52,10 +51,10 @@ workspaces, and project order stay in the app that made them.
 
 ## Home
 
-Every server has one Home project for the user's home folder. Quick Terminal
-and other one-off terminals live there. Home is always first in the sidebar. It
-can't be deleted, have worktrees, or join a workspace. A remote server's Home
-goes by the server's name.
+Home is an ordinary project for your home folder. Fresh installs start with a
+tab in Home, and `Cmd+N` opens a tab there (recreating Home if it was deleted).
+Like any other project, Home can be renamed, reordered, placed in workspaces,
+have worktrees, or be deleted.
 
 ## Workspaces
 
@@ -71,12 +70,32 @@ folder. You can create one from a branch or add a worktree that already exists.
 It takes the branch name and its parent's color, and has its own tabs.
 Worktrees can't have children of their own.
 
-Worktrees made outside Muxy show up automatically. A new project shows
-worktrees only if its repository already has some; turn them on or off from
-the project menu.
+The server keeps this list in step with Git, so worktrees made or removed
+outside Muxy appear or disappear everywhere within a few seconds, even with no
+app running:
 
-After a worktree is deleted outside Muxy, its entry is removed automatically
-if it has no tabs in this app and no terminal history.
+- Bare entries and ones whose folder is gone are not added.
+- A removed worktree keeps its entry while it has terminals, saved terminal
+  history, or tabs in any desktop app. An app that is closed still counts, for
+  up to 30 days. Older desktop apps don't tell the server about their tabs:
+  while one is connected, every removed worktree stays, and once it closes, its
+  tabs no longer count.
+- A locked worktree keeps its entry until it is unlocked.
+- If the folder that holds a worktree is gone too, the entry stays as missing
+  until Git forgets the worktree (`git worktree prune`), because the disk may
+  only be disconnected.
+- Removing an entry never deletes files.
+
+A worktree can be hidden. The server remembers it, so every app leaves the
+worktree out of its lists, but it keeps its identity, tabs and terminals, and
+apps still show its agents and notifications. An app shows it while it is open
+there. The sync above treats it like any other worktree: once its entry is
+removed, adding the worktree again makes a new one, which is shown.
+
+In the desktop app, a new project shows worktrees only if its repository
+already has some; turn them on or off from the project menu. That only affects
+the desktop app: the CLI and phones list them unless they are hidden one by
+one. Phones don't leave hidden ones out yet.
 
 ```mermaid
 flowchart LR
@@ -93,7 +112,6 @@ Deleting always asks first and explains what will end.
 | A project | It disappears from every app and its terminals end. Files stay on disk. |
 | A worktree project | The same, and its worktree folder is removed too. |
 | A project with worktrees | Its worktree projects are deleted too. Their folders stay on disk. |
-| Home | Not allowed. |
 
 ## Tabs and panes
 
@@ -107,7 +125,9 @@ Deleting always asks first and explains what will end.
   first and can't be closed until unpinned.
 - A terminal's title is the one its program sets, otherwise the running
   program's name, otherwise its folder. Its pane header names the shell
-  instead of the folder, and shows the folder beside the title.
+  instead of the folder, and shows the folder beside the title. A new
+  terminal's title appears once its shell shows its first prompt or half a
+  second after it connects, whichever comes first.
 - The phone app titles terminals the same way, including the tabs it isn't
   showing, and a custom title names every terminal in the tab there too.
 - New terminals open in the project's folder, or optionally in the folder of

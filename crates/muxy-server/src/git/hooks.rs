@@ -31,8 +31,8 @@ enum Hook {
 fn global_path() -> Result<PathBuf> {
     #[cfg(unix)]
     let root = std::env::var_os("XDG_CONFIG_HOME")
-        .filter(|value| !value.is_empty())
         .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
         .ok_or_else(|| error("Home directory is unavailable"))?;
     #[cfg(windows)]

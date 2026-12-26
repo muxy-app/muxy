@@ -100,8 +100,7 @@ fn row_cells(grid: &RunGrid, index: usize) -> Option<Vec<String>> {
         let x = u16::try_from(cells.len()).unwrap_or(u16::MAX);
         let symbol = buffer
             .cell((x, 0))
-            .map(|cell| cell.symbol().to_owned())
-            .unwrap_or_default();
+            .map_or_default(|cell| cell.symbol().to_owned());
         let width = Span::raw(&symbol).width().max(1);
         cells.push(symbol);
         cells.extend(std::iter::repeat_n(String::new(), width - 1));

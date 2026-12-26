@@ -1,6 +1,6 @@
 use super::{Error, Result};
 use crate::composer::submission::ImageSubmissionStrategy;
-use serde::{Deserialize, Serialize, de::IgnoredAny};
+use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -19,7 +19,7 @@ pub enum ComposerPresentation {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 #[allow(
     clippy::struct_excessive_bools,
     reason = "Independent composer preferences"
@@ -40,12 +40,6 @@ pub struct ComposerSettings {
     pub image_strategy: ImageSubmissionStrategy,
     pub font_family: String,
     pub line_height: f32,
-    #[serde(default, skip_serializing, rename = "language")]
-    retired_language: IgnoredAny,
-    #[serde(default, skip_serializing, rename = "voice_model")]
-    retired_voice_model: IgnoredAny,
-    #[serde(default, skip_serializing, rename = "voice_auto_send")]
-    retired_voice_auto_send: IgnoredAny,
 }
 
 impl Default for ComposerSettings {
@@ -75,9 +69,6 @@ impl Default for ComposerSettings {
             }
             .into(),
             line_height: 1.2,
-            retired_language: IgnoredAny,
-            retired_voice_model: IgnoredAny,
-            retired_voice_auto_send: IgnoredAny,
         }
     }
 }

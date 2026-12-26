@@ -7,8 +7,9 @@ use muxy_client::{AddedWorktree, Client};
 use muxy_core::files::canonicalize;
 use muxy_core::paths::path_eq;
 use muxy_protocol::{
-    GitWorktree, OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation,
-    ProjectPatch, ServerPath, WorktreeAction, WorktreeHook, WorktreeIntent, WorktreeOptions,
+    Feature, GitWorktree, OperationId, ProjectDescriptor, ProjectId, ProjectIntent,
+    ProjectMutation, ProjectPatch, ServerPath, WorktreeAction, WorktreeHook, WorktreeIntent,
+    WorktreeOptions,
 };
 use serde_json::{Value, json};
 
@@ -58,33 +59,41 @@ fn select(
 
 pub(super) fn record(project: &ProjectDescriptor) -> Value {
     json!({"id":project.id, "name":project.name, "directory":path_text(&project.directory),
-        "directory_bytes":project.directory.0, "home":project.home, "parent_id":project.parent_id,
-        "kind":project.kind, "color":project.color, "icon":project.icon})
+        "directory_bytes":project.directory.0, "parent_id":project.parent_id,
+        "kind":project.kind, "color":project.color, "icon":project.icon,
+        "hidden":project.hidden})
 }
 
 pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Paths) -> Result {
     match command {
-        Project::List => output.list(
-            &client
+        Project::List => {
+            let (hidden, shown): (Vec<_>, Vec<_>) = client
                 .catalog()?
                 .projects
-                .iter()
-                .map(record)
-                .collect::<Vec<_>>(),
-            &["id", "name", "directory"],
-            "No projects. Add one with muxy project add <directory>.",
-        ),
+                .into_iter()
+                .partition(|project| project.hidden);
+            output.list(
+                &shown.iter().map(record).collect::<Vec<_>>(),
+                &["id", "name", "directory"],
+                "No projects. Add one with muxy project add <directory>.",
+            )?;
+            report_hidden(
+                &mut io::stderr(),
+                hidden.len(),
+                "List them with muxy worktree list <project> --hidden.",
+            )
+        }
         Project::Inspect(selector) => output.inspect(
             &record(&resolve(client, &selector, paths)?),
             &[
                 "id",
                 "name",
                 "directory",
-                "home",
                 "parent_id",
                 "kind",
                 "color",
                 "icon",
+                "hidden",
             ],
         ),
         Project::Add {
@@ -103,14 +112,11 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
                     return Err("project directory must exist".into());
                 }
             }
-            let projects = client.catalog()?.projects;
-            if reuse && let Some(existing) = existing(&projects, &directory, paths) {
+            let catalog = client.catalog()?;
+            if reuse && let Some(existing) = existing(&catalog.projects, &directory, paths) {
                 return output.record(&record(existing), &["id", "name"]);
             }
-            let mut project = ProjectDescriptor::new(
-                ServerPath::from(&directory),
-                projects.iter().map(|project| project.color.as_str()),
-            );
+            let mut project = new_project(&catalog, &directory, paths);
             if let Some(name) = name {
                 project.name = name.trim().into();
             }
@@ -137,16 +143,35 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
 }
 
 pub(crate) fn folder_project(client: &Client, folder: &Path) -> Result<ProjectId> {
-    let projects = client.catalog()?.projects;
-    if let Some(project) = existing(&projects, folder, Paths::Local) {
+    let catalog = client.catalog()?;
+    if let Some(project) = existing(&catalog.projects, folder, Paths::Local) {
         return Ok(project.id);
     }
-    let project = ProjectDescriptor::new(
-        ServerPath::from(folder),
-        projects.iter().map(|project| project.color.as_str()),
-    );
+    let project = new_project(&catalog, folder, Paths::Local);
     mutate(client, ProjectMutation::Create(project.clone()))?;
     Ok(project.id)
+}
+
+fn new_project(
+    catalog: &muxy_protocol::CatalogPage,
+    directory: &Path,
+    paths: Paths,
+) -> ProjectDescriptor {
+    let home = catalog.home_directory.as_path();
+    let directory = if paths == Paths::Local
+        && canonicalize(home).is_ok_and(|path| path_eq(&path, directory))
+    {
+        home
+    } else {
+        directory
+    };
+    ProjectDescriptor::new(
+        ServerPath::from(directory),
+        catalog
+            .projects
+            .iter()
+            .map(|project| project.color.as_str()),
+    )
 }
 
 fn make_directory(client: &Client, directory: &Path, paths: Paths) -> Result {
@@ -222,6 +247,28 @@ fn patch(
     output.ok()
 }
 
+fn list_worktrees(
+    client: &Client,
+    project: &str,
+    hidden: bool,
+    output: &Output,
+    paths: Paths,
+) -> Result {
+    let root = root(client, project, paths)?;
+    let worktrees = client.git_worktrees(root.id)?;
+    let (concealed, shown) = split_hidden(root.id, worktrees, &client.catalog()?.projects);
+    let fields = ["project_id", "branch", "directory"];
+    if hidden {
+        return output.list(&concealed, &fields, "No hidden worktrees.");
+    }
+    output.list(&shown, &fields, "No worktrees.")?;
+    report_hidden(
+        &mut io::stderr(),
+        concealed.len(),
+        "Add --hidden to list them instead.",
+    )
+}
+
 pub(super) fn worktree(
     command: Worktree,
     client: &Client,
@@ -229,15 +276,11 @@ pub(super) fn worktree(
     paths: Paths,
 ) -> Result {
     match command {
-        Worktree::List(selector) => {
-            let root = root(client, &selector, paths)?;
-            let worktrees = client.git_worktrees(root.id)?;
-            output.list(
-                &worktrees.iter().map(worktree_record).collect::<Vec<_>>(),
-                &["project_id", "branch", "directory"],
-                "No worktrees.",
-            )
+        Worktree::List { project, hidden } => {
+            list_worktrees(client, &project, hidden, output, paths)
         }
+        Worktree::Hide(selector) => set_hidden(client, &selector, true, output, paths),
+        Worktree::Unhide(selector) => set_hidden(client, &selector, false, output, paths),
         Worktree::Create {
             project,
             name,
@@ -356,12 +399,7 @@ fn default_directory(
     let location = settings.projects.get(&root.id).cloned().unwrap_or_default();
     let home = match paths {
         Paths::Local => None,
-        Paths::Remote => client
-            .catalog()?
-            .projects
-            .iter()
-            .find(|project| project.home)
-            .map(|home| home.directory.as_path().to_path_buf()),
+        Paths::Remote => Some(client.catalog()?.home_directory.as_path().to_path_buf()),
     };
     Ok(settings.directory_in(
         &root.name,
@@ -428,6 +466,71 @@ fn approve(client: &Client, project: ProjectId, teardown: bool) -> Result<Vec<Wo
     Ok(hooks)
 }
 
+fn set_hidden(
+    client: &Client,
+    selector: &str,
+    hidden: bool,
+    output: &Output,
+    paths: Paths,
+) -> Result {
+    if !client.supports(Feature::HIDDEN_WORKTREES) {
+        return Err("hiding worktrees needs a newer muxy-server; update Muxy there".into());
+    }
+    client.set_worktree_hidden(resolve(client, selector, paths)?.id, hidden)?;
+    output.ok()
+}
+
+fn split_hidden(
+    root: ProjectId,
+    mut worktrees: Vec<GitWorktree>,
+    projects: &[ProjectDescriptor],
+) -> (Vec<Value>, Vec<Value>) {
+    let hidden: Vec<_> = projects
+        .iter()
+        .filter(|project| project.hidden && project.parent_id == Some(root))
+        .collect();
+    for project in &hidden {
+        if !worktrees
+            .iter()
+            .any(|worktree| worktree.registered == Some(project.id))
+        {
+            worktrees.push(GitWorktree {
+                directory: project.directory.clone(),
+                head: None,
+                branch: None,
+                primary: false,
+                locked: false,
+                bare: false,
+                detached: false,
+                prunable: false,
+                registered: Some(project.id),
+            });
+        }
+    }
+    let mut split = (Vec::new(), Vec::new());
+    for worktree in &worktrees {
+        let concealed = hidden
+            .iter()
+            .any(|project| worktree.registered == Some(project.id));
+        let mut record = worktree_record(worktree);
+        record["hidden"] = concealed.into();
+        if concealed {
+            split.0.push(record);
+        } else {
+            split.1.push(record);
+        }
+    }
+    split
+}
+
+fn report_hidden(errors: &mut impl Write, count: usize, hint: &str) -> Result {
+    if count > 0 {
+        let noun = if count == 1 { "worktree" } else { "worktrees" };
+        writeln!(errors, "{count} hidden {noun} left out. {hint}")?;
+    }
+    Ok(())
+}
+
 fn worktree_record(worktree: &GitWorktree) -> Value {
     json!({"project_id":worktree.registered, "branch":worktree.branch,
         "directory":path_text(&worktree.directory), "directory_bytes":worktree.directory.0,
@@ -458,7 +561,64 @@ mod tests {
             color: "#808080".into(),
             kind: None,
             parent_id: None,
+            hidden: false,
         }
+    }
+
+    #[test]
+    fn hidden_worktrees_are_listed_apart_and_counted_on_standard_error() -> Result {
+        let root = ProjectId::new();
+        let [mut concealed, mut lost, mut elsewhere] = ["/code/login", "/code/lost", "/other/x"]
+            .map(|directory| project("Worktree", directory));
+        for worktree in [&mut concealed, &mut lost, &mut elsewhere] {
+            worktree.hidden = true;
+            worktree.parent_id = Some(root);
+        }
+        elsewhere.parent_id = Some(ProjectId::new());
+        let shown = project("Main", "/code/main");
+        let worktree = |registered: Option<ProjectId>| GitWorktree {
+            directory: ServerPath::from(Path::new("/code")),
+            head: None,
+            branch: None,
+            primary: false,
+            locked: false,
+            bare: false,
+            detached: false,
+            prunable: false,
+            registered,
+        };
+        let ids = |values: &[Value]| {
+            values
+                .iter()
+                .map(|value| (value["project_id"].clone(), value["hidden"].clone()))
+                .collect::<Vec<_>>()
+        };
+        let worktrees = vec![
+            worktree(Some(shown.id)),
+            worktree(Some(concealed.id)),
+            worktree(None),
+        ];
+        let projects = [shown.clone(), concealed.clone(), lost.clone(), elsewhere];
+        let (left_out, listed) = split_hidden(root, worktrees, &projects);
+        assert_eq!(
+            ids(&left_out),
+            [
+                (json!(concealed.id), json!(true)),
+                (json!(lost.id), json!(true))
+            ]
+        );
+        assert_eq!(left_out[1]["directory"], json!("/code/lost"));
+        assert_eq!(
+            ids(&listed),
+            [(json!(shown.id), json!(false)), (Value::Null, json!(false))]
+        );
+        let mut errors = Vec::new();
+        report_hidden(&mut errors, 0, "Hint")?;
+        assert_eq!(errors, b"");
+        report_hidden(&mut errors, left_out.len(), "Hint")?;
+        let note = String::from_utf8(errors)?;
+        assert!(note.starts_with("2 hidden worktrees "), "{note}");
+        Ok(())
     }
 
     #[test]
@@ -504,6 +664,25 @@ mod tests {
             Some(&projects[0])
         );
         assert!(existing(&projects[..1], &target, Paths::Remote).is_none());
+        let catalog = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::new(),
+            revision: 1,
+            home_directory: ServerPath::from(&alias),
+            projects: Vec::new(),
+            next: None,
+        };
+        assert_eq!(
+            new_project(&catalog, &target, Paths::Local)
+                .directory
+                .as_path(),
+            alias
+        );
+        assert_eq!(
+            new_project(&catalog, &target, Paths::Remote)
+                .directory
+                .as_path(),
+            target
+        );
         Ok(())
     }
 

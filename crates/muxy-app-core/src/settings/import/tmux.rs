@@ -720,8 +720,8 @@ mod tests {
 
     #[test]
     fn only_the_users_repeating_bindings_are_noted() {
-        assert!(parse("", true).notes.is_empty());
-        assert!(parse("bind r source-file x\n", true).notes.is_empty());
+        assert_eq!(parse("", true).notes, []);
+        assert_eq!(parse("bind r source-file x\n", true).notes, []);
         assert_eq!(parse("bind -r h select-pane -L\n", true).notes.len(), 1);
     }
 
@@ -764,7 +764,7 @@ mod tests {
         let import = parse("set -g base-index 1\n", true);
         assert_eq!(chord_of(&import, "select_tab1"), ["ctrl-b 1"]);
         assert_eq!(chord_of(&import, "select_tab9"), ["ctrl-b 9"]);
-        assert!(chord_of(&import, "select_tab9").len() == 1);
+        assert_eq!(chord_of(&import, "select_tab9").len(), 1);
     }
 
     #[test]
@@ -807,21 +807,21 @@ mod tests {
                 .iter()
                 .any(|issue| issue.origin.contains("source-file"))
         );
-        assert!(import.bindings.is_empty());
+        assert_eq!(import.bindings, []);
     }
 
     #[test]
     fn a_later_binding_for_the_same_key_replaces_the_earlier_one() {
         let import = parse("bind c split-window -h\n", true);
         assert_eq!(chord_of(&import, "split_right"), ["ctrl-b %", "ctrl-b c"]);
-        assert!(chord_of(&import, "new_tab").is_empty());
+        assert_eq!(chord_of(&import, "new_tab"), Vec::<String>::new());
     }
 
     #[test]
     fn a_standalone_key_that_is_also_the_prefix_is_a_conflict() {
         let import = parse("bind -n C-b new-window\n", true);
         let resolution = import.resolve();
-        assert!(!resolution.conflicts.is_empty());
+        assert_ne!(resolution.conflicts, []);
         assert!(resolution.conflicts[0].reason.contains("sequence"));
         assert!(
             resolution.table.contains_key("new_tab")

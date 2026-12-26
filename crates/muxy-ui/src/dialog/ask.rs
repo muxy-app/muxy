@@ -2,15 +2,13 @@ use std::io;
 
 use gpui::{AnyWindowHandle, AsyncApp};
 
-use super::{DialogOptions, PromptChoices, PromptResponse};
+use super::{ConfirmRole, DialogOptions, PromptChoices, PromptResponse};
 use crate::controls::Style;
-use crate::theme::{Metrics, Theme};
 
 #[derive(Clone)]
 pub struct Parent {
     pub window: AnyWindowHandle,
-    pub theme: Theme,
-    pub metrics: Metrics,
+    pub style: Style,
 }
 
 impl std::fmt::Debug for Parent {
@@ -22,19 +20,8 @@ impl std::fmt::Debug for Parent {
 }
 
 impl Parent {
-    pub fn new(window: AnyWindowHandle, style: Style<'_>) -> Self {
-        Self {
-            window,
-            theme: style.theme.clone(),
-            metrics: *style.metrics,
-        }
-    }
-
-    fn style(&self) -> Style<'_> {
-        Style {
-            theme: &self.theme,
-            metrics: &self.metrics,
-        }
+    pub fn new(window: AnyWindowHandle, style: Style) -> Self {
+        Self { window, style }
     }
 }
 
@@ -45,6 +32,7 @@ pub enum Question<'a> {
         message: &'a str,
         confirm: &'a str,
         checkbox: Option<&'a str>,
+        role: ConfirmRole,
     },
     Choose {
         title: &'a str,
@@ -73,13 +61,10 @@ pub async fn ask(
     cx: &mut AsyncApp,
 ) -> io::Result<Option<PromptResponse>> {
     #[cfg(any(test, feature = "test-support"))]
-    if cx
-        .update(|cx| cx.has_global::<Simulated>())
-        .unwrap_or_default()
-    {
+    if cx.update(|cx| cx.has_global::<Simulated>()) {
         return simulated(parent.window, question, cx).await;
     }
-    let style = parent.style();
+    let style = &parent.style;
     let (sender, receiver) = async_channel::bounded(1);
     let _open_until_answered: Box<dyn std::any::Any> = parent
         .window
@@ -89,6 +74,7 @@ pub async fn ask(
                 message,
                 confirm,
                 checkbox,
+                role,
             } => {
                 let has_checkbox = checkbox.is_some();
                 super::confirm(
@@ -98,6 +84,7 @@ pub async fn ask(
                     message,
                     confirm,
                     checkbox,
+                    role,
                     style,
                     move |answer| {
                         let _ = sender.try_send(match answer {
@@ -169,10 +156,7 @@ pub async fn choose(
     cx: &mut AsyncApp,
 ) -> io::Result<Option<usize>> {
     #[cfg(any(test, feature = "test-support"))]
-    if cx
-        .update(|cx| cx.has_global::<Simulated>())
-        .unwrap_or_default()
-    {
+    if cx.update(|cx| cx.has_global::<Simulated>()) {
         return simulated_choice(parent.window, title, message, buttons, cx).await;
     }
     let options = DialogOptions {
@@ -185,7 +169,7 @@ pub async fn choose(
     let _open_until_answered = parent
         .window
         .update(cx, |_, window, cx| {
-            super::present(window, cx, options, parent.style(), move |label| {
+            super::present(window, cx, options, &parent.style, move |label| {
                 let _ = sender.try_send(label);
             })
         })
@@ -244,6 +228,7 @@ async fn simulated(
             message,
             confirm,
             checkbox,
+            ..
         } => (title, message, confirm, cancel.as_ref(), checkbox, None),
         Question::Choose {
             title,
@@ -310,6 +295,7 @@ async fn simulated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::{Metrics, Theme};
     use gpui::{Context, IntoElement, Render, TestAppContext, VisualTestContext, Window, div};
 
     struct Host;
@@ -329,10 +315,7 @@ mod tests {
         let result = answer.clone();
         cx.update(|window, cx| {
             let theme = Theme::from_scheme(&crate::theme::ColorScheme::default());
-            let style = Style {
-                theme: &theme,
-                metrics: &Metrics::new(1.0),
-            };
+            let style = Style::new(theme.into(), Metrics::new(1.0));
             let parent = Parent::new(window.window_handle(), style);
             cx.spawn(async move |cx| {
                 *result.borrow_mut() = Some(ask(&parent, question, cx).await.expect("asked"));
@@ -354,6 +337,7 @@ mod tests {
             message: "A process is running.",
             confirm: "Close",
             checkbox: Some("Don't ask again"),
+            role: ConfirmRole::DestructiveDefault,
         };
         assert_eq!(answer(confirm, "Cancel", cx), None);
         assert_eq!(
@@ -366,7 +350,7 @@ mod tests {
         let ticked = ticked_label("Close", "Don't ask again");
         assert!(answer(confirm, &ticked, cx).is_some_and(|answer| answer.ticked()));
         let choose = Question::Choose {
-            title: "Muxy Update",
+            title: "Software Update",
             message: "Install?",
             confirm: "Update",
             decline: "Not Now",

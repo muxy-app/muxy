@@ -1,24 +1,26 @@
 mod layout;
 pub(crate) mod menu;
+mod placement;
 
-use gpui::{
-    AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
-    Subscription, Window, actions, px,
-};
+use crate::l10n::tr_key;
 use muxy_app_core::{
     composer::{ComposerDraft, DraftId},
     settings::{ComposerPosition, ComposerSettings},
 };
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement, Render,
+    Subscription, Window,
+};
 use muxy_ui::{
-    l10n::tr_key,
     panel::{
         PanelMode, PanelPlacement, PanelPosition, PanelResizeState, PanelSizeBounds, PanelSizing,
     },
     text_input::{InputEvent, InputStyle, TextInput},
     theme::{Metrics, Theme},
 };
+use std::rc::Rc;
 
-actions!(composer, [Submit, Insert, Close]);
+muxy_ui::actions!(composer, [Submit, Insert, Close]);
 pub(crate) const PANEL: &str = "builtin:composer";
 pub(crate) const TRANSITION: std::time::Duration = std::time::Duration::from_millis(150);
 
@@ -32,12 +34,15 @@ pub(crate) enum ComposerEvent {
     Close,
     Menu,
     Enhance,
+    CancelEnhancement,
     AcceptEnhancement { key: DraftId, append: bool },
     DismissEnhancement(DraftId),
     Preferences(ComposerSettings),
 }
 
 const SMALLEST_PANEL: f32 = 120.0;
+const NARROWEST_PANEL: f32 = 172.0;
+const PANEL_HEADER: f32 = 33.0;
 
 pub(crate) struct Composer {
     pub(crate) input: Entity<TextInput>,
@@ -47,21 +52,24 @@ pub(crate) struct Composer {
     pub(crate) sending: bool,
     pub(crate) enhancing: bool,
     pub(crate) enhanced_preview: Option<(DraftId, String)>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     resize: PanelResizeState,
     header_focus: [FocusHandle; 6],
     _input_subscription: Subscription,
     pub(crate) workspace_inset: f32,
     pub(crate) context_label: String,
-    floating_dimensions: Option<gpui::Size<gpui::Pixels>>,
+    pub(crate) target_label: String,
+    floating_dimensions: Option<runtime::Size<runtime::Pixels>>,
     size_motion: Option<layout::SizeMotion>,
-    pub(crate) menu_anchor: std::rc::Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
+    preview_height: Option<f32>,
+    pub(crate) menu_anchor: Rc<std::cell::Cell<runtime::Bounds<runtime::Pixels>>>,
+    pub(crate) menu_open: bool,
     pub(crate) visibility: muxy_ui::motion::VisibilityMotion,
     input_style: InputStyle,
     floating_resize: Option<(
-        gpui::Point<gpui::Pixels>,
-        gpui::Size<gpui::Pixels>,
+        runtime::Point<runtime::Pixels>,
+        runtime::Size<runtime::Pixels>,
         layout::ResizeEdge,
     )>,
 }
@@ -69,10 +77,18 @@ pub(crate) struct Composer {
 impl EventEmitter<ComposerEvent> for Composer {}
 
 impl Composer {
+    pub(crate) fn sends_selection(&self, cx: &runtime::App) -> bool {
+        muxy_app_core::composer::submission::sent_selection(
+            &self.draft.text,
+            Some(self.input.read(cx).selected_range()),
+        )
+        .is_some()
+    }
+
     pub(crate) fn new(
         draft: ComposerDraft,
         settings: ComposerSettings,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -81,7 +97,7 @@ impl Composer {
             TextInput::new(InputStyle::field(&theme, &metrics), cx)
                 .multiline()
                 .with_text(draft.text.clone())
-                .with_placeholder_key(tr_key!("Type or speak…"))
+                .with_placeholder_key(tr_key!("Write a prompt…"))
                 .with_accessible_label(tr_key!("Composer"))
                 .with_placeholder_font(".SystemUIFont")
                 .with_paste_delegate(move |_, cx| {
@@ -130,10 +146,13 @@ impl Composer {
             _input_subscription: subscription,
             workspace_inset: 0.0,
             context_label: String::new(),
+            target_label: String::new(),
             floating_resize: None,
             floating_dimensions: None,
             size_motion: None,
-            menu_anchor: std::rc::Rc::default(),
+            preview_height: None,
+            menu_anchor: Rc::default(),
+            menu_open: false,
             visibility: muxy_ui::motion::VisibilityMotion::showing(
                 TRANSITION,
                 cx.background_executor().clone(),
@@ -159,10 +178,15 @@ impl Composer {
             (
                 self.settings.height,
                 f32::from(window.viewport_size().height) / scale - 160.0,
-                120.0,
+                f32::from(self.needed_height(true)) / scale + PANEL_HEADER,
             )
         };
-        let minimum = minimum.min(maximum.max(SMALLEST_PANEL));
+        let floor = if placement.position == PanelPosition::Right {
+            NARROWEST_PANEL
+        } else {
+            SMALLEST_PANEL
+        };
+        let minimum = minimum.min(maximum.max(floor));
         let maximum = maximum
             .max(minimum)
             .min(if placement.position == PanelPosition::Right {
@@ -194,7 +218,12 @@ impl Composer {
         )
     }
 
-    pub(crate) fn appearance(&mut self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub(crate) fn appearance(
+        &mut self,
+        theme: Rc<Theme>,
+        metrics: Metrics,
+        cx: &mut Context<Self>,
+    ) {
         self.theme = theme;
         self.metrics = metrics;
         self.refresh_style(cx);
@@ -202,27 +231,16 @@ impl Composer {
 
     pub(crate) fn refresh_style(&mut self, cx: &mut Context<Self>) {
         let mut style = InputStyle::field(&self.theme, &self.metrics);
-        style.font_size = px(self.settings.font_size);
-        let family = if self.settings.font_family.is_empty()
-            || !cx
-                .text_system()
-                .all_font_names()
-                .contains(&self.settings.font_family)
-        {
-            muxy_ui::font::monospace()
-        } else {
-            self.settings.font_family.clone().into()
-        };
-        let font = gpui::font(family.clone());
-        let id = cx.text_system().resolve_font(&font);
-        let height = cx.text_system().ascent(id, style.font_size)
-            + px(f32::from(cx.text_system().descent(id, style.font_size)).abs());
-        style.line_height = px((f32::from(height) * self.settings.line_height).ceil());
+        style.font_size = self.metrics.scaled(self.settings.font_size);
+        let family = muxy_ui::font::installed_or_monospace(&self.settings.font_family, cx);
+        style.line_height = muxy_ui::font::line_height(
+            family.clone(),
+            style.font_size,
+            self.settings.line_height,
+            cx,
+        );
         style.cursor = self.theme.fg;
-        style.placeholder = gpui::Hsla {
-            a: self.theme.fg_muted.a * 0.55,
-            ..self.theme.fg_muted
-        };
+        style.placeholder = muxy_ui::composer::muted_text(&self.theme);
         self.input_style = style;
         self.input.update(cx, |input, cx| {
             input.set_style(style, cx);
@@ -259,7 +277,7 @@ impl Composer {
 }
 
 impl Focusable for Composer {
-    fn focus_handle(&self, cx: &gpui::App) -> FocusHandle {
+    fn focus_handle(&self, cx: &runtime::App) -> FocusHandle {
         self.input.focus_handle(cx)
     }
 }

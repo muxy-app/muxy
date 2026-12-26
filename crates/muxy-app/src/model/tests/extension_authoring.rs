@@ -1,9 +1,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use gpui::{Focusable, Modifiers, VisualTestContext};
 use muxy_app_core::extensions::workspace;
 use muxy_ui::picker::{Picker, PickerEvent};
+use muxy_ui::runtime::{Focusable, Modifiers, VisualTestContext};
 use serde_json::{Map, Value, json};
 
 use super::*;
@@ -13,22 +13,10 @@ use crate::views::menu::Command;
 use crate::views::overlays::Overlay;
 
 fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (model, cx) = launch(boot, cx);
     model.update(cx, |model, _| model.ai.installed = PROVIDERS.to_vec());
     (model, cx)
-}
-
-fn pump_until(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
-    cx.executor().allow_parking();
-    for _ in 0..2_000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension work did not finish");
 }
 
 fn write_package(root: &Path, name: &str, version: &str) {
@@ -57,7 +45,6 @@ fn call(
         let _ = reply.send(task.await).await;
     })
     .detach();
-    cx.executor().allow_parking();
     let deadline = Instant::now() + Duration::from_secs(60);
     while Instant::now() < deadline {
         cx.run_until_parked();
@@ -79,7 +66,7 @@ fn agent_rows(model: &Entity<AppModel>, cx: &VisualTestContext) -> Vec<&'static 
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     cx.run_until_parked();
@@ -91,6 +78,7 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             panic!("no menu");
         };
         let commands: Vec<_> = menu
+            .popup
             .items
             .iter()
             .filter_map(crate::views::menu::Item::command)
@@ -99,7 +87,10 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
             commands.as_slice(),
             [Command::CreateExtension, Command::ManageExtensions]
         ));
-        assert_eq!(menu.rises_from.map(|bounds| bounds.size), Some(button.size));
+        assert_eq!(
+            menu.popup.rises_from.map(|bounds| bounds.size),
+            Some(button.size)
+        );
         assert!(
             model.settings_tab.is_none(),
             "the button no longer jumps to Settings"
@@ -123,7 +114,7 @@ fn the_sidebar_button_opens_a_menu_to_create_or_manage(cx: &mut TestAppContext) 
     assert!(cx.debug_bounds("extension-agent").is_some());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_palette_can_create_and_manage_extensions(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     cx.update(|window, cx| {
@@ -143,7 +134,7 @@ fn the_command_palette_can_create_and_manage_extensions(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_picker_lists_installed_agents_with_the_last_one_first(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let codex = provider("codex").expect("codex");
@@ -178,40 +169,28 @@ fn rows(picker: &Entity<Picker>, cx: &VisualTestContext) -> Vec<String> {
     })
 }
 
-#[gpui::test]
-fn an_empty_picker_says_what_to_install(cx: &mut TestAppContext) {
-    let (model, cx) = open_model(cx);
-    model.update(cx, |model, _| model.ai.installed = Vec::new());
-    let picker = open_picker(&model, cx);
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("extension-agent").is_some());
-    assert!(
-        cx.debug_bounds("picker-footer-check-again").is_some(),
-        "Check Again"
-    );
-    picker.read_with(cx, |picker, _| assert!(picker.items().is_empty()));
-}
-
-#[gpui::test]
+#[muxy_ui::test]
 fn checking_again_lists_new_agents_and_keeps_the_keyboard(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, _| model.ai.installed = Vec::new());
     let picker = open_picker(&model, cx);
     cx.run_until_parked();
+    picker.read_with(cx, |picker, _| {
+        assert!(matches!(picker.status(), muxy_ui::picker::PickerStatus::Empty(message) if !message.is_empty()));
+    });
     cx.update(|window, cx| {
-        model.update(cx, |model, _| model.focus.focus(window));
+        model.update(cx, |model, cx| model.focus.focus(window, cx));
     });
-    model.update(cx, |model, cx| {
+    model.update(cx, |model, _| {
         model.ai.installed = vec![provider("claude").expect("claude")];
-        model.refresh_extension_agents(cx);
     });
-    cx.run_until_parked();
+    click(cx, "picker-footer-check-again");
     assert_eq!(rows(&picker, cx), ["claude"]);
     let focused = cx.update(|window, cx| picker.focus_handle(cx).contains_focused(window, cx));
     assert!(focused, "the picker has the keyboard");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_picker_filters_by_what_is_typed_and_escape_cancels(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let (claude, codex) = (
@@ -266,23 +245,18 @@ fn each_task_says_what_the_agent_is_picked_for() {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_agent_starts_in_a_home_tab_at_the_workspace_with_its_prompt(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
-        let tabs = model
-            .state
-            .server_home(ServerId::local())
-            .expect("home")
-            .tabs
-            .len();
+        let tabs = home_project(&model.state).tabs.len();
         model
             .start_agent_for_test(provider("claude").expect("claude"), &AgentTask::Create, cx)
             .expect("start");
         assert!(model.overlay.is_none(), "the picker closed");
-        let home = model.state.server_home(ServerId::local()).expect("home");
+        let home = home_project(&model.state);
         assert_eq!(home.tabs.len(), tabs + 1);
-        assert_eq!(model.state.current_project().id, home.id);
+        assert_eq!(model.state.current_project_id(), Some(home.id));
         let root = model.path.with_file_name("extension-workspace");
         let pane = model.active_pane().expect("pane");
         let command = model
@@ -311,7 +285,7 @@ fn an_agent_starts_in_a_home_tab_at_the_workspace_with_its_prompt(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_start_that_cant_happen_closes_the_picker_and_says_why(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     open_picker(&model, cx);
@@ -328,7 +302,7 @@ fn a_start_that_cant_happen_closes_the_picker_and_says_why(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let directory = tempfile::tempdir().unwrap();
@@ -337,7 +311,7 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
     open_picker(&model, cx);
     model.update(cx, |model, cx| {
         let claude = provider("claude").expect("claude");
-        let tabs = model.state.current_project().tabs.len();
+        let tabs = model.state.current_project().expect("project").tabs.len();
         let saved = std::mem::replace(&mut model.path, unsaveable);
         model
             .start_agent_for_test(claude, &AgentTask::Create, cx)
@@ -347,7 +321,10 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
             panic!("the picker closed although no terminal opened");
         };
         assert_eq!(open.attempt, 0, "another agent can be picked");
-        assert_eq!(model.state.current_project().tabs.len(), tabs);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs
+        );
 
         model
             .start_agent_for_test(claude, &AgentTask::Create, cx)
@@ -356,7 +333,7 @@ fn a_started_agent_closes_the_picker_and_a_failed_one_keeps_it(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_load_enable_reload_and_unload_a_folder(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -400,7 +377,7 @@ fn commands_load_enable_reload_and_unload_a_folder(cx: &mut TestAppContext) {
     assert!(call(&model, cx, "extension.status", json!({"name": "hello"})).is_err());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_broken_reload_reports_why_and_leaves_the_extension_running(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -421,7 +398,7 @@ fn a_broken_reload_reports_why_and_leaves_the_extension_running(cx: &mut TestApp
     assert_eq!(status["enabled"], true);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn reloading_one_extension_keeps_the_others_as_they_were(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let first = tempfile::tempdir().unwrap();
@@ -442,7 +419,7 @@ fn reloading_one_extension_keeps_the_others_as_they_were(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_renamed_package_is_reported_without_stopping_the_running_copy(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -468,7 +445,7 @@ fn a_renamed_package_is_reported_without_stopping_the_running_copy(cx: &mut Test
     assert_eq!(status["enabled"], true);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_successful_reload_restarts_only_that_extension(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let first = tempfile::tempdir().unwrap();
@@ -494,7 +471,7 @@ fn a_successful_reload_restarts_only_that_extension(cx: &mut TestAppContext) {
     assert_eq!(after.1, before.1, "the other one kept running");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let folder = tempfile::tempdir().unwrap();
@@ -512,11 +489,11 @@ fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     assert_eq!(errors.len(), 1, "{errors:?}");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
-        let tabs = model.state.current_project().tabs.len();
+        let tabs = model.state.current_project().expect("project").tabs.len();
         let task = AgentTask::Edit {
             name: "hello".into(),
             folder: "/work/x\u{3}touch p\r".into(),
@@ -525,11 +502,14 @@ fn a_folder_with_control_characters_is_refused_before_anything_is_typed(cx: &mut
             .start_agent_for_test(provider("claude").expect("claude"), &task, cx)
             .unwrap_err();
         assert!(error.contains("can't be typed"), "{error}");
-        assert_eq!(model.state.current_project().tabs.len(), tabs);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            tabs
+        );
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_cancelled_agent_doesnt_start_when_the_same_task_is_reopened(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     open_picker(&model, cx);
@@ -546,7 +526,7 @@ fn a_cancelled_agent_doesnt_start_when_the_same_task_is_reopened(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_command_that_arrives_before_extensions_are_read_waits_for_them(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let installed = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -556,7 +536,7 @@ fn a_command_that_arrives_before_extensions_are_read_waits_for_them(cx: &mut Tes
     assert_eq!(listed["extensions"][0]["name"], "store");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn typing_while_an_agent_gets_ready_keeps_the_progress_showing(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let picker = open_picker(&model, cx);
@@ -575,7 +555,7 @@ fn typing_while_an_agent_gets_ready_keeps_the_progress_showing(cx: &mut TestAppC
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_renamed_folder_cant_be_loaded_a_second_time(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -587,7 +567,7 @@ fn a_renamed_folder_cant_be_loaded_a_second_time(cx: &mut TestAppContext) {
     assert!(error.contains("'hello'"), "{error}");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_refuse_what_agents_may_not_do(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let installed = model.read_with(cx, |model, _| model.extensions.registry.directory());
@@ -613,7 +593,7 @@ fn commands_refuse_what_agents_may_not_do(cx: &mut TestAppContext) {
     assert!(call(&model, cx, "extension.reload", json!({"name": "missing"})).is_err());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     let source = tempfile::tempdir().unwrap();
@@ -621,11 +601,11 @@ fn validate_reports_what_the_store_needs(cx: &mut TestAppContext) {
     let path = source.path().display().to_string();
     let reply = call(&model, cx, "extension.validate", json!({"path": path})).unwrap();
     let problems = reply["problems"].as_array().expect("problems");
-    assert!(!problems.is_empty());
+    assert_ne!(problems.len(), 0);
     assert_eq!(reply["name"], "hello");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_settings_agent_starts_in_a_home_tab_at_the_profile_with_its_skill(cx: &mut TestAppContext) {
     let (model, cx) = open_model(cx);
     model.update(cx, |model, cx| {
@@ -645,8 +625,8 @@ fn a_settings_agent_starts_in_a_home_tab_at_the_profile_with_its_skill(cx: &mut 
             .start_agent_for_test(provider("claude").expect("claude"), &task, cx)
             .expect("start");
         assert!(model.overlay.is_none(), "the picker closed");
-        let home = model.state.server_home(ServerId::local()).expect("home");
-        assert_eq!(model.state.current_project().id, home.id);
+        let home = home_project(&model.state);
+        assert_eq!(model.state.current_project_id(), Some(home.id));
         let skill = muxy_app_core::settings::agent::skill_file(&profile);
         assert_eq!(
             std::fs::read_to_string(&skill).expect("skill"),

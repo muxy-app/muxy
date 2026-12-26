@@ -3,8 +3,8 @@ use std::{cell::RefCell, collections::HashMap, io, rc::Rc};
 use gpui::{App, AppContext, AsyncApp, Global, WeakEntity, Window, WindowId};
 
 pub use crate::dialog_types::{
-    ADDITIONAL_PROMPT_LIMIT, ConfirmationResponse, ConsentResponse, DialogOptions, PromptCheckbox,
-    PromptChoices, PromptPicker, PromptResponse,
+    ADDITIONAL_PROMPT_LIMIT, ConfirmRole, ConfirmationResponse, ConsentResponse, DialogOptions,
+    PromptCheckbox, PromptChoices, PromptPicker, PromptResponse,
 };
 use crate::{
     controls::Style,
@@ -68,12 +68,11 @@ struct Request {
     default: Option<usize>,
     danger: Option<usize>,
     completion: Completion,
-    theme: Theme,
-    metrics: Metrics,
+    style: Style,
 }
 
 impl Request {
-    fn new(style: Style<'_>) -> Self {
+    fn new(style: Style) -> Self {
         Self {
             choices: PromptChoices::default(),
             input: None,
@@ -82,18 +81,17 @@ impl Request {
             default: None,
             danger: None,
             completion: Completion::default(),
-            theme: style.theme.clone(),
-            metrics: *style.metrics,
+            style,
         }
     }
 }
 
 impl Default for Request {
     fn default() -> Self {
-        Self::new(Style {
-            theme: &Theme::from_scheme(&ColorScheme::default()),
-            metrics: &Metrics::new(1.0),
-        })
+        Self::new(Style::new(
+            Rc::new(Theme::from_scheme(&ColorScheme::default())),
+            Metrics::new(1.0),
+        ))
     }
 }
 
@@ -127,6 +125,9 @@ impl Drop for Confirmation {
 }
 
 pub type PromptConfirmation = Confirmation;
+
+const DECLINE: usize = 0;
+const ACCEPT: usize = 1;
 
 fn show(
     window: &mut Window,
@@ -199,7 +200,8 @@ pub fn confirm(
     message: &str,
     confirm_label: &str,
     suppression_label: Option<&str>,
-    style: Style<'_>,
+    role: ConfirmRole,
+    style: &Style,
     on_complete: impl FnOnce(ConfirmationResponse) + 'static,
 ) -> io::Result<Confirmation> {
     let choices = PromptChoices {
@@ -218,15 +220,16 @@ pub fn confirm(
         cx,
         title,
         message,
-        &[confirm_label.into(), tr!("Cancel").to_string()],
+        &[tr!("Cancel").to_string(), confirm_label.into()],
         Request {
             choices,
-            cancel: Some(1),
-            default: Some(0),
-            ..Request::new(style)
+            cancel: Some(DECLINE),
+            default: Some(if role.is_default() { ACCEPT } else { DECLINE }),
+            danger: role.is_destructive().then_some(ACCEPT),
+            ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete(if answer.index == Some(0) {
+            on_complete(if answer.index == Some(ACCEPT) {
                 ConfirmationResponse::Confirmed {
                     dont_ask_again: answer.checked.first() == Some(&true),
                 }
@@ -246,9 +249,9 @@ pub fn confirm_with_checkbox(
     cx: &mut App,
     title: &str,
     message: &str,
-    labels: [&str; 2],
+    [confirm_label, decline_label]: [&str; 2],
     checkbox_label: &str,
-    style: Style<'_>,
+    style: &Style,
     on_complete: impl FnOnce(Option<bool>) + 'static,
 ) -> io::Result<Confirmation> {
     show(
@@ -256,7 +259,7 @@ pub fn confirm_with_checkbox(
         cx,
         title,
         message,
-        &labels.map(str::to_owned),
+        &[decline_label.to_owned(), confirm_label.to_owned()],
         Request {
             choices: PromptChoices {
                 picker: None,
@@ -266,12 +269,14 @@ pub fn confirm_with_checkbox(
                     enabled: true,
                 }],
             },
-            cancel: Some(1),
-            default: Some(0),
-            ..Request::new(style)
+            cancel: Some(DECLINE),
+            default: Some(ACCEPT),
+            ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete((answer.index == Some(0)).then(|| answer.checked.first() == Some(&true)));
+            on_complete(
+                (answer.index == Some(ACCEPT)).then(|| answer.checked.first() == Some(&true)),
+            );
         },
     )
 }
@@ -282,7 +287,7 @@ pub fn consent(
     title: &str,
     message: &str,
     block_label: &str,
-    style: Style<'_>,
+    style: &Style,
     on_complete: impl FnOnce(ConsentResponse) + 'static,
 ) -> io::Result<Confirmation> {
     show(
@@ -309,7 +314,7 @@ pub fn consent(
             cancel: Some(2),
             default: Some(2),
             danger: Some(4),
-            ..Request::new(style)
+            ..Request::new(style.clone())
         },
         move |answer| {
             on_complete(
@@ -335,7 +340,7 @@ pub fn confirm_with_prompt(
     message: &str,
     confirm_label: &str,
     choices: &PromptChoices,
-    style: Style<'_>,
+    style: &Style,
     on_complete: impl FnOnce(Option<PromptResponse>) + 'static,
 ) -> io::Result<PromptConfirmation> {
     show(
@@ -343,17 +348,17 @@ pub fn confirm_with_prompt(
         cx,
         title,
         message,
-        &[confirm_label.into(), tr!("Cancel").to_string()],
+        &[tr!("Cancel").to_string(), confirm_label.into()],
         Request {
             choices: choices.clone(),
             input: Some((String::new(), tr!("Additional instructions").to_string())),
             input_limit: Some(ADDITIONAL_PROMPT_LIMIT),
-            cancel: Some(1),
-            default: Some(0),
-            ..Request::new(style)
+            cancel: Some(DECLINE),
+            default: Some(ACCEPT),
+            ..Request::new(style.clone())
         },
         move |answer| {
-            on_complete((answer.index == Some(0)).then_some(PromptResponse {
+            on_complete((answer.index == Some(ACCEPT)).then_some(PromptResponse {
                 prompt: answer.prompt,
                 picked: answer.picked,
                 checked: answer.checked,
@@ -366,7 +371,7 @@ pub fn present(
     window: &mut Window,
     cx: &mut App,
     options: DialogOptions,
-    style: Style<'_>,
+    style: &Style,
     on_complete: impl FnOnce(Option<String>) + 'static,
 ) -> io::Result<Confirmation> {
     let cancel = options
@@ -390,7 +395,7 @@ pub fn present(
             input: options.input,
             cancel,
             default,
-            ..Request::new(style)
+            ..Request::new(style.clone())
         },
         move |answer| {
             on_complete(

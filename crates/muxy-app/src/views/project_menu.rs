@@ -1,94 +1,81 @@
-use gpui::{AsyncApp, Context};
 use muxy_app_core::{AppState, Project, ProjectId, ProjectStatus, WorkspaceId};
+use muxy_protocol::Feature;
 use muxy_ui::dialog::{ConfirmationResponse, Parent, Question, ask};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use muxy_ui::runtime::{AsyncApp, Context};
 
 use super::menu::{Command, Item, color_items};
 use super::project_editor::Field;
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, git::Repository};
 
 pub(crate) fn items(
     state: &AppState,
     project: &Project,
-    worktrees: Option<bool>,
+    worktrees: Option<Vec<Item>>,
     focus: Item,
 ) -> Vec<Item> {
     let id = project.id;
+    let removable = !state.server_requires_project(id);
     if project.status() != ProjectStatus::Available {
-        return removal(project);
+        return removable
+            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive())
+            .into_iter()
+            .collect();
     }
-    let mut items = vec![
-        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
-        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
-        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
-        focus.separated(),
-    ];
-    let icon = Item::submenu(tr!("Icon"), icon_items(project));
-    if project.is_remote_home() {
-        items.push(icon.separated());
-    } else {
-        items.extend([
-            Item::action(tr!("Rename…"), Command::EditProject(id, Field::Name)).separated(),
-            icon,
-        ]);
-    }
-    items.push(Item::submenu(
-        tr!("Color"),
-        color_items(Some(project.color.as_str()), |index| {
-            Command::ProjectColor(id, index)
-        }),
-    ));
-    if !project.home {
-        items.push(Item::submenu(tr!("Workspaces"), workspace_items(state, id)));
-        if let Some(visible) = worktrees {
-            items.push(
-                Item::submenu(tr!("Worktrees"), worktree_toggle_items(id, visible)).separated(),
-            );
-        }
+    let mut items = terminal_items(id);
+    items.extend([
+        focus.separated_if(true),
+        Item::action(tr!("Rename…"), Command::EditProject(id, Field::Name)).separated_if(true),
+        Item::submenu(tr!("Icon"), icon_items(project)),
+        Item::submenu(
+            tr!("Color"),
+            color_items(Some(project.color.as_str()), |index| {
+                Command::ProjectColor(id, index)
+            }),
+        ),
+        Item::submenu(tr!("Workspaces"), workspace_items(state, id)),
+    ]);
+    if let Some(worktrees) = worktrees {
+        items.push(Item::submenu(tr!("Worktrees"), worktrees).separated_if(true));
     }
     items.extend(path_items(project));
-    items.extend(removal(project).into_iter().map(Item::separated));
+    if removable {
+        items.push(
+            Item::action(tr!("Remove Project…"), Command::RemoveProject(id))
+                .destructive()
+                .separated_if(true),
+        );
+    }
     items
 }
 
-fn path_items(project: &Project) -> Vec<Item> {
-    let copy = Item::action(tr!("Copy Path"), Command::CopyPath(project.id));
-    if project.server_id.is_local() {
-        vec![
-            Item::action(
-                crate::opener::reveal_label(),
-                Command::RevealPath(project.id),
-            )
-            .separated(),
-            copy,
-        ]
-    } else {
-        vec![copy.separated()]
-    }
+fn terminal_items(id: ProjectId) -> Vec<Item> {
+    vec![
+        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
+        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
+        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
+    ]
 }
 
-fn removal(project: &Project) -> Vec<Item> {
-    if project.home {
-        Vec::new()
-    } else {
-        vec![Item::action(
-            tr!("Remove Project…"),
-            Command::RemoveProject(project.id),
-        )]
+fn path_items(project: &Project) -> Vec<Item> {
+    let id = project.id;
+    let local = project.server_id.is_local();
+    let mut items = Vec::new();
+    if local {
+        items.push(
+            Item::action(crate::opener::reveal_label(), Command::RevealPath(id)).separated_if(true),
+        );
     }
+    items.push(Item::action(tr!("Copy Path"), Command::CopyPath(id)).separated_if(!local));
+    items
 }
 
 fn icon_items(project: &Project) -> Vec<Item> {
     let id = project.id;
-    let mut items = Vec::new();
-    if muxy_ui::symbols::PROJECT_ICONS {
-        items.push(Item::action(
-            tr!("Choose Icon…"),
-            Command::EditProject(id, Field::Icon),
-        ));
-    }
-    items.push(Item::action(tr!("Set Logo…"), Command::ProjectLogo(id)));
+    let mut items = vec![
+        Item::action(tr!("Choose Icon…"), Command::EditProject(id, Field::Icon)),
+        Item::action(tr!("Set Logo…"), Command::ProjectLogo(id)),
+    ];
     if project.logo.is_some() {
         items.push(Item::action(
             tr!("Remove Logo"),
@@ -102,7 +89,7 @@ fn worktree_toggle_items(id: ProjectId, visible: bool) -> Vec<Item> {
     let mut items =
         vec![Item::action(tr!("Show Worktrees"), Command::Worktrees(id)).checked_if(visible)];
     if visible {
-        items.push(Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated());
+        items.push(Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated_if(true));
     }
     items
 }
@@ -120,15 +107,15 @@ pub(crate) fn workspace_items(state: &AppState, project: ProjectId) -> Vec<Item>
         })
         .collect();
     let create = Item::action(tr!("New Workspace…"), Command::NewWorkspace(Some(project)));
-    items.push(if items.is_empty() {
-        create
-    } else {
-        create.separated()
-    });
+    items.push(create.separated_if(!items.is_empty()));
     items
 }
 
-pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
+pub(crate) fn worktree_items(
+    project: &Project,
+    primary: bool,
+    visibility: Option<Item>,
+) -> Vec<Item> {
     let id = project.id;
     if project.status() != ProjectStatus::Available {
         return if primary {
@@ -140,28 +127,27 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
             )]
         };
     }
-    let mut items = vec![
-        Item::action(tr!("New Terminal Tab"), Command::NewProjectTab(id)),
-        Item::action(tr!("Existing Terminals…"), Command::ExistingSessions(id)),
-        Item::action(tr!("Apply Layout…"), Command::ProjectLayouts(id)),
-    ];
+    let mut items = terminal_items(id);
     if !primary {
         items.push(
             Item::action(
                 tr!("Rename Worktree…"),
                 Command::EditProject(id, Field::Name),
             )
-            .separated(),
+            .separated_if(true),
         );
     }
     items.extend(path_items(project));
     if !primary {
+        let separate = visibility.is_none();
+        items.extend(visibility.map(|item| item.separated_if(true)));
         items.push(
             Item::action(
                 tr!("Remove Worktree and Files…"),
                 Command::RemoveWorktree(id),
             )
-            .separated(),
+            .destructive()
+            .separated_if(separate),
         );
     }
     items
@@ -169,6 +155,9 @@ pub(crate) fn worktree_items(project: &Project, primary: bool) -> Vec<Item> {
 
 impl AppModel {
     pub(crate) fn tracks_worktrees(&self, project: ProjectId) -> bool {
+        if self.state.server_requires_project(project) {
+            return false;
+        }
         self.state
             .projects()
             .iter()
@@ -182,7 +171,7 @@ impl AppModel {
 
     pub(crate) fn project_menu(&self, project: &Project) -> Vec<Item> {
         if project.parent_id.is_some() {
-            return worktree_items(project, false);
+            return self.worktree_menu(project, false);
         }
         let repository = self.tracks_worktrees(project.id);
         let focus = if self.appearance.sidebar_focus {
@@ -202,13 +191,42 @@ impl AppModel {
         items(
             &self.state,
             project,
-            repository.then(|| self.worktrees_visible(project.id)),
+            repository.then(|| self.worktree_section_items(project)),
             focus,
         )
     }
 
+    fn worktree_section_items(&self, project: &Project) -> Vec<Item> {
+        let mut items = worktree_toggle_items(project.id, self.worktrees_visible(project.id));
+        if self.server_supports(project.server_id, Feature::HIDDEN_WORKTREES) {
+            let separate = items.len() == 1;
+            items.push(
+                Item::action(
+                    tr!("Hidden Worktrees…"),
+                    Command::HiddenWorktrees(project.id),
+                )
+                .enabled(!self.hidden_worktrees(project.id).is_empty())
+                .separated_if(separate),
+            );
+        }
+        items
+    }
+
+    pub(crate) fn worktree_menu(&self, project: &Project, primary: bool) -> Vec<Item> {
+        let visibility = self.offers_hiding(project).then(|| {
+            let label = if project.hidden {
+                tr!("Unhide Worktree")
+            } else {
+                tr!("Hide Worktree")
+            };
+            Item::action(label, Command::HideWorktree(project.id, !project.hidden))
+                .enabled(self.can_change_hidden(project))
+        });
+        worktree_items(project, primary, visibility)
+    }
+
     pub(crate) fn confirm_remove_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
-        let Some(record) = self.state.project(project).filter(|project| !project.home) else {
+        let Some(record) = self.state.project(project) else {
             return;
         };
         let gone = record.parent_id.is_some() && record.status() != ProjectStatus::Available;
@@ -231,7 +249,11 @@ impl AppModel {
                 tr_key!("Remove Project?")
             },
             message,
-            tr_key!("Remove"),
+            if gone {
+                tr_key!("Remove Worktree")
+            } else {
+                tr_key!("Remove Project")
+            },
             cx,
             move |model, cx| {
                 if gone {
@@ -242,28 +264,9 @@ impl AppModel {
         );
     }
 
-    pub(crate) fn confirm_delete_workspace(
-        &mut self,
-        workspace: WorkspaceId,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(record) = self.state.workspace(workspace) else {
-            return;
-        };
-        let message = tr!(
-            "Delete “%@”? Its projects will not be removed.",
-            &record.name
-        )
-        .to_string();
-        self.confirm(
-            tr_key!("Delete Workspace?"),
-            message,
-            tr_key!("Delete"),
-            cx,
-            move |model, cx| {
-                model.edit_workspaces(|state| state.delete_workspace(workspace), cx);
-            },
-        );
+    pub(crate) fn delete_workspace(&mut self, workspace: WorkspaceId, cx: &mut Context<Self>) {
+        self.dismiss_overlay(cx);
+        self.edit_workspaces(|state| state.delete_workspace(workspace), cx);
     }
 
     pub(crate) fn confirm(
@@ -304,10 +307,11 @@ async fn prompt(
     cx: &mut AsyncApp,
 ) -> Result<ConfirmationResponse, String> {
     let question = Question::Confirm {
-        title: &muxy_ui::l10n::translate(title),
+        title: &translate(title),
         message: &message,
-        confirm: &muxy_ui::l10n::translate(action),
+        confirm: &translate(action),
         checkbox: None,
+        role: muxy_ui::dialog::ConfirmRole::Destructive,
     };
     let answer = ask(parent, question, cx)
         .await

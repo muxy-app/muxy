@@ -42,7 +42,7 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "project set-icon",
         "<project> [icon] [--json]",
-        "Set a project icon, or omit icon to clear it.",
+        "Set a project icon: one emoji, an Orbit icon such as orbit:rocket, or an SF Symbol such as sf:star. Omit icon to clear it.",
     ),
     (
         "project delete",
@@ -121,8 +121,18 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     ),
     (
         "worktree list",
-        "<project> [--json | --quiet]",
-        "List Git worktrees. --quiet (-q) prints registered project IDs only, omitting unregistered worktrees.",
+        "<project> [--hidden] [--json | --quiet]",
+        "List Git worktrees. Hidden ones are left out and counted on standard error; --hidden lists only those. --quiet (-q) prints registered project IDs only, omitting unregistered worktrees.",
+    ),
+    (
+        "worktree hide",
+        "<worktree-project> [--json]",
+        "Leave a worktree out of project and worktree lists in every app. Its files, tabs and running terminals stay.",
+    ),
+    (
+        "worktree unhide",
+        "<worktree-project> [--json]",
+        "Show a hidden worktree again. Fails if its folder no longer exists.",
     ),
     (
         "worktree create",
@@ -137,7 +147,7 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "worktree register",
         "<project> <directory> [--json]",
-        "Register an existing Git worktree as a project.",
+        "Register an existing Git worktree as a project, or print its project if it has one. The server also does this by itself within a few seconds.",
     ),
     (
         "worktree remove",

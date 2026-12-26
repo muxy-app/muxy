@@ -12,10 +12,11 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use muxy_core::sync::lock;
 use muxy_protocol::{
     ErrorCode, ExitReason, HistoryCursor, HistoryPage, Message, ReplyBody, RequestId, Row, Run,
     SavedScreen, SearchPage, SessionId,
@@ -131,7 +132,7 @@ pub(crate) struct SearchCache {
 }
 
 impl Archive {
-    pub(crate) fn memory(_budget: u64) -> Self {
+    pub(crate) fn memory() -> Self {
         Self(Arc::new(Backend::Memory {
             records: Mutex::default(),
             revision: AtomicU64::new(0),
@@ -667,10 +668,6 @@ fn discard_record(directory: &Path, session: SessionId) -> io::Result<()> {
     }
 }
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -972,7 +969,7 @@ mod tests {
             },
         )?;
         assert!(page.rows.len() < 500);
-        assert!(!page.rows.is_empty());
+        assert_ne!(page.rows, []);
         assert!(postcard::experimental::serialized_size(&page)? < usize::try_from(SCREEN_LIMIT)?);
         let kept = page.rows.len();
         assert_eq!(page.prompts, [u16::try_from(kept - 1)?]);

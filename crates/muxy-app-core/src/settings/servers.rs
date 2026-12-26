@@ -7,7 +7,6 @@ use super::{Error, Result, Settings};
 use crate::ServerId;
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct ServerEntry {
     #[serde(deserialize_with = "any_uuid")]
     pub id: ServerId,
@@ -27,7 +26,6 @@ pub struct ServerEntry {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct PairedServer {
     pub hosts: Vec<String>,
     pub port: u16,
@@ -278,20 +276,83 @@ fn edit_servers(
     let _lock = super::document::lock(path).map_err(|error| Error::new("servers", error))?;
     let mut document =
         super::document::read_document(path).map_err(|error| Error::new("servers", error))?;
-    let mut servers: Vec<ServerEntry> = document
-        .remove("servers")
-        .map(toml::Value::try_into)
-        .transpose()
-        .map_err(|error| Error::new("servers", error))?
-        .unwrap_or_default();
+    let mut servers = Vec::new();
+    let mut raw = Vec::new();
+    let mut ignored = Vec::new();
+    let mut ids = HashSet::new();
+    if let Some(toml::Value::Array(entries)) = document.remove("servers") {
+        for entry in entries {
+            match entry.clone().try_into::<ServerEntry>() {
+                Ok(server) if server.validate().is_ok() && ids.insert(server.id) => {
+                    raw.push((server.clone(), entry));
+                    servers.push(server);
+                }
+                _ => ignored.push(entry),
+            }
+        }
+    }
     change(&mut servers)?;
     validate(&servers)?;
-    if !servers.is_empty() {
-        let value =
-            toml::Value::try_from(&servers).map_err(|error| Error::new("servers", error))?;
-        document.insert("servers".into(), value);
+    let kept: HashSet<ServerId> = servers.iter().map(|server| server.id).collect();
+    ignored
+        .retain(|entry| entry_id(entry).is_none_or(|id| kept.contains(&id) || !ids.contains(&id)));
+    let mut entries = Vec::with_capacity(servers.len() + ignored.len());
+    for server in &servers {
+        let saved = toml::Value::try_from(server).map_err(|error| Error::new("servers", error))?;
+        let entry = match raw.iter().find(|(previous, _)| previous.id == server.id) {
+            Some((previous, toml::Value::Table(original))) => {
+                let previous = toml::Value::try_from(previous)
+                    .map_err(|error| Error::new("servers", error))?;
+                let mut original = original.clone();
+                if let (Some(previous), Some(saved)) = (previous.as_table(), saved.as_table()) {
+                    overlay(&mut original, previous, saved);
+                }
+                toml::Value::Table(original)
+            }
+            _ => saved,
+        };
+        entries.push(entry);
+    }
+    entries.extend(ignored);
+    if !entries.is_empty() {
+        document.insert("servers".into(), toml::Value::Array(entries));
     }
     let source = toml::to_string_pretty(&document).map_err(|error| Error::new("servers", error))?;
     super::document::atomic_write(path, &source).map_err(|error| Error::new("servers", error))?;
     Ok(servers)
+}
+
+#[derive(Deserialize)]
+struct EntryId {
+    #[serde(deserialize_with = "any_uuid")]
+    id: ServerId,
+}
+
+fn entry_id(entry: &toml::Value) -> Option<ServerId> {
+    entry
+        .clone()
+        .try_into::<EntryId>()
+        .ok()
+        .map(|entry| entry.id)
+}
+
+fn overlay(original: &mut toml::Table, previous: &toml::Table, saved: &toml::Table) {
+    for key in previous.keys() {
+        if !saved.contains_key(key) {
+            original.remove(key);
+        }
+    }
+    for (key, value) in saved {
+        match (original.get_mut(key), previous.get(key), value) {
+            (
+                Some(toml::Value::Table(original)),
+                Some(toml::Value::Table(previous)),
+                toml::Value::Table(saved),
+            ) => overlay(original, previous, saved),
+            (_, Some(previous), _) if previous == value => {}
+            _ => {
+                original.insert(key.clone(), value.clone());
+            }
+        }
+    }
 }

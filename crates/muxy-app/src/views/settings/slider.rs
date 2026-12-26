@@ -1,14 +1,10 @@
-use gpui::{
-    AnyElement, Bounds, Context, InteractiveElement, IntoElement, ParentElement, Pixels, Point,
-    Styled, div,
-};
-use muxy_ui::controls;
+use muxy_ui::runtime::{AnyElement, Context, IntoElement};
+use muxy_ui::{Align, Length, Space, Stack, controls};
 
 use super::{SettingsEvent, SettingsView};
 use crate::model::preferences::Change;
 
 const VALUE_WIDTH: f32 = 52.0;
-const FIELD_WIDTH: f32 = 72.0;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Commit {
@@ -80,44 +76,49 @@ impl Slider {
 
 pub(super) struct Drag {
     slider: Slider,
-    bounds: Bounds<Pixels>,
     value: Option<f32>,
 }
 
 impl SettingsView {
-    pub(super) fn slider(&self, spec: Slider, value: f32, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn slider(
+        &self,
+        spec: Slider,
+        name: &str,
+        value: f32,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
-        let label = div()
-            .flex_none()
-            .w(self.layout_metrics.scaled(VALUE_WIDTH))
+        let label = Stack::block(&self.layout_style())
+            .fixed()
+            .width(Length::scaled(VALUE_WIDTH))
             .child(spec.label(value));
-        self.slider_with(spec, value, label.into_any_element(), cx)
+        let control = self.slider_with(spec, name, value, label.into_any_element(), cx);
+        if spec.commit == Commit::Terminal {
+            Stack::block(&self.layout_style())
+                .test_selector(move || format!("terminal-slider-{}", spec.id))
+                .child(control)
+                .into_any_element()
+        } else {
+            control
+        }
     }
 
     pub(super) fn slider_field(
         &self,
         spec: Slider,
+        name: &str,
         value: f32,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let value = self.dragged(spec.id).unwrap_or(value);
-        let selector = format!("settings-field-{}", spec.id);
-        let field = div()
-            .flex_none()
-            .debug_selector(move || selector.clone())
-            .child(controls::text_field(
-                self.style(),
-                spec.id,
-                &self.fields[spec.id],
-                Some(FIELD_WIDTH),
-            ))
-            .into_any_element();
-        self.slider_with(spec, value, field, cx)
+        let field = self.text_field(spec.id, Some(72.0));
+        self.slider_with(spec, name, value, field, cx)
     }
 
     fn slider_with(
         &self,
         spec: Slider,
+        name: &str,
         value: f32,
         beside: AnyElement,
         cx: &mut Context<Self>,
@@ -129,37 +130,36 @@ impl SettingsView {
         };
         let id = spec.id;
         let control = controls::slider(
-            self.style(),
+            &self.layout_style(),
             id,
-            &super::control_name(id),
+            name,
             value,
             (spec.min, spec.max),
             cx.listener(move |view, grab: &controls::Grab, _, cx| {
                 view.finish_slider(cx);
                 view.slider = Some(Drag {
                     slider: spec,
-                    bounds: grab.bounds,
                     value: None,
                 });
-                view.move_slider(grab.position, cx);
+                view.slide_to(view.slider_drag.start(grab), cx);
             }),
             cx.listener(move |view, value: &f32, _, cx| {
                 view.finish_slider(cx);
                 view.slider = Some(Drag {
                     slider: spec,
-                    bounds: Bounds::default(),
                     value: None,
                 });
                 view.set_slider(*value, cx);
                 view.finish_slider(cx);
             }),
-        );
-        div()
-            .debug_selector(move || format!("settings-slider-row-{id}"))
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(self.layout_metrics.scaled(8.0))
+        )
+        .width(self.metrics.scaled(controls::SLIDER_WIDTH))
+        .height(self.metrics.control_medium());
+        Stack::new(&self.layout_style())
+            .align(Align::Center)
+            .test_selector(move || format!("settings-slider-row-{id}"))
+            .fixed()
+            .gap(Space::S4)
             .child(control)
             .child(beside)
             .into_any_element()
@@ -176,12 +176,11 @@ impl SettingsView {
             .and_then(|drag| drag.value)
     }
 
-    pub(super) fn move_slider(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+    pub(super) fn slide_to(&mut self, fraction: f32, cx: &mut Context<Self>) {
         let Some(drag) = &self.slider else {
             return;
         };
         let spec = drag.slider;
-        let fraction = controls::fraction_at(drag.bounds, position);
         self.set_slider(spec.min + fraction * (spec.max - spec.min), cx);
     }
 
@@ -217,6 +216,7 @@ impl SettingsView {
     }
 
     pub(super) fn take_slider_change(&mut self) -> Option<Change> {
+        self.slider_drag.cancel();
         let drag = self.slider.take()?;
         let value = drag.value?;
         let spec = drag.slider;

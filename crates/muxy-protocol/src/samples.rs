@@ -790,11 +790,38 @@ fn project_session_samples(project: crate::ProjectId, directory: ServerPath) -> 
     ]
 }
 
+fn catalog_sample(project: &crate::ProjectDescriptor) -> Message {
+    use crate::{ProjectDescriptor, ProjectId, ProjectKind, ServerIdentity, WireCatalogPage};
+    let child = ProjectId::from_u128(2);
+    Message::Reply {
+        id: RequestId(1),
+        body: ReplyBody::Catalog(WireCatalogPage {
+            server: ServerIdentity::from_u128(3),
+            home: project.id,
+            revision: 1,
+            projects: vec![
+                ProjectDescriptor {
+                    home: true,
+                    ..project.clone()
+                },
+                ProjectDescriptor {
+                    id: child,
+                    directory: ServerPath::from("/tmp/feature"),
+                    hidden: true,
+                    ..project.clone()
+                },
+            ],
+            next: None,
+            legacy_home: Some(project.id),
+            home_placeholder: Some(false),
+            home_children: Some(vec![(child, Some(ProjectKind::Worktree))]),
+            home_directory: Some(project.directory.clone()),
+        }),
+    }
+}
+
 fn project_samples() -> Vec<Message> {
-    use crate::{
-        CatalogPage, OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation,
-        ServerIdentity,
-    };
+    use crate::{OperationId, ProjectDescriptor, ProjectId, ProjectIntent, ProjectMutation};
     let project = ProjectDescriptor {
         id: ProjectId::from_u128(1),
         home: false,
@@ -805,6 +832,7 @@ fn project_samples() -> Vec<Message> {
         color: "#808080".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let operation = OperationId::from_u128(2);
     let mut samples = vec![
@@ -845,20 +873,7 @@ fn project_samples() -> Vec<Message> {
             id: RequestId(4),
             body: RequestBody::CancelCreation(operation),
         },
-        Message::Reply {
-            id: RequestId(1),
-            body: ReplyBody::Catalog(CatalogPage {
-                server: ServerIdentity::from_u128(3),
-                home: project.id,
-                revision: 1,
-                projects: vec![ProjectDescriptor {
-                    home: true,
-                    ..project.clone()
-                }],
-                next: None,
-                legacy_home: Some(project.id),
-            }),
-        },
+        catalog_sample(&project),
         Message::Reply {
             id: RequestId(2),
             body: ReplyBody::ProjectMutated { revision: 1 },
@@ -871,6 +886,13 @@ fn project_samples() -> Vec<Message> {
     samples.extend(project_session_samples(project.id, project.directory));
     samples.extend(changed_samples());
     samples.push(prune_worktree_sample());
+    samples.push(Message::Request {
+        id: RequestId(7),
+        body: RequestBody::MutateProject(ProjectIntent {
+            operation,
+            mutation: ProjectMutation::DeleteIfIdle(project.id),
+        }),
+    });
     samples
 }
 
@@ -924,6 +946,24 @@ fn close_samples() -> Vec<Message> {
         Message::Reply {
             id: RequestId(99),
             body: ReplyBody::SessionMoved,
+        },
+        Message::Request {
+            id: RequestId(99),
+            body: RequestBody::ReportWorktreeTabs {
+                app: operation,
+                worktrees: vec![crate::ProjectId::from_u128(1)],
+            },
+        },
+        Message::Reply {
+            id: RequestId(99),
+            body: ReplyBody::WorktreeTabsReported,
+        },
+        Message::Request {
+            id: RequestId(99),
+            body: RequestBody::SetWorktreeHidden {
+                project: crate::ProjectId::from_u128(1),
+                hidden: true,
+            },
         },
     ]
 }

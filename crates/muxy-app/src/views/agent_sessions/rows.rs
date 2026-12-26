@@ -1,19 +1,19 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Div, Focusable, FontWeight, InteractiveElement, IntoElement,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div,
-};
-use muxy_ui::tr;
+use muxy_ui::grouped_list::{self, RowState};
+use muxy_ui::runtime::{AnyElement, Context, Focusable, IntoElement, Role, SharedString};
+use muxy_ui::{Length, Sides, Space, Stack};
 
 use super::{AppModel, provider_icon};
+use crate::l10n::tr;
 use crate::model::agent_sessions::{Entry, Recency};
 use muxy_app_core::agent_sessions::Session;
 
 pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     let owner = cx.weak_entity();
-    let list = gpui::list(
-        model.agent_sessions.list.state.clone(),
-        move |index, window, cx| {
+    let scrollbar = model.agent_sessions.list.scrollbar.clone();
+    let list = muxy_ui::VirtualList::new(
+        &model.style(),
+        &model.agent_sessions.list.state,
+        move |index, is_focused, cx| {
             owner
                 .update(cx, |model, cx| {
                     match model.agent_sessions.list.entries.get(index).cloned() {
@@ -23,7 +23,7 @@ pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                                 .agent_sessions
                                 .input
                                 .as_ref()
-                                .is_some_and(|input| input.focus_handle(cx).is_focused(window));
+                                .is_some_and(|input| is_focused(&input.focus_handle(cx)));
                             let selected = focused
                                 && model.agent_sessions.list.selected.as_ref() == Some(&key);
                             row(
@@ -34,54 +34,45 @@ pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                                 cx,
                             )
                         }
-                        None => div().into_any_element(),
+                        None => muxy_ui::empty(),
                     }
                 })
-                .unwrap_or_else(|_| div().into_any_element())
+                .unwrap_or_else(|_| muxy_ui::empty())
         },
     )
-    .size_full();
-    div()
+    .fill();
+    Stack::block(&model.style())
         .id("agent-sessions-rows")
         .role(Role::Tree)
-        .aria_label(tr!("Agent Sessions"))
+        .label(tr!("Agent Sessions"))
         .relative()
-        .size_full()
+        .fill()
+        .on_scroll(move |scroll, _, _| scrollbar.expect_wheel(scroll))
         .child(list)
         .child(
-            div().absolute().top_0().right_0().bottom_0().child(
-                model
-                    .agent_sessions
-                    .list
-                    .scrollbar
-                    .element(&model.agent_sessions.list.state, model.theme.fg_dim),
-            ),
+            Stack::block(&model.style())
+                .absolute()
+                .top(Length::ZERO)
+                .right(Length::ZERO)
+                .bottom(Length::ZERO)
+                .child(
+                    model
+                        .agent_sessions
+                        .list
+                        .state
+                        .scrollbar(&model.agent_sessions.list.scrollbar, &model.style()),
+                ),
         )
         .into_any_element()
 }
 
-fn section(recency: Recency, model: &AppModel) -> Div {
-    let m = model.metrics;
+fn section(recency: Recency, model: &AppModel) -> Stack {
     let (id, label) = match recency {
         Recency::Recent => ("agent-session-section-recent", tr!("Last 24 hours")),
         Recency::Week => ("agent-session-section-week", tr!("Previous 7 days")),
         Recency::Older => ("agent-session-section-older", tr!("Older sessions")),
     };
-    div()
-        .px(m.spacing2())
-        .pt(m.spacing3())
-        .pb(m.spacing1())
-        .child(
-            div()
-                .id(id)
-                .role(Role::Label)
-                .aria_value(label.clone())
-                .px(m.spacing3())
-                .text_size(m.font_micro())
-                .font_weight(FontWeight::BOLD)
-                .text_color(model.theme.fg_dim)
-                .child(label.to_uppercase()),
-        )
+    grouped_list::section(&model.style(), id, label)
 }
 
 fn age(session: &Session) -> SharedString {
@@ -104,8 +95,6 @@ fn row(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
     let title: SharedString = if session.title == session.id {
         tr!("Untitled session")
     } else {
@@ -118,60 +107,38 @@ fn row(
             session.id,
             tr!("Resume in a new terminal")
         ),
-        theme,
+        &model.theme,
     );
-    div()
-        .px(m.spacing2())
-        .pb(m.scaled(1.0))
+    let style = &model.style();
+    let detail = format!("{} · {}", session.provider.name(), age(&session));
+    let state = RowState {
+        current: selected,
+        ..RowState::default()
+    };
+    Stack::block(style)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .padding_on(Sides::BOTTOM, Space::scaled(1.0))
         .child(
-            div()
-                .id(("agent-session", index))
-                .role(Role::TreeItem)
-                .aria_label(title.clone())
-                .aria_description(format!("{} · {}", session.provider.name(), age(&session)))
-                .aria_selected(selected)
-                .debug_selector(move || format!("agent-session-{index}"))
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .px(m.spacing3())
-                .py(m.spacing2())
-                .w_full()
-                .min_w_0()
-                .rounded(m.radius_md())
-                .cursor_pointer()
-                .when(selected, |row| row.bg(theme.hover))
-                .hover(|row| row.bg(theme.hover))
-                .tooltip(tooltip)
-                .child(
-                    div()
-                        .flex_none()
-                        .child(provider_icon(session.provider, m.icon_sm(), model)),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_col()
-                        .flex_1()
-                        .min_w_0()
-                        .child(
-                            div()
-                                .debug_selector(move || format!("agent-session-title-{index}"))
-                                .text_ellipsis()
-                                .line_clamp(1)
-                                .text_size(m.font_body())
-                                .text_color(theme.fg)
-                                .child(title),
-                        )
-                        .child(
-                            div()
-                                .text_ellipsis()
-                                .line_clamp(1)
-                                .text_size(m.font_footnote())
-                                .text_color(theme.fg_muted)
-                                .child(format!("{} · {}", session.provider.name(), age(&session))),
-                        ),
-                )
+            grouped_list::row(style, ("agent-session", index), state)
+                .label(title.clone())
+                .description(detail.clone())
+                .selected(selected)
+                .test_selector(move || format!("agent-session-{index}"))
+                .padding_on(Sides::HORIZONTAL, Space::S3)
+                .padding_on(Sides::VERTICAL, Space::S2)
+                .tooltip_view(tooltip)
+                .child(Stack::block(style).fixed().child(provider_icon(
+                    session.provider,
+                    model.metrics.icon_sm(),
+                    model,
+                )))
+                .child(grouped_list::labels(
+                    style,
+                    grouped_list::title(style)
+                        .test_selector(move || format!("agent-session-title-{index}"))
+                        .child(title),
+                    grouped_list::detail(style).child(detail),
+                ))
                 .on_click(
                     cx.listener(move |model, _, _, cx| model.resume_agent_session(&session, cx)),
                 ),

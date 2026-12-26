@@ -1,21 +1,5 @@
 use super::*;
-
-fn pane(cx: &mut TestAppContext) -> gpui::Entity<TerminalPane> {
-    cx.new(|cx| {
-        let mut pane = TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        );
-        prepare_mouse(&mut pane);
-        let grid = pane.grid.as_mut().unwrap();
-        grid.history = (0..10)
-            .map(|index| row(index, &index.to_string()))
-            .collect();
-        grid.history_total = 10;
-        pane
-    })
-}
+use muxy_ui::runtime;
 
 fn start(pane: &mut TerminalPane, clicks: usize, cx: &mut Context<TerminalPane>) {
     let point = Point { row: 1, column: 3 };
@@ -34,10 +18,10 @@ fn start(pane: &mut TerminalPane, clicks: usize, cx: &mut Context<TerminalPane>)
 
 fn drag(pane: &mut TerminalPane, y: f32, cx: &mut Context<TerminalPane>) {
     pane.mouse_move(
-        &gpui::MouseMoveEvent {
+        &runtime::MouseMoveEvent {
             position: point(px(30.0), px(y)),
             pressed_button: Some(MouseButton::Left),
-            ..gpui::MouseMoveEvent::default()
+            ..runtime::MouseMoveEvent::default()
         },
         cx,
     );
@@ -49,19 +33,10 @@ fn tick(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selection_autoscroll_pages_history_and_extends_after_reply(cx: &mut TestAppContext) {
-    let pane = pane(cx);
-    let requests = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    cx.update(|cx| {
-        let requests = requests.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::History(request) = event {
-                requests.borrow_mut().push(*request);
-            }
-        })
-        .detach();
-    });
+    let pane = cx.new(|cx| scrollback_pane(10, cx));
+    let requests = record(&pane, cx, history_request);
     pane.update(cx, |pane, cx| {
         let grid = pane.grid.as_mut().unwrap();
         grid.history_total = 20;
@@ -131,9 +106,9 @@ fn selection_autoscroll_pages_history_and_extends_after_reply(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selection_autoscroll_cancels_with_drag_lifecycle(cx: &mut TestAppContext) {
-    let pane = pane(cx);
+    let pane = cx.new(live_pane);
     for cancel in 0..6 {
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -146,7 +121,7 @@ fn selection_autoscroll_cancels_with_drag_lifecycle(cx: &mut TestAppContext) {
                 1 => pane.focus_changed(false, cx),
                 2 => pane.set_state(PaneState::Disconnected, cx),
                 3 => pane.native_visible = false,
-                4 => pane.mouse_move(&gpui::MouseMoveEvent::default(), cx),
+                4 => pane.mouse_move(&runtime::MouseMoveEvent::default(), cx),
                 _ => {
                     pane.state = PaneState::Exited {
                         reason: None,

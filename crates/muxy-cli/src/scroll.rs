@@ -1,34 +1,8 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, HistoryPage};
 
-const RECENT_ROWS: u16 = 200;
-const OLDER_ROWS: u16 = 500;
 const PREFETCH_ROWS: usize = 100;
-
-static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct HistoryRequest {
-    pub token: u64,
-    pub before: HistoryCursor,
-    pub max_rows: u16,
-}
-
-impl HistoryRequest {
-    fn new(before: HistoryCursor) -> Self {
-        Self {
-            token: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
-            before,
-            max_rows: if before.0 == 0 {
-                RECENT_ROWS
-            } else {
-                OLDER_ROWS
-            },
-        }
-    }
-}
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Scroll {

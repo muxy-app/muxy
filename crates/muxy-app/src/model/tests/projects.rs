@@ -1,7 +1,8 @@
 use super::*;
+use crate::model::project_icons;
 use muxy_protocol::ErrorCode;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo(
     cx: &mut TestAppContext,
 ) {
@@ -17,9 +18,9 @@ fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo(
         .directory
         .clone();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        assert_eq!(model.state.current_project().id, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
         model.choose_project_logo_with(
             first,
             |start, _| {
@@ -33,17 +34,17 @@ fn logo_picker_uses_the_target_project_directory_and_cancel_keeps_its_logo(
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(model.state.projects(), projects);
-        assert_eq!(model.state.current_project().id, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
         assert!(model.overlay.is_none());
         assert!(model.error.is_none());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it(cx: &mut TestAppContext) {
     let (state, _, _, _, _) = two_projects();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let pending = model.state.project_intents(ServerId::local()).to_vec();
@@ -86,7 +87,7 @@ fn rejected_project_intent_advances_fifo_but_storage_failure_preserves_it(cx: &m
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let project = ProjectId::new();
@@ -94,11 +95,10 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
         AppState::bootstrap().expect("state"),
         vec![servers::entry(server, "box")],
     );
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
-        let home = servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
+        connect_local(model, cx);
+        servers::connect_remote(model, server, vec![], &[(project, "api")], cx);
         model
             .state
             .rename_project(project, "Custom name")
@@ -126,14 +126,14 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
         while let Some(intent) = model.state.project_intents(server).first().cloned() {
             model.receive_project_mutation(server, intent.operation, Ok(2), cx);
         }
-        let mut page = servers::page(2, home, &[]);
+        let mut page = servers::page(2, &[]);
         page.revision = 2;
         model.receive_catalog(server, Ok(page.clone()), cx);
         let removed = model.state.removed_projects().to_vec();
         assert_eq!(removed.len(), 1);
 
         model.restore_removed_project(0, cx);
-        let restored = model.state.current_project().id;
+        let restored = model.state.current_project_id().expect("restored");
         let operation = model.state.project_intents(server)[0].operation;
         model.receive_project_mutation(
             server,
@@ -153,7 +153,7 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
         assert_eq!(model.state.removed_projects(), removed);
 
         model.restore_removed_project(0, cx);
-        let restored = model.state.current_project();
+        let restored = model.state.current_project().expect("restored");
         assert_eq!(restored.name, removed[0].name);
         assert_eq!(restored.icon, removed[0].icon);
         assert_eq!(restored.logo, removed[0].logo);
@@ -162,17 +162,17 @@ fn rejected_remote_restoration_keeps_recovery_until_a_retry_is_accepted(cx: &mut
         assert_eq!(model.state.removed_projects(), removed);
         let operation = model.state.project_intents(server)[0].operation;
         model.receive_project_mutation(server, operation, Ok(3), cx);
-        assert!(model.state.removed_projects().is_empty());
-        assert!(
+        assert_eq!(model.state.removed_projects(), []);
+        assert_eq!(
             store::load(&model.path)
                 .expect("saved restoration")
-                .removed_projects()
-                .is_empty()
+                .removed_projects(),
+            []
         );
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn one_x_projects_join_the_running_app_and_keep_what_is_there(cx: &mut TestAppContext) {
     let legacy = tempfile::tempdir().expect("1.x folder");
     let first = tempfile::tempdir().expect("first folder");
@@ -206,10 +206,9 @@ fn one_x_projects_join_the_running_app_and_keep_what_is_there(cx: &mut TestAppCo
     state.open_terminal_tab(hand_added).expect("tab");
     let tabs = state.project(hand_added).expect("project").tabs.clone();
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         requests.try_iter().for_each(drop);
         let import = crate::backup::projects_from(legacy.path()).expect("1.x projects");
         assert_eq!(model.import_legacy_projects(&import, cx), Ok((1, 1)));
@@ -246,16 +245,16 @@ pub(super) fn two_projects() -> (AppState, ProjectId, ProjectId, PaneId, PaneId)
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("first project");
     state.open_terminal_tab(first).expect("first tab");
-    let first_pane = state.current_project().tabs[0].panes[0].id;
+    let first_pane = state.current_project().expect("first").tabs[0].panes[0].id;
     let second = state
         .add_project(ServerId::local(), std::env::current_dir().expect("cwd"))
         .expect("second project");
     state.open_terminal_tab(second).expect("second tab");
-    let second_pane = state.current_project().tabs[0].panes[0].id;
+    let second_pane = state.current_project().expect("second").tabs[0].panes[0].id;
     (state, first, second, first_pane, second_pane)
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, second_pane) = two_projects();
     let first_session = SessionId::new(41).expect("session");
@@ -268,43 +267,44 @@ fn switching_projects_detaches_and_reattaches_in_the_owning_directory(cx: &mut T
         .expect("session");
     state.select_project(first).expect("select");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.receive((ServerId::local(), 1, Update::Connected([first_session, second_session].map(|id| SessionInfo { project: ProjectId::from_u128(1),  id, directory: muxy_protocol::ServerPath(b"/tmp".to_vec()) }).to_vec())), cx);
         acknowledge_catalog(model, cx);
-        model.receive((ServerId::local(), 1, Update::Attached { pane: first_pane, session: first_session, attachment: attachment(), created: false }), cx);
+        attach(model, first_pane, attachment(), cx);
         requests.try_iter().for_each(drop);
         model.select_project(second, cx);
         model.start_attach(second_pane, Size { cols: 80, rows: 24 }, cx);
-        let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+        let work: Vec<_> = drain_work(&requests);
         assert!(work.iter().any(|work| matches!(work, Work::Detach(_))));
         assert!(work.iter().any(|work| matches!(work, Work::Attach { pane, session: Some(session), directory, .. } if *pane == second_pane && *session == second_session && *directory == std::env::current_dir().expect("cwd"))));
         assert_eq!(model.grids.len(), 1);
         assert!(model.grids.contains_key(&second_pane));
         assert!(model.hidden_screen(first_pane).is_some());
         model.navigate(false, cx);
-        assert_eq!(model.state.current_project().id, first);
+        assert_eq!(model.state.current_project_id(), Some(first));
         model.navigate(true, cx);
-        assert_eq!(model.state.current_project().id, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
         model.select_project(first, cx);
         model.start_attach(first_pane, Size { cols: 80, rows: 24 }, cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::Attach { pane, session: Some(session), .. } if pane == first_pane && session == first_session)));
-        assert_eq!(model.state.projects().len(), 3);
+        assert_eq!(model.state.projects().len(), 2);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
     cx: &mut TestAppContext,
 ) {
     let (mut state, first, second, first_pane, second_pane) = two_projects();
-    state.select_project(state.home().id).expect("home");
+    let home = state.ensure_home_project(ServerId::local()).expect("home");
+    state.select_project(home).expect("home");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(Vec::new())), cx);
-        acknowledge_catalog(model, cx);
-        let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+        connect_local(model, cx);
+        model.finish_saves(cx);
+        let work: Vec<_> = drain_work(&requests);
         for (id, pane) in [(first, first_pane), (second, second_pane)] {
             let expected = &model.state.project(id).expect("project").directory;
             assert!(work.iter().any(|work| matches!(work, Work::Attach { pane: target, directory, .. } if *target == pane && directory == expected)));
@@ -314,13 +314,14 @@ fn hidden_restore_creates_in_each_project_and_removal_discards_late_creations(
         model.receive((ServerId::local(), 1, Update::Attached { pane: first_pane, session, attachment: attachment(), created: true }), cx);
         assert!(model.state.project(first).is_none());
         assert_eq!(model.state.pending_discards(ServerId::local()), [session]);
+        model.finish_saves(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::Discard(id, _) if id == session)));
         assert_eq!(model.state.project(second).expect("second").tabs.len(), 1);
         assert!(model.grids.is_empty());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = two_projects();
     let session = SessionId::new(61).expect("session");
@@ -328,18 +329,18 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestApp
         .set_pane_session(first_pane, Some(session))
         .expect("session");
     state.select_project(first).expect("first");
-    let tab = state.current_project().tabs[0].id;
+    let tab = state.current_project().expect("first").tabs[0].id;
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.close_tab(tab, cx);
         model.select_project(second, cx);
         let check = model.pending_close.expect("close check");
         model.receive_close_checked(check, session, Ok(None), cx);
-        assert!(model.state.project(first).expect("first").tabs.is_empty());
+        assert_eq!(model.state.project(first).expect("first").tabs, []);
         assert_eq!(model.state.project(second).expect("second").tabs.len(), 1);
-        assert_eq!(model.state.current_project().id, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
         assert!(
             requests
                 .try_iter()
@@ -348,7 +349,26 @@ fn tab_close_confirmation_keeps_its_target_after_project_switch(cx: &mut TestApp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn deleting_home_manually_leaves_no_projects(cx: &mut TestAppContext) {
+    let state = state_with_home();
+    let home = home_project(&state).id;
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.confirm_remove_project(home, cx));
+    cx.run_until_parked();
+    assert!(cx.has_pending_prompt());
+    cx.simulate_prompt_answer("Remove Project");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects(), []);
+        assert!(model.state.current_project().is_none());
+        assert!(model.state.home_project(ServerId::local()).is_none());
+        assert!(model.error.is_none());
+    });
+}
+
+#[muxy_ui::test]
 fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, _) = two_projects();
     let session = SessionId::new(71).expect("session");
@@ -356,7 +376,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
         .set_pane_session(first_pane, Some(session))
         .expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| model.confirm_remove_project(first, cx));
     cx.run_until_parked();
     assert!(cx.has_pending_prompt());
@@ -365,11 +385,11 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
     assert!(view.read_with(cx, |model, _| model.state.project(first).is_some()));
     view.update(cx, |model, cx| model.confirm_remove_project(first, cx));
     cx.run_until_parked();
-    cx.simulate_prompt_answer("Remove");
+    cx.simulate_prompt_answer("Remove Project");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(model.state.project(first).is_none());
-        assert_eq!(model.state.current_project().id, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
         assert_eq!(model.state.pending_discards(ServerId::local()), [session]);
         let saved = store::load(&model.path).expect("load");
         assert!(saved.project(first).is_none());
@@ -381,8 +401,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
             .any(|(_, work)| matches!(work, Work::Discard(_, _)))
     );
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
     });
     assert!(
         requests
@@ -391,7 +410,7 @@ fn project_removal_requires_confirmation_and_persists_offline_cleanup(cx: &mut T
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn missing_folder_hides_its_terminal_until_refresh_finds_it_again(cx: &mut TestAppContext) {
     let directory = std::env::temp_dir().join(format!("muxy-project-status-{}", ProjectId::new()));
     std::fs::create_dir(&directory).expect("mkdir");
@@ -401,15 +420,21 @@ fn missing_folder_hides_its_terminal_until_refresh_finds_it_again(cx: &mut TestA
         .expect("project");
     state.open_terminal_tab(project).expect("tab");
     let (boot, _) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     std::fs::remove_dir(&directory).expect("remove fixture");
     view.update(cx, |model, cx| {
         model.refresh_project_statuses(cx);
         assert!(model.active_pane().is_none());
         assert!(model.grids.is_empty());
-        assert_eq!(model.state.current_project().tabs.len(), 1);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            1
+        );
         model.new_tab(cx);
-        assert_eq!(model.state.current_project().tabs.len(), 1);
+        assert_eq!(
+            model.state.current_project().expect("project").tabs.len(),
+            1
+        );
     });
     std::fs::create_dir(&directory).expect("restore fixture");
     view.update(cx, |model, cx| {
@@ -420,7 +445,7 @@ fn missing_folder_hides_its_terminal_until_refresh_finds_it_again(cx: &mut TestA
     std::fs::remove_dir(&directory).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut TestAppContext) {
     let (mut state, first, second, first_pane, second_pane) = two_projects();
     let first_session = SessionId::new(81).expect("session");
@@ -432,25 +457,25 @@ fn end_all_includes_hidden_projects_and_keeps_empty_project_records(cx: &mut Tes
         .set_pane_session(second_pane, Some(second_session))
         .expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.end_all_and_quit(cx);
+        model.end_all_sessions(cx);
         assert!(requests.try_iter().any(|(_, work)| matches!(work, Work::EndAll(sessions) if sessions == [first_session, second_session])));
         model.finish_end_all(Ok(()), cx);
-        assert!(model.state.project(first).expect("first").tabs.is_empty());
-        assert!(model.state.project(second).expect("second").tabs.is_empty());
+        assert_eq!(model.state.project(first).expect("first").tabs, []);
+        assert_eq!(model.state.project(second).expect("second").tabs, []);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn removal_save_failure_keeps_projects_and_never_discards(cx: &mut TestAppContext) {
     let (mut state, first, _, first_pane, _) = two_projects();
     state
         .set_pane_session(first_pane, Some(SessionId::new(91).expect("session")))
         .expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         let temporary = PathBuf::from(format!("{}.tmp", model.path.display()));
@@ -468,20 +493,18 @@ fn removal_save_failure_keeps_projects_and_never_discards(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-open-project-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let project = state
         .add_project(ServerId::local(), root.join("Alpha"))
         .expect("project");
-    state.select_project(state.home().id).expect("home");
+    state.select_project(project_id(&state)).expect("select");
     let (mut boot, requests) = stub_boot(state);
     boot.settings.projects.search_root = Some(root.clone());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-o"
     } else {
@@ -490,7 +513,7 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
     cx.run_until_parked();
     assert!(view.read_with(cx, |model, _| matches!(
         model.overlay,
-        Some(Overlay::Projects(_))
+        Some(Overlay::Projects { .. })
     )));
     cx.simulate_input(&root.join("Alpha").to_string_lossy());
     cx.executor().advance_clock(Duration::from_millis(125));
@@ -498,7 +521,7 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, project);
+        assert_eq!(model.state.current_project_id(), Some(project));
         assert_eq!(model.state.projects().len(), 2);
         assert!(model.overlay.is_none());
     });
@@ -510,20 +533,53 @@ fn command_o_opens_the_picker_and_existing_paths_select_the_project(cx: &mut Tes
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[cfg(unix)]
+#[muxy_ui::test]
+fn command_o_on_another_spelling_of_a_saved_folder_opens_a_tab_there(cx: &mut TestAppContext) {
+    let root = std::env::temp_dir().join(format!("muxy-open-project-{}", ProjectId::new()));
+    std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
+    std::os::unix::fs::symlink(root.join("Alpha"), root.join("Linked")).expect("symlink");
+    let mut state = state_with_project();
+    let project = state
+        .add_project(ServerId::local(), root.join("Linked"))
+        .expect("project");
+    state.select_project(project_id(&state)).expect("select");
+    let (mut boot, _requests) = stub_boot(state);
+    boot.settings.projects.search_root = Some(root.clone());
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-o"
+    } else {
+        "ctrl-shift-o"
+    });
+    cx.run_until_parked();
+    cx.simulate_input(&root.join("Alpha").to_string_lossy());
+    cx.executor().advance_clock(Duration::from_millis(125));
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects().len(), 2, "no duplicate project");
+        assert_eq!(model.state.current_project_id(), Some(project));
+        assert_eq!(model.state.current_project().expect("alpha").tabs.len(), 1);
+    });
+    std::fs::remove_dir_all(root).expect("cleanup");
+}
+
+#[muxy_ui::test]
 fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-folder-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Alpha")).expect("mkdir");
     std::fs::create_dir_all(root.join("Beta Gamma")).expect("mkdir");
     std::fs::write(root.join("notes.txt"), "").expect("file");
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     let alpha = state
         .add_project(ServerId::local(), root.join("Alpha"))
         .expect("project");
-    state.select_project(state.home().id).expect("home");
+    state.select_project(project_id(&state)).expect("select");
     let (boot, _requests) = stub_boot(state);
     let (folders, opened) = async_channel::unbounded();
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |_, cx| AppModel::open_urls_from(opened, cx));
     let url = |name: &str| {
         reqwest::Url::from_directory_path(root.join(name))
@@ -533,11 +589,14 @@ fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppC
     folders.try_send(vec![url("Alpha")]).expect("send");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert_eq!(model.state.current_project().id, model.state.home().id);
+        assert_eq!(
+            model.state.current_project_id(),
+            Some(project_id(&model.state))
+        );
         acknowledge_catalog(model, cx);
-        assert_eq!(model.state.current_project().id, alpha);
+        assert_eq!(model.state.current_project_id(), Some(alpha));
         assert_eq!(model.state.projects().len(), 2);
-        assert_eq!(model.state.current_project().tabs.len(), 1);
+        assert_eq!(model.state.current_project().expect("alpha").tabs.len(), 1);
     });
     folders
         .try_send(vec![
@@ -552,11 +611,11 @@ fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppC
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert_eq!(
-            model.state.current_project().directory,
+            model.state.current_project().expect("beta").directory,
             root.join("Beta Gamma")
         );
         assert_eq!(model.state.projects().len(), 3);
-        assert_eq!(model.state.current_project().tabs.len(), 1);
+        assert_eq!(model.state.current_project().expect("beta").tabs.len(), 1);
         assert!(model.error.is_none());
     });
     #[cfg(unix)]
@@ -570,34 +629,34 @@ fn opened_folders_get_a_terminal_in_their_project_or_a_new_one(cx: &mut TestAppC
     folders.try_send(vec![url("Alias")]).expect("send");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, alpha);
+        assert_eq!(model.state.current_project_id(), Some(alpha));
         assert_eq!(model.state.projects().len(), 3);
-        assert_eq!(model.state.current_project().tabs.len(), 3);
+        assert_eq!(model.state.current_project().expect("alpha").tabs.len(), 3);
     });
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_project_whose_folder_name_is_not_text_opens_like_any_other(cx: &mut TestAppContext) {
     use std::os::unix::ffi::OsStringExt;
     let odd = PathBuf::from(std::ffi::OsString::from_vec(b"/srv/caf\xe9 \xff".to_vec()));
     let mut state = AppState::bootstrap().expect("state");
     let server = ServerId::new();
     state
-        .apply_catalog(server, &servers::page(2, ProjectId::new(), &[]))
+        .apply_catalog(server, &servers::page(2, &[]))
         .expect("remote catalog");
     let project = state.add_project(server, odd.clone()).expect("project");
     let (boot, _requests, _remotes) = remote_boot(state, vec![servers::entry(server, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.select_project(project, cx);
         model.sync_extension_events(cx);
-        assert_eq!(model.state.current_project().directory, odd);
+        assert_eq!(model.state.current_project().expect("odd").directory, odd);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-launch-{}", ProjectId::new()));
     std::fs::create_dir_all(root.join("Shared")).expect("mkdir");
@@ -608,7 +667,7 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
     let added_elsewhere = elsewhere.project(shared).expect("project").descriptor();
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (folders, opened) = async_channel::unbounded();
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |_, cx| AppModel::open_urls_from(opened, cx));
     folders
         .try_send(vec![
@@ -619,7 +678,7 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
         .expect("send");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert_eq!(model.state.projects().len(), 1);
+        assert_eq!(model.state.projects(), []);
         let mut projects: Vec<_> = model
             .state
             .projects()
@@ -629,21 +688,20 @@ fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mu
         projects.push(added_elsewhere);
         let page = muxy_protocol::CatalogPage {
             server: muxy_protocol::ServerIdentity::from_u128(1),
-            home: model.state.home().id,
+            home_directory: local_home_directory(),
             revision: model.state.catalog_revision(ServerId::local()) + 1,
             projects,
             next: None,
-            legacy_home: None,
         };
         model.receive_catalog(ServerId::local(), Ok(page), cx);
-        assert_eq!(model.state.current_project().id, shared);
-        assert_eq!(model.state.projects().len(), 2);
-        assert!(model.state.project_intents(ServerId::local()).is_empty());
+        assert_eq!(model.state.current_project_id(), Some(shared));
+        assert_eq!(model.state.projects().len(), 1);
+        assert_eq!(model.state.project_intents(ServerId::local()), []);
     });
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("temporary folder");
     let existing = root.path().join("Existing");
@@ -651,14 +709,14 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
     for folder in [&existing, &new] {
         std::fs::create_dir(folder).expect("mkdir");
     }
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
     state
         .add_project(ServerId::local(), existing.clone())
         .expect("saved project");
-    state.select_project(state.home().id).expect("home");
+    state.select_project(project_id(&state)).expect("select");
     let (boot, requests) = stub_boot(state);
     let (folders, opened) = async_channel::unbounded();
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         AppModel::open_urls_from(opened, cx);
         let generation = model.servers.local.generation;
@@ -677,9 +735,15 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
     folders.try_send(vec![url(&existing)]).expect("send");
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().directory, existing);
-        assert_eq!(model.state.current_project().tabs.len(), 1);
-        assert!(model.pending_folders.is_empty());
+        assert_eq!(
+            model.state.current_project().expect("existing").directory,
+            existing
+        );
+        assert_eq!(
+            model.state.current_project().expect("existing").tabs.len(),
+            1
+        );
+        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
     });
     assert!(
         requests
@@ -689,28 +753,30 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
     folders.try_send(vec![url(&new)]).expect("send");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert_eq!(model.state.current_project().directory, existing);
+        assert_eq!(
+            model.state.current_project().expect("existing").directory,
+            existing
+        );
         assert_eq!(model.pending_folders, std::slice::from_ref(&new));
         let generation = model.servers.local.generation;
         model.receive(
             local(generation, Update::ConnectFailed("offline".into(), None)),
             cx,
         );
-        assert_eq!(model.state.current_project().directory, new);
-        assert_eq!(model.state.current_project().tabs.len(), 1);
-        assert!(model.pending_folders.is_empty());
+        assert_eq!(model.state.current_project().expect("new").directory, new);
+        assert_eq!(model.state.current_project().expect("new").tabs.len(), 1);
+        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
         assert_eq!(model.state.projects().len(), 3);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn creating_a_project_folder_requires_the_explicit_create_confirmation(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-create-project-{}", ProjectId::new()));
     std::fs::create_dir_all(&root).expect("root");
     let (mut boot, _) = stub_boot(AppState::bootstrap().expect("state"));
     boot.settings.projects.search_root = Some(root.clone());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-o"
     } else {
@@ -726,18 +792,16 @@ fn creating_a_project_folder_requires_the_explicit_create_confirmation(cx: &mut 
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert!(!root.join("New").exists());
-    assert_eq!(
-        view.read_with(cx, |model, _| model.state.projects().len()),
-        1
-    );
+    assert!(view.read_with(cx, |model, _| model.state.projects().is_empty()));
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     cx.simulate_prompt_answer("Create & Add");
     cx.run_until_parked();
     assert!(root.join("New").is_dir());
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().directory, root.join("New"));
-        assert_eq!(model.state.current_project().tabs.len(), 1);
+        let project = model.state.current_project().expect("new project");
+        assert_eq!(project.directory, root.join("New"));
+        assert_eq!(project.tabs.len(), 1);
         assert!(model.active_pane().is_some());
         assert_eq!(store::load(&model.path).expect("saved state"), model.state);
         assert!(model.overlay.is_none());
@@ -745,19 +809,14 @@ fn creating_a_project_folder_requires_the_explicit_create_confirmation(cx: &mut 
     std::fs::remove_dir_all(root).expect("cleanup");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut TestAppContext) {
     let (mut state, first, _, _, _) = two_projects();
     state.rename_project(first, "Removed").expect("rename");
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.appearance.sidebar_expanded = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
+    click(cx, "add-project");
     assert!(cx.debug_bounds("menu-label-Folder…").is_some());
     assert!(cx.debug_bounds("menu-label-Recently Removed").is_none());
     cx.simulate_keystrokes("escape");
@@ -765,43 +824,33 @@ fn add_project_restores_a_recently_removed_project_with_a_terminal(cx: &mut Test
 
     view.update(cx, |model, cx| model.remove_project_confirmed(first, cx));
     cx.run_until_parked();
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
-    let removed = cx
-        .debug_bounds("menu-label-Recently Removed")
-        .expect("Recently Removed");
-    cx.simulate_click(removed.center(), Modifiers::none());
-    cx.run_until_parked();
-    let entry = cx
-        .debug_bounds("menu-label-Removed")
-        .expect("removed entry");
-    cx.simulate_click(entry.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
+    click(cx, "menu-label-Recently Removed");
+    click(cx, "menu-label-Removed");
     view.read_with(cx, |model, _| {
-        let project = model.state.current_project();
+        let project = model.state.current_project().expect("restored");
         assert_eq!(project.name, "Removed");
         assert_eq!(project.directory, crate::test_support::project_directory());
         assert_eq!(project.tabs.len(), 1);
         assert_eq!(model.state.removed_projects().len(), 1);
         assert!(model.overlay.is_none());
     });
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-    let add_project = cx.debug_bounds("add-project").expect("add project");
-    cx.simulate_click(add_project.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "add-project");
     view.update(cx, |model, cx| {
         let Some(Overlay::Menu(menu)) = &model.overlay else {
             panic!("Add Project menu");
         };
-        assert_eq!(menu.items.len(), 1, "only Folder…, the project is back");
+        assert_eq!(
+            menu.popup.items.len(),
+            1,
+            "only Folder…, the project is back"
+        );
         acknowledge_catalog(model, cx);
-        assert!(model.state.removed_projects().is_empty());
+        assert_eq!(model.state.removed_projects(), []);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppContext) {
     let root = tempfile::tempdir().expect("temporary folder");
     let mut state = AppState::bootstrap().expect("state");
@@ -815,25 +864,16 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
     }
     let (mut boot, _requests) = stub_boot(state);
     boot.settings.appearance.sidebar_expanded = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         acknowledge_catalog(model, cx);
         model.restore_removed_project(0, cx);
-        assert_eq!(model.state.current_project().name, "A");
+        assert_eq!(model.state.current_project().expect("A").name, "A");
     });
     cx.run_until_parked();
     let open_removed = |cx: &mut VisualTestContext| {
-        cx.update(|window, _| window.refresh());
-        cx.run_until_parked();
-        let add_project = cx.debug_bounds("add-project").expect("add project");
-        cx.simulate_click(add_project.center(), Modifiers::none());
-        cx.run_until_parked();
-        let removed = cx
-            .debug_bounds("menu-label-Recently Removed")
-            .expect("Recently Removed");
-        cx.simulate_click(removed.center(), Modifiers::none());
-        cx.run_until_parked();
+        click(cx, "add-project");
+        click(cx, "menu-label-Recently Removed");
     };
     open_removed(cx);
     view.read_with(cx, |model, _| {
@@ -853,19 +893,28 @@ fn restoration_acknowledgements_dismiss_stale_recovery_menus(cx: &mut TestAppCon
     cx.simulate_click(entry.center(), Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().name, "A");
-        assert_eq!(model.state.projects().len(), 2);
+        assert_eq!(model.state.current_project().expect("A").name, "A");
+        assert_eq!(model.state.projects().len(), 1);
         assert!(model.overlay.is_none());
     });
     open_removed(cx);
-    let entry = cx.debug_bounds("menu-label-B").expect("B");
-    cx.simulate_click(entry.center(), Modifiers::none());
-    cx.run_until_parked();
+    click(cx, "menu-label-B");
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().name, "B");
-        assert_eq!(
-            model.state.current_project().directory,
-            root.path().join("B")
-        );
+        let project = model.state.current_project().expect("B");
+        assert_eq!(project.name, "B");
+        assert_eq!(project.directory, root.path().join("B"));
     });
+}
+
+#[test]
+fn every_orbit_icon_can_be_saved_as_a_project_icon() {
+    for entry in &muxy_ui::icon::ICONS {
+        let value = project_icons::value(entry.icon);
+        assert_eq!(
+            muxy_protocol::ProjectPatch::Icon(Some(value.clone())).validate(),
+            Ok(()),
+            "{value}"
+        );
+        assert_eq!(project_icons::from_value(&value), Some(entry.icon));
+    }
 }

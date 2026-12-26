@@ -1,9 +1,10 @@
 use std::path::Path;
 
-use gpui::{Context, Pixels, Point, Window};
 use muxy_app_core::{
-    AppError, AppState, PaneId, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId, TabSide,
+    AppError, AppState, PaneId, Project, ProjectId, ProjectStatus, Tab, TabCloseScope, TabId,
+    TabSide,
 };
+use muxy_ui::runtime::{self, Context, Pixels, Point, Window};
 
 use super::{AppModel, ConnectionState, Quitting};
 use crate::views::tab_strip::TabDrop;
@@ -26,6 +27,9 @@ impl AppModel {
         }: OpenTerminal<'_>,
         cx: &mut Context<Self>,
     ) -> Result<Option<(TabId, PaneId)>, String> {
+        if let Some(server) = self.state.project_server(project) {
+            self.reveal_server(server, cx);
+        }
         let opened = self.transact(
             |state| {
                 let tab = state
@@ -50,11 +54,14 @@ impl AppModel {
             },
             cx,
         )?;
-        if opened.is_some() {
+        if opened.is_some()
+            && let Some(server) = self
+                .state
+                .current_project()
+                .map(|project| project.server_id)
+        {
             self.changed(cx);
             self.focus_owner.request_active_pane();
-            let server = self.state.current_project().server_id;
-            self.reveal_server(server, cx);
             if self.connection(server) == ConnectionState::Disconnected {
                 self.connect_server(server, cx);
             }
@@ -184,6 +191,7 @@ impl AppModel {
     pub(crate) fn open_tab_menu(
         &mut self,
         id: TabId,
+        order: crate::views::tab_menu::Order,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -195,25 +203,37 @@ impl AppModel {
             return;
         };
         let destinations = self.move_destinations(project.id);
-        let items = crate::views::tab_menu::items(project, id, &destinations);
-        self.open_menu(items, position, window, cx);
+        let shown = self.tab(id).and_then(|tab| self.tab_shown_pane(tab));
+        let items = crate::views::tab_menu::items(project, id, order, shown, &destinations);
+        let source = runtime::SharedString::from(format!("tab-{id}"));
+        self.open_menu_from(&source, items, position, window, cx);
+    }
+
+    fn tab_shown_pane(&self, tab: &Tab) -> Option<PaneId> {
+        tab.zoomed
+            .or_else(|| self.state.shown_pane(tab))
+            .or_else(|| tab.layout.leaves().first().copied())
+    }
+
+    pub(crate) fn accepts_tabs_from(&self, source: ProjectId, target: &Project) -> bool {
+        target.id != source
+            && target.status() == ProjectStatus::Available
+            && self.state.can_move_into(source, target.id)
     }
 
     pub(crate) fn move_destinations(
         &self,
         project: ProjectId,
-    ) -> Vec<(ProjectId, gpui::SharedString)> {
+    ) -> Vec<(ProjectId, runtime::SharedString)> {
         self.sidebar_projects()
             .into_iter()
             .chain(self.state.projects().iter())
             .filter(|candidate| {
-                candidate.id != project
-                    && candidate.status() == ProjectStatus::Available
-                    && self.state.can_move_into(project, candidate.id)
+                self.accepts_tabs_from(project, candidate) && !self.unlisted_worktree(candidate)
             })
             .fold(Vec::new(), |mut found, candidate| {
                 if !found.iter().any(|(id, _)| *id == candidate.id) {
-                    found.push((candidate.id, self.project_title(candidate).into()));
+                    found.push((candidate.id, candidate.name.clone().into()));
                 }
                 found
             })

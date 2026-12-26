@@ -4,6 +4,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use muxy_core::sync::Unpoison;
 use muxy_core::worker::WorkerPool;
 
 use muxy_protocol::wire::{Decoder, WireError};
@@ -206,7 +207,7 @@ impl Requests {
                         ) {
                             watch
                                 .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                                .unpoison()
                                 .request(&registry, &output, &request)
                         } else {
                             registry.files(&request)
@@ -251,9 +252,7 @@ impl Requests {
                             return;
                         }
                         let result = if request.action == muxy_protocol::GitAction::Watch {
-                            let mut watch = watch
-                                .lock()
-                                .unwrap_or_else(std::sync::PoisonError::into_inner);
+                            let mut watch = watch.lock().unpoison();
                             if watch
                                 .as_ref()
                                 .is_some_and(|current| current.project() == request.project)
@@ -460,10 +459,12 @@ pub(super) fn ordered_request(
         RequestBody::SyncSessionReferences { .. }
         | RequestBody::CloseSession { .. }
         | RequestBody::MoveSession { .. }
+        | RequestBody::ReportWorktreeTabs { .. }
         | RequestBody::DiscardSession(_)
         | RequestBody::CancelCreation(_)
         | RequestBody::ReadCatalog { .. }
         | RequestBody::MutateProject(_)
+        | RequestBody::SetWorktreeHidden { .. }
         | RequestBody::ListProjectSessions { .. } => project_request(body, registry, connection)?,
         RequestBody::ListFolders(directory) => {
             ReplyBody::Folders(crate::files::folders(&directory)?)
@@ -597,18 +598,14 @@ pub(super) fn ordered_request(
             SearchSource::Live(channel) => {
                 live_search(connection, channel, query, ignore_case, before, max_results)?
             }
-            SearchSource::Saved(session) => ReplyBody::SearchPage(
-                registry.archive().search(
-                    session,
-                    &query,
-                    ignore_case,
-                    before,
-                    max_results,
-                    &mut search_cache
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner),
-                )?,
-            ),
+            SearchSource::Saved(session) => ReplyBody::SearchPage(registry.archive().search(
+                session,
+                &query,
+                ignore_case,
+                before,
+                max_results,
+                &mut search_cache.lock().unpoison(),
+            )?),
         },
     }))
 }
@@ -660,6 +657,10 @@ fn project_request(
             registry.move_session(session, project)?;
             ReplyBody::SessionMoved
         }
+        RequestBody::ReportWorktreeTabs { app, worktrees } => {
+            registry.report_worktree_tabs(connection, app, &worktrees.into_iter().collect())?;
+            ReplyBody::WorktreeTabsReported
+        }
         RequestBody::DiscardSession(session) => {
             registry.discard(session)?;
             ReplyBody::SessionDiscarded
@@ -675,6 +676,9 @@ fn project_request(
         }
         RequestBody::MutateProject(intent) => ReplyBody::ProjectMutated {
             revision: registry.mutate_project(&intent)?,
+        },
+        RequestBody::SetWorktreeHidden { project, hidden } => ReplyBody::ProjectMutated {
+            revision: registry.set_worktree_hidden(project, hidden)?,
         },
         RequestBody::ListProjectSessions {
             project,
@@ -791,7 +795,7 @@ fn attach(
     );
     let id = AttachmentId(
         NEXT_ATTACHMENT
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
             .map_err(|_| ServerError::new(ErrorCode::BadRequest, "attachment IDs exhausted"))?,
     );
     last_channel.store(channel.0, Ordering::Release);

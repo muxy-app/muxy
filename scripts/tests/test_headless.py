@@ -20,6 +20,7 @@ def module(name):
 
 
 HEADLESS = module("check-headless")
+DESKTOP_CORE = module("check-desktop-core-deps")
 AUDIT = module("audit-linux")
 SMOKE = module("smoke-headless")
 
@@ -44,11 +45,15 @@ class HeadlessTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch(mode=0o600)
 
+        projects = []
+
         def output(command, **kwargs):
             if command[1].startswith("--"):
                 return "{}"
             self.assertTrue((profile / "server.sock").exists(), "CLI used before the owned server was ready")
-            return "Home\n"
+            if command[1:3] == ["project", "add"]:
+                projects.append({"name": command[-1]})
+            return json.dumps(projects)
 
         with patch.object(SMOKE.subprocess, "Popen", side_effect=start) as spawn, \
                 patch.object(SMOKE.subprocess, "check_output", side_effect=output), \
@@ -84,10 +89,29 @@ class HeadlessTests(unittest.TestCase):
                     "packages": [package("muxy-cli", "runtime"), package("muxy-server", "runtime"), package("runtime", "protocol", "test-helper"),
                                  package("protocol"), package("test-helper", "protocol"), package("unused")]}
         self.assertEqual(HEADLESS.packages(metadata), ["muxy-cli", "muxy-server", "protocol", "runtime", "test-helper"])
-        bad = copy.deepcopy(metadata)
-        bad["packages"][2]["dependencies"].append({"name": "gpui"})
-        with self.assertRaisesRegex(ValueError, "desktop dependency"):
-            HEADLESS.packages(bad)
+        for dependency in ["gpui", "muxy-ui-macros", "muxy-desktop-core"]:
+            with self.subTest(dependency=dependency):
+                bad = copy.deepcopy(metadata)
+                bad["packages"][2]["dependencies"].append({"name": dependency})
+                with self.assertRaisesRegex(ValueError, "desktop dependency"):
+                    HEADLESS.packages(bad)
+
+    def test_desktop_core_rejects_transitive_ui_build_dependencies_on_other_targets(self):
+        edge = {"name": "alias", "pkg": "ui", "dep_kinds": [{"kind": "dev"}]}
+        metadata = {
+            "workspace_members": ["core", "shared"],
+            "packages": [{"id": "core", "name": "muxy-desktop-core"}, {"id": "shared", "name": "muxy-app-core"},
+                         {"id": "ui", "name": "gpui"}],
+            "resolve": {"nodes": [
+                {"id": "core", "deps": [{"pkg": "shared", "dep_kinds": [{"kind": None}]}]},
+                {"id": "shared", "deps": [edge]},
+                {"id": "ui", "deps": []},
+            ]},
+        }
+        DESKTOP_CORE.check(metadata)
+        edge["dep_kinds"].append({"kind": "build", "target": "cfg(windows)"})
+        with self.assertRaisesRegex(ValueError, "gpui"):
+            DESKTOP_CORE.check(metadata)
 
     def test_elf_audit_rejects_wrong_architecture_libraries_and_glibc_floor(self):
         header = "Class: ELF64\nData: 2's complement, little endian\nMachine: AArch64\n"

@@ -1,50 +1,36 @@
-use gpui::{AnyElement, AppContext, Context, Focusable, IntoElement, Window};
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
 use muxy_protocol::ProgressState;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::translate;
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, AppContext, Context, Focusable, Window};
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use super::project_editor::Field;
 use super::tab_activity::{self, Status};
+use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 
 const NEW_WORKTREE: &str = "new-worktree";
+const HIDDEN_WORKTREES: &str = "hidden-worktrees";
 const RENAME: &str = "rename";
+const HIDE: &str = "hide";
 const REMOVE: &str = "remove";
 
 pub(crate) struct WorktreePicker {
+    _events: runtime::Subscription,
     pub(crate) project: ProjectId,
-    pub(crate) picker: gpui::Entity<Picker>,
-}
-
-impl OverlayView for WorktreePicker {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
+    pub(crate) picker: runtime::Entity<Picker>,
 }
 
 impl AppModel {
     pub(crate) fn worktree_switcher_project(&self) -> Option<ProjectId> {
-        let current = self.state.current_project();
-        let project = self
-            .state
-            .project(current.parent_id.unwrap_or(current.id))?;
-        (!project.home
-            && project.status() == ProjectStatus::Available
-            && self.worktrees_visible(project.id))
-        .then_some(project.id)
+        let current = self.state.current_project()?;
+        let project = self.state.project(current.root_id())?;
+        (project.status() == ProjectStatus::Available && self.worktrees_visible(project.id))
+            .then_some(project.id)
     }
 
     pub(crate) fn toggle_worktree_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -66,33 +52,43 @@ impl AppModel {
                 cx,
             )
         });
-        picker.focus_handle(cx).focus(window);
-        self.overlay_subscription =
-            Some(
-                cx.subscribe_in(&picker, window, |model, _, event, window, cx| match event {
-                    PickerEvent::Confirmed(selection) => {
-                        model.choose_worktree(selection.id.as_ref(), None, window, cx);
-                    }
-                    PickerEvent::RowAction { row, action } => {
-                        model.choose_worktree(row.as_ref(), Some(action.as_ref()), window, cx);
-                    }
-                    PickerEvent::FooterAction(action) if action.as_ref() == NEW_WORKTREE => {
-                        if let Some(Overlay::Worktrees(picker)) = &model.overlay {
-                            let project = picker.project;
-                            model.dismiss_overlay(cx);
-                            model.open_git_form(project, true, cx);
-                            model.focus_git_form(window, cx);
-                        }
-                    }
-                    PickerEvent::QueryChanged { .. } => model.update_worktree_switcher(cx),
-                    PickerEvent::Dismissed => model.dismiss_overlay(cx),
-                    _ => {}
-                }),
-            );
-        self.open_overlay(Overlay::Worktrees(WorktreePicker { project, picker }), cx);
+        picker.focus_handle(cx).focus(window, cx);
+        let events = cx.subscribe_in(&picker, window, |model, _, event, window, cx| match event {
+            PickerEvent::Confirmed(selection) => {
+                model.choose_worktree(selection.id.as_ref(), None, window, cx);
+            }
+            PickerEvent::RowAction { row, action } => {
+                model.choose_worktree(row.as_ref(), Some(action.as_ref()), window, cx);
+            }
+            PickerEvent::FooterAction(action) if action.as_ref() == NEW_WORKTREE => {
+                if let Some(Overlay::Worktrees(picker)) = &model.overlay {
+                    let project = picker.project;
+                    model.dismiss_overlay(cx);
+                    model.open_git_form(project, true, cx);
+                    model.focus_git_form(window, cx);
+                }
+            }
+            PickerEvent::FooterAction(action) if action.as_ref() == HIDDEN_WORKTREES => {
+                if let Some(Overlay::Worktrees(picker)) = &model.overlay {
+                    model.open_hidden_worktrees(picker.project, cx);
+                }
+            }
+            PickerEvent::QueryChanged { .. } => model.update_worktree_switcher(cx),
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            _ => {}
+        });
+        self.open_overlay(
+            Overlay::Worktrees(WorktreePicker {
+                _events: events,
+                project,
+                picker,
+            }),
+            cx,
+        );
         self.update_worktree_switcher(cx);
-        let current = self.state.current_project().id.to_string();
-        if let Some(Overlay::Worktrees(switcher)) = &self.overlay {
+        if let Some(current) = self.state.current_project_id().map(|id| id.to_string())
+            && let Some(Overlay::Worktrees(switcher)) = &self.overlay
+        {
             switcher.picker.update(cx, |picker, cx| {
                 let _ = picker.select_row(&current, cx);
             });
@@ -112,7 +108,7 @@ impl AppModel {
             return;
         };
         let query = switcher.picker.read(cx).query().to_lowercase();
-        let current = self.state.current_project().id;
+        let current = self.state.current_project_id();
         let mut items: Vec<_> = self
             .worktree_switcher_order(project)
             .into_iter()
@@ -123,7 +119,7 @@ impl AppModel {
                         .contains(&query)
             })
             .map(|(project, primary)| {
-                PickerItem::Row(self.worktree_row(project, primary, project.id == current))
+                PickerItem::Row(self.worktree_row(project, primary, Some(project.id) == current))
             })
             .collect();
         items.extend(
@@ -135,7 +131,7 @@ impl AppModel {
                 .map(|(index, creation)| {
                     let mut row =
                         PickerRow::new(format!("creating-{index}"), creation.name.clone());
-                    row.leading = Some(PickerLeading::Icon(Icon::GitBranch));
+                    row.leading = Some(PickerLeading::Icon(Icon::Branch));
                     row.trailing = Some(translate(tab_activity::CREATING));
                     row.disabled = true;
                     PickerItem::Row(row)
@@ -146,11 +142,17 @@ impl AppModel {
         } else {
             PickerStatus::Ready
         };
-        let footer = vec![
+        let mut footer = vec![
             PickerAction::new(NEW_WORKTREE, tr!("New Worktree…"))
                 .icon(PickerLeading::Icon(Icon::Plus))
                 .disabled(self.new_worktree_target().is_none()),
         ];
+        if !self.hidden_worktrees(parent).is_empty() {
+            footer.push(PickerAction::new(
+                HIDDEN_WORKTREES,
+                tr!("Hidden Worktrees…"),
+            ));
+        }
         switcher.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
@@ -164,16 +166,16 @@ impl AppModel {
     ) -> Vec<(&'a Project, bool)> {
         let mut rows: Vec<_> = std::iter::once((project, true))
             .chain(
-                self.worktree_children(project.id)
+                self.listed_worktrees(project.id)
                     .into_iter()
                     .map(|child| (child, false)),
             )
             .collect();
         if self.appearance.worktree_recent_order {
-            let current = self.state.current_project().id;
+            let current = self.state.current_project_id();
             let recent = &self.appearance.worktree_recent;
             rows.sort_by_key(|(row, _)| {
-                if row.id == current {
+                if Some(row.id) == current {
                     0
                 } else {
                     recent
@@ -195,7 +197,7 @@ impl AppModel {
         row.leading = Some(PickerLeading::Icon(if primary {
             Icon::Folder
         } else {
-            Icon::GitBranch
+            Icon::Branch
         }));
         row.badge = primary.then(|| tr!("PRIMARY"));
         row.current = current;
@@ -214,12 +216,24 @@ impl AppModel {
         };
         row.disabled = removing || (missing && primary);
         if !primary {
-            row.actions = vec![
-                PickerAction::new(RENAME, tr!("Rename…")).disabled(missing || removing),
+            row.actions
+                .push(PickerAction::new(RENAME, tr!("Rename…")).disabled(missing || removing));
+            if self.offers_hiding(project) {
+                let label = if project.hidden {
+                    tr!("Unhide")
+                } else {
+                    tr!("Hide")
+                };
+                row.actions.push(
+                    PickerAction::new(HIDE, label)
+                        .disabled(missing || !self.can_change_hidden(project)),
+                );
+            }
+            row.actions.push(
                 PickerAction::new(REMOVE, tr!("Remove…"))
                     .destructive(true)
                     .disabled(removing),
-            ];
+            );
         }
         row
     }
@@ -244,6 +258,7 @@ impl AppModel {
             return;
         };
         let id = project.id;
+        let hidden = project.hidden;
         let available = project.status() == ProjectStatus::Available;
         if action.is_none() && !available {
             return;
@@ -258,10 +273,11 @@ impl AppModel {
                 let position = self.editor_position(window);
                 self.open_project_editor(id, Field::Name, position, window, cx);
             }
-            Some(REMOVE) if available => {
-                self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
+            Some(HIDE) => {
+                self.set_worktree_hidden(id, !hidden, cx);
+                self.focus_active(window, cx);
             }
-            Some(REMOVE) => self.confirm_remove_project(id, cx),
+            Some(REMOVE) => self.start_worktree_removal(id, cx),
             Some(_) => {}
         }
     }

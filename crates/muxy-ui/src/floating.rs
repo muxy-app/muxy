@@ -1,8 +1,13 @@
-use crate::theme::{Metrics, Theme};
+use crate::components::{h_flex, v_flex};
+use crate::controls::state_surface;
+use crate::fills::Fills;
+use crate::popover::{edge_color, surface_color};
+use crate::theme::{Elevation, Metrics, Theme};
+use crate::{BorderWidth, Identified, Radius, Sides, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, CursorStyle, ElementId, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, Size, Styled, Window, div, px,
+    MouseDownEvent, ParentElement, Pixels, Point, RenderOnce, Role, Size, Styled, Window, div, px,
 };
 use std::rc::Rc;
 
@@ -297,6 +302,31 @@ impl<K: PartialEq + Clone> FloatingStack<K> {
     }
 }
 
+pub(crate) fn frame<E: Styled>(card: E, theme: &Theme, metrics: Metrics) -> E {
+    card.rounded(metrics.radius_xl())
+        .border_1()
+        .border_color(edge_color(theme))
+        .bg(surface_color(theme))
+        .shadow(Elevation::Modal.shadow(theme.bg))
+}
+
+pub fn minimized(style: &Style, id: impl Into<ElementId>) -> Stack<Identified> {
+    let theme = &style.theme;
+    let fills = Fills::new(theme);
+    let button = state_surface(
+        style,
+        h_flex().id(id),
+        Radius::MD,
+        Some(theme.bg),
+        fills.hover,
+        fills.pressed,
+    );
+    Stack::from_element(style, button)
+        .role(Role::Button)
+        .border_width(Sides::ALL, BorderWidth::Hairline)
+        .border_paint(edge_color(theme))
+}
+
 type DragHandler = Rc<dyn Fn(Option<Edges>, Point<Pixels>, &mut Window, &mut App)>;
 type PressHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 type GripFactory = Rc<dyn Fn(CursorStyle) -> AnyElement>;
@@ -317,15 +347,23 @@ pub struct FloatingCard {
     on_drag: Option<DragHandler>,
     on_press: Option<PressHandler>,
     grip: Option<GripFactory>,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
 }
 
 impl FloatingCard {
+    pub fn child(self, child: impl IntoElement) -> Self {
+        ParentElement::child(self, child)
+    }
+
+    pub fn children(self, children: impl IntoIterator<Item = impl IntoElement>) -> Self {
+        ParentElement::children(self, children)
+    }
+
     pub fn new(
         id: impl Into<ElementId>,
         frame: FloatingFrame,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
     ) -> Self {
         Self {
@@ -401,15 +439,14 @@ impl RenderOnce for FloatingCard {
         let handles = self
             .on_drag
             .filter(|_| self.resizable)
-            .map(|handler| {
+            .map_or_default(|handler| {
                 Edges::ALL
                     .into_iter()
                     .map(|edges| resize_handle(&self.id, edges, &handler, self.grip.as_ref(), m))
                     .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            });
         let selector = self.id.to_string();
-        div()
+        v_flex()
             .id(self.id)
             .debug_selector(move || selector.clone())
             .absolute()
@@ -417,15 +454,7 @@ impl RenderOnce for FloatingCard {
             .top(px(y * self.unit))
             .w(px(width * self.unit))
             .h(px(height * self.unit))
-            .flex()
-            .flex_col()
-            .when(self.framed, |card| {
-                card.rounded(m.radius_xl())
-                    .border_1()
-                    .border_color(self.theme.border)
-                    .bg(self.theme.raised())
-                    .shadow_lg()
-            })
+            .when(self.framed, |card| frame(card, &self.theme, m))
             .when(self.interactive, |card| {
                 card.occlude()
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())

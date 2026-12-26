@@ -101,6 +101,7 @@ declare namespace Muxy {
     path: string;
     branch: string | null;
     isActive: boolean;
+    isHidden: boolean;
   }
 
   interface FileOptions {
@@ -148,7 +149,6 @@ declare namespace Muxy {
     composer: boolean;
     quickTerminal: boolean;
     floatsHidden: boolean;
-    layout: "project" | "tab" | "agents";
   }
 
   interface ModalItem {
@@ -223,6 +223,7 @@ declare namespace Muxy {
     | "worktree.switched"
     | "projects.changed"
     | "worktree.headChanged"
+    | "worktree.hiddenChanged"
     | "agent.status"
     | "file.changed"
     | "notification.posted"
@@ -313,7 +314,6 @@ declare namespace Muxy {
       setSidebar(visible?: boolean): Promise<void>;
       setAgentsPanel(visible?: boolean): Promise<void>;
       setAgentSessions(visible?: boolean): Promise<void>;
-      setLayout(layout: UIState["layout"]): Promise<void>;
       openCommandPalette(): Promise<void>;
       openSettings(section?: string): Promise<void>;
       back(): Promise<boolean>;
@@ -499,6 +499,8 @@ declare namespace Muxy {
       list(project?: string): Promise<WorktreeInfo[]>;
       switchTo(id: string, project?: string): Promise<void>;
       refresh(project?: string): Promise<void>;
+      hide(id: string, project?: string): Promise<void>;
+      unhide(id: string, project?: string): Promise<void>;
     };
     files: {
       list(path: string, options?: FileOptions): Promise<JSONValue>;

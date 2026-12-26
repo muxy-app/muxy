@@ -1,14 +1,9 @@
 use super::*;
+use muxy_ui::runtime;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -27,10 +22,10 @@ fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
                         (25.0, 95.0)
                     };
                     pane.mouse_down(
-                        &gpui::MouseDownEvent {
+                        &runtime::MouseDownEvent {
                             position: point(px(start), px(5.0)),
                             click_count: 2,
-                            ..gpui::MouseDownEvent::default()
+                            ..runtime::MouseDownEvent::default()
                         },
                         window,
                         cx,
@@ -42,10 +37,10 @@ fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
                         );
                     }
                     pane.mouse_move(
-                        &gpui::MouseMoveEvent {
+                        &runtime::MouseMoveEvent {
                             position: point(px(end), px(5.0)),
                             pressed_button: Some(MouseButton::Left),
-                            ..gpui::MouseMoveEvent::default()
+                            ..runtime::MouseMoveEvent::default()
                         },
                         cx,
                     );
@@ -55,9 +50,9 @@ fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
                         Some(dragged)
                     );
                     pane.mouse_up(
-                        &gpui::MouseUpEvent {
+                        &runtime::MouseUpEvent {
                             position: point(px(end), px(5.0)),
-                            ..gpui::MouseUpEvent::default()
+                            ..runtime::MouseUpEvent::default()
                         },
                         window,
                         cx,
@@ -68,15 +63,9 @@ fn double_click_and_drag_use_current_word_characters(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn clicks_on_rows_sliding_out_of_view_select_nothing(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
-    });
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
     cx.update(|window, cx| {
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
@@ -97,10 +86,10 @@ fn clicks_on_rows_sliding_out_of_view_select_nothing(cx: &mut TestAppContext) {
                 (45.0, Some("second row")),
             ] {
                 pane.mouse_down(
-                    &gpui::MouseDownEvent {
+                    &runtime::MouseDownEvent {
                         position: point(px(25.0), px(y)),
                         click_count: 3,
-                        ..gpui::MouseDownEvent::default()
+                        ..runtime::MouseDownEvent::default()
                     },
                     window,
                     cx,

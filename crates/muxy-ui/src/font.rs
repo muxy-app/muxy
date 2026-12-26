@@ -9,6 +9,41 @@ use gpui::SharedString;
 pub const GENERIC_MONOSPACE: &str = "monospace";
 const APPLE_MONOSPACE: &str = ".AppleSystemUIFontMonospaced";
 
+pub fn installed_or_monospace(name: &str, cx: &gpui::App) -> SharedString {
+    if name.is_empty()
+        || !cx
+            .text_system()
+            .all_font_names()
+            .iter()
+            .any(|family| family == name)
+    {
+        monospace()
+    } else {
+        name.to_owned().into()
+    }
+}
+
+pub fn line_height(
+    family: SharedString,
+    font_size: gpui::Pixels,
+    multiplier: f32,
+    cx: &gpui::App,
+) -> gpui::Pixels {
+    let system = cx.text_system();
+    let id = system.resolve_font(&gpui::font(family));
+    let height =
+        system.ascent(id, font_size) + gpui::px(f32::from(system.descent(id, font_size)).abs());
+    gpui::px((f32::from(height) * multiplier).ceil())
+}
+
+pub fn visible_families(cx: &gpui::App) -> Vec<String> {
+    let mut names = cx.text_system().all_font_names();
+    names.retain(|name| !name.starts_with('.'));
+    names.sort_unstable_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
+}
+
 pub fn family(name: &str) -> SharedString {
     if name == GENERIC_MONOSPACE {
         monospace()
@@ -71,7 +106,7 @@ mod tests {
 
     #[test]
     fn windows_prefers_cascadia_mono_and_falls_back_to_consolas() -> std::io::Result<()> {
-        let fonts = std::env::temp_dir().join(format!("muxy-fonts-{}", std::process::id()));
+        let fonts = std::env::temp_dir().join(format!("muxy-ui-fonts-{}", std::process::id()));
         std::fs::create_dir_all(&fonts)?;
         assert_eq!(windows_family(&fonts), "Consolas");
         std::fs::write(fonts.join("CascadiaMono.ttf"), b"")?;

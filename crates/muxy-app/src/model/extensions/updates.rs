@@ -1,9 +1,9 @@
-use gpui::Context;
 use muxy_app_core::extensions::{Extension, Registry};
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
 
 use super::AppModel;
 use crate::extensions::{io, marketplace};
+use crate::l10n::tr;
 
 impl AppModel {
     pub(crate) fn update_extension(
@@ -11,7 +11,7 @@ impl AppModel {
         expected: Extension,
         stage: tempfile::TempDir,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let checks = self.extension_close_checks(Some(&expected.name), cx);
         let epoch = self.extensions.epoch;
         cx.spawn(async move |model, cx| {
@@ -26,9 +26,7 @@ impl AppModel {
                 return Err(tr!("The extension changed. Check for updates and try again.").into());
             }
             for view in checks {
-                let check = view
-                    .update(cx, crate::views::webview::Webview::before_close)
-                    .map_err(|error| error.to_string())?;
+                let check = view.update(cx, crate::views::webview::Webview::before_close);
                 if check.recv().await.unwrap_or(true) {
                     return Err(tr!(
                         "The extension kept an open view. Save or close it before continuing."

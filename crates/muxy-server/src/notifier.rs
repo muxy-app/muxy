@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ExitReason, Message, SessionId, Topic};
 
 use crate::connection::Connection;
@@ -14,10 +15,7 @@ pub(crate) struct Notifier {
 
 impl Notifier {
     pub(crate) fn register(&self, connection: &Arc<Connection>) {
-        let mut connections = self
-            .connections
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut connections = self.connections.lock().unpoison();
         connections.retain(|connection| connection.strong_count() > 0);
         connections.push(Arc::downgrade(connection));
     }
@@ -25,7 +23,7 @@ impl Notifier {
     pub(crate) fn connections(&self) -> Vec<Arc<Connection>> {
         self.connections
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .iter()
             .filter_map(Weak::upgrade)
             .collect()

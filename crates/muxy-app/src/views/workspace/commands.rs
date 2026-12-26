@@ -1,40 +1,42 @@
+use muxy_ui::Stack;
 use std::rc::Rc;
 
-use gpui::{Action, App, Context, Div, InteractiveElement, MenuItem, SharedString, Window, div};
 use muxy_app_core::settings::TerminalAction;
 use muxy_app_core::{Direction, TabCloseScope, TabSide};
 use muxy_core::capability::Feature;
 use muxy_core::shortcuts::{ALL, ShortcutId};
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::l10n::tr_key;
+use muxy_ui::runtime::{Action, App, Context, MenuItem, SharedString, Window};
 
 use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
     BrowserInspect, BrowserOpenExternally, BrowserReload, BrowserZoomIn, BrowserZoomOut,
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
-    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CreateExtension, DecreaseFontSize,
-    DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt, EqualizeSplits,
-    ExistingTerminals, Find, FindNext, FindPrevious, FloatPane, FocusNextPane, FocusPaneDown,
-    FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HideApp, HideOthers,
-    IncreaseFontSize, InsertPath, InstallCommandLineTool, ManageExtensions, Minimize,
-    MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow,
-    MoveTabToNewWindow, NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab,
-    NewTabInProject, NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject,
-    NextPrompt, NextTab, OpenAbout, OpenConfiguration, OpenKeyboardShortcuts,
-    OpenProjectInDefaultApp, OpenSettings, PreviousProject, PreviousPrompt, PreviousTab, Quit,
-    ReloadConfiguration, RemoveProject, RenameProject, RenameTab, ResetFontSize, ResetTabTitle,
-    ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom,
-    ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
-    ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowServers, ShowTip,
-    ShowWelcomeTour, SplitDown, SplitRight, SwitchProject, SwitchWorkspace, SwitchWorktree,
-    ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
-    ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
-    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
+    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateCustomCommand,
+    CreateExtension, DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit,
+    EnhancePrompt, EqualizeSplits, ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious,
+    FloatPane, FocusNextPane, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp,
+    FocusPreviousPane, HiddenWorktrees, HideApp, HideOthers, HideWorktree, IncreaseFontSize,
+    InsertPath, InstallCommandLineTool, ManageExtensions, Minimize, MovePaneToNewTab,
+    MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow, MoveTabToNewWindow,
+    NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject,
+    NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab,
+    OpenAbout, OpenConfiguration, OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings,
+    PreviousProject, PreviousPrompt, PreviousTab, Quit, ReloadConfiguration, RemoveProject,
+    RenameProject, RenameTab, ResetFontSize, ResetTabTitle, ResizePaneDown, ResizePaneLeft,
+    ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal,
+    SelectCommandOutput, ShowAll, ShowFloatingTerminalInAllProjects,
+    ShowFloatingTerminalInItsProject, ShowServers, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft,
+    SplitRight, SplitUp, SwitchProject, SwitchWorkspace, SwitchWorktree, ToggleAgentSessions,
+    ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer, ToggleFloatingTerminals,
+    ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar, ToggleTabPin,
+    ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
+use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
 use crate::views::command_palette::{Handler, chord_label};
-use crate::views::menu::application_handles;
+use crate::views::menu::resolved_chord;
 
 mod available;
 #[cfg(test)]
@@ -42,13 +44,14 @@ mod tests;
 
 use available::{
     browser_enabled, can_add_worktree, can_close_other_tabs, can_close_tabs_to_the_left,
-    can_close_tabs_to_the_right, can_float_pane, can_go_back, can_go_forward, can_move_tab_left,
-    can_move_tab_right, can_open_browser, can_open_project_in_app, can_remove_project,
-    can_rename_project, can_resize_down, can_resize_left, can_resize_right, can_resize_up,
-    can_reveal_project, can_switch_worktree, can_toggle_worktrees, float_in_all_projects,
-    float_in_project, has_browser, has_detached_tab, has_floats, has_listed_tab, has_other_project,
-    has_other_tab, has_pane, has_split, has_tab, has_terminal, has_titled_tab, has_workspaces,
-    in_float, pane_can_leave_window, project_available, project_present, tips_shown,
+    can_close_tabs_to_the_right, can_float_pane, can_go_back, can_go_forward, can_hide_worktree,
+    can_move_tab_left, can_move_tab_right, can_open_browser, can_open_project_in_app,
+    can_remove_project, can_rename_project, can_resize_down, can_resize_left, can_resize_right,
+    can_resize_up, can_reveal_project, can_switch_worktree, can_toggle_worktrees,
+    float_in_all_projects, float_in_project, has_browser, has_detached_tab, has_floats,
+    has_hidden_worktrees, has_listed_tab, has_pane, has_session, has_split, has_tab, has_terminal,
+    has_titled_tab, has_workspaces, in_float, pane_can_leave_window, project_available,
+    project_present, tips_shown,
 };
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
@@ -58,6 +61,10 @@ pub(crate) const SERVERS_PAGE: &str = ALL[ShortcutId::ShowServers as usize].id;
 #[derive(Clone, Copy)]
 enum Label {
     Key(&'static str),
+    Placed {
+        across: &'static str,
+        down: &'static str,
+    },
     WithAppName(&'static str),
     None,
 }
@@ -78,23 +85,16 @@ struct CommandDef {
     keywords: Option<&'static str>,
     feature: Option<Feature>,
     available: Option<fn(&AppModel) -> bool>,
+    leads_elsewhere: Option<fn(&AppModel, &App) -> bool>,
     visible: Option<fn(&AppModel) -> bool>,
     terminal: Option<fn() -> TerminalAction>,
     palette: Palette,
-    bind: fn(&mut muxy_ui::shortcuts::Registry<'_>, ShortcutId),
     boxed: fn() -> Box<dyn Action>,
     run: Option<Run>,
-    listen: fn(Div, Run, &mut Context<AppModel>) -> Div,
+    listen: fn(Stack, Run, &mut Context<AppModel>) -> Stack,
 }
 
-fn bind<A: Action + Clone + Default>(
-    registry: &mut muxy_ui::shortcuts::Registry<'_>,
-    id: ShortcutId,
-) {
-    registry.register(id, &A::default());
-}
-
-fn listen<A: Action>(div: Div, run: Run, cx: &mut Context<AppModel>) -> Div {
+fn listen<A: Action>(div: Stack, run: Run, cx: &mut Context<AppModel>) -> Stack {
     div.on_action(cx.listener(move |model, _: &A, window, cx| run(model, window, cx)))
 }
 
@@ -102,10 +102,7 @@ fn boxed<A: Action + Default>() -> Box<dyn Action> {
     Box::new(A::default())
 }
 
-const fn unbound<A: Action + Clone + Default>(
-    palette_id: &'static str,
-    label: Label,
-) -> CommandDef {
+const fn unbound<A: Action + Default>(palette_id: &'static str, label: Label) -> CommandDef {
     CommandDef {
         shortcut: None,
         palette_id,
@@ -113,23 +110,23 @@ const fn unbound<A: Action + Clone + Default>(
         keywords: None,
         feature: None,
         available: None,
+        leads_elsewhere: None,
         visible: None,
         terminal: None,
         palette: Palette::Listed,
-        bind: bind::<A>,
         boxed: boxed::<A>,
         run: None,
         listen: listen::<A>,
     }
 }
 
-const fn row<A: Action + Clone + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
+const fn row<A: Action + Default>(shortcut: ShortcutId, label: Label) -> CommandDef {
     let mut row = unbound::<A>(ALL[shortcut as usize].id, label);
     row.shortcut = Some(shortcut);
     row
 }
 
-const fn shortcut_only<A: Action + Clone + Default>(shortcut: ShortcutId) -> CommandDef {
+const fn shortcut_only<A: Action + Default>(shortcut: ShortcutId) -> CommandDef {
     row::<A>(shortcut, Label::None).hidden()
 }
 
@@ -146,6 +143,11 @@ impl CommandDef {
 
     const fn feature(mut self, feature: Feature) -> Self {
         self.feature = Some(feature);
+        self
+    }
+
+    const fn leads_elsewhere(mut self, leads: fn(&AppModel, &App) -> bool) -> Self {
+        self.leads_elsewhere = Some(leads);
         self
     }
 
@@ -176,7 +178,7 @@ impl CommandDef {
 
     fn title(&self) -> SharedString {
         match self.label {
-            Label::Key(key) => muxy_ui::l10n::translate(key),
+            Label::Key(key) | Label::Placed { across: key, .. } => translate(key),
             Label::WithAppName(key) => {
                 muxy_core::l10n::format(key, &[muxy_core::l10n::Arg::from(crate::app_name())])
                     .into()
@@ -185,19 +187,31 @@ impl CommandDef {
         }
     }
 
+    fn palette_title(&self, model: &AppModel) -> SharedString {
+        match self.label {
+            Label::Placed { down, .. } if model.tabs_run_down() => translate(down),
+            _ => self.title(),
+        }
+    }
+
     fn search_words(&self) -> &'static str {
         self.keywords.unwrap_or(match self.label {
-            Label::Key(key) | Label::WithAppName(key) => key,
+            Label::Key(key) | Label::WithAppName(key) | Label::Placed { across: key, .. } => key,
             Label::None => "",
         })
+    }
+
+    fn enabled(&self, model: &AppModel, cx: &App) -> bool {
+        self.available.is_none_or(|available| available(model))
+            && self.leads_elsewhere.is_none_or(|leads| leads(model, cx))
     }
 
     fn palette_command(&self, model: &AppModel, cx: &App) -> Command<Handler> {
         let boxed = self.boxed;
         let handler: Handler = Rc::new(move |_, window, cx| window.dispatch_action(boxed(), cx));
-        let command = Command::new(self.palette_id, self.title(), handler)
+        let command = Command::new(self.palette_id, self.palette_title(model), handler)
             .keywords(self.search_words())
-            .disabled(self.available.is_some_and(|available| !available(model)));
+            .disabled(!self.enabled(model, cx));
         match self.shortcut_label(model, cx) {
             Some(shortcut) => command.shortcut(shortcut),
             None => command,
@@ -210,26 +224,9 @@ impl CommandDef {
             .active_pane()
             .and_then(|pane| model.terminal(&pane))
             .map(|pane| &pane.view.read(cx).terminal.keybindings);
-        let chord = self
-            .shortcut
-            .and_then(|id| model.settings.keymap.chord(id))
-            .filter(|chord| {
-                bindings.is_none_or(|bindings| {
-                    bindings
-                        .bindings
-                        .get(chord)
-                        .is_none_or(|bound| action.as_ref() == Some(bound))
-                })
-            });
-        chord.map(chord_label).or_else(|| {
-            let bindings = bindings?;
-            bindings
-                .chords_for_action(action.as_ref()?)
-                .find(|chord| {
-                    bindings.bindings.contains_key(chord) || !application_handles(chord, cx)
-                })
-                .map(chord_label)
-        })
+        let chord = self.shortcut.and_then(|id| model.settings.keymap.chord(id));
+        resolved_chord(chord, action.as_ref(), bindings, cx)
+            .map(|chord| chord_label(chord.as_str()))
     }
 
     fn listed(&self, model: &AppModel) -> bool {
@@ -261,9 +258,7 @@ static COMMANDS: &[CommandDef] = &[
     row::<NewHomeTab>(ShortcutId::NewHomeTab, Label::Key(tr_key!("New Home Tab"))).run(
         |model, _, cx| {
             model.show_main_window(cx);
-            let home = model.state.home().id;
-            model.select_project(home, cx);
-            model.new_tab_in(home, cx);
+            model.new_home_tab(muxy_app_core::ServerId::local(), cx);
         },
     ),
     row::<CloseTab>(ShortcutId::CloseTab, Label::Key(tr_key!("Close Tab")))
@@ -279,6 +274,12 @@ static COMMANDS: &[CommandDef] = &[
     row::<SplitDown>(ShortcutId::SplitDown, Label::Key(tr_key!("Split Down")))
         .available(has_pane)
         .run(|model, _, cx| model.split_pane(Direction::Down, cx)),
+    row::<SplitLeft>(ShortcutId::SplitLeft, Label::Key(tr_key!("Split Left")))
+        .available(has_pane)
+        .run(|model, _, cx| model.split_pane(Direction::Left, cx)),
+    row::<SplitUp>(ShortcutId::SplitUp, Label::Key(tr_key!("Split Up")))
+        .available(has_pane)
+        .run(|model, _, cx| model.split_pane(Direction::Up, cx)),
     row::<ClosePane>(ShortcutId::ClosePane, Label::Key(tr_key!("Close Pane")))
         .available(has_pane)
         .run(|model, _, cx| {
@@ -303,25 +304,32 @@ static COMMANDS: &[CommandDef] = &[
         }
     }),
     row::<NextProject>(ShortcutId::NextProject, Label::Key(tr_key!("Next Project")))
-        .available(has_other_project)
+        .leads_elsewhere(AppModel::can_cycle_projects)
         .run(|model, _, cx| model.cycle_project(true, cx)),
     row::<PreviousProject>(
         ShortcutId::PreviousProject,
         Label::Key(tr_key!("Previous Project")),
     )
-    .available(has_other_project)
+    .leads_elsewhere(AppModel::can_cycle_projects)
     .run(|model, _, cx| model.cycle_project(false, cx)),
     row::<NextTab>(ShortcutId::NextTab, Label::Key(tr_key!("Next Tab")))
-        .available(has_other_tab)
+        .leads_elsewhere(AppModel::can_cycle_tabs)
         .run(|model, _, cx| model.cycle_tab(true, cx)),
     row::<PreviousTab>(ShortcutId::PreviousTab, Label::Key(tr_key!("Previous Tab")))
-        .available(has_other_tab)
+        .leads_elsewhere(AppModel::can_cycle_tabs)
         .run(|model, _, cx| model.cycle_tab(false, cx)),
     row::<ToggleSidebar>(
         ShortcutId::ToggleSidebar,
         Label::Key(tr_key!("Toggle Sidebar")),
     )
     .run(AppModel::toggle_sidebar),
+    row::<FilterSidebar>(
+        ShortcutId::FilterSidebar,
+        Label::Key(tr_key!("Filter Sidebar")),
+    )
+    .keywords("Filter Sidebar Search Projects Tabs")
+    .available(|model| !model.extension_sidebar_active())
+    .run(AppModel::open_sidebar_filter),
     row::<ToggleAgentsPanel>(
         ShortcutId::ToggleAgentsPanel,
         Label::Key(tr_key!("Toggle Agents Panel")),
@@ -412,6 +420,17 @@ static COMMANDS: &[CommandDef] = &[
     )
     .available(has_terminal)
     .run(AppModel::detach_active_terminal),
+    row::<CopySessionId>(
+        ShortcutId::CopySessionId,
+        Label::Key(tr_key!("Copy Session ID")),
+    )
+    .keywords("Copy Session ID Terminal Identifier")
+    .available(has_session)
+    .run(|model, _, cx| {
+        if let Some(pane) = model.active_pane() {
+            model.copy_session_id(pane, cx);
+        }
+    }),
     row::<FocusPaneLeft>(
         ShortcutId::FocusPaneLeft,
         Label::Key(tr_key!("Focus Pane Left")),
@@ -446,6 +465,7 @@ static COMMANDS: &[CommandDef] = &[
         ShortcutId::ExistingTerminals,
         Label::Key(tr_key!("Existing Terminals…")),
     )
+    .available(project_present)
     .run(AppModel::existing_terminals),
     row::<ToggleFullScreen>(
         ShortcutId::ToggleFullScreen,
@@ -720,19 +740,28 @@ static COMMANDS: &[CommandDef] = &[
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Other, cx)),
     row::<CloseTabsToTheLeft>(
         ShortcutId::CloseTabsToTheLeft,
-        Label::Key(tr_key!("Close Tabs to the Left")),
+        Label::Placed {
+            across: tr_key!("Close Tabs to the Left"),
+            down: tr_key!("Close Tabs Above"),
+        },
     )
     .available(can_close_tabs_to_the_left)
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Left, cx)),
     row::<CloseTabsToTheRight>(
         ShortcutId::CloseTabsToTheRight,
-        Label::Key(tr_key!("Close Tabs to the Right")),
+        Label::Placed {
+            across: tr_key!("Close Tabs to the Right"),
+            down: tr_key!("Close Tabs Below"),
+        },
     )
     .available(can_close_tabs_to_the_right)
     .run(|model, _, cx| model.close_tabs_around_active(TabCloseScope::Right, cx)),
     row::<NewTabToTheLeft>(
         ShortcutId::NewTabToTheLeft,
-        Label::Key(tr_key!("New Tab to the Left")),
+        Label::Placed {
+            across: tr_key!("New Tab to the Left"),
+            down: tr_key!("New Tab Above"),
+        },
     )
     .available(has_listed_tab)
     .run(|model, _, cx| {
@@ -742,7 +771,10 @@ static COMMANDS: &[CommandDef] = &[
     }),
     row::<NewTabToTheRight>(
         ShortcutId::NewTabToTheRight,
-        Label::Key(tr_key!("New Tab to the Right")),
+        Label::Placed {
+            across: tr_key!("New Tab to the Right"),
+            down: tr_key!("New Tab Below"),
+        },
     )
     .available(has_listed_tab)
     .run(|model, _, cx| {
@@ -752,14 +784,20 @@ static COMMANDS: &[CommandDef] = &[
     }),
     row::<MoveTabLeft>(
         ShortcutId::MoveTabLeft,
-        Label::Key(tr_key!("Move Tab Left")),
+        Label::Placed {
+            across: tr_key!("Move Tab Left"),
+            down: tr_key!("Move Tab Up"),
+        },
     )
     .keywords("Move Tab Left Reorder Previous")
     .available(can_move_tab_left)
     .run(|model, _, cx| model.move_active_tab(false, cx)),
     row::<MoveTabRight>(
         ShortcutId::MoveTabRight,
-        Label::Key(tr_key!("Move Tab Right")),
+        Label::Placed {
+            across: tr_key!("Move Tab Right"),
+            down: tr_key!("Move Tab Down"),
+        },
     )
     .keywords("Move Tab Right Reorder Next")
     .available(can_move_tab_right)
@@ -795,7 +833,11 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Copy Project Path Folder Directory")
     .available(project_available)
-    .run(|model, _, cx| model.copy_project_path(model.state.current_project().id, cx)),
+    .run(|model, _, cx| {
+        if let Some(project) = model.state.current_project_id() {
+            model.copy_project_path(project, cx);
+        }
+    }),
     row::<RevealProject>(
         ShortcutId::RevealProject,
         Label::Key(if cfg!(target_os = "macos") {
@@ -806,21 +848,28 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Reveal Project in Finder Show File Manager Folder Directory")
     .available(can_reveal_project)
-    .run(|model, _, cx| model.reveal_project(model.state.current_project().id, cx)),
+    .run(|model, _, cx| {
+        if let Some(project) = model.state.current_project_id() {
+            model.reveal_project(project, cx);
+        }
+    }),
     row::<ApplyLayout>(
         ShortcutId::ApplyLayout,
         Label::Key(tr_key!("Apply Layout…")),
     )
     .keywords("Apply Layout Project Tabs Panes")
     .available(project_available)
-    .run(|model, window, cx| {
-        model.open_layout_picker(model.state.current_project().id, window, cx);
+    .run(|model, _, cx| {
+        if let Some(project) = model.state.current_project_id() {
+            model.open_layout_picker(project, cx);
+        }
     }),
     row::<ToggleProjectFocus>(
         ShortcutId::ToggleProjectFocus,
         Label::Key(tr_key!("Toggle Project Focus")),
     )
     .keywords("Toggle Project Focus Show All Projects Sidebar")
+    .available(|model| model.appearance.sidebar_focus || model.current_parent_project().is_some())
     .run(|model, _, cx| model.toggle_project_focus(cx)),
     row::<ToggleWorktrees>(
         ShortcutId::ToggleWorktrees,
@@ -829,8 +878,31 @@ static COMMANDS: &[CommandDef] = &[
     .keywords("Toggle Worktrees Show Hide Sidebar")
     .available(can_toggle_worktrees)
     .run(|model, _, cx| {
-        if can_toggle_worktrees(model) {
-            model.toggle_worktree_visibility(model.current_parent_project(), cx);
+        if can_toggle_worktrees(model)
+            && let Some(parent) = model.current_parent_project()
+        {
+            model.toggle_worktree_visibility(parent, cx);
+        }
+    }),
+    row::<HideWorktree>(
+        ShortcutId::HideWorktree,
+        Label::Key(tr_key!("Hide Worktree")),
+    )
+    .available(can_hide_worktree)
+    .run(|model, _, cx| {
+        if let Some(worktree) = model.hideable_worktree() {
+            model.set_worktree_hidden(worktree, true, cx);
+        }
+    }),
+    row::<HiddenWorktrees>(
+        ShortcutId::HiddenWorktrees,
+        Label::Key(tr_key!("Hidden Worktrees…")),
+    )
+    .keywords("Hidden Worktrees Show Unhide")
+    .available(has_hidden_worktrees)
+    .run(|model, _, cx| {
+        if let Some(parent) = model.current_parent_project() {
+            model.open_hidden_worktrees(parent, cx);
         }
     }),
     row::<OpenProjectInDefaultApp>(
@@ -909,6 +981,12 @@ static COMMANDS: &[CommandDef] = &[
     .available(has_terminal)
     .terminal(|| TerminalAction::ResetFontSize)
     .run(|model, _, cx| model.terminal_action(&TerminalAction::ResetFontSize, cx)),
+    row::<CreateCustomCommand>(
+        ShortcutId::CreateCustomCommand,
+        Label::Key(tr_key!("Create Custom Command…")),
+    )
+    .keywords("Create Custom Command new add make shortcut")
+    .run(|model, _, cx| model.open_command_form(None, cx)),
     row::<CreateExtension>(
         ShortcutId::CreateExtension,
         Label::Key(tr_key!("Create Extension…")),
@@ -1028,8 +1106,8 @@ static COMMANDS: &[CommandDef] = &[
     .run(|model, _, cx| model.open_active_page_externally(cx)),
 ];
 
-pub(super) fn action_handlers(cx: &mut Context<AppModel>) -> Div {
-    let mut div = div();
+pub(super) fn action_handlers(style: &muxy_ui::Style, cx: &mut Context<AppModel>) -> Stack {
+    let mut div = Stack::new(style);
     for row in COMMANDS {
         if let Some(run) = row.run {
             div = (row.listen)(div, run, cx);
@@ -1042,10 +1120,10 @@ fn with_id(id: ShortcutId) -> Option<&'static CommandDef> {
     COMMANDS.iter().find(|row| row.shortcut == Some(id))
 }
 
-pub(super) fn bind_shortcuts(registry: &mut muxy_ui::shortcuts::Registry<'_>) {
+pub(super) fn bind_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
     for row in COMMANDS {
         if let Some(id) = row.shortcut {
-            (row.bind)(registry, id);
+            registry.register(id, (row.boxed)().as_ref());
         }
     }
 }
@@ -1093,14 +1171,14 @@ fn extension_rows(model: &AppModel) -> impl Iterator<Item = &'static CommandDef>
     })
 }
 
-pub(crate) fn extension_commands(model: &AppModel) -> Vec<serde_json::Value> {
+pub(crate) fn extension_commands(model: &AppModel, cx: &App) -> Vec<serde_json::Value> {
     extension_rows(model)
         .map(|row| {
             serde_json::json!({
                 "id": row.palette_id,
                 "kind": "app",
                 "title": row.title().to_string(),
-                "enabled": row.available.is_none_or(|available| available(model)),
+                "enabled": row.enabled(model, cx),
                 "shortcut": row
                     .shortcut
                     .and_then(|id| model.settings.keymap.chord(id))
@@ -1117,7 +1195,7 @@ pub(crate) fn run_extension_command(
     cx: &mut Context<AppModel>,
 ) -> Option<Result<(), String>> {
     let row = extension_rows(model).find(|row| row.palette_id == id)?;
-    if row.available.is_some_and(|available| !available(model)) {
+    if !row.enabled(model, cx) {
         return Some(Err(format!("command {id} is not available now")));
     }
     let run = row.run?;

@@ -1,8 +1,10 @@
 use super::Result;
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
+
+use muxy_core::sync::Unpoison;
 
 const FAILED: Duration = Duration::from_secs(60);
 const CAPACITY: usize = 128;
@@ -66,6 +68,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Cache<K, V> {
     }
 
     fn entries(&self) -> std::sync::MutexGuard<'_, HashMap<K, Entry<V>>> {
-        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+        self.entries.lock().unpoison()
     }
 }

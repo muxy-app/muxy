@@ -1,30 +1,11 @@
-use std::sync::atomic::{AtomicU64, Ordering};
-
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{ClientError, RunGrid};
 use muxy_protocol::{ErrorCode, HistoryCursor, HistoryPage};
-
-static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct HistoryRequest {
-    pub(crate) token: u64,
-    pub(crate) before: HistoryCursor,
-    pub(crate) max_rows: u16,
-}
-
-impl HistoryRequest {
-    pub(crate) fn recent() -> Self {
-        Self {
-            token: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
-            before: HistoryCursor(0),
-            max_rows: 200,
-        }
-    }
-}
 
 #[derive(Debug, Default)]
 pub(crate) struct Scroll {
     pub(crate) view: Option<RunGrid>,
+    pub(super) graphics: muxy_ui::terminal::Graphics,
     pub(crate) offset: f64,
     wanted: f64,
     selection_target: bool,
@@ -44,6 +25,7 @@ impl Scroll {
     pub(crate) fn refresh(&mut self, height: usize) -> Option<HistoryRequest> {
         let view = self.view.as_mut()?;
         view.clear_history();
+        self.graphics = super::pane::graphics(&view.graphics);
         self.pending = None;
         self.prompt = None;
         self.command_output = None;
@@ -53,6 +35,7 @@ impl Scroll {
     }
 
     pub(crate) fn bottom(&mut self) {
+        self.graphics = muxy_ui::terminal::Graphics::default();
         self.view = None;
         self.offset = 0.0;
         self.wanted = 0.0;
@@ -149,6 +132,7 @@ impl Scroll {
             self.restarted = false;
         }
         if offset <= 0.0 {
+            self.graphics = muxy_ui::terminal::Graphics::default();
             self.view = None;
             self.offset = 0.0;
             self.wanted = 0.0;
@@ -161,11 +145,13 @@ impl Scroll {
             if !view.history_fresh {
                 view.clear_history();
             }
+            self.graphics = super::pane::graphics(&view.graphics);
             self.view = Some(view);
         }
         self.wanted = offset;
         self.set_offset(height);
         if self.wanted == 0.0 {
+            self.graphics = muxy_ui::terminal::Graphics::default();
             self.view = None;
             self.pending = None;
             return None;
@@ -216,11 +202,7 @@ impl Scroll {
         } else {
             return None;
         };
-        let request = HistoryRequest {
-            token: NEXT_REQUEST.fetch_add(1, Ordering::Relaxed),
-            before,
-            max_rows: if before.0 == 0 { 200 } else { 500 },
-        };
+        let request = HistoryRequest::new(before);
         self.pending = Some(request);
         Some(request)
     }
@@ -256,6 +238,7 @@ impl Scroll {
                 } else {
                     view.fetch_older(page);
                 }
+                self.graphics = super::pane::graphics(&view.graphics);
                 if self.prompt.is_some() {
                     return self.continue_prompt(height);
                 }
@@ -275,6 +258,7 @@ impl Scroll {
                 self.prompt = None;
                 self.command_output = None;
                 view.clear_history();
+                self.graphics = super::pane::graphics(&view.graphics);
                 self.offset = 0.0;
                 self.request(height)
             }
@@ -306,6 +290,7 @@ impl Scroll {
             if !view.history_fresh {
                 view.clear_history();
             }
+            self.graphics = super::pane::graphics(&view.graphics);
             self.view = Some(view);
         }
         self.continue_prompt(height)
@@ -382,11 +367,7 @@ impl Scroll {
         if self.pending.is_some() {
             return None;
         }
-        let request = HistoryRequest {
-            before,
-            max_rows: if before.0 == 0 { 200 } else { 500 },
-            ..HistoryRequest::recent()
-        };
+        let request = HistoryRequest::new(before);
         self.pending = Some(request);
         Some(request)
     }
@@ -418,7 +399,7 @@ impl Scroll {
         self.wanted + self.elastic
     }
 
-    #[cfg(any(target_os = "macos", test))]
+    #[cfg(test)]
     pub(crate) fn requested_pixels(&self, cell_height: f32) -> f64 {
         self.requested_rows() * f64::from(cell_height)
     }

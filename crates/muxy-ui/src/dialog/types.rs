@@ -8,6 +8,23 @@ pub enum ConfirmationResponse {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ConfirmRole {
+    Normal,
+    Destructive,
+    DestructiveDefault,
+}
+
+impl ConfirmRole {
+    pub(crate) fn is_destructive(self) -> bool {
+        self != Self::Normal
+    }
+
+    pub(crate) fn is_default(self) -> bool {
+        self != Self::Destructive
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ConsentResponse {
     AllowAndRemember,
     Allow,

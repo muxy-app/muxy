@@ -1,6 +1,6 @@
-use gpui::{Context, Pixels, Point, Size, Window};
 use muxy_ui::floating::{Edges, FloatingDrag, FloatingFrame, FloatingStack, SizeLimits};
 use muxy_ui::panel::PanelId;
+use muxy_ui::runtime::{self, Context, Pixels, Point, Size, Window};
 
 use super::AppModel;
 
@@ -44,7 +44,7 @@ impl AppModel {
     pub(crate) fn floating_members(&self) -> Vec<PanelId> {
         let mut members = Vec::new();
         if self.agents_panel_placement() == super::agents_panel::Placement::Floating
-            && self.appearance.agents_panel_visible
+            && self.agents_panel_enabled()
         {
             members.push(PanelId::new(super::agents_panel::PANEL));
         }
@@ -61,7 +61,7 @@ impl AppModel {
         members
     }
 
-    pub(crate) fn sync_floating_stack(&mut self) {
+    pub(crate) fn sync_floating_stack(&mut self, cx: &mut Context<Self>) {
         let members = self.floating_members();
         for member in &members {
             if self.floating.stack.rank(member).is_none() {
@@ -75,7 +75,7 @@ impl AppModel {
             .as_ref()
             .is_some_and(|(id, _)| !members.contains(id))
         {
-            self.floating.drag = None;
+            self.finish_floating_drag(cx);
         }
     }
 
@@ -179,7 +179,7 @@ impl AppModel {
     }
 
     pub(crate) fn finish_floating_drag(&mut self, cx: &mut Context<Self>) {
-        let Some((id, _)) = self.floating.drag.take() else {
+        let Some((id, drag)) = self.floating.drag.take() else {
             return;
         };
         if id.as_str() == super::agent_sessions::PANEL {
@@ -190,7 +190,7 @@ impl AppModel {
         } else if super::tab_windows::floating::panel_float(&id).is_some() {
             self.save(cx);
         } else {
-            self.save_detached_webview_frame(&id, cx);
+            self.save_detached_webview_frame(&id, drag.is_resize(), cx);
         }
         cx.notify();
     }
@@ -214,7 +214,7 @@ impl AppModel {
         }
         if let Some(input) = &self.agent_sessions.input {
             self.focus_owner
-                .place(&gpui::Focusable::focus_handle(input, cx), window);
+                .place(&runtime::Focusable::focus_handle(input, cx), window, cx);
         }
         cx.notify();
     }

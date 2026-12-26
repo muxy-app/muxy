@@ -1,13 +1,13 @@
-use gpui::{AppContext, Context, Entity, Subscription, Window};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::TerminalEdit;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Subscription, Window};
 
 use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::settings::extensions::ExtensionsView;
 use crate::views::settings::tab::SettingsTab;
-use crate::views::settings::{SettingsView, Snapshot};
+use crate::views::settings::{SettingsView, Snapshot, prompt_setting};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
@@ -19,10 +19,10 @@ pub(crate) enum Change {
     Theme(bool, String),
     Sidebar(bool),
     SidebarAutoHide(bool),
-    SidebarVibrancy(bool),
     ExtensionSidebar(String),
     Language(String),
     Worktrees(WorktreeToggle, bool),
+    SidebarView(muxy_app_core::settings::SidebarView),
     SidebarCollapsedStyle(muxy_app_core::settings::SidebarCollapsedStyle),
     InterfaceSize(muxy_app_core::settings::InterfaceSize),
     AgentsPanel(bool),
@@ -35,9 +35,9 @@ pub(crate) enum Change {
     PaneHeaders(bool),
     OpenInAppButton(bool),
     TopBarButtons(bool),
+    TabViewTopBar(bool),
+    MenuBar(bool),
     Tips(bool),
-    RememberProjectsWithoutTabs(bool),
-    SidebarServers(bool),
     SidebarFooter(bool),
     ConfirmProcess(bool),
     CloseBehavior(muxy_app_core::settings::CloseBehavior),
@@ -56,7 +56,10 @@ pub(crate) enum Change {
     InsertPathRecents(bool),
     Field(&'static str, String),
     Binding(String, Option<muxy_app_core::settings::KeyChord>),
-    Command(muxy_app_core::settings::CustomCommand),
+    Command(
+        muxy_app_core::settings::CustomCommand,
+        Option<muxy_app_core::settings::KeyChord>,
+    ),
     RemoveCommand(String),
     Unassign(String),
     Profile(ProfileChange),
@@ -104,7 +107,7 @@ pub(crate) enum WorktreeToggle {
 }
 
 impl WorktreeToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::AutoExpand => "auto-expand-worktrees",
             Self::Unread => "worktree-unread",
@@ -121,7 +124,7 @@ pub(crate) enum AgentsPanelToggle {
 }
 
 impl AgentsPanelToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Grouped => "agents-panel-grouped",
             Self::ProjectColors => "agents-panel-project-colors",
@@ -138,7 +141,7 @@ pub(crate) enum ComposerToggle {
 }
 
 impl ComposerToggle {
-    pub(crate) fn id(self) -> &'static str {
+    pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::ClearAfter => "composer-clear-after",
             Self::ClearClose => "composer-clear-close",
@@ -154,6 +157,7 @@ pub(super) struct ServerPreferences {
     pub(super) control_busy: bool,
     pub(super) row: String,
     pub(super) pending: std::collections::VecDeque<Change>,
+    pub(super) held_control: Option<(bool, runtime::AnyWindowHandle)>,
 }
 
 pub(crate) struct SettingsTabState {
@@ -173,7 +177,7 @@ pub(super) struct TerminalPreview {
 pub(super) struct TerminalBackground {
     pub(super) available: bool,
     #[cfg(all(target_os = "macos", not(test)))]
-    native: Option<muxy_ui::vibrancy::TerminalVibrancy>,
+    native: Option<muxy_ui::vibrancy::WindowVibrancy>,
 }
 
 impl AppModel {
@@ -246,14 +250,39 @@ impl AppModel {
     }
 
     pub(crate) fn show_servers_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_settings_page(crate::views::settings::Category::RemoteServers, window, cx);
+    }
+
+    pub(crate) fn show_local_server_settings(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_settings_page(crate::views::settings::Category::LocalServer, window, cx);
+    }
+
+    pub(crate) fn show_clients_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.show_settings_page(crate::views::settings::Category::Clients, window, cx) {
+            self.client_access.show_page();
+            self.sync_clients_page(true, cx);
+        }
+    }
+
+    fn show_settings_page(
+        &mut self,
+        category: crate::views::settings::Category,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if !self.show_settings(window, cx) {
-            return;
+            return false;
         }
         if let Some(settings) = &self.settings_tab {
-            settings.view.update(cx, SettingsView::show_servers);
+            settings
+                .view
+                .update(cx, |view, cx| view.show_page(category, cx));
         }
-        self.client_access.show_page();
-        self.sync_servers_page(true, cx);
+        true
     }
 
     pub(crate) fn show_settings_category(
@@ -264,7 +293,9 @@ impl AppModel {
     ) {
         use crate::views::settings::Category;
         match category {
-            Category::Servers => self.show_servers_settings(window, cx),
+            Category::RemoteServers => self.show_servers_settings(window, cx),
+            Category::LocalServer => self.show_local_server_settings(window, cx),
+            Category::Clients => self.show_clients_settings(window, cx),
             Category::Extensions => self.show_extensions_settings(window, cx),
             Category::About => self.show_about_settings(window, cx),
             category => {
@@ -284,7 +315,8 @@ impl AppModel {
         if self.quitting != Quitting::Idle || self.dialogs.is_open() {
             return false;
         }
-        let project = self.state.current_project().id;
+        let project = self.state.current_project_id();
+        let intents_before = self.state.project_intents(ServerId::local()).len();
         match self.transact(
             |state| state.show_settings_tab(project, &tr!("Settings")),
             cx,
@@ -295,6 +327,9 @@ impl AppModel {
                 self.fail(error.to_string(), cx);
                 return false;
             }
+        }
+        if self.state.project_intents(ServerId::local()).len() > intents_before {
+            self.replay_projects(cx);
         }
         if let Some(server) = self
             .state
@@ -330,22 +365,24 @@ impl AppModel {
         let snapshot = self.preferences_snapshot();
         self.refresh_theme(cx);
         let model = cx.weak_entity();
-        let extensions = cx.new(|cx| {
-            ExtensionsView::new(
-                model,
-                self.theme.clone(),
-                crate::views::settings::content_metrics(self.metrics),
-                cx,
-            )
-        });
+        let extensions =
+            cx.new(|cx| ExtensionsView::new(model, self.theme.clone(), self.metrics, cx));
         let servers = crate::views::cached::CachedView::new(
             |model, _, cx| crate::views::servers_page::render(model, cx),
+            cx,
+        );
+        let clients = crate::views::cached::CachedView::new(
+            |model, window, cx| {
+                model.save_client_port_on_blur(window, cx);
+                crate::views::clients::render(model, cx)
+            },
             cx,
         );
         let view = cx.new(|cx| {
             let mut view = SettingsView::new(snapshot, self.theme.clone(), self.metrics, cx);
             view.extensions = Some(extensions);
             view.servers = Some(servers);
+            view.clients = Some(clients);
             view.set_backup_pending(self.path.with_file_name("pending-import.muxy").exists());
             view
         });
@@ -404,13 +441,13 @@ impl AppModel {
             quick_shortcut_status: self.quick_shortcut_status(),
             capabilities: self.capabilities.clone(),
             settings,
+            agents_panel: self.agents_panel_enabled(),
+            tab_view: self.tab_view(),
             terminal: self.terminal.clone(),
             server: self.server_preferences.document.clone(),
             server_update: self.server_update_description(),
             connected: self.ready(ServerId::local()),
-            server_busy: self.server_preferences.busy
-                || self.server_preferences.control_busy
-                || self.updates.replacing(),
+            server_busy: self.server_preferences.control_busy || self.updates.replacing(),
             pending_server_fields: self.pending_server_fields(),
             ai_installed: self
                 .ai
@@ -507,8 +544,9 @@ impl AppModel {
             return Err("the app is quitting".into());
         }
         let id = change_id(&change).to_owned();
+        let prompt = prompt_setting(&change);
         let result = self
-            .apply_preference(change, cx)
+            .apply_preference(change, prompt, cx)
             .map_err(|error| error.to_string());
         self.preference_result(&id, result.as_ref().err().map(String::as_str), cx);
         self.sync_preferences(cx);
@@ -545,8 +583,8 @@ impl AppModel {
             let theme_change = matches!(change, Change::Theme(..));
             let target_change = matches!(change, Change::ProjectTarget(_));
             let file_change = matches!(change, Change::FileRule { .. });
-            let ai_change = matches!(&change, Change::Field(id, _) if is_ai_prompt_field(id));
-            let result = self.apply_preference(change, cx);
+            let prompt = prompt_setting(&change);
+            let result = self.apply_preference(change, prompt, cx);
             let error = result.err().map(|error| error.to_string());
             self.preference_result(&id, error.as_deref(), cx);
             if let Some(error) = error {
@@ -560,7 +598,7 @@ impl AppModel {
                         tr!("Could not save the default app: %@", &error).to_string(),
                         cx,
                     );
-                } else if ai_change {
+                } else if prompt.is_some() {
                     self.fail(
                         tr!("Could not save AI settings: %@", &error).to_string(),
                         cx,
@@ -577,7 +615,12 @@ impl AppModel {
         clippy::too_many_lines,
         reason = "Exhaustive preference change dispatch"
     )]
-    fn apply_preference(&mut self, change: Change, cx: &mut Context<Self>) -> Result<()> {
+    fn apply_preference(
+        &mut self,
+        change: Change,
+        prompt: Option<(&str, &str)>,
+        cx: &mut Context<Self>,
+    ) -> Result<()> {
         if matches!(
             &change,
             Change::Composer(..) | Change::Field("composer-font" | "composer-line-height", _)
@@ -585,6 +628,13 @@ impl AppModel {
             return self.apply_composer_preference(change, cx);
         }
         let path = self.path.with_file_name("settings.toml");
+        if let (Some((key, default)), Change::Field(_, value)) = (prompt, &change) {
+            let text = value.trim();
+            let value = (!text.is_empty() && text != default).then_some(text);
+            self.settings.ai =
+                muxy_app_core::settings::Settings::save_ai_entry(&path, "prompts", key, value)?;
+            return Ok(());
+        }
         let mut settings = self.settings.clone();
         settings.appearance = self.appearance.clone();
         let theme_changed = matches!(change, Change::Theme(..));
@@ -593,7 +643,7 @@ impl AppModel {
             Change::Binding(..)
                 | Change::Unassign(_)
                 | Change::Profile(_)
-                | Change::Command(_)
+                | Change::Command(..)
                 | Change::RemoveCommand(_)
         );
         match change {
@@ -647,6 +697,17 @@ impl AppModel {
                 }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::SidebarView(view) => {
+                self.close_sidebar_filter(cx);
+                settings.appearance.sidebar_view = view;
+                if view == muxy_app_core::settings::SidebarView::Tabs
+                    && self.appearance.sidebar_view != view
+                    && self.sidebar_width() > 0.0
+                {
+                    settings.appearance.sidebar_expanded = true;
+                }
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::Sidebar(value) => {
                 settings.appearance.sidebar_expanded = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
@@ -664,9 +725,13 @@ impl AppModel {
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::AgentsPanel(value) => {
-                settings.appearance.agents_panel_visible = value;
+                if self.tab_view() {
+                    settings.appearance.agents_panel_in_tab_view = value;
+                } else {
+                    settings.appearance.agents_panel_visible = value;
+                }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-                if !settings.appearance.agents_panel_visible {
+                if !value {
                     self.agents_panel.drag = None;
                     self.focus_owner.request_active_pane();
                     if matches!(self.overlay, Some(Overlay::Agents)) {
@@ -700,26 +765,12 @@ impl AppModel {
                 }
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
-            Change::SidebarVibrancy(value) => {
-                settings.appearance.sidebar_vibrancy = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
             Change::ExtensionSidebar(owner) => {
                 settings.appearance.extension_sidebar = owner;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::Language(selection) => {
                 settings.appearance.language = selection;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
-            Change::Field("sidebar-vibrancy-level", value) => {
-                let level: u8 = value
-                    .parse()
-                    .map_err(|_| tr!("Enter a whole number from 0 to 100").to_string())?;
-                if level > 100 {
-                    return Err(tr!("Enter a whole number from 0 to 100").to_string().into());
-                }
-                settings.appearance.sidebar_vibrancy_level = level;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::StatusBar(value) => {
@@ -742,22 +793,20 @@ impl AppModel {
                 settings.appearance.top_bar_buttons_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
+            Change::TabViewTopBar(value) => {
+                settings.appearance.tab_view_top_bar = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
+            Change::MenuBar(value) => {
+                settings.appearance.menu_bar_visible = value;
+                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
+            }
             Change::Tips(value) => {
                 settings.appearance.tips_visible = value;
                 settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
                 if !value {
                     self.hide_tip(cx);
                 }
-            }
-            Change::RememberProjectsWithoutTabs(value) => {
-                settings.appearance.remember_projects_without_tabs = value;
-                settings.appearance.projects_without_tabs_shown =
-                    value && self.projects_without_tabs_shown;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
-            }
-            Change::SidebarServers(value) => {
-                settings.appearance.sidebar_remote_servers = value;
-                settings.appearance = settings.appearance.save_changes(&self.appearance, &path)?;
             }
             Change::SidebarFooter(value) => {
                 settings.appearance.sidebar_footer_visible = value;
@@ -836,8 +885,15 @@ impl AppModel {
                 settings.panes.insert_path_recents = value;
                 settings.save_panes(&path)?;
             }
-            Change::Command(command) => {
+            Change::Command(command, chord) => {
                 command.validate()?;
+                let id = command.shortcut_id();
+                if settings.keymap.binding(&id) != chord.as_ref() {
+                    if let Some(chord) = &chord {
+                        self.validate_shortcut(&id, chord)?;
+                    }
+                    settings.keymap = settings.keymap.with_binding(&id, chord)?;
+                }
                 if let Some(existing) = settings
                     .commands
                     .iter_mut()
@@ -865,15 +921,7 @@ impl AppModel {
             }
             Change::Binding(id, chord) => {
                 if let Some(chord) = &chord {
-                    self.validate_quick_conflict(chord)?;
-                    if let Some(conflict) = self.custom_shortcut_conflict(&id, chord) {
-                        return Err(conflict.into());
-                    }
-                    if (id.starts_with("extension.") || id.starts_with("command."))
-                        && let Some(conflict) = self.extension_shortcut_conflict(&id, chord)
-                    {
-                        return Err(conflict.into());
-                    }
+                    self.validate_shortcut(&id, chord)?;
                 }
                 let keymap = settings.keymap.with_binding(&id, chord)?;
                 let mut trial = settings.clone();
@@ -919,7 +967,7 @@ impl AppModel {
             ) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
-            Change::Field(id, value) if terminal_field(id) => {
+            Change::Field(id, value) if crate::views::settings::terminal_field(id) => {
                 self.save_terminal(cx, |terminal| terminal.set_preference(id, &value))?;
             }
             Change::TerminalEdit(edit) => {
@@ -935,31 +983,6 @@ impl AppModel {
                     settings.panes = panes;
                     settings.save_panes(&path)?;
                 }
-            }
-            Change::Field(id, value) if is_ai_prompt_field(id) => {
-                let (key, value) = if let Some(action) = crate::views::settings::prompt_action(id) {
-                    let prompt = value.trim();
-                    (
-                        action.key(),
-                        Some(prompt).filter(|prompt| {
-                            !prompt.is_empty() && *prompt != action.default_prompt()
-                        }),
-                    )
-                } else if id == crate::prompt::PROMPT_INSTRUCTIONS {
-                    let prompt = value.trim();
-                    (
-                        id,
-                        Some(prompt).filter(|prompt| {
-                            !prompt.is_empty() && *prompt != crate::prompt::DEFAULT_INSTRUCTIONS
-                        }),
-                    )
-                } else {
-                    let text = value.trim();
-                    (id, Some(text).filter(|text| !text.is_empty()))
-                };
-                self.settings.ai =
-                    muxy_app_core::settings::Settings::save_ai_entry(&path, "prompts", key, value)?;
-                return Ok(());
             }
             _ => return Err(tr!("Unknown app setting").to_string().into()),
         }
@@ -1001,6 +1024,19 @@ impl AppModel {
         Ok(())
     }
 
+    fn validate_shortcut(&self, id: &str, chord: &muxy_app_core::settings::KeyChord) -> Result<()> {
+        self.validate_quick_conflict(chord)?;
+        if let Some(conflict) = self.custom_shortcut_conflict(id, chord) {
+            return Err(conflict.into());
+        }
+        if (id.starts_with("extension.") || id.starts_with("command."))
+            && let Some(conflict) = self.extension_shortcut_conflict(id, chord)
+        {
+            return Err(conflict.into());
+        }
+        Ok(())
+    }
+
     fn adopt_settings(
         &mut self,
         settings: muxy_app_core::settings::Settings,
@@ -1013,14 +1049,9 @@ impl AppModel {
             || self.appearance.light_theme != settings.appearance.light_theme
             || self.appearance.interface_size != settings.appearance.interface_size;
         let language_changed = self.appearance.language != settings.appearance.language;
-        if settings.appearance.remember_projects_without_tabs
-            && settings.appearance.projects_without_tabs_shown
-                != self.appearance.projects_without_tabs_shown
-        {
-            self.projects_without_tabs_shown = settings.appearance.projects_without_tabs_shown;
-        }
         self.appearance = settings.appearance.clone();
         self.settings = settings;
+        self.close_outdated_command_form(cx);
         self.sync_agents_panel(cx);
         self.sync_agent_sessions(cx);
         self.filter_agent_sessions(cx);
@@ -1173,7 +1204,6 @@ impl AppModel {
 
     #[cfg(all(target_os = "macos", not(test)))]
     pub(crate) fn sync_background_effects(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.sync_sidebar_vibrancy(window);
         let options = &self.terminal.options;
         if options.background_vibrancy == 0 || !self.terminal_effects_allowed() {
             self.terminal_background.native = None;
@@ -1183,12 +1213,12 @@ impl AppModel {
         let offset = self.sidebar_width();
         let width = (f32::from(window.viewport_size().width) - offset).max(0.0);
         let background = self.palette.background;
-        let background = gpui::rgb(background).into();
+        let background = muxy_ui::color::rgb(background);
         if let Some(effect) = &mut self.terminal_background.native {
             effect.update(offset, width, background);
         } else {
             self.terminal_background.native =
-                muxy_ui::vibrancy::TerminalVibrancy::new(window, offset, width, background);
+                muxy_ui::vibrancy::WindowVibrancy::new(window, offset, width, background);
         }
         self.set_terminal_vibrancy_available(self.terminal_background.native.is_some(), cx);
     }
@@ -1216,7 +1246,7 @@ impl AppModel {
 
     pub(crate) fn confirm_terminal_reset(
         &mut self,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
         if self.quitting != Quitting::Idle {
@@ -1289,7 +1319,7 @@ impl AppModel {
                     pane.terminal.font_size = zoom;
                 }
                 if palette_changed && !quick {
-                    pane.palette = self.palette;
+                    pane.set_palette(&self.palette);
                 }
                 cx.notify();
             });
@@ -1461,6 +1491,11 @@ impl AppModel {
             self.change_preference(change, cx);
         }
         self.sync_preferences(cx);
+        if !self.server_preferences.busy
+            && let Some((restart, window)) = self.server_preferences.held_control.take()
+        {
+            self.confirm_server_control(ServerId::local(), restart, window, cx);
+        }
     }
 
     pub(super) fn receive_server_stopped(
@@ -1501,9 +1536,13 @@ impl AppModel {
         &mut self,
         server: ServerId,
         restart: bool,
-        window: gpui::AnyWindowHandle,
+        window: runtime::AnyWindowHandle,
         cx: &mut Context<Self>,
     ) {
+        if server.is_local() && self.server_preferences.busy {
+            self.server_preferences.held_control = Some((restart, window));
+            return;
+        }
         if !self.control_enabled(server) {
             return;
         }
@@ -1533,7 +1572,7 @@ impl AppModel {
         );
     }
 
-    fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
+    pub(super) fn stop_server(&mut self, server: ServerId, restart: bool, cx: &mut Context<Self>) {
         let sent = self.send(server, Work::StopServer { restart }, cx);
         if server.is_local() {
             self.server_preferences.control_busy = sent;
@@ -1547,39 +1586,19 @@ impl AppModel {
     }
 }
 
-fn is_ai_prompt_field(id: &str) -> bool {
-    crate::views::settings::prompt_action(id).is_some()
-        || id == crate::prompt::PROMPT_MODEL
-        || id == crate::prompt::PROMPT_INSTRUCTIONS
-}
-
-fn terminal_field(id: &str) -> bool {
-    matches!(
-        id,
-        "font-feature"
-            | "selection-word-chars"
-            | "background"
-            | "foreground"
-            | "cursor-color"
-            | "cursor-text"
-            | "selection-foreground"
-            | "selection-background"
-    ) || id.starts_with("palette-")
-}
-
 fn change_id(change: &Change) -> &str {
     match change {
-        Change::Command(_) | Change::RemoveCommand(_) => "commands",
+        Change::Command(..) | Change::RemoveCommand(_) => "commands",
         Change::QuickTerminal(_) => "quick-shortcut",
         Change::Theme(false, _) => "light-theme",
         Change::Theme(true, _) => "dark-theme",
         Change::Sidebar(_) => "sidebar",
         Change::SidebarAutoHide(_) => "sidebar-auto-hide",
-        Change::SidebarVibrancy(_) => "sidebar-vibrancy",
         Change::ExtensionSidebar(_) => "extension-sidebar",
         Change::Language(_) => "app-language",
         Change::Worktrees(toggle, _) => toggle.id(),
         Change::AgentsPanelOption(toggle, _) => toggle.id(),
+        Change::SidebarView(_) => "sidebar-view",
         Change::SidebarCollapsedStyle(_) => "sidebar-collapsed-style",
         Change::InterfaceSize(_) => "interface-size",
         Change::AgentsPanel(_) => "agents-panel",
@@ -1591,9 +1610,9 @@ fn change_id(change: &Change) -> &str {
         Change::PaneHeaders(_) => "pane-headers",
         Change::OpenInAppButton(_) => "open-in-app-button",
         Change::TopBarButtons(_) => "top-bar-buttons",
+        Change::TabViewTopBar(_) => "tab-view-top-bar",
+        Change::MenuBar(_) => "menu-bar",
         Change::Tips(_) => "tips",
-        Change::RememberProjectsWithoutTabs(_) => "remember-projects-without-tabs",
-        Change::SidebarServers(_) => "sidebar-servers",
         Change::SidebarFooter(_) => "sidebar-footer",
         Change::ConfirmProcess(_) => "confirm-process",
         Change::CloseBehavior(_) => "close-behavior",

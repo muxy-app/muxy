@@ -21,8 +21,7 @@ fn fixture() -> (AppState, [ProjectId; 4]) {
             serde_json::json!({"secs_since_epoch": index, "nanos_since_epoch": 0});
     }
     let mut state: AppState = serde_json::from_value(stored).expect("dated state");
-    state.move_project(ids[0], 4).expect("manual order");
-    state.select_project(state.home().id).expect("home");
+    state.move_project(ids[0], 3).expect("manual order");
     (state, ids)
 }
 
@@ -34,7 +33,7 @@ fn parent_ids(model: &AppModel) -> Vec<ProjectId> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_sort_date_added_keeps_undated_projects_stable_ahead_of_new_projects(
     cx: &mut TestAppContext,
 ) {
@@ -52,12 +51,9 @@ fn project_sort_date_added_keeps_undated_projects_stable_ahead_of_new_projects(
         }
     }
     let (boot, _requests) = stub_boot(serde_json::from_value(stored).expect("legacy state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         model.appearance.sidebar_project_order = ProjectOrder::DateAdded;
-        assert_eq!(
-            parent_ids(model),
-            [model.state.home().id, one, two_a, ten, two_b]
-        );
+        assert_eq!(parent_ids(model), [one, two_a, ten, two_b]);
     });
 }

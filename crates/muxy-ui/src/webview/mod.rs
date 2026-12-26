@@ -1,6 +1,13 @@
+mod input;
+mod regions;
+pub use crate::stack::Cutout;
+pub use input::{NativeSurface, PointerState};
+pub use regions::{Covers, Grips, SurfaceRegions};
 pub mod assets;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod queue;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rules;
 
@@ -9,8 +16,8 @@ use std::rc::Rc;
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Modifiers, MouseButton, Pixels, Point, Rgba, Window};
-use muxy_core::capability::Capability;
 
+use crate::{ServiceError, Support};
 use assets::Source;
 
 #[cfg(target_os = "linux")]
@@ -28,11 +35,18 @@ use unsupported as backend;
 
 pub use backend::CAPABILITY;
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Failure {
+    MissingWebKit(String),
+    Native(String),
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cover {
     pub bounds: Bounds<Pixels>,
     pub radius: Pixels,
     pub shadows: Vec<gpui::BoxShadow>,
+    pub page_opacity: f32,
     pub pointer_only: bool,
 }
 
@@ -106,6 +120,7 @@ pub enum Event {
     },
     Navigated,
     Loaded,
+    Unavailable(Failure),
     Failed(String),
     Escape,
     Shortcut(Keystroke),
@@ -123,12 +138,25 @@ pub enum Event {
     Menu(Option<OptionMenu>),
 }
 
-pub fn probe() -> Capability {
+pub fn probe() -> Support<Failure> {
     backend::probe()
 }
 
 pub fn set_data_directory(directory: &Path) {
     backend::set_data_directory(directory);
+}
+
+#[derive(Debug)]
+pub struct Spare(backend::Spare);
+
+impl Spare {
+    pub fn new() -> Result<Self, ServiceError> {
+        backend::Spare::new().map(Self)
+    }
+
+    pub fn ready(&self) -> bool {
+        self.0.ready()
+    }
 }
 
 #[derive(Debug)]
@@ -139,11 +167,13 @@ impl NativeWebview {
 
     pub fn new(
         window: &Window,
+        spare: Option<Spare>,
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
-        backend::NativeWebview::new(window, source, script, background)
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
+        let spare = spare.filter(Spare::ready).map(|spare| spare.0);
+        backend::NativeWebview::new(window, spare, source, script, background)
             .map(|(view, events)| (Self(view), events))
     }
 
@@ -215,8 +245,8 @@ impl NativeWebview {
         self.0.occlude(occlusions, window);
     }
 
-    pub fn occlude_also(&self, bounds: Bounds<Pixels>) {
-        self.0.occlude_also(bounds);
+    pub fn occlude_also(&self, cover: impl Into<Cover>) {
+        self.0.occlude_also(cover.into());
     }
 
     pub fn set_visible(&self, visible: bool) {

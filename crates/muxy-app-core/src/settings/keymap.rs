@@ -123,13 +123,14 @@ impl Keymap {
         Self::from_parts(profile, custom, extras)
     }
 
-    pub const ACTIONS: [ShortcutId; 82] = [
+    pub const ACTIONS: [ShortcutId; 83] = [
         ShortcutId::OpenSettings,
         ShortcutId::NewHomeTab,
         ShortcutId::NewTabInProject,
         ShortcutId::NewWorktree,
         ShortcutId::SwitchWorktree,
         ShortcutId::ToggleSidebar,
+        ShortcutId::FilterSidebar,
         ShortcutId::ToggleAgentsPanel,
         ShortcutId::ToggleAgentSessions,
         ShortcutId::ToggleFloatingTerminals,
@@ -586,13 +587,14 @@ const RETIRED: [&str; 9] = [
     "voice.pause",
 ];
 
-const YIELDING: [ShortcutId; 75] = [
+const YIELDING: [ShortcutId; 76] = [
     ShortcutId::OpenSettings,
     ShortcutId::NewHomeTab,
     ShortcutId::NewTabInProject,
     ShortcutId::NewWorktree,
     ShortcutId::SwitchWorktree,
     ShortcutId::ToggleSidebar,
+    ShortcutId::FilterSidebar,
     ShortcutId::ToggleAgentsPanel,
     ShortcutId::ToggleFloatingTerminals,
     ShortcutId::ToggleFullScreen,

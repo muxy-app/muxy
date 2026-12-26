@@ -1,13 +1,14 @@
 use std::path::{Component, Path, PathBuf};
 
-use gpui::Context;
 use muxy_app_core::{
     Direction, PaneContent, PaneId, Project, ProjectId, TabId, Workspace, WorkspaceId,
     webview::WebviewDescriptor,
 };
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};
+use crate::l10n::tr;
 
 pub(super) fn standardized(path: &str) -> PathBuf {
     let expanded =
@@ -83,7 +84,7 @@ impl AppModel {
     }
 
     pub(super) fn project_list(&self) -> Vec<Value> {
-        let root = super::events::root_of(self.state.current_project());
+        let root = self.state.current_project().map(Project::root_id);
         self.state
             .projects()
             .iter()
@@ -94,14 +95,14 @@ impl AppModel {
                     "id": project.id.to_string(),
                     "name": project.name,
                     "path": project.directory.display().to_string(),
-                    "isActive": project.id == root,
+                    "isActive": Some(project.id) == root,
                     "sortOrder": order,
                     "iconColor": project.color.as_str(),
                     "icon": project.icon,
                     "logo": project.logo.as_ref().map(|logo| {
                         format!("data:image/png;base64,{}", muxy_core::base64::encode(logo))
                     }),
-                    "worktreesEnabled": !project.home && self.worktrees_visible(project.id),
+                    "worktreesEnabled": self.worktrees_visible(project.id),
                 })
             })
             .collect()
@@ -130,25 +131,17 @@ impl AppModel {
             .collect()
     }
 
-    fn member_project(&self, identifier: &str, action: &str) -> Result<ProjectId, String> {
+    fn member_project(&self, identifier: &str) -> Result<ProjectId, String> {
         let project = self
             .find_project(identifier)
             .ok_or_else(|| format!("project not found {identifier}"))?;
-        if project.home {
-            return Err(format!(
-                "home and SSH workspace projects cannot be {action} a workspace"
-            ));
-        }
-        Ok(project.parent_id.unwrap_or(project.id))
+        Ok(project.root_id())
     }
 
     fn mutable_project(&self, identifier: &str) -> Result<ProjectId, String> {
         let project = self
             .find_project(identifier)
             .ok_or_else(|| format!("project not found {identifier}"))?;
-        if project.home {
-            return Err("the home project cannot be modified".into());
-        }
         Ok(project.id)
     }
 
@@ -179,7 +172,7 @@ impl AppModel {
             "projects.switch" => {
                 let root = self
                     .find_project(text("identifier")?)
-                    .map(|project| project.parent_id.unwrap_or(project.id))
+                    .map(Project::root_id)
                     .ok_or_else(|| {
                         format!("project not found {}", text("identifier").unwrap_or(""))
                     })?;
@@ -238,7 +231,7 @@ impl AppModel {
         };
         match call.verb.as_str() {
             "projects.attach" => {
-                let project = self.member_project(text("identifier")?, "attached to")?;
+                let project = self.member_project(text("identifier")?)?;
                 let (workspace, name) = self.workspace_named(text("workspace")?)?;
                 if self.edit_workspaces(
                     |state| state.set_workspace_member(workspace, project, true),
@@ -250,7 +243,7 @@ impl AppModel {
                 }
             }
             "projects.detach" => {
-                let project = self.member_project(text("identifier")?, "detached from")?;
+                let project = self.member_project(text("identifier")?)?;
                 let workspaces: Vec<_> = self
                     .state
                     .workspaces()
@@ -327,21 +320,17 @@ impl AppModel {
         let opened_into = active
             .filter(|active| active.id != workspace && !active.projects.contains(&project))
             .map(|active| active.id);
-        !self
-            .state
-            .project(project)
-            .is_some_and(|project| project.home)
-            && self.edit_workspaces(
-                |state| {
-                    state.set_workspace_member(workspace, project, true)?;
-                    if let Some(active) = opened_into {
-                        state.set_workspace_member(active, project, false)?;
-                    }
-                    state.reveal_current_project();
-                    Ok(())
-                },
-                cx,
-            )
+        self.edit_workspaces(
+            |state| {
+                state.set_workspace_member(workspace, project, true)?;
+                if let Some(active) = opened_into {
+                    state.set_workspace_member(active, project, false)?;
+                }
+                state.reveal_current_project();
+                Ok(())
+            },
+            cx,
+        )
     }
 
     fn workspace_named(&self, identifier: &str) -> Result<(WorkspaceId, String), String> {
@@ -395,7 +384,7 @@ impl AppModel {
             .state
             .projects()
             .iter()
-            .filter(|project| project.parent_id.is_none() && !project.home)
+            .filter(|project| project.parent_id.is_none())
             .map(|project| project.id)
             .collect();
         if order.len() != expected.len()
@@ -410,7 +399,7 @@ impl AppModel {
         self.apply_project_edit(
             |state| {
                 for id in order.iter().rev() {
-                    state.move_project(*id, 1)?;
+                    state.move_project(*id, 0)?;
                 }
                 Ok(())
             },
@@ -425,39 +414,42 @@ impl AppModel {
     ) -> Result<Value, String> {
         let project = self.state.current_project();
         match call.verb.as_str() {
-            "tabs.list" => Ok(Value::Array(
-                if call.args["project"].is_string() {
-                    self.state.project(call.project).unwrap_or(project)
+            "tabs.list" => {
+                let target = if call.args["project"].is_string() {
+                    self.state.project(call.project).or(project)
                 } else {
                     project
-                }
-                .tabs
-                    .iter()
-                    .enumerate()
-                    .map(|(index, tab)| {
-                        let kind = match tab
-                            .displayed_pane(self.state.shown_pane(tab))
-                            .map(|pane| &pane.content)
-                        {
-                            Some(PaneContent::Webview(_)) => "extensionWebView",
-                            Some(PaneContent::Browser(_)) => "browser",
-                            _ => "terminal",
-                        };
-                        json!({
-                            "index": index,
-                            "id": tab.id.to_string(),
-                            "kind": kind,
-                            "title": self.webview_title(tab, cx),
-                            "isActive": Some(tab.id) == self.active_tab(),
-                            "isPinned": tab.pinned,
-                            "color": tab.color.as_ref().map(muxy_app_core::Color::as_str),
-                            "customTitle": tab.custom_title,
-                            "isDetached": tab.detached(),
-                            "paneIDs": tab.panes.iter().map(|pane| pane.id.to_string()).collect::<Vec<_>>(),
+                };
+                Ok(Value::Array(
+                    target
+                        .map_or(&[][..], |target| target.tabs.as_slice())
+                        .iter()
+                        .enumerate()
+                        .map(|(index, tab)| {
+                            let kind = match tab
+                                .displayed_pane(self.state.shown_pane(tab))
+                                .map(|pane| &pane.content)
+                            {
+                                Some(PaneContent::Webview(_)) => "extensionWebView",
+                                Some(PaneContent::Browser(_)) => "browser",
+                                _ => "terminal",
+                            };
+                            json!({
+                                "index": index,
+                                "id": tab.id.to_string(),
+                                "kind": kind,
+                                "title": self.webview_title(tab, cx),
+                                "isActive": Some(tab.id) == self.active_tab(),
+                                "isPinned": tab.pinned,
+                                "color": tab.color.as_ref().map(muxy_app_core::Color::as_str),
+                                "customTitle": tab.custom_title,
+                                "isDetached": tab.detached(),
+                                "paneIDs": tab.panes.iter().map(|pane| pane.id.to_string()).collect::<Vec<_>>(),
+                            })
                         })
-                    })
-                    .collect(),
-            )),
+                        .collect(),
+                ))
+            }
             "tabs.switch" => {
                 let identifier = call.args["identifier"].as_str().unwrap_or("");
                 let owns = |tab: &&muxy_app_core::Tab| {
@@ -470,15 +462,15 @@ impl AppModel {
                 let tab = if let Ok(index) = identifier.parse::<i64>() {
                     usize::try_from(index)
                         .ok()
-                        .and_then(|index| project.tabs.get(index))
+                        .and_then(|index| project.and_then(|project| project.tabs.get(index)))
                 } else {
                     project
-                        .tabs
-                        .iter()
-                        .find(|tab| {
-                            owns(tab)
-                                || self.webview_title(tab, cx).to_lowercase()
-                                    == identifier.to_lowercase()
+                        .and_then(|project| {
+                            project.tabs.iter().find(|tab| {
+                                owns(tab)
+                                    || self.webview_title(tab, cx).to_lowercase()
+                                        == identifier.to_lowercase()
+                            })
                         })
                         .or_else(|| {
                             self.state
@@ -519,7 +511,7 @@ impl AppModel {
         };
         self.transact(|state| state.split_tab(tab, beside, edge), cx)
             .map_err(|error| error.to_string())?
-            .ok_or_else(|| muxy_ui::tr!("Could not save tabs").to_string())?;
+            .ok_or_else(|| tr!("Could not save tabs").to_string())?;
         self.changed(cx);
         self.focus_owner.request_active_pane();
         Ok(Value::Null)
@@ -529,9 +521,12 @@ impl AppModel {
         let identifier = identifier.as_str().unwrap_or("");
         self.state
             .current_project()
-            .tabs
-            .iter()
-            .find(|tab| tab.id.to_string() == identifier)
+            .and_then(|project| {
+                project
+                    .tabs
+                    .iter()
+                    .find(|tab| tab.id.to_string() == identifier)
+            })
             .map(|tab| tab.id)
             .ok_or_else(|| format!("tab not found {identifier}"))
     }
@@ -571,6 +566,7 @@ impl AppModel {
         let root = self
             .state
             .current_project()
+            .ok_or_else(|| "no project is open".to_owned())?
             .directory
             .canonicalize()
             .map_err(|error| error.to_string())?;
@@ -594,20 +590,28 @@ impl AppModel {
                 .as_str()
                 .map(str::trim)
                 .filter(|command| !command.is_empty());
+            let project = self
+                .state
+                .current_project_id()
+                .ok_or_else(|| "no project is open".to_owned())?;
             let (tab, _) = self
                 .open_terminal(
                     crate::model::tabs::OpenTerminal {
-                        project: self.state.current_project().id,
+                        project,
                         title: None,
                         command,
                         directory: directory.as_deref(),
                     },
                     cx,
                 )?
-                .ok_or_else(|| muxy_ui::tr!("Could not save tabs").to_string())?;
+                .ok_or_else(|| tr!("Could not save tabs").to_string())?;
             return Ok(json!(tab.to_string()));
         }
         if args["kind"] == "browser" {
+            let project = self
+                .state
+                .current_project_id()
+                .ok_or_else(|| "no project is open".to_owned())?;
             let url = match args["url"].as_str().filter(|url| !url.trim().is_empty()) {
                 Some(input) => Some(self.settings.browser.resolve(input).ok_or("invalid url")?),
                 None => self.settings.browser.home_url(),
@@ -616,7 +620,7 @@ impl AppModel {
                 crate::model::browsers::OpenBrowser {
                     url,
                     profile: None,
-                    project: self.state.current_project().id,
+                    project,
                     split: false,
                     select: true,
                     focus_address: false,
@@ -635,8 +639,7 @@ impl AppModel {
             .registry
             .enabled(id)
             .and_then(|extension| extension.manifest.tab_type(tab_type))
-            .map(|kind| kind.default_data.clone())
-            .unwrap_or_default();
+            .map_or_default(|kind| kind.default_data.clone());
         let pane = self.open_webview_tab(
             WebviewDescriptor {
                 owner: id.into(),
@@ -699,7 +702,7 @@ impl AppModel {
                             "workingDirectory": directory.display().to_string(),
                             "isFocused": Some(pane.id) == active,
                             "tabID": tab.id.to_string(),
-                            "projectID": super::events::root_of(project).to_string(),
+                            "projectID": project.root_id().to_string(),
                             "worktreeID": project.id.to_string(),
                             "isZoomed": tab.zoomed == Some(pane.id),
                         })
@@ -765,11 +768,11 @@ impl AppModel {
     }
 
     pub(super) fn worktree_list(&self, project: ProjectId) -> Value {
-        let current = self.state.current_project().id;
+        let current = self.state.current_project_id();
         let root = self
             .state
             .project(project)
-            .map_or(project, super::events::root_of);
+            .map_or(project, Project::root_id);
         Value::Array(
             self.state
                 .projects()
@@ -781,7 +784,8 @@ impl AppModel {
                         "name": p.name,
                         "path": p.directory.display().to_string(),
                         "branch": self.git.projects.get(&p.id).and_then(|r| r.summary.as_ref()).and_then(|s| s.branch.as_ref()),
-                        "isActive": p.id == current,
+                        "isActive": Some(p.id) == current,
+                        "isHidden": p.hidden,
                     })
                 })
                 .collect(),

@@ -1,52 +1,23 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, list, px,
-};
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph};
+use muxy_ui::controls::collection;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::{tr_key, translate};
-use muxy_ui::{controls, navigation, tr};
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Role, SharedString, Window,
+};
+use muxy_ui::{
+    Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, LiveRegion, Paint,
+    Sides, Space, Spacer, Stack, TextStyle, accessibility, controls,
+    navigation::{self, State},
+};
 
 use super::{Category, SettingsEvent, SettingsView};
+use crate::l10n::{tr, tr_key, translate};
 
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::QuickTerminal => &[
-                tr_key!("General"),
-                tr_key!("Shortcut"),
-                tr_key!("Size"),
-                tr_key!("Appearance"),
-            ],
-            Self::Composer => &[tr_key!("Behavior"), tr_key!("Text")],
-            Self::Browser => &[tr_key!("General"), tr_key!("Browsing"), tr_key!("Profiles")],
-            Self::Ai => &[
-                tr_key!("Commit"),
-                tr_key!("Create Pull Request"),
-                tr_key!("Prompt Enhancer"),
-            ],
-            Self::General => &[
-                tr_key!("Closing terminals"),
-                tr_key!("Files"),
-                tr_key!("Window size"),
-                tr_key!("Worktrees"),
-            ],
-            Self::Appearance => &[
-                tr_key!("Language"),
-                tr_key!("Themes"),
-                tr_key!("Interface"),
-                tr_key!("Agents Panel"),
-            ],
             Self::Keyboard => &[tr_key!("Shortcuts")],
-            Self::Terminal => super::terminal::SECTIONS,
-            Self::Servers | Self::Extensions | Self::Commands | Self::About => &[],
-            Self::Backup => &[
-                tr_key!("Backup & Restore"),
-                tr_key!("Migration"),
-                tr_key!("Configuration"),
-            ],
+            Self::LocalServer => &[],
+            _ => super::fields::sections(self),
         }
     }
 }
@@ -74,8 +45,13 @@ impl SettingsView {
         self.query.clear();
         self.results.reset();
         self.search.update(cx, |search, cx| search.set_text("", cx));
-        self.focus.focus(window);
-        if category == Category::Servers {
+        let keeps_place = window.last_input_was_keyboard()
+            && self.focus.contains_focused(window, cx)
+            && !self.search.focus_handle(cx).is_focused(window);
+        if !keeps_place {
+            self.focus.focus(window, cx);
+        }
+        if category == Category::LocalServer {
             cx.emit(SettingsEvent::ReadServer);
         }
         if category == Category::Extensions {
@@ -86,12 +62,12 @@ impl SettingsView {
 
     fn disclosure(&self, category: Category, cx: &mut Context<Self>) -> AnyElement {
         navigation::disclosure(
-            self.layout_style(),
+            &self.layout_style(),
             SharedString::from(format!("settings-disclosure-{}", category.label())),
             self.expanded.contains(&category),
             cx.listener(move |view, _, _, cx| view.toggle_sections(category, cx)),
         )
-        .debug_selector(move || format!("settings-disclosure-{}", category.label()))
+        .test_selector(move || format!("settings-disclosure-{}", category.label()))
         .into_any_element()
     }
 
@@ -102,34 +78,57 @@ impl SettingsView {
         cx.notify();
     }
 
+    fn listed_sections(&self, category: Category) -> Vec<&'static str> {
+        category
+            .sections()
+            .iter()
+            .copied()
+            .filter(|section| {
+                category != Category::Terminal
+                    || *section != tr_key!("Migration")
+                    || !self.snapshot.terminal.diagnostics.is_empty()
+            })
+            .collect()
+    }
+
     fn categories(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut categories = div()
+        let mut categories = Stack::new(&self.layout_style())
             .id("settings-category-tabs")
             .role(Role::TabList)
-            .aria_label(tr!("Settings"))
-            .flex()
-            .gap(self.layout_metrics.scaled(2.0))
+            .label(tr!("Settings"))
+            .gap(Space::S1)
             .map(|nav| {
                 if self.compact {
-                    nav.flex_wrap()
+                    nav.wrap(true)
                 } else {
-                    nav.flex_col()
+                    nav.direction(Direction::Column)
                 }
             });
         for category in Category::ALL {
             let selected = self.query.is_empty() && self.category == category;
             let expanded = self.expanded.contains(&category);
+            let sections: Vec<_> = if expanded && !self.compact {
+                self.listed_sections(category)
+            } else {
+                Vec::new()
+            };
+            let state = State {
+                child_current: self
+                    .section
+                    .is_some_and(|section| sections.contains(&section)),
+                ..State::current(selected)
+            };
             categories = categories.child(
                 navigation::item(
-                    self.layout_style(),
+                    &self.layout_style(),
                     SharedString::from(format!("settings-category-{}", category.label())),
                     translate(category.label()),
-                    selected,
+                    state,
                     cx.listener(move |view, _, window, cx| {
                         view.select_category(category, None, window, cx);
                     }),
                 )
-                .debug_selector(move || format!("settings-category-{}", category.label()))
+                .test_selector(move || format!("settings-category-{}", category.label()))
                 .when(category == Category::General, |row| {
                     row.track_focus(&self.navbar_focus)
                 })
@@ -139,110 +138,107 @@ impl SettingsView {
             if !self.compact && !category.sections().is_empty() {
                 let view = cx.weak_entity();
                 categories = categories.child(
-                    accessibility::hidden_button(
+                    accessibility::action(
+                        &self.layout_style(),
                         format!("settings-disclosure-{}", category.label()),
                         tr!("Sections of %@", &translate(category.label())),
                         move |_, _, cx| {
                             let _ = view.update(cx, |view, cx| view.toggle_sections(category, cx));
                         },
                     )
-                    .aria_expanded(expanded),
+                    .expanded(expanded),
                 );
             }
-            if expanded && !self.compact {
-                for &section in category.sections() {
-                    if category == Category::Terminal
-                        && section == tr_key!("Migration")
-                        && self.snapshot.terminal.diagnostics.is_empty()
-                    {
-                        continue;
-                    }
-                    categories = categories.child(
-                        navigation::subitem(
-                            self.layout_style(),
-                            SharedString::from(format!(
-                                "settings-subcategory-{}-{section}",
-                                category.label()
-                            )),
-                            translate(section),
-                            selected && self.section == Some(section),
-                            cx.listener(move |view, _, window, cx| {
-                                view.select_category(category, Some(section), window, cx);
-                            }),
-                        )
-                        .debug_selector(move || format!("settings-subcategory-{section}"))
-                        .child(translate(section)),
-                    );
-                }
+            for section in sections {
+                categories = categories.child(
+                    navigation::subitem(
+                        &self.layout_style(),
+                        SharedString::from(format!(
+                            "settings-subcategory-{}-{section}",
+                            category.label()
+                        )),
+                        translate(section),
+                        selected && self.section == Some(section),
+                        cx.listener(move |view, _, window, cx| {
+                            view.select_category(category, Some(section), window, cx);
+                        }),
+                    )
+                    .test_selector(move || format!("settings-subcategory-{section}"))
+                    .child(translate(section)),
+                );
             }
         }
         categories.into_any_element()
     }
 
-    fn header_background(&self, id: &'static str) -> gpui::Stateful<gpui::Div> {
+    fn header_background(&self, id: &'static str) -> Stack<Identified> {
         let focus = self.focus.clone();
-        div()
-            .id(id)
-            .on_mouse_down(gpui::MouseButton::Left, move |_, window, _| {
-                focus.focus(window);
-            })
+        Stack::block(&self.layout_style()).id(id).on_press(
+            runtime::MouseButton::Left,
+            move |_, window, cx| {
+                focus.focus(window, cx);
+            },
+        )
     }
 
-    pub(super) fn navigation(&self, _: &Window, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .debug_selector(|| "settings-navigation".into())
-            .flex_none()
+    pub(super) fn navigation(&self, cx: &mut Context<Self>) -> AnyElement {
+        Stack::new(&self.layout_style())
+            .direction(Direction::Column)
+            .test_selector(|| "settings-navigation".into())
+            .fixed()
             .map(|nav| {
                 if self.compact {
-                    nav.w_full().border_b_1()
+                    nav.width(Length::FULL)
+                        .border_width(Sides::BOTTOM, BorderWidth::Hairline)
                 } else {
-                    nav.w(self.layout_metrics.scaled(248.0))
-                        .h_full()
-                        .border_r_1()
+                    nav.width(Length::scaled(248.0))
+                        .height(Length::FULL)
+                        .border_width(Sides::RIGHT, BorderWidth::Hairline)
                 }
             })
-            .flex()
-            .flex_col()
-            .bg(self.theme.sunken())
-            .border_color(self.theme.border)
+            .background(Paint::Sunken)
+            .border_paint(Paint::Border)
             .child(
                 self.header_background("settings-sidebar-titlebar")
-                    .h(self.layout_metrics.scaled(12.0))
-                    .flex_none(),
+                    .height(Space::S6)
+                    .fixed(),
             )
             .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_h(px(0.0))
-                    .flex_1()
-                    .px(self.layout_metrics.scaled(12.0))
-                    .gap(self.layout_metrics.scaled(12.0))
+                Stack::new(&self.layout_style())
+                    .direction(Direction::Column)
+                    .min_height(Length::ZERO)
+                    .flexible()
+                    .padding_on(Sides::HORIZONTAL, Space::S6)
+                    .gap(Space::S6)
                     .child(
-                        controls::search_field(
-                            self.layout_style(),
-                            "settings-search",
-                            &self.search,
-                        )
-                        .debug_selector(|| "settings-search".into()),
+                        Stack::new(&self.layout_style())
+                            .fixed()
+                            .height(Length::CONTROL_LARGE)
+                            .align(Align::Center)
+                            .child(controls::search(
+                                &self.layout_style(),
+                                "settings-search",
+                                &self.search,
+                            )),
                     )
                     .child(
-                        div()
-                            .id("settings-categories")
-                            .min_h(px(0.0))
-                            .overflow_y_scroll()
+                        muxy_ui::Scroll::new(&self.layout_style(), "settings-categories")
+                            .block()
+                            .min_height(Length::ZERO)
                             .child(self.categories(cx)),
                     )
-                    .when(!self.compact, |nav| nav.child(div().flex_1()))
+                    .when(!self.compact, |nav| {
+                        nav.child(Spacer::new(&self.layout_style()))
+                    })
                     .when(!self.compact, |nav| {
                         nav.child(
-                            div()
-                                .border_t_1()
-                                .border_color(self.theme.border)
-                                .py(self.layout_metrics.scaled(14.0))
-                                .px(self.layout_metrics.scaled(8.0))
-                                .text_size(self.layout_metrics.scaled(11.0))
-                                .text_color(self.theme.fg_dim)
+                            Stack::block(&self.layout_style())
+                                .border_width(Sides::TOP, BorderWidth::Hairline)
+                                .border_paint(Paint::Border)
+                                .padding_on(Sides::VERTICAL, Space::scaled(14.0))
+                                .padding_on(Sides::HORIZONTAL, Space::S4)
+                                .text_style(TextStyle::FOOTNOTE)
+                                .text_paint(Paint::FgMuted)
                                 .child(tr!(
                                     "%@  Focus navbar",
                                     self.snapshot
@@ -253,7 +249,7 @@ impl SettingsView {
                                 )),
                         )
                     })
-                    .when(self.compact, |nav| nav.pb(self.layout_metrics.scaled(12.0))),
+                    .when(self.compact, |nav| nav.padding_on(Sides::BOTTOM, Space::S6)),
             )
             .into_any_element()
     }
@@ -261,63 +257,46 @@ impl SettingsView {
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
         let tour = self.header_button(
             "settings-welcome-tour",
-            tr!("Welcome Tour"),
+            &tr!("Welcome Tour"),
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::ShowWelcomeTour)),
         );
         let agent = self.header_button(
             "settings-ask-agent",
-            tr!("Ask Agent…"),
+            &tr!("Ask Agent…"),
             cx.listener(|_, _, _, cx| cx.emit(SettingsEvent::AskAgent)),
         );
         if !self.results.editable {
-            return div()
-                .h(self.layout_metrics.scaled(56.0))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(self.layout_metrics.scaled(8.0))
+            return collection::actions(&self.layout_style())
+                .height(Length::scaled(56.0))
+                .fixed()
+                .justify(Justify::End)
                 .child(agent)
                 .child(tour)
                 .into_any_element();
         }
         let file = self.configuration_file();
         self.header_background("settings-content-titlebar")
-            .h(self.layout_metrics.scaled(56.0))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(self.layout_metrics.scaled(12.0))
+            .flex_layout(Direction::Row)
+            .height(Length::scaled(56.0))
+            .fixed()
+            .align(Align::Center)
+            .justify(Justify::SpaceBetween)
+            .gap(Space::S6)
+            .child(controls::badge(&self.layout_style(), true).child(
+                if self.category == Category::LocalServer {
+                    tr!("Local Server")
+                } else {
+                    tr!("User")
+                },
+            ))
             .child(
-                div()
-                    .rounded(self.layout_metrics.scaled(4.0))
-                    .px(self.layout_metrics.scaled(7.0))
-                    .py(self.layout_metrics.scaled(4.0))
-                    .text_size(self.layout_metrics.scaled(14.0))
-                    .text_color(self.theme.accent)
-                    .bg(self.theme.accent_soft)
-                    .child(if self.category == Category::Servers {
-                        if cfg!(target_os = "macos") {
-                            tr!("This Mac")
-                        } else {
-                            tr!("This Computer")
-                        }
-                    } else {
-                        tr!("User")
-                    }),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(self.layout_metrics.scaled(8.0))
+                collection::actions(&self.layout_style())
+                    .fixed()
                     .child(agent)
                     .child(tour)
                     .child(self.header_button(
                         "settings-open-configuration",
-                        tr!("Edit in %@", file),
+                        &tr!("Edit in %@", file),
                         cx.listener(move |_, _, _, cx| {
                             cx.emit(SettingsEvent::OpenConfiguration(file));
                         }),
@@ -329,28 +308,14 @@ impl SettingsView {
     fn header_button(
         &self,
         id: &'static str,
-        label: SharedString,
-        on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static,
-    ) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(id)
-            .role(Role::Button)
-            .accessibility_id(id)
-            .aria_label(label.clone())
-            .debug_selector(move || id.into())
-            .px(self.layout_metrics.scaled(9.0))
-            .py(self.layout_metrics.scaled(4.0))
-            .rounded(self.layout_metrics.scaled(4.0))
-            .border_1()
-            .border_color(self.theme.border)
-            .text_size(self.layout_metrics.scaled(13.0))
-            .text_color(self.theme.fg_muted)
-            .cursor_pointer()
-            .hover(|button| button.bg(self.theme.hover).text_color(self.theme.fg))
-            .focus(|button| button.border_color(self.theme.accent))
-            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .button_interaction(on_click)
-            .child(label)
+        label: &str,
+        on_click: impl Fn(&ClickInfo, &mut Window, &mut runtime::App) + 'static,
+    ) -> Stack<Identified> {
+        controls::Button::new(&self.layout_style(), id, label)
+            .kind(controls::ButtonKind::Outlined)
+            .size(controls::ControlSize::Small)
+            .test_selector(move || id.into())
+            .on_activate(on_click)
     }
 
     fn dismissible_error(
@@ -359,82 +324,51 @@ impl SettingsView {
         error: &str,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        div()
-            .debug_selector(move || format!("settings-{id}-error"))
-            .flex()
-            .items_center()
-            .gap(self.layout_metrics.scaled(8.0))
-            .child(accessibility::announced(
-                self.note(error, true)
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .id(SharedString::from(format!("settings-{id}-error"))),
-                error.to_owned(),
-                true,
-            ))
+        Stack::new(&self.layout_style())
+            .align(Align::Center)
+            .test_selector(move || format!("settings-{id}-error"))
+            .gap(Space::S4)
             .child(
-                div()
-                    .id(SharedString::from(format!("settings-dismiss-{id}-error")))
-                    .role(Role::Button)
-                    .accessibility_id(format!("settings-dismiss-{id}-error"))
-                    .aria_label(tr!("Dismiss"))
-                    .debug_selector(move || format!("settings-dismiss-{id}-error"))
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .size(self.metrics.control_small())
-                    .rounded(self.metrics.radius_sm())
-                    .cursor_pointer()
-                    .hover(|button| button.bg(self.theme.hover))
-                    .focus(|button| button.bg(self.theme.hover))
-                    .tooltip(muxy_ui::components::tooltip(tr!("Dismiss"), &self.theme))
-                    .button_interaction(cx.listener(move |view, _, _, cx| {
-                        view.dismiss_error(id, cx);
-                    }))
-                    .child(IconGlyph::new(
-                        Icon::X,
-                        self.metrics.icon_sm(),
-                        self.theme.fg_muted,
-                    )),
+                self.note(error, true)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .id(SharedString::from(format!("settings-{id}-error")))
+                    .label(error.to_owned())
+                    .live_region(LiveRegion::Assertive),
+            )
+            .child(
+                controls::IconButton::new(
+                    &self.layout_style(),
+                    SharedString::from(format!("settings-dismiss-{id}-error")),
+                    tr!("Dismiss"),
+                    Icon::X,
+                )
+                .on_activate(cx.listener(move |view, _, _, cx| {
+                    view.dismiss_error(id, cx);
+                }))
+                .test_selector(move || format!("settings-dismiss-{id}-error"))
+                .tooltip(tr!("Dismiss")),
             )
             .into_any_element()
     }
 
     pub(super) fn content(&self, cx: &mut Context<Self>) -> AnyElement {
+        let inset = if self.compact {
+            self.layout_metrics.spacing8()
+        } else {
+            self.layout_metrics.spacing10()
+        };
         for anchor in self.picker_anchors.values() {
-            anchor.set(None);
+            anchor.bounds.set(None);
         }
-        if self.category == Category::Extensions
-            && self.query.is_empty()
-            && let Some(extensions) = &self.extensions
-        {
-            return div()
-                .w_full()
-                .min_w_0()
-                .min_h_0()
-                .h_full()
-                .px(self
-                    .layout_metrics
-                    .scaled(if self.compact { 20.0 } else { 32.0 }))
-                .when(cfg!(target_os = "linux"), |content| {
-                    content.pt(self.layout_metrics.scaled(32.0))
-                })
-                .child(extensions.clone())
-                .into_any_element();
-        }
-        let view = cx.entity();
-        div()
+        let content = Stack::new(&self.layout_style())
+            .direction(Direction::Column)
             .relative()
-            .w_full()
-            .min_w(px(0.0))
-            .min_h(px(0.0))
-            .h_full()
-            .flex()
-            .flex_col()
-            .px(self
-                .layout_metrics
-                .scaled(if self.compact { 20.0 } else { 32.0 }))
+            .width(Length::FULL)
+            .min_width(Length::ZERO)
+            .min_height(Length::ZERO)
+            .height(Length::FULL)
+            .padding_on(Sides::HORIZONTAL, Space::px(f32::from(inset)))
             .child(self.header(cx))
             .children(
                 ["application", "configuration"]
@@ -444,32 +378,51 @@ impl SettingsView {
                             .get(id)
                             .map(|error| self.dismissible_error(id, error, cx))
                     }),
-            )
+            );
+        if self.category == Category::Extensions
+            && self.query.is_empty()
+            && let Some(extensions) = &self.extensions
+        {
+            return content
+                .child(
+                    Stack::block(&self.layout_style())
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .min_height(Length::ZERO)
+                        .child(extensions.clone()),
+                )
+                .into_any_element();
+        }
+        let view = cx.entity();
+        content
             .child(
-                div()
+                Stack::block(&self.layout_style())
                     .id("settings-sections")
-                    .debug_selector(|| "settings-sections".into())
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .min_h(px(0.0))
-                    .overflow_hidden()
+                    .test_selector(|| "settings-sections".into())
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .min_height(Length::ZERO)
+                    .clip(true)
                     .child(
-                        list(self.results.state.clone(), move |index, window, cx| {
-                            view.update(cx, |view, cx| view.result(index, window, cx))
-                        })
-                        .size_full(),
+                        muxy_ui::VirtualList::new(
+                            &self.layout_style(),
+                            &self.results.state,
+                            move |index, _, cx| view.update(cx, |view, cx| view.result(index, cx)),
+                        )
+                        .fill(),
                     ),
             )
             .child(
-                div()
-                    .debug_selector(|| "settings-scrollbar".into())
+                Stack::block(&self.layout_style())
+                    .test_selector(|| "settings-scrollbar".into())
                     .absolute()
-                    .right(px(3.0))
-                    .top(self.layout_metrics.scaled(76.0))
-                    .bottom(px(8.0))
+                    .right(Length::px(3.0))
+                    .top(Length::scaled(76.0))
+                    .bottom(Length::px(8.0))
                     .child(
-                        self.scrollbar
-                            .element(&self.results.state, self.theme.fg_alpha(0.18)),
+                        self.results
+                            .state
+                            .scrollbar(&self.scrollbar, &self.layout_style()),
                     ),
             )
             .into_any_element()
@@ -477,41 +430,28 @@ impl SettingsView {
 
     pub(super) fn layout_content(
         &mut self,
-        size: gpui::Size<gpui::Pixels>,
-        window: &Window,
+        size: runtime::Size<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.compact = size.width < self.layout_metrics.scaled(660.0);
-        self.refresh_results(size.height, window, cx);
-        div()
-            .debug_selector(|| "settings-container".into())
-            .size_full()
-            .flex()
-            .when(self.compact, Styled::flex_col)
+        self.refresh_results(size.height, cx);
+        Stack::new(&self.layout_style())
+            .test_selector(|| "settings-container".into())
+            .fill()
+            .when(self.compact, |row| row.direction(Direction::Column))
             .child(if self.compact {
-                self.navigation(window, cx)
+                self.navigation(cx)
             } else {
-                gpui::AnyView::from(self.navigation_view.clone())
-                    .cached(
-                        div()
-                            .w(self.layout_metrics.scaled(248.0))
-                            .h_full()
-                            .flex_none()
-                            .style()
-                            .clone(),
-                    )
+                muxy_ui::CachedRegion::new(&self.layout_style(), self.navigation_view.clone())
+                    .width(Length::scaled(248.0))
+                    .height(Length::FULL)
+                    .fixed()
                     .into_any_element()
             })
             .child(
-                gpui::AnyView::from(self.content_view.clone()).cached(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .min_h(px(0.0))
-                        .h_full()
-                        .style()
-                        .clone(),
-                ),
+                muxy_ui::CachedRegion::new(&self.layout_style(), self.content_view.clone())
+                    .flexible()
+                    .height(Length::FULL),
             )
             .into_any_element()
     }

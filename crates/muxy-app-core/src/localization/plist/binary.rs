@@ -92,13 +92,10 @@ impl<'a> Binary<'a> {
             6 => {
                 let bytes = sized(marker, rest, 2)?;
                 self.charge(bytes.len().checked_mul(2).ok_or(INVALID)?)?;
-                let text = char::decode_utf16(
-                    bytes
-                        .chunks_exact(2)
-                        .map(|pair| u16::from_be_bytes([pair[0], pair[1]])),
-                )
-                .collect::<Result<String, _>>()
-                .map_err(|error| error.to_string())?;
+                let (pairs, _) = bytes.as_chunks::<2>();
+                let text = char::decode_utf16(pairs.iter().copied().map(u16::from_be_bytes))
+                    .collect::<Result<String, _>>()
+                    .map_err(|error| error.to_string())?;
                 Ok(Value::String(text))
             }
             13 => {

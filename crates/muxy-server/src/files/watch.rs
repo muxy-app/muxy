@@ -58,7 +58,6 @@ fn watch(root: &Path, project: ProjectId, subscribers: Subscribers) -> Result<De
     DebouncedWatch::new(
         "file-watch",
         TIMING,
-        notify::Config::default().with_follow_symlinks(false),
         &[root],
         move |pending: &mut FileChanges, event: notify::Result<notify::Event>| {
             match event {

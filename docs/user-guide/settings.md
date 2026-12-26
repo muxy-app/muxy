@@ -1,9 +1,13 @@
 # Settings
 
-Open the Settings tab with `Cmd+,`. Opening Settings again selects the existing
-tab. Use the search box to find a setting. Changes apply immediately, and
-Settings works while the server is offline. Close it with the tab’s close button
-or `Cmd+W`; pending edits are saved.
+Open Settings with `Cmd+,` on macOS or `Ctrl+,` on Linux and Windows.
+Opening Settings again selects the existing tab. Type in the search field to
+filter settings and edit the matches in place. Settings works while the server
+is offline.
+
+Most changes apply immediately. Press Return or leave a text field to save it.
+Use **Save** for custom commands. Closing Settings with the tab’s close button,
+`Cmd+W` on macOS, or `Ctrl+Shift+W` on Linux and Windows saves pending field edits.
 
 On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to open
 **Settings → About** in the same Settings tab.
@@ -12,19 +16,21 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 
 | Section | What's in it |
 | --- | --- |
-| General | Closing behavior, file types, defaults, and opener rules, window size, worktree locations |
-| Quick Terminal | Global shortcut, pinning, size, transparency |
-| Composer | Clearing, image submission, font |
-| Appearance | Language, light and dark themes, interface size, sidebar, sidebar footer, status bar, rail, pane headers, the Open in App button, top bar buttons, tips |
+| General | Closing tabs and panes, file types and opener rules, default window size, worktree locations |
+| Quick Terminal | Enablement, pinning, global shortcut, size, light and dark themes, transparency and vibrancy where supported |
+| Composer | Clearing, font, line height and image submission |
+| Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, menu bar item (macOS), tips, worktrees and the agents panel |
 | Keyboard | Shortcut profiles, imports from tmux, Zellij and Herdr, and every shortcut. See [Keyboard shortcuts](keyboard-shortcuts.md) |
-| Commands | Your own commands, each run in a new tab, with optional shortcuts |
-| Terminal | Fonts, spacing, transparency, vibrancy, colors, cursor, padding, selection, scrolling, Option keys, key bindings |
-| Browser | The [built-in browser](../features/browser.md): terminal links, search engine, home page, profiles, import |
-| Servers | This computer's [server](../features/server.md#settings): connect, restart and stop, shell, history, shell integration, and [program resume](../features/server.md#program-resume); the [phones](../features/mobile.md) and computers paired as clients; and [remote servers](../features/remote-servers.md) |
-| Extensions | Installed extensions and the marketplace |
-| AI | Tools and prompts for [Git](../features/git.md) actions, and for rewriting the Rich Input |
-| Backup & Restore | Export, restore, and import from 1.x |
-| About | App name, version, channel, Check for Updates |
+| Commands | Create [custom commands](#custom-commands) and assign optional shortcuts |
+| Terminal | Fonts, spacing, transparency, vibrancy, padding, colors, contrast, cursor, selection, scrolling, mouse, Option keys, working directory, recent paths and key bindings |
+| Browser | Enable the [built-in browser](../features/browser.md), open terminal links, choose a search engine and home page, manage profiles and import browser data |
+| Local Server | Connect, restart or stop [this computer’s server](../features/server.md#settings), set the shell and history budget, configure shell integration and [program resume](../features/server.md#program-resume) |
+| Remote Servers | Search, add, pair with and connect to [remote servers](../features/remote-servers.md) |
+| Clients | Allow connections, set the listening port, pair [phones](../features/mobile.md) and computers, and revoke access |
+| Extensions | Manage installed extensions and their permissions, or browse the marketplace |
+| AI | Providers and prompts for [commits and pull requests](../features/git.md), plus the provider, model and instructions for enhancing prompts |
+| Backup & Restore | Export, restore, import from Muxy 1.x and open configuration files |
+| About | App name, version, channel and Check for Updates |
 
 To pair phones and computers, see [Mobile](../features/mobile.md) and
 [Remote servers](../features/remote-servers.md#pair-with-another-computer).
@@ -32,8 +38,10 @@ To pair phones and computers, see [Mobile](../features/mobile.md) and
 ## Files
 
 Settings are plain files in Muxy's
-[profile folder](../features/server.md#files). **Edit in…** at the top of a
-section opens its file.
+[profile folder](../features/server.md#files). Use **Edit in settings.toml** at the top of
+an app preferences page, **Edit in terminal.toml** on Terminal or **Edit in
+server.toml** on Local Server. **Backup & Restore → Configuration files**
+also opens any of these files in your system editor.
 
 | File | Holds |
 | --- | --- |
@@ -43,13 +51,51 @@ section opens its file.
 | `server.toml` | Server settings |
 
 - After editing `settings.toml` by hand, run `muxy config reload` or restart
-  the app. If the file has an error or an unknown key, the app won't open; see
-  [Troubleshooting](troubleshooting.md#the-app-doesnt-open). `muxy config`
-  edits never save such a file.
+  the app. Keys the app doesn't know and values it can't use are ignored, and
+  the rest of the file still applies. A file that isn't valid TOML, or a
+  command shortcut that clashes with a terminal key binding, keeps the app from
+  opening; see
+  [Troubleshooting](troubleshooting.md#the-app-doesnt-open).
 - **Welcome Tour** at the top of Settings replays the
   [welcome tour](../product/app-model.md#welcome-tour).
-- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active. If
-  the file has an error, Settings shows it and keeps the last good values.
+- Hand edits to `terminal.toml` apply when Muxy or Settings becomes active.
+  Keys and values it can't use are ignored. If the file isn't valid TOML,
+  Settings shows the error and keeps the last good values.
+
+## Custom commands
+
+Custom commands run from the command palette or with a shortcut. To add one,
+choose **Create Custom Command…** in the command palette, or **Add Command** in
+**Settings → Commands**, where you can also edit and delete them. Each one has:
+
+- **Name** and **Command**, a single line.
+- **Shortcut** (optional). It takes effect when you save the command and works
+  while Muxy is focused, but not in a text field, a web page or the Quick
+  Terminal.
+- **Run in**: **New tab** (the default) runs the command in a new tab in the
+  selected project. **Current terminal** types it into the focused terminal, for
+  the shell or the program running there, and opens no tab.
+- **Press Enter** (on by default), for **Current terminal** only. The text
+  arrives as a paste in programs that support it, so AI agents submit it as one
+  prompt. Turn it off to leave the text typed for you to finish.
+
+In `settings.toml`, each command is a `[[commands]]` entry, and its shortcut is
+`"command.<id>"` under `[keymap]`:
+
+```toml
+[[commands]]
+id = "voice"
+name = "Voice call"
+command = "/voice call"
+run_in = "current_terminal"
+press_enter = true
+
+[keymap]
+"command.voice" = "ctrl-alt-v"
+```
+
+Without `run_in`, or with a value Muxy doesn't know, a command runs in a new
+tab. Versions of Muxy without this setting run every command in a new tab.
 
 ## Terminal configuration
 
@@ -75,7 +121,7 @@ Use **Settings → Terminal** for:
   this is brightened or darkened, keeping its hue, so dim colors that themes
   and programs pick stay readable. `1` turns it off and `4.5` suits body text.
   Concealed text and text drawn in its own background color stay hidden.
-- Copy on select, clearing selection when typing or copying, mouse reporting,
+- Copy on select, extra word selection characters, clearing selection when typing or copying, mouse reporting,
   separate trackpad and mouse wheel speeds, and scrolling to live output.
 - **Smooth output scrolling** (off by default): new output slides the view up
   instead of jumping. Full-screen programs, AI agents, and bursts of more than
@@ -103,7 +149,7 @@ units keeps the numeric adjustment within the supported range.
 on it, including key bindings, to its default after you confirm.
 
 Themes remain in **Settings → Appearance**. Shell and history limits remain
-in **Settings → Servers**. Quick Terminal opacity combines with terminal opacity.
+in **Settings → Local Server**. Quick Terminal opacity combines with terminal opacity.
 
 On the first launch without `terminal.toml`, Muxy imports the supported values
 from its old `ghostty.conf`, including included files and custom terminal key
@@ -126,8 +172,8 @@ muxy config set terminal.font_size 14
 muxy config unset terminal.font_size     # back to the default
 ```
 
-A value that would stop the app from starting is refused, and the file stays
-as it was. Remote servers stay in **Settings → Devices**, and server settings use
+A key or value the app wouldn't use is refused, and the file stays as it was.
+Remote servers stay in **Settings → Remote Servers**, and server settings use
 `muxy settings`. See [Muxy CLI](../features/muxy-cli.md#app-settings).
 
 ## Ask an agent
@@ -142,7 +188,7 @@ command first if it's missing.
 
 ## Themes
 
-Muxy ships 41 themes, 26 dark and 15 light. Their colors are tuned for
+Muxy ships 82 themes, 58 dark and 24 light. Their colors are tuned for
 contrast against their background: text at least 7:1, accent colors at least
 4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Pick the
 app's light and dark themes in **Settings → Appearance**, or press
@@ -157,10 +203,24 @@ colors the app and its terminals.
 
 ## Sidebar
 
-`Cmd+B` expands and collapses the sidebar. **Collapsed sidebar style** in
-**Settings → Appearance** picks what a collapsed sidebar leaves: **Icons**, a
-narrow column of project icons in Project Focused or of an extension sidebar,
-or **Hidden**.
+`Cmd+B` expands and collapses the sidebar. **Settings → Appearance → Sidebar
+view** picks what it lists:
+
+- **Projects**, the default: projects with their worktrees. The current
+  project's tabs are at the top of the window.
+- **Tabs**: the open tabs of all projects, grouped by project and worktree. See
+  [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
+
+The view button at the left of the sidebar footer switches the view too, as do
+**Show Tabs in Sidebar** and **Show Projects in Sidebar** in the command
+palette. The agents panel is shown or hidden for each view on its own, and is
+off in the Tabs view at first.
+
+**Collapsed sidebar style** in **Settings → Appearance** picks what a collapsed
+sidebar leaves in the Projects view and in an extension sidebar: **Icons**, a
+narrow column of icons, or **Hidden**. In the Tabs view a collapsed sidebar is
+always hidden. While the sidebar is hidden, a dot on its button shows that an
+agent waits for you, failed or finished in a tab you aren't looking at.
 
 Turn on **Auto-hide sidebar** to give the window its full width. The sidebar
 then stays out of sight until the pointer rests near the window's left edge,
@@ -173,10 +233,20 @@ resizing it. A sidebar shown this way stays until you press `Cmd+B` again,
 click outside it, or pass the pointer over it and leave. A collapsed sidebar set
 to Hidden never floats, and `Cmd+B` expands it into the floating panel.
 
-The sidebar footer holds the Extensions, Remote Servers and Settings buttons.
+The sidebar footer holds the view button, the filter field and the Extensions,
+Remote Servers and Settings buttons. The view button's menu has the view, the
+[workspaces and servers](../features/remote-servers.md#in-the-sidebar) shown and
+the project order. The filter field (`Cmd+Shift+L`) narrows the list to what you
+type; Escape clears it.
 Turn off **Show sidebar footer** in **Settings → Appearance** to hide it. The
 Settings button does not move to the top bar then: open Settings with `Cmd+,`
 (`Ctrl+,` on Linux and Windows) and extensions from the command palette.
+
+On macOS, the Tabs view has no top bar: the panes reach the top of the window,
+and their headers move it. The dots button beside the plus holds what the bar
+would show, except Open in App. Turn on **Show top bar** in **Settings →
+Appearance** to show the bar with the project's name. Projects with tab groups
+always show it, and so do Linux and Windows.
 
 Turn off **Show top bar buttons** in **Settings → Appearance**, or run
 **Toggle Top Bar Buttons** from the command palette, to hide the back and
@@ -194,9 +264,11 @@ again to pick another app.
 - **Export…** saves a `.muxy` file with your settings, `terminal.toml`, themes,
   server settings, extension preferences, remote server list, and local
   projects with their layouts.
-- **Choose file…** under **Restore backup** restores on the next launch. Muxy
-  keeps a recovery copy in the profile's `Backups/` folder. Existing projects
-  are kept and get the saved layouts.
+- Under **Restore backup**, click **Choose file…** and review the summary.
+  Select **Restore on next launch** and reopen Muxy to apply the backup.
+  **Cancel import** cancels a pending restore. Muxy keeps a recovery copy in
+  the profile’s `Backups/` folder and applies saved layouts to existing projects.
+  Restart the local server to apply its restored settings.
 - Backups never include running terminals, paired phones, extension packages,
   remote projects, or project files.
 
@@ -207,7 +279,8 @@ file…** takes a 1.x `.muxy` backup or `settings.json`. Muxy imports supported
 settings, shortcuts, custom commands, local projects, workspaces, worktrees, and
 terminal tabs, and lists what it skipped. Projects, tabs, and workspaces you
 already have are kept. **Import installed 1.x** also brings the default shell
-and extensions.
+and extensions. Use **Import projects and workspaces** to bring over only
+those parts of an installed 1.x profile.
 
 ## Extensions
 

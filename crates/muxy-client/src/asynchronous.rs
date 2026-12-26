@@ -1,25 +1,10 @@
 use crate::{Client, ClientError, Request};
-use muxy_protocol::{CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size};
+use muxy_protocol::{
+    CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size, WireCatalogPage,
+};
 use std::time::Duration;
 
 impl Client {
-    pub fn project_has_sessions_async(&self, project: ProjectId) -> Request<bool> {
-        self.request_async(
-            RequestBody::ListProjectSessions {
-                project,
-                after: None,
-                revision: None,
-            },
-            Duration::from_secs(5),
-            |body| match body {
-                ReplyBody::ProjectSessions(page) => {
-                    Ok(!page.sessions.is_empty() || page.next.is_some())
-                }
-                body => Err(ClientError::UnexpectedReply(Box::new(body))),
-            },
-        )
-    }
-
     pub fn exec_async(
         &self,
         request: muxy_protocol::ExecRequest,
@@ -65,15 +50,26 @@ impl Client {
         )
     }
 
+    pub fn set_worktree_hidden_async(&self, project: ProjectId, hidden: bool) -> Request<u64> {
+        self.request_async(
+            RequestBody::SetWorktreeHidden { project, hidden },
+            crate::client::DEFAULT_TIMEOUT,
+            |body| match body {
+                ReplyBody::ProjectMutated { revision } => Ok(revision),
+                body => Err(ClientError::UnexpectedReply(Box::new(body))),
+            },
+        )
+    }
+
     pub async fn catalog_async(&self) -> Result<CatalogPage, ClientError> {
         crate::catalog::consistent_async(|| self.catalog_snapshot_async()).await
     }
 
-    async fn catalog_page_async(
+    pub async fn catalog_page_async(
         &self,
         after: Option<ProjectId>,
         revision: Option<u64>,
-    ) -> Result<CatalogPage, ClientError> {
+    ) -> Result<WireCatalogPage, ClientError> {
         let page = self
             .request_async(
                 RequestBody::ReadCatalog { after, revision },
@@ -103,6 +99,6 @@ impl Client {
                 .await?;
             crate::catalog::append_page(&mut result, page, after)?;
         }
-        Ok(result)
+        result.into_catalog().map_err(ClientError::Invalid)
     }
 }

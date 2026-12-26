@@ -330,6 +330,14 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
                 ..
             } => ("PruneWorktree", ChannelKind::Control),
             Message::Request {
+                body:
+                    RequestBody::MutateProject(muxy_protocol::ProjectIntent {
+                        mutation: muxy_protocol::ProjectMutation::DeleteIfIdle(_),
+                        ..
+                    }),
+                ..
+            } => ("DeleteIfIdle", ChannelKind::Control),
+            Message::Request {
                 body: RequestBody::MutateProject(_),
                 ..
             } => ("MutateProject", ChannelKind::Control),
@@ -411,6 +419,18 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
                 body: ReplyBody::SessionMoved,
                 ..
             } => ("SessionMoved", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::ReportWorktreeTabs { .. },
+                ..
+            } => ("ReportWorktreeTabs", ChannelKind::Control),
+            Message::Request {
+                body: RequestBody::SetWorktreeHidden { .. },
+                ..
+            } => ("SetWorktreeHidden", ChannelKind::Control),
+            Message::Reply {
+                body: ReplyBody::WorktreeTabsReported,
+                ..
+            } => ("WorktreeTabsReported", ChannelKind::Control),
             Message::Request {
                 body: RequestBody::StopServerIfIdle,
                 ..
@@ -685,9 +705,13 @@ fn samples_cover_every_message_variant_once_and_use_the_right_channel() {
             "SessionClosed",
             "MoveSession",
             "SessionMoved",
+            "ReportWorktreeTabs",
+            "SetWorktreeHidden",
+            "WorktreeTabsReported",
             "ReadCatalog",
             "MutateProject",
             "PruneWorktree",
+            "DeleteIfIdle",
             "ListProjectSessions",
             "CancelCreation",
             "Catalog",

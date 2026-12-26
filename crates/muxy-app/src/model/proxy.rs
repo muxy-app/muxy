@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use gpui::Context;
 use muxy_app_core::settings::ProxySettings;
 use muxy_app_core::{PaneId, ServerId};
 use muxy_protocol::Feature;
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, ConnectionState};
+use crate::l10n::tr;
 
 pub(crate) struct ProxyState {
     pub(crate) settings: Option<ProxySettings>,
@@ -84,10 +84,14 @@ impl AppModel {
             let Some(runtime) = self.servers.get(entry.id) else {
                 continue;
             };
+            let connected = runtime.connection != ConnectionState::Disconnected;
             if runtime.target == target {
+                if connected && !runtime.stopping && runtime.ssh_override.is_some() {
+                    self.disconnect(entry.id, cx);
+                    self.retry_server_connection(entry.id, cx);
+                }
                 continue;
             }
-            let connected = runtime.connection != ConnectionState::Disconnected;
             self.disconnect(entry.id, cx);
             self.servers.restart(&entry);
             if connected {
@@ -140,7 +144,7 @@ impl AppModel {
             .settings
             .as_ref()
             .filter(|_| proxy && self.server_supports(server, Feature::SESSION_ENVIRONMENT));
-        let environment = settings.map(ProxySettings::environment).unwrap_or_default();
+        let environment = settings.map_or_default(ProxySettings::environment);
         let _ = self.state.set_pane_proxy(pane, settings.is_some());
         environment
     }
@@ -151,19 +155,15 @@ impl AppModel {
         if !proxied && self.proxy.settings.is_none() {
             return Item::action(tr!("Set Up Proxy…"), Command::ProxySettings);
         }
-        let item = Item::action(
+        Item::action(
             if proxied {
                 tr!("Remove Proxy")
             } else {
                 tr!("Apply Proxy")
             },
             Command::RestartWithProxy(pane, !proxied),
-        );
-        if self.can_restart_terminal(pane, !proxied) {
-            item
-        } else {
-            item.disabled()
-        }
+        )
+        .enabled(self.can_restart_terminal(pane, !proxied))
     }
 
     pub(crate) fn pane_uses_proxy(&self, pane: PaneId) -> bool {

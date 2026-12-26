@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use muxy_app_core::{
     AppState, Direction, ServerId, backup,
-    settings::{InterfaceSize, Settings},
+    settings::{InterfaceSize, RunIn, Settings},
 };
 use serde_json::json;
 
@@ -38,16 +38,12 @@ fn one_x_settings_keep_unrelated_preferences_and_skip_unsupported_values() {
         settings.quick_terminal.height,
         original.quick_terminal.height
     );
-    assert_eq!(
-        settings.appearance.layout,
-        muxy_app_core::settings::AppLayout::AgentsFocused
-    );
     assert_eq!(settings.appearance.extension_sidebar, "workspace-nav");
     assert!(settings.appearance.rail_expanded);
     assert!(settings.composer.pinned);
     assert_eq!(settings.appearance.language, "language-packs:ko");
     assert_eq!(settings.ai.prompts["create_pr"], "My instructions");
-    assert_eq!(report.skipped.len(), 4);
+    assert_eq!(report.skipped.len(), 5);
     let source = backup::settings_source(&settings).unwrap();
     assert!(!source.contains("never-copy"));
     assert!(!source.contains("example.com"));
@@ -79,6 +75,7 @@ fn shortcuts_and_commands_migrate_without_running_commands() {
         }
     );
     assert_eq!(settings.commands[0].command, "cargo build");
+    assert_eq!(settings.commands[0].run_in, RunIn::NewTab);
     assert!(
         settings
             .keymap
@@ -93,7 +90,61 @@ fn shortcuts_and_commands_migrate_without_running_commands() {
             "ctrl-b"
         }
     );
-    assert!(report.skipped.is_empty());
+    assert_eq!(report.skipped, Vec::<String>::new());
+}
+
+#[test]
+fn a_restored_worktree_comes_back_hidden_unless_the_server_already_has_it() {
+    let catalog = |projects| muxy_protocol::CatalogPage {
+        server: muxy_protocol::ServerIdentity::from_u128(1),
+        revision: 1,
+        home_directory: muxy_protocol::ServerPath::from(std::env::temp_dir()),
+        projects,
+        next: None,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let folder = directory.path().join("feature");
+    std::fs::create_dir(&folder).unwrap();
+    let mut state = AppState::bootstrap().unwrap();
+    let parent = state
+        .add_project(ServerId::local(), directory.path().into())
+        .unwrap();
+    let parent = state.project(parent).unwrap().descriptor();
+    let mut worktree = parent.clone();
+    worktree.id = muxy_app_core::ProjectId::new();
+    worktree.directory = muxy_protocol::ServerPath::from(folder);
+    worktree.parent_id = Some(parent.id);
+    worktree.kind = Some(muxy_app_core::ProjectKind::Worktree);
+    worktree.hidden = true;
+    state
+        .apply_catalog(
+            ServerId::local(),
+            &catalog(vec![parent.clone(), worktree.clone()]),
+        )
+        .unwrap();
+    let backup = state.configuration_backup();
+
+    let absent = AppState::bootstrap().unwrap();
+    let restored = backup.clone().restore_configuration(&absent).unwrap();
+    let created =
+        restored
+            .project_intents(ServerId::local())
+            .iter()
+            .find_map(|intent| match &intent.mutation {
+                muxy_protocol::ProjectMutation::Create(project) if project.parent_id.is_some() => {
+                    Some(project.hidden)
+                }
+                _ => None,
+            });
+    assert_eq!(created, Some(true));
+
+    let mut present = AppState::bootstrap().unwrap();
+    worktree.hidden = false;
+    present
+        .apply_catalog(ServerId::local(), &catalog(vec![parent, worktree.clone()]))
+        .unwrap();
+    let restored = backup.restore_configuration(&present).unwrap();
+    assert!(!restored.project(worktree.id).unwrap().hidden);
 }
 
 #[test]
@@ -110,8 +161,8 @@ fn portable_restore_clears_sessions_and_queues_projects_before_catalog_reconcili
         .set_pane_session(pane, muxy_protocol::SessionId::new(42))
         .unwrap();
     let portable = state.configuration_backup();
-    assert!(portable.session_references(ServerId::local()).is_empty());
-    assert!(portable.project_intents(ServerId::local()).is_empty());
+    assert_eq!(portable.session_references(ServerId::local()), []);
+    assert_eq!(portable.project_intents(ServerId::local()), []);
     let current = AppState::bootstrap().unwrap();
     let mut restored = portable.restore_configuration(&current).unwrap();
     assert_ne!(restored.project(project).unwrap().tabs[0].panes[0].id, pane);
@@ -128,10 +179,9 @@ fn portable_restore_clears_sessions_and_queues_projects_before_catalog_reconcili
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::new(),
                 revision: 0,
-                home: current.home().id,
-                projects: vec![current.home().descriptor()],
+                home_directory: muxy_protocol::ServerPath::from(std::env::temp_dir()),
+                projects: Vec::new(),
                 next: None,
-                legacy_home: None,
             },
         )
         .unwrap();
@@ -177,10 +227,12 @@ fn legacy_projects_restore_groups_and_split_terminal_layouts_and_skip_remote_dat
 fn matching_project_directories_keep_local_identity_and_remap_project_preferences() {
     let directory = tempfile::tempdir().unwrap();
     let mut current = AppState::bootstrap().unwrap();
+    let current_home = current.ensure_home_project(ServerId::local()).unwrap();
     let current_id = current
         .add_project(ServerId::local(), directory.path().into())
         .unwrap();
     let mut backup = AppState::bootstrap().unwrap();
+    let backup_home = backup.ensure_home_project(ServerId::local()).unwrap();
     let backup_id = backup
         .add_project(ServerId::local(), directory.path().into())
         .unwrap();
@@ -196,8 +248,10 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
         state.project(current_id).unwrap().tabs[1].id
     );
     let mut settings = Settings::default();
-    settings.appearance.hidden_worktrees.insert(backup_id);
-    settings.appearance.project_recent = vec![backup_id, backup.home().id];
+    settings.appearance.worktrees_off.insert(backup_id);
+    settings.appearance.agents_panel_collapsed.insert(backup_id);
+    settings.appearance.sidebar_folded.insert(backup_id);
+    settings.appearance.project_recent = vec![backup_id, backup_home];
     settings
         .ai
         .project_pr_prompts
@@ -209,15 +263,124 @@ fn matching_project_directories_keep_local_identity_and_remap_project_preference
     )
     .unwrap();
     let settings: Settings = toml::from_str(&source).unwrap();
-    assert!(settings.appearance.hidden_worktrees.contains(&current_id));
+    assert!(settings.appearance.worktrees_off.contains(&current_id));
+    assert!(settings.appearance.sidebar_folded.contains(&current_id));
+    assert!(
+        settings
+            .appearance
+            .agents_panel_collapsed
+            .contains(&current_id)
+    );
     assert_eq!(
         settings.appearance.project_recent,
-        [current_id, current.home().id]
+        [current_id, current_home]
     );
     assert_eq!(
         settings.ai.project_pr_prompts[&current_id.to_string()],
         "Instructions"
     );
+}
+
+#[test]
+fn a_marked_home_follows_the_destination_account_but_an_ordinary_project_does_not() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut source = AppState::bootstrap().unwrap();
+    let old = source
+        .add_project(ServerId::local(), folder.path().into())
+        .unwrap();
+    source.rename_project(old, "Personal").unwrap();
+    source.open_terminal_tab(old).unwrap();
+    let mut json = serde_json::to_value(source.configuration_backup()).unwrap();
+    json["projects"][0]["home"] = true.into();
+    let backup: AppState = serde_json::from_value(json).unwrap();
+    let mut current = AppState::bootstrap().unwrap();
+    let home = current.ensure_home_project(ServerId::local()).unwrap();
+    for present in [true, false] {
+        if !present {
+            std::fs::remove_dir(folder.path()).unwrap();
+            assert!(source.check_restore_directories(&current).is_err());
+        }
+        backup.check_restore_directories(&current).unwrap();
+        for restored in [
+            backup.restore_configuration(&current).unwrap(),
+            backup.merge_configuration(&current).unwrap(),
+        ] {
+            assert_eq!(restored.projects().len(), 1);
+            assert_eq!(restored.project(home).unwrap().tabs.len(), 1);
+            assert!(!restored.server_requires_project(home));
+        }
+    }
+    let empty = AppState::bootstrap().unwrap();
+    let restored = backup.restore_configuration(&empty).unwrap();
+    assert_eq!(
+        restored.home_project(ServerId::local()).unwrap().tabs.len(),
+        1
+    );
+    assert!(!restored.server_requires_project(old));
+}
+
+#[test]
+fn marked_home_restore_preserves_another_project_in_the_same_folder() {
+    let mut current = AppState::bootstrap().unwrap();
+    let local = ServerId::local();
+    let home = current.ensure_home_project(local).unwrap();
+    let mut source = current.clone();
+    source.open_terminal_tab(home).unwrap();
+    let mut json = serde_json::to_value(source.configuration_backup()).unwrap();
+    json["projects"][0]["home"] = true.into();
+    let backup: AppState = serde_json::from_value(json).unwrap();
+    let duplicate = current
+        .add_project(local, current.project(home).unwrap().directory.clone())
+        .unwrap();
+    current.rename_project(duplicate, "Keep me").unwrap();
+    let kept = current.open_terminal_tab(duplicate).unwrap();
+    current.move_project(duplicate, 0).unwrap();
+    for restored in [
+        backup.restore_configuration(&current).unwrap(),
+        backup.merge_configuration(&current).unwrap(),
+    ] {
+        assert_eq!(restored.project(duplicate).unwrap().tabs[0].id, kept);
+        assert_eq!(restored.project(home).unwrap().tabs.len(), 1);
+    }
+}
+
+#[test]
+fn one_x_home_uses_a_fresh_identity_and_resolves_primary_worktree_aliases() {
+    let home = "00000000-0000-0000-0000-000000000001";
+    let alias = "01000000-0000-0000-0000-000000000002";
+    let layouts = json!([{"projectID":home,"worktreeID":alias,"root":{"type":"tabArea","tabArea":{"tabs":[{"kind":"terminal","id":"02000000-0000-0000-0000-000000000001"}]}}}]);
+    let assets = BTreeMap::from([(
+        format!("worktrees/{home}.json"),
+        serde_json::to_vec(&json!([{"id":alias,"isPrimary":true}])).unwrap(),
+    )]);
+    let import = |projects| {
+        let (state, report) = backup::import_projects(
+            &serde_json::to_vec(&projects).unwrap(),
+            Some(&serde_json::to_vec(&layouts).unwrap()),
+            None,
+            &assets,
+            &mut Settings::default(),
+        )
+        .unwrap();
+        assert_eq!(report.skipped, Vec::<String>::new());
+        let project = state.home_project(ServerId::local()).unwrap();
+        assert_eq!(project.tabs.len(), 1);
+        project.id
+    };
+    let explicit = json!([{"id":home,"name":"Home"}]);
+    let first = import(explicit.clone());
+    assert_ne!(first, import(explicit));
+    assert_ne!(first, home.parse().unwrap());
+    assert_ne!(first, import(json!([])));
+    let (empty, _) = backup::import_projects(
+        b"[]",
+        None,
+        None,
+        &BTreeMap::new(),
+        &mut Settings::default(),
+    )
+    .unwrap();
+    assert_eq!(empty.projects(), []);
 }
 
 #[test]
@@ -293,11 +456,12 @@ fn one_x_import_keeps_every_usable_project_when_some_details_are_stale() {
     assert_eq!(emoji.color.as_str(), "#e5484d");
     let outdated = state.project(outdated.parse().unwrap()).unwrap();
     assert!(outdated.icon.is_none() && outdated.logo.is_none());
-    assert_eq!(state.home().tabs.len(), 1);
-    assert_eq!(state.home().tabs[0].panes.len(), 2);
-    assert_eq!(state.home().tabs[0].custom_title.as_deref(), Some("日本語"));
-    assert_eq!(state.home().tabs[0].panes[0].title, "Shell");
-    assert_eq!(state.home().tabs[0].panes[1].title, "Terminal");
+    let home = state.home_project(ServerId::local()).unwrap();
+    assert_eq!(home.tabs.len(), 1);
+    assert_eq!(home.tabs[0].panes.len(), 2);
+    assert_eq!(home.tabs[0].custom_title.as_deref(), Some("日本語"));
+    assert_eq!(home.tabs[0].panes[0].title, "Shell");
+    assert_eq!(home.tabs[0].panes[1].title, "Terminal");
     for item in [
         "Icon of Stale",
         "Logo of Stale",
@@ -316,6 +480,7 @@ fn merging_one_x_keeps_existing_projects_tabs_workspaces_and_preferences() {
     let shared = tempfile::tempdir().unwrap();
     let added = tempfile::tempdir().unwrap();
     let mut current = AppState::bootstrap().unwrap();
+    current.ensure_home_project(ServerId::local()).unwrap();
     let mine = current
         .add_project(ServerId::local(), shared.path().into())
         .unwrap();
@@ -355,7 +520,10 @@ fn merging_one_x_keeps_existing_projects_tabs_workspaces_and_preferences() {
     assert!(merged.project(old_shared.parse().unwrap()).is_none());
     let added: muxy_app_core::ProjectId = old_added.parse().unwrap();
     assert_eq!(merged.projects().last().unwrap().id, added);
-    assert_eq!(merged.home().tabs.len(), 1);
+    assert_eq!(
+        merged.home_project(ServerId::local()).unwrap().tabs.len(),
+        1
+    );
     assert_eq!(
         merged.window().current_project,
         current.window().current_project
@@ -418,7 +586,7 @@ fn the_interface_size_migrates_from_muxy_1() {
             backup::import_settings(&serde_json::to_vec(&source).unwrap(), &Settings::default())
                 .unwrap();
         assert_eq!(settings.appearance.interface_size, size);
-        assert!(report.skipped.is_empty());
+        assert_eq!(report.skipped, Vec::<String>::new());
     }
 }
 
@@ -435,7 +603,7 @@ fn one_x_close_tab_and_close_pane_defaults_take_the_two_x_defaults() {
             .unwrap();
     assert_eq!(settings.keymap, Settings::default().keymap);
     assert_eq!(report.imported, 2);
-    assert!(report.attention.is_empty());
+    assert_eq!(report.attention, Vec::<String>::new());
 }
 
 #[test]
@@ -446,9 +614,9 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         muxy_app_core::ProjectId::new(),
         muxy_app_core::ProjectId::new(),
     );
-    let descriptor = |id, home, name: &str| muxy_protocol::ProjectDescriptor {
+    let descriptor = |id, name: &str| muxy_protocol::ProjectDescriptor {
         id,
-        home,
+        home: false,
         name: name.into(),
         icon: None,
         logo: None,
@@ -456,6 +624,7 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         directory: muxy_protocol::ServerPath::from(format!("/home/dev/{name}")),
         kind: None,
         parent_id: None,
+        hidden: false,
     };
     let mut current = AppState::bootstrap().unwrap();
     current
@@ -463,14 +632,10 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
             remote,
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(2),
-                home: remote_home,
                 revision: 7,
-                projects: vec![
-                    descriptor(remote_home, true, "Home"),
-                    descriptor(api, false, "api"),
-                ],
+                home_directory: muxy_protocol::ServerPath::from("/home/dev"),
+                projects: vec![descriptor(remote_home, "Home"), descriptor(api, "api")],
                 next: None,
-                legacy_home: None,
             },
         )
         .unwrap();
@@ -495,7 +660,7 @@ fn restoring_never_replaces_a_remote_project_that_shares_a_local_projects_id() {
         let copies = restored
             .projects()
             .iter()
-            .filter(|project| project.server_id.is_local() && !project.home)
+            .filter(|project| project.server_id.is_local())
             .filter(|project| project.id != api)
             .count();
         assert_eq!(copies, 1);
@@ -542,7 +707,7 @@ fn one_x_projects_share_logos_and_stop_at_the_logo_budget() {
             .iter()
             .all(|logo| std::sync::Arc::ptr_eq(logo, &logos[0]))
     );
-    assert_eq!(state.projects().len(), 81);
+    assert_eq!(state.projects().len(), 80);
     assert_eq!(
         report
             .attention

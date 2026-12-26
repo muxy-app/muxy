@@ -1,17 +1,18 @@
 use std::path::{Path, PathBuf};
 
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_app_core::extensions::Extension;
 use muxy_core::capability::Feature;
 use muxy_ui::picker::PickerStatus;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Task};
+use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
 use crate::ai::Provider;
 use crate::extensions::authoring::{self, AgentTask, CliPlan, LocalTools};
 use crate::extensions::publish::{self, GitHub, PublishFailure, PullRequest};
+use crate::l10n::tr;
 use crate::model::tabs::OpenTerminal;
 use crate::views::overlays::Overlay;
 
@@ -158,26 +159,23 @@ impl AppModel {
         let installing = crate::extensions::io::run(|| {
             crate::cli_install::install().map_err(|error| error.to_string())
         });
-        cx.spawn(async move |model, cx| {
-            let installed = installing.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.extension_attempt_current(attempt) {
-                    return;
+        then(cx, installing, move |model, installed, cx| {
+            if !model.extension_attempt_current(attempt) {
+                return;
+            }
+            match installed {
+                Ok(path) => {
+                    let directory = crate::ai::find_in_login_shell("muxy")
+                        .is_none()
+                        .then(|| path.parent().map(Path::to_owned))
+                        .flatten();
+                    model.launch_extension_agent(provider, directory, attempt, cx);
                 }
-                match installed {
-                    Ok(path) => {
-                        let directory = crate::ai::find_in_login_shell("muxy")
-                            .is_none()
-                            .then(|| path.parent().map(Path::to_owned))
-                            .flatten();
-                        model.launch_extension_agent(provider, directory, attempt, cx);
-                    }
-                    Err(error) => model.fail_extension_agent(
-                        tr!("Couldn't install the muxy command: %@", error).to_string(),
-                        cx,
-                    ),
-                }
-            });
+                Err(error) => model.fail_extension_agent(
+                    tr!("Couldn't install the muxy command: %@", error).to_string(),
+                    cx,
+                ),
+            }
         })
         .detach();
     }
@@ -206,24 +204,15 @@ impl AppModel {
             let root = root.clone();
             crate::extensions::io::network(move || task.prepare(&root))
         };
-        cx.spawn(async move |model, cx| {
-            let prepared = preparing.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.extension_attempt_current(attempt) {
-                    return;
-                }
-                if let Err(error) = prepared.and_then(|()| {
-                    model.start_extension_agent(
-                        provider,
-                        &task,
-                        &root,
-                        muxy_directory.as_deref(),
-                        cx,
-                    )
-                }) {
-                    model.fail_extension_agent(error, cx);
-                }
-            });
+        then(cx, preparing, move |model, prepared, cx| {
+            if !model.extension_attempt_current(attempt) {
+                return;
+            }
+            if let Err(error) = prepared.and_then(|()| {
+                model.start_extension_agent(provider, &task, &root, muxy_directory.as_deref(), cx)
+            }) {
+                model.fail_extension_agent(error, cx);
+            }
         })
         .detach();
     }
@@ -243,21 +232,14 @@ impl AppModel {
     }
 
     #[cfg(not(windows))]
-    fn local_shell(&self) -> Option<PathBuf> {
+    fn local_shell(&self) -> PathBuf {
         use std::os::unix::ffi::OsStrExt;
         self.server_preferences
             .document
             .as_ref()
             .and_then(|settings| settings.default_shell.as_ref())
-            .map(|shell| std::ffi::OsStr::from_bytes(&shell.0).into())
-            .or_else(|| {
-                std::env::var_os("SHELL")
-                    .map(PathBuf::from)
-                    .filter(|shell| {
-                        shell.is_absolute()
-                            && shell.is_file()
-                            && rustix::fs::access(shell, rustix::fs::Access::EXEC_OK).is_ok()
-                    })
+            .map_or_else(muxy_core::shell::user_shell, |shell| {
+                std::ffi::OsStr::from_bytes(&shell.0).into()
             })
     }
 
@@ -276,22 +258,24 @@ impl AppModel {
             _ => None,
         };
         #[cfg(not(windows))]
-        if let Some(shell) = self.local_shell()
-            && !authoring::reads_launch_line(&shell)
-        {
+        if !authoring::reads_launch_line(&self.local_shell()) {
             return Err(tr!(
-                "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Servers, then try again."
+                "Agents start from sh, bash, zsh or fish. Change the default shell in Settings → Local Server, then try again."
             )
             .to_string());
         }
         let command =
             authoring::launch_line(provider, executable, &start.prompt, muxy_directory, profile);
         authoring::typed_safely(&command)?;
+        let created = self.state.home_project(ServerId::local()).is_none();
         let project = self
             .state
-            .server_home(ServerId::local())
-            .ok_or_else(|| "this computer has no Home project".to_owned())?
-            .id;
+            .ensure_home_project(ServerId::local())
+            .map_err(|error| error.to_string())?;
+        if created {
+            self.save_now(cx);
+            self.replay_projects(cx);
+        }
         let opened = self.open_terminal(
             OpenTerminal {
                 project,
@@ -786,13 +770,11 @@ fn not_loaded(name: &str) -> String {
 }
 
 async fn close_views(
-    checks: Vec<gpui::Entity<crate::views::webview::Webview>>,
-    cx: &mut gpui::AsyncApp,
+    checks: Vec<runtime::Entity<crate::views::webview::Webview>>,
+    cx: &mut runtime::AsyncApp,
 ) -> Result<(), String> {
     for view in checks {
-        let check = view
-            .update(cx, crate::views::webview::Webview::before_close)
-            .map_err(|error| error.to_string())?;
+        let check = view.update(cx, crate::views::webview::Webview::before_close);
         if check.recv().await.unwrap_or(true) {
             return Err(tr!(
                 "The extension kept an open view. Save or close it before continuing."

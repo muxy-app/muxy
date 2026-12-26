@@ -1,0 +1,25 @@
+name: Roadmap sync
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions: {}
+
+concurrency:
+  group: roadmap-sync-${{ github.event.issue.number }}
+
+jobs:
+  roadmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
+    steps:
+      - name: Add to roadmap
+        if: env.GH_TOKEN != ''
+        env:
+          OWNER: muxy-app
+          PROJECT: "2"
+          URL: ${{ github.event.issue.html_url }}
+        run: gh project item-add "$PROJECT" --owner "$OWNER" --url "$URL"

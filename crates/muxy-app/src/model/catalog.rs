@@ -1,26 +1,14 @@
-use std::convert::Infallible;
-
 use super::{AppModel, ConnectionState, Overlay, Work};
-use gpui::Context;
+use crate::l10n::tr;
 use muxy_app_core::browser::api;
 use muxy_app_core::browser::automation::{Args, flag, string};
 use muxy_app_core::{AppError, LocalCatalog, PaneId, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{CatalogPage, ErrorCode, OperationId, ProjectId, ProjectMutation, SessionId};
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 use serde_json::Value;
 
 impl AppModel {
-    fn created_project(&self, server: ServerId, operation: OperationId) -> Option<ProjectId> {
-        self.state
-            .project_intents(server)
-            .iter()
-            .find_map(|intent| match &intent.mutation {
-                ProjectMutation::Create(record) if intent.operation == operation => Some(record.id),
-                _ => None,
-            })
-    }
-
     pub(crate) fn can_open_local_folders(&self) -> bool {
         self.servers.get(ServerId::local()).is_some_and(|runtime| {
             runtime.catalog.identified || runtime.connection == ConnectionState::Disconnected
@@ -73,7 +61,15 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let accepted = result.is_ok();
-        let created = self.created_project(server, operation);
+        let Some(pending) = self
+            .state
+            .project_intents(server)
+            .first()
+            .filter(|intent| intent.operation == operation)
+        else {
+            return;
+        };
+        let created = matches!(pending.mutation, ProjectMutation::Create(_));
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -110,8 +106,8 @@ impl AppModel {
         }
         if accepted {
             self.sync_git(cx);
-            if let Some(project) = created {
-                self.sync_worktrees(project, cx);
+            if created {
+                self.check_new_project_worktrees(server, cx);
             }
         }
         if self.state.project_intents(server).is_empty() {
@@ -127,7 +123,19 @@ impl AppModel {
         result: Result<CatalogPage, ClientError>,
         cx: &mut Context<Self>,
     ) {
-        let local = ServerId::local();
+        let identifying_local = server.is_local() && !self.servers.local.catalog.identified;
+        self.apply_catalog_result(server, result, cx);
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn apply_catalog_result(
+        &mut self,
+        server: ServerId,
+        result: Result<CatalogPage, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -154,7 +162,7 @@ impl AppModel {
         } else if page.revision < self.state.catalog_revision(server) {
             return;
         }
-        if !server.is_local() && self.state.server_identity(local).is_none() {
+        if self.waiting_for_local_catalog(server) {
             return;
         }
         if self
@@ -165,22 +173,47 @@ impl AppModel {
             self.refresh_catalog(server, cx);
             return;
         }
-        let first = self.state.server_identity(server).is_none();
-        if !self.take_catalog(server, &page, cx) {
+        if self.take_catalog(server, &page, cx) {
+            self.finish_catalog(server, page.revision, cx);
+        }
+    }
+
+    pub(super) fn receive_restore_sessions(
+        &mut self,
+        result: Result<Vec<muxy_protocol::SessionInfo>, ClientError>,
+        cx: &mut Context<Self>,
+    ) {
+        let local = ServerId::local();
+        if !self.ready(local) {
             return;
         }
+        self.servers.local.catalog.pending = false;
+        let sessions = match result {
+            Ok(sessions) => sessions,
+            Err(error) => {
+                self.disconnect(local, cx);
+                self.server_problem(local, error.to_string(), cx);
+                self.connect_server(local, cx);
+                return;
+            }
+        };
+        self.updates.sessions = sessions.len();
+        self.servers.local.catalog.restore = Some(sessions);
+        let revision = self.state.catalog_revision(local);
+        if self.servers.local.catalog.dirty > revision {
+            self.refresh_catalog(local, cx);
+        } else {
+            self.finish_catalog(local, revision, cx);
+            self.refresh_unidentified_remotes(cx);
+        }
+    }
+
+    fn finish_catalog(&mut self, server: ServerId, revision: u64, cx: &mut Context<Self>) {
         if let Some(runtime) = self.servers.get_mut(server) {
             runtime.catalog.identified = true;
         }
         self.prune_dismissed(server, cx);
         self.sync_session_names(cx);
-        if server.is_local() && first {
-            for remote in self.servers.ids() {
-                if self.state.server_identity(remote).is_none() {
-                    self.refresh_catalog(remote, cx);
-                }
-            }
-        }
         if !self.state.project_intents(server).is_empty() {
             self.replay_server_projects(server, cx);
         } else if let Some(sessions) = self
@@ -192,7 +225,19 @@ impl AppModel {
             if server.is_local() {
                 self.resume_update_attaches(cx);
             }
-            self.sync_all_worktrees(cx);
+            self.check_new_project_worktrees(server, cx);
+        }
+        if server.is_local()
+            && self.servers.local.catalog.restore.is_none()
+            && let Some(session) = self.unowned_quick_session()
+        {
+            self.send(server, Work::LocateSession(session), cx);
+        }
+        if server.is_local()
+            && std::mem::take(&mut self.fresh_launch)
+            && !self.state.projects().iter().any(|p| !p.tabs.is_empty())
+        {
+            self.new_home_tab(ServerId::local(), cx);
         }
         if let Some((_, project, context)) = self
             .git
@@ -211,11 +256,10 @@ impl AppModel {
             self.select_project(project, cx);
         }
         self.sync_visible(cx);
-        self.resume_worktree_pruning(server, cx);
         if self
             .servers
             .get(server)
-            .is_some_and(|runtime| runtime.catalog.dirty > page.revision)
+            .is_some_and(|runtime| runtime.catalog.dirty > revision)
         {
             self.refresh_catalog(server, cx);
         }
@@ -227,20 +271,51 @@ impl AppModel {
         cx.notify();
     }
 
+    fn waiting_for_local_catalog(&self, server: ServerId) -> bool {
+        let local = &self.servers.local;
+        let identifying = match local.connection {
+            ConnectionState::Connecting => true,
+            ConnectionState::Ready => local.catalog.pending,
+            ConnectionState::Disconnected => false,
+        };
+        !server.is_local()
+            && !local.catalog.identified
+            && (self.state.server_identity(ServerId::local()).is_none()
+                || (identifying && self.state.server_identity(server).is_none()))
+    }
+
+    pub(super) fn refresh_unidentified_remotes(&mut self, cx: &mut Context<Self>) {
+        for remote in self.servers.ids() {
+            if !self.identified(remote) && !self.waiting_for_local_catalog(remote) {
+                self.refresh_catalog(remote, cx);
+            }
+        }
+    }
+
     fn take_catalog(
         &mut self,
         server: ServerId,
         page: &CatalogPage,
         cx: &mut Context<Self>,
     ) -> bool {
-        let previous = self.state.clone();
+        let alias = server
+            .is_local()
+            .then(|| self.state.provisional_alias(page.server))
+            .flatten();
+        if alias.is_some_and(|alias| self.state.catalog_revision(alias) > page.revision) {
+            self.refresh_catalog(server, cx);
+            return false;
+        }
+        let mut next = self.state.clone();
         let kept = self.kept_catalog().filter(|_| server.is_local());
         let first = self.state.server_identity(server).is_none();
         let applied = if server.is_local() {
-            self.state.apply_local_catalog(page, kept.is_some())
+            next.apply_local_catalog(page, kept.is_some())
+        } else if first && !self.servers.local.catalog.identified {
+            next.apply_provisional_catalog(server, page)
+                .map(|()| LocalCatalog::Applied)
         } else {
-            self.state
-                .apply_catalog(server, page)
+            next.apply_catalog(server, page)
                 .map(|()| LocalCatalog::Applied)
         };
         let applied = match applied {
@@ -250,9 +325,22 @@ impl AppModel {
                 return false;
             }
         };
-        if !self.save(cx) {
-            self.state = previous;
+        if !self.save_state_now(next.clone(), cx) {
             return false;
+        }
+        if let Some(alias) = alias {
+            self.retire_remote_connection(alias, cx);
+        }
+        self.state = next;
+        if let Some(alias) = alias {
+            self.server_failed(
+                alias,
+                &AppError::DuplicateServer {
+                    server: alias,
+                    existing: server,
+                },
+                cx,
+            );
         }
         if applied != LocalCatalog::Applied
             && let Some(runtime) = self.servers.get_mut(server)
@@ -269,6 +357,10 @@ impl AppModel {
             );
         }
         self.forget_expired_calls(cx);
+        if alias.is_some() {
+            self.servers.local.catalog.pending = self.send(server, Work::ReadRestoreSessions, cx);
+            return false;
+        }
         true
     }
 
@@ -310,13 +402,8 @@ impl AppModel {
         }
         match result {
             Ok(()) => {
-                let _ = self.transact(
-                    |state| {
-                        state.complete_cancellation(server, operation);
-                        Ok::<_, Infallible>(())
-                    },
-                    cx,
-                );
+                self.state.complete_cancellation(server, operation);
+                self.save(cx);
                 self.settle_cleanup(server, cx);
             }
             Err(error) => self.report_cleanup_failure(
@@ -373,13 +460,8 @@ impl AppModel {
         }
         match result {
             Ok(()) => {
-                let _ = self.transact(
-                    |state| {
-                        state.complete_discard(server, session);
-                        Ok::<_, Infallible>(())
-                    },
-                    cx,
-                );
+                self.state.complete_discard(server, session);
+                self.save(cx);
                 self.settle_cleanup(server, cx);
             }
             Err(ClientError::Disconnected) => self.disconnect(server, cx),
@@ -398,7 +480,7 @@ impl AppModel {
 
 impl AppModel {
     pub(crate) fn session_listing_ready(&self) -> bool {
-        self.ready(self.state.current_project().server_id)
+        self.ready(self.status_server())
     }
 
     pub(crate) fn sessions_revision(&self, project: ProjectId) -> Option<u64> {

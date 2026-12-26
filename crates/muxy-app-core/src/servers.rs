@@ -11,6 +11,10 @@ use crate::{AppError, AppState, PaneContent, PaneId, Project, ProjectId, ServerI
 pub(crate) struct ServerState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) identity: Option<ServerIdentity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) home_directory: Option<muxy_protocol::ServerPath>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) provisional: bool,
     pub(crate) catalog_revision: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) project_intents: Vec<ProjectIntent>,
@@ -26,6 +30,8 @@ pub(crate) struct ServerState {
     pub(crate) dismissed: BTreeSet<SessionId>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(crate) recent_paths: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) app: Option<OperationId>,
 }
 
 const RECENT_PATHS: usize = 100;
@@ -42,8 +48,7 @@ impl AppState {
     pub fn dismissed_sessions(&self, server: ServerId) -> BTreeSet<SessionId> {
         self.servers
             .get(&server)
-            .map(|state| state.dismissed.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.dismissed.clone())
     }
 
     pub fn dismiss_sessions(
@@ -90,10 +95,33 @@ impl AppState {
         true
     }
 
-    pub fn server_home(&self, server: ServerId) -> Option<&Project> {
-        self.projects
-            .iter()
-            .find(|project| project.home && project.server_id == server)
+    pub fn server_requires_project(&self, project: ProjectId) -> bool {
+        self.project(project)
+            .is_some_and(|project| project.server_required)
+    }
+
+    pub fn server_home_directory(&self, server: ServerId) -> Option<std::path::PathBuf> {
+        if server.is_local() {
+            muxy_core::paths::home_dir().ok()
+        } else {
+            self.servers
+                .get(&server)
+                .and_then(|state| state.home_directory.as_ref())
+                .and_then(|path| path.to_path_buf().ok())
+        }
+    }
+
+    pub fn home_project(&self, server: ServerId) -> Option<&Project> {
+        let home = self.server_home_directory(server)?;
+        self.projects.iter().find(|project| {
+            project.server_id == server
+                && project.parent_id.is_none()
+                && if server.is_local() {
+                    muxy_core::paths::path_eq(&project.directory, &home)
+                } else {
+                    project.directory == home
+                }
+        })
     }
 
     pub fn session_references(&self, server: ServerId) -> Vec<SessionId> {
@@ -103,6 +131,33 @@ impl AppState {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect()
+    }
+
+    pub fn worktrees_with_tabs(&self, server: ServerId) -> Vec<ProjectId> {
+        self.projects
+            .iter()
+            .filter(|project| {
+                project.server_id == server
+                    && project.kind == Some(crate::ProjectKind::Worktree)
+                    && !project.tabs.is_empty()
+            })
+            .map(|project| project.id)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    }
+
+    pub fn app_identity(&self, server: ServerId) -> Option<OperationId> {
+        self.servers.get(&server).and_then(|state| state.app)
+    }
+
+    pub fn create_app_identity(&mut self, server: ServerId) -> OperationId {
+        *self
+            .servers
+            .entry(server)
+            .or_default()
+            .app
+            .get_or_insert_with(OperationId::new)
     }
 
     pub fn session_names(&self, server: ServerId) -> BTreeMap<SessionId, String> {
@@ -124,8 +179,7 @@ impl AppState {
     pub fn given_session_names(&self, server: ServerId) -> BTreeMap<SessionId, String> {
         self.servers
             .get(&server)
-            .map(|state| state.given_names.clone())
-            .unwrap_or_default()
+            .map_or_default(|state| state.given_names.clone())
     }
 
     pub fn record_session_name(
@@ -139,23 +193,6 @@ impl AppState {
             Some(name) => names.insert(session, name),
             None => names.remove(&session),
         };
-    }
-
-    pub fn session_references_by_server(&self) -> BTreeMap<ServerId, Vec<SessionId>> {
-        let mut references: BTreeMap<_, BTreeSet<_>> = self
-            .projects
-            .iter()
-            .map(|project| (project.server_id, BTreeSet::new()))
-            .collect();
-        for placed in self.panes() {
-            if let Some(session) = placed.pane.session() {
-                references.entry(placed.server).or_default().insert(session);
-            }
-        }
-        references
-            .into_iter()
-            .map(|(server, sessions)| (server, sessions.into_iter().collect()))
-            .collect()
     }
 
     pub fn pending_discards(&self, server: ServerId) -> &[SessionId] {
@@ -251,8 +288,12 @@ impl AppState {
         self.starting_proxies
             .retain(|pane, _| !panes.contains(pane));
         self.retain_workspace_members();
-        if projects.contains(&self.window.current_project) {
-            self.window.current_project = self.home().id;
+        if self
+            .window
+            .current_project
+            .is_some_and(|current| projects.contains(&current))
+        {
+            self.window.current_project = self.projects.first().map(|project| project.id);
             self.window.active_pane = None;
             self.focus_selected_tab();
         }

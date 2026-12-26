@@ -1,8 +1,8 @@
 use std::collections::{BTreeSet, HashSet};
 
-use gpui::Context;
 use muxy_app_core::{AppError, ProjectId, ProjectStatus, ServerId};
 use muxy_protocol::{ClientKind, ProjectSession, SessionId, SessionStatus};
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, Quitting};
 
@@ -17,7 +17,7 @@ impl AppModel {
             .iter()
             .filter(|project| {
                 project.server_id == server
-                    && self.project_listed(project)
+                    && self.project_shown(project)
                     && project.status() == ProjectStatus::Available
             })
             .map(|project| project.id)

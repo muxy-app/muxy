@@ -56,7 +56,20 @@ impl Fixture {
             },
             events,
         );
-        let info = registry.create(&directory, size)?;
+        let project = muxy_protocol::ProjectDescriptor::new(
+            muxy_protocol::ServerPath::from(directory.as_path()),
+            [],
+        );
+        registry.mutate_project(&muxy_protocol::ProjectIntent {
+            operation: muxy_protocol::OperationId::new(),
+            mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+        })?;
+        let info = registry.create_project_session(
+            project.id,
+            muxy_protocol::OperationId::new(),
+            &directory,
+            size,
+        )?;
         let handle = registry.handle(info.id).ok_or("session disappeared")?;
         Ok(Self {
             directory,

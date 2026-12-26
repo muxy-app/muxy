@@ -1,8 +1,8 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Styled, canvas, div, px,
+use muxy_ui::drag::Pointer;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Window, px,
 };
+use muxy_ui::{Cursor, Length, Paint, PressInfo, Stack};
 
 use crate::model::AppModel;
 
@@ -13,6 +13,26 @@ pub(crate) struct SidebarResize {
 }
 
 impl AppModel {
+    fn sidebar_resize_pointer(
+        &mut self,
+        pointer: Pointer,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.sidebar_resize.is_none() {
+            return false;
+        }
+        match pointer {
+            Pointer::Moved(at) => self.move_sidebar_resize(at.x, cx),
+            Pointer::Released(at) => {
+                self.move_sidebar_resize(at.x, cx);
+                self.finish_sidebar_resize(cx);
+            }
+            Pointer::Lost => self.finish_sidebar_resize(cx),
+        }
+        true
+    }
+
     fn move_sidebar_resize(&mut self, pointer: Pixels, cx: &mut Context<Self>) {
         let Some(resize) = self.sidebar_resize else {
             return;
@@ -38,20 +58,19 @@ impl AppModel {
 }
 
 pub(in crate::views) fn handle(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    div()
+    Stack::block(&model.style())
         .id("sidebar-resize")
-        .debug_selector(|| "sidebar-resize".into())
+        .test_selector(|| "sidebar-resize".into())
         .absolute()
-        .top_0()
-        .bottom_0()
+        .top(Length::ZERO)
+        .bottom(Length::ZERO)
         .left(px(model.sidebar_width()) - model.metrics.resize_handle_hit_area())
-        .w(model.metrics.resize_handle_hit_area())
-        .cursor_ew_resize()
-        .occlude()
-        .on_mouse_down(
+        .width(model.metrics.resize_handle_hit_area())
+        .cursor(Cursor::ResizeLeftRight)
+        .occlude(true)
+        .on_press(
             MouseButton::Left,
-            cx.listener(|model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(|model, event: &PressInfo, window, cx| {
                 if model.coverage().modal() {
                     return;
                 }
@@ -67,58 +86,31 @@ pub(in crate::views) fn handle(model: &AppModel, cx: &mut Context<AppModel>) -> 
         .when_some(model.webviews.sidebar.as_ref(), |handle, sidebar| {
             handle.child(model.webview_grip(
                 Some(sidebar.surface.view.entity_id()),
-                gpui::CursorStyle::ResizeLeftRight,
+                runtime::CursorStyle::ResizeLeftRight,
             ))
         })
         .child(
-            div()
+            Stack::block(&model.style())
                 .absolute()
-                .right_0()
-                .h_full()
-                .w(px(1.0))
-                .bg(model.theme.border)
+                .right(Length::ZERO)
+                .height(Length::FULL)
+                .width(Length::px(1.0))
+                .background(Paint::Border)
                 .when(model.webviews.sidebar.is_some(), |border| {
                     border.child(model.webview_occlusion())
                 }),
         )
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |_, (), window, _| {
-                    let moving = weak.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase != DispatchPhase::Capture {
-                            return;
-                        }
-                        let _ = moving.update(cx, |model, cx| {
-                            if model.sidebar_resize.is_none() {
-                                return;
-                            }
-                            if event.pressed_button == Some(MouseButton::Left) {
-                                model.move_sidebar_resize(event.position.x, cx);
-                            } else {
-                                model.finish_sidebar_resize(cx);
-                            }
-                            cx.stop_propagation();
-                        });
-                    });
-                    let ending = weak.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                            return;
-                        }
-                        let _ = ending.update(cx, |model, cx| {
-                            if model.sidebar_resize.is_some() {
-                                model.move_sidebar_resize(event.position.x, cx);
-                                model.finish_sidebar_resize(cx);
-                                cx.stop_propagation();
-                            }
-                        });
-                    });
-                },
-            )
-            .absolute()
-            .size_full(),
+        .move_drag(
+            {
+                let owner = cx.weak_entity();
+                move |window, cx| {
+                    owner.upgrade().is_some_and(|entity| {
+                        let model = entity.read(cx);
+                        model.window.window_id() == window && model.sidebar_resize.is_some()
+                    })
+                }
+            },
+            cx.processor(AppModel::sidebar_resize_pointer),
         )
         .into_any_element()
 }

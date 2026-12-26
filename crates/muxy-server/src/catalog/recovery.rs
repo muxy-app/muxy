@@ -1,6 +1,7 @@
-use super::{Catalog, PoisonError};
+use super::Catalog;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{SessionId, SessionStatus};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -19,14 +20,11 @@ impl Catalog {
     pub(crate) fn record_exit(self: &Arc<Self>, session: SessionId, status: SessionStatus) {
         self.pending_exits
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .statuses
             .insert(session, (status, super::retention::now()));
         self.retry_exits();
-        let mut pending = self
-            .pending_exits
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.pending_exits.lock().unpoison();
         if pending.statuses.is_empty() || pending.retrying {
             return;
         }
@@ -38,6 +36,18 @@ impl Catalog {
             Ok(_) => pending.retrying = true,
             Err(error) => log::error!("session exit retry could not start: {error}"),
         }
+    }
+
+    pub(super) fn ended_pending_exits(&self) -> BTreeSet<SessionId> {
+        self.pending_exits
+            .lock()
+            .unpoison()
+            .statuses
+            .iter()
+            .filter_map(|(id, (status, _))| {
+                matches!(status, SessionStatus::Ended | SessionStatus::Unavailable).then_some(*id)
+            })
+            .collect()
     }
 
     pub(super) fn retry_exits(&self) {
@@ -81,10 +91,7 @@ fn retry_until_written(catalog: &Weak<Catalog>) {
             return;
         };
         catalog.retry_exits();
-        let mut pending = catalog
-            .pending_exits
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut pending = catalog.pending_exits.lock().unpoison();
         if pending.statuses.is_empty() {
             pending.retrying = false;
             return;

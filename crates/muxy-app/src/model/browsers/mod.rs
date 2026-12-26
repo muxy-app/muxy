@@ -5,14 +5,17 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{Context, Entity, Pixels, Point, Subscription, Task, Window};
 use muxy_app_core::browser::BrowserPane;
 use muxy_app_core::{PaneContent, PaneId, ProjectId, Tab};
 use muxy_core::capability::Feature;
+use muxy_desktop_core::app_socket;
+use muxy_ui::browser::installed_browsers;
 use muxy_ui::browser::polybrowser::ProfileManager;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Entity, Pixels, Point, Subscription, Task, Window};
+use muxy_ui::task::{after, then};
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::browser::{BrowserView, BrowserViewEvent, Menu, Setup};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -47,16 +50,16 @@ pub(crate) struct Browsers {
     pub views: HashMap<PaneId, Surface>,
     profiles: Option<ProfileManager>,
     retiring: HashSet<String>,
-    favicons: HashMap<String, Option<Arc<gpui::RenderImage>>>,
+    favicons: HashMap<String, Option<Arc<runtime::RenderImage>>>,
     favicons_loading: HashMap<String, Vec<PaneId>>,
     focus_address: HashSet<PaneId>,
     opened_by_page: HashSet<PaneId>,
     save: Option<Task<()>>,
     failures: HashMap<PaneId, String>,
-    shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
+    shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     profile_list: Vec<(String, String)>,
     pub(crate) import_sources: Vec<muxy_ui::browser::polybrowser::ExternalProfile>,
-    pub(crate) socket: Option<crate::app_socket::AppSocket>,
+    pub(crate) socket: Option<app_socket::AppSocket>,
 }
 
 #[derive(Clone, Debug)]
@@ -158,7 +161,11 @@ impl AppModel {
                 continue;
             }
             let command_drag = window.modifiers().platform && self.pane_drag_available(*id);
+            let open_menu = [Menu::External, Menu::Profile]
+                .into_iter()
+                .find(|menu| self.menu_opened_from(&menu_source(*id, *menu)));
             surface.view.update(cx, |view, cx| {
+                view.set_open_menu(open_menu, cx);
                 view.native.set_shortcuts(drag, shortcuts.clone());
                 view.native.set_mouse_passthrough(resizing || command_drag);
                 view.engine = engine;
@@ -262,12 +269,9 @@ impl AppModel {
                     .unwrap_or(false)
                     && self.browsers.save.is_none()
                 {
-                    self.browsers.save = Some(cx.spawn(async move |model, cx| {
-                        cx.background_executor().timer(ADDRESS_SAVE_DELAY).await;
-                        let _ = model.update(cx, |model, cx| {
-                            model.browsers.save = None;
-                            model.save(cx);
-                        });
+                    self.browsers.save = Some(after(cx, ADDRESS_SAVE_DELAY, move |model, cx| {
+                        model.browsers.save = None;
+                        model.save(cx);
                     }));
                 }
             }
@@ -279,7 +283,7 @@ impl AppModel {
                         let toolbar_field_clicked =
                             view.read(cx).focus.contains_focused(window, cx);
                         if clicked_into_page || !toolbar_field_clicked {
-                            view.read(cx).focus.focus(window);
+                            view.read(cx).focus.clone().focus(window, cx);
                         }
                     }
                     self.focus_owner.settle();
@@ -328,7 +332,7 @@ impl AppModel {
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new(".")),
         );
-        let (socket, requests) = match crate::app_socket::listen(&path) {
+        let (socket, requests) = match app_socket::listen(&path) {
             Ok(listening) => listening,
             Err(error) => {
                 crate::diagnostics::event("browser.socket", format_args!("error={error}"));
@@ -400,7 +404,7 @@ impl AppModel {
                 BrowserAction::ZoomReset => view.set_zoom(1.0, cx),
                 BrowserAction::CopyUrl => {
                     if !muxy_app_core::browser::is_blank(&view.page.url) {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+                        cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                             view.page.url.clone(),
                         ));
                     }
@@ -415,16 +419,21 @@ impl AppModel {
     }
 
     pub(crate) fn new_browser_tab(&mut self, cx: &mut Context<Self>) {
-        if !self.require(Feature::BrowserPanes, cx)
-            || !self.browser_enabled()
-            || self.state.current_project().status() == muxy_app_core::ProjectStatus::Missing
-        {
+        let Some(project) = self
+            .state
+            .current_project()
+            .filter(|project| project.status() != muxy_app_core::ProjectStatus::Missing)
+            .map(|project| project.id)
+        else {
+            return;
+        };
+        if !self.require(Feature::BrowserPanes, cx) || !self.browser_enabled() {
             return;
         }
         let request = OpenBrowser {
             url: self.settings.browser.home_url(),
             profile: None,
-            project: self.state.current_project().id,
+            project,
             split: false,
             select: true,
             focus_address: true,
@@ -435,10 +444,13 @@ impl AppModel {
     }
 
     pub(crate) fn open_url_in_browser(&mut self, url: String, cx: &mut Context<Self>) {
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let request = OpenBrowser {
             url: Some(url),
             profile: None,
-            project: self.state.current_project().id,
+            project,
             split: false,
             select: true,
             focus_address: false,
@@ -495,7 +507,7 @@ impl AppModel {
     }
 
     fn shown_pane_of(&self, project: ProjectId) -> Option<PaneId> {
-        if project == self.state.current_project().id {
+        if self.state.current_project_id() == Some(project) {
             return self.active_pane();
         }
         let selected = self.state.window().selected_tab.get(&project)?;
@@ -517,61 +529,59 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let result = crate::opener::submit(move || crate::opener::open_url(&url, app.as_deref()));
-        match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            model.fail(
-                                tr!("Could not open link: %@", error.to_string()).to_string(),
-                                cx,
-                            );
-                        });
-                    }
-                })
-                .detach(),
-            Err(error) => self.fail(
-                tr!("Could not open link: %@", error.to_string()).to_string(),
-                cx,
-            ),
-        }
+        self.report_open_link(result, cx);
     }
 
     fn load_favicon(&mut self, pane: PaneId, url: String, cx: &mut Context<Self>) {
         if let Some(image) = self.browsers.favicons.get(&url) {
             let image = image.clone();
-            if let Some(view) = self.browser_view(pane) {
-                view.update(cx, |view, cx| view.set_favicon(image, cx));
-            }
+            self.show_favicon(&[pane], image.as_ref(), cx);
             return;
         }
         if let Some(waiting) = self.browsers.favicons_loading.get_mut(&url) {
             waiting.push(pane);
             return;
         }
-        let Some(fetched) = crate::favicon::submit(url.clone()) else {
+        let Some(fetched) = muxy_desktop_core::favicon::submit(url.clone()) else {
             return;
         };
         self.browsers
             .favicons_loading
             .insert(url.clone(), vec![pane]);
-        cx.spawn(async move |model, cx| {
-            let image = fetched.recv().await.ok().flatten().map(Arc::new);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move {
+                fetched
+                    .recv()
+                    .await
+                    .ok()
+                    .flatten()
+                    .map(crate::views::render_image)
+                    .map(Arc::new)
+            },
+            move |model, image, cx| {
                 let waiting = model
                     .browsers
                     .favicons_loading
                     .remove(&url)
                     .unwrap_or_default();
-                model.browsers.favicons.insert(url, image.clone());
-                for pane in waiting {
-                    if let Some(view) = model.browser_view(pane) {
-                        view.update(cx, |view, cx| view.set_favicon(image.clone(), cx));
-                    }
-                }
-            });
-        })
+                model.show_favicon(&waiting, image.as_ref(), cx);
+                model.browsers.favicons.insert(url, image);
+            },
+        )
         .detach();
+    }
+
+    pub(super) fn show_favicon(
+        &self,
+        panes: &[PaneId],
+        image: Option<&Arc<runtime::RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        for view in panes.iter().filter_map(|pane| self.browser_view(*pane)) {
+            view.update(cx, |view, cx| view.set_favicon(image.cloned(), cx));
+        }
+        cx.notify();
     }
 
     fn open_browser_menu(
@@ -591,19 +601,22 @@ impl AppModel {
             Menu::External => {
                 let url = self
                     .browser_view(pane)
-                    .map(|view| view.read(cx).page.url.clone())
-                    .unwrap_or_default();
-                let mut items = vec![Item::action(
-                    tr!("Open in Default Browser"),
-                    Command::OpenInBrowser(pane, None),
-                )];
-                for (index, app) in crate::opener::web_browsers().iter().enumerate() {
+                    .map_or_default(|view| view.read(cx).page.url.clone());
+                let enabled = !muxy_app_core::browser::is_blank(&url);
+                let mut items = vec![
+                    Item::action(
+                        tr!("Open in Default Browser"),
+                        Command::OpenInBrowser(pane, None),
+                    )
+                    .enabled(enabled),
+                ];
+                for (index, app) in crate::opener::web_browsers(installed_browsers)
+                    .iter()
+                    .enumerate()
+                {
                     let item =
                         Item::action(app.name.clone(), Command::OpenInBrowser(pane, Some(index)));
-                    items.push(if index == 0 { item.separated() } else { item });
-                }
-                if muxy_app_core::browser::is_blank(&url) {
-                    items = items.into_iter().map(Item::disabled).collect();
+                    items.push(item.enabled(enabled).separated_if(index == 0));
                 }
                 items
             }
@@ -624,12 +637,12 @@ impl AppModel {
                     .collect();
                 items.push(
                     Item::action(tr!("Manage Profiles…"), Command::ManageBrowserProfiles)
-                        .separated(),
+                        .separated_if(true),
                 );
                 items
             }
         };
-        self.open_menu(items, position, window, cx);
+        self.open_menu_from(&menu_source(pane, menu), items, position, window, cx);
     }
 
     pub(crate) fn open_browser_page_in(
@@ -646,7 +659,7 @@ impl AppModel {
             return;
         };
         let app = index.and_then(|index| {
-            crate::opener::web_browsers()
+            crate::opener::web_browsers(installed_browsers)
                 .get(index)
                 .map(|app| app.path.clone())
         });
@@ -680,7 +693,7 @@ impl AppModel {
         }
     }
 
-    fn browser_shortcuts(&mut self) -> Rc<Vec<gpui::Keystroke>> {
+    fn browser_shortcuts(&mut self) -> Rc<Vec<runtime::Keystroke>> {
         use muxy_core::shortcuts::{ALL, ShortcutSettings};
         if let Some(shortcuts) = &self.browsers.shortcuts {
             return shortcuts.clone();
@@ -692,10 +705,15 @@ impl AppModel {
                 shortcut
                     .contexts
                     .iter()
-                    .filter(|context| matches!(context, None | Some("WorkspaceTabs" | "Browser")))
+                    .filter(|context| {
+                        matches!(
+                            context,
+                            None | Some(crate::shortcuts::WORKSPACE | crate::shortcuts::BROWSER)
+                        )
+                    })
                     .flat_map(|context| keymap.keys(shortcut.id, *context))
             })
-            .filter_map(|key| gpui::Keystroke::parse(&key).ok())
+            .filter_map(|key| runtime::Keystroke::parse_with_os(&key, crate::OS).ok())
             .collect();
         shortcuts.extend(self.extension_keystrokes());
         let shortcuts = Rc::new(shortcuts);
@@ -707,33 +725,17 @@ impl AppModel {
         self.browsers.shortcuts = None;
     }
 
-    pub(crate) fn browser_title<'a>(&'a self, pane: PaneId, cx: &'a gpui::App) -> Option<&'a str> {
+    pub(crate) fn browser_title<'a>(
+        &'a self,
+        pane: PaneId,
+        cx: &'a runtime::App,
+    ) -> Option<&'a str> {
         self.browser_view(pane)
             .and_then(|view| view.read(cx).title())
             .or_else(|| {
                 let browser = self.state.browser(pane)?;
                 muxy_app_core::browser::display_title("", browser.url.as_deref())
             })
-    }
-
-    pub(crate) fn browser_glyph(
-        &self,
-        pane: PaneId,
-        size: Pixels,
-        foreground: gpui::Hsla,
-        cx: &gpui::App,
-    ) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        match self
-            .browser_view(pane)
-            .and_then(|view| view.read(cx).favicon.clone())
-        {
-            Some(favicon) => gpui::img(favicon).size(size).into_any_element(),
-            None => {
-                muxy_ui::components::IconGlyph::new(muxy_ui::icon::Icon::Globe, size, foreground)
-                    .into_any_element()
-            }
-        }
     }
 }
 
@@ -746,4 +748,8 @@ fn browser_subscription(
     cx.subscribe_in(view, window, move |model, _, event, window, cx| {
         model.browser_event(pane, event, window, cx);
     })
+}
+
+fn menu_source(pane: PaneId, menu: Menu) -> runtime::SharedString {
+    format!("browser-{menu:?}-{pane}").into()
 }

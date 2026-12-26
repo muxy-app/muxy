@@ -10,9 +10,13 @@ pub mod hex;
 pub mod l10n;
 pub mod paths;
 pub mod process;
+pub mod project_icon;
 pub mod release;
 pub mod sha256;
+#[cfg(unix)]
+pub mod shell;
 pub mod shortcuts;
+pub mod sync;
 pub mod worker;
 
 pub mod quick_terminal;

@@ -1,7 +1,8 @@
 use std::io;
 use std::net::Shutdown;
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 
+use muxy_core::sync::Unpoison;
 use rustix::event::{PollFd, PollFlags};
 use rustix::fd::AsFd;
 
@@ -57,10 +58,7 @@ impl<S: AsFd> Accepting<S> {
 
     pub(crate) fn close(&self) {
         let _ = self.waker.shutdown(Shutdown::Write);
-        self.socket
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
+        self.socket.lock().unpoison().take();
     }
 }
 

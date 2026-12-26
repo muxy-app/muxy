@@ -1,0 +1,33 @@
+#!/bin/bash
+# Builds the run's source. Lives in $W/bin, where W is the run's work folder; run it inside the
+# guest as its desktop account. Source, build, Cargo's and Zig's caches and temporary files all
+# stay in W, so deleting W leaves the guest as the template made it.
+set -euo pipefail
+W="$(cd -P "$(dirname "$0")/.." && pwd)"
+source_dir="${1:-$W/src}"
+# ~/.cargo/bin holds rustup's proxies; the toolchains stay in the template's ~/.rustup.
+export PATH="$W/bin:$HOME/.cargo/bin:$HOME/.local/bin:$PATH"
+export CARGO_HOME="$W/cargo"
+export ZIG_GLOBAL_CACHE_DIR="$W/zig-cache"
+export ZIG_LOCAL_CACHE_DIR="$W/zig-cache/local"
+export TMPDIR="$W/tmp"
+mkdir -p "$CARGO_HOME" "$ZIG_LOCAL_CACHE_DIR" "$TMPDIR"
+export MUXY_ZIG="$HOME/.local/zig-0.17.0/zig"
+export PATH="$source_dir/scripts/zig:$PATH"
+export LIBGHOSTTY_VT_SYS_OPTIMIZE=ReleaseFast
+export CARGO_TARGET_DIR="$W/target"
+export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-6}"
+export CARGO_PROFILE_DEV_DEBUG=1
+export CARGO_INCREMENTAL=0
+if [ "$(uname -s)" = Darwin ]; then
+  # Homebrew's zig: the official archive fails to link against recent Apple SDKs.
+  export MUXY_ZIG=/opt/homebrew/opt/zig/bin/zig
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+  export MACOSX_DEPLOYMENT_TARGET=14.0
+fi
+cd "$source_dir"
+cargo build --locked -p muxy-app -p muxy-cli -p muxy-server
+for binary in muxy-app muxy muxy-server; do
+  "$CARGO_TARGET_DIR/debug/$binary" --build-info
+done

@@ -1,10 +1,9 @@
 use std::collections::HashSet;
 use std::ptr::NonNull;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
-use muxy_core::capability::Capability;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
 use objc2::{AnyThread, DefinedClass, define_class, msg_send};
@@ -16,11 +15,12 @@ use objc2_user_notifications::{
     UNUserNotificationCenterDelegate,
 };
 
-use super::Event;
+use super::{Availability, Event, Failure};
+use crate::sync::Unpoison;
 
 define_class!(
     #[unsafe(super(NSObject))]
-    #[name = "MuxyNotificationDelegate"]
+    #[name = "MuxyUINotificationDelegate"]
     #[ivars = Sender<Event>]
     #[derive(Debug)]
     struct Delegate;
@@ -41,8 +41,6 @@ define_class!(
     }
 );
 
-pub const CAPABILITY: Capability = Capability::Supported;
-
 #[derive(Debug)]
 pub(super) struct Service {
     center: Retained<UNUserNotificationCenter>,
@@ -58,22 +56,20 @@ struct Permission {
 }
 
 impl Permission {
-    fn capability(denied: bool) -> Capability {
+    fn capability(denied: bool) -> Availability {
         if denied {
-            Capability::Unavailable(
-                crate::tr!("Notifications are turned off for Muxy in System Settings.").to_string(),
-            )
+            Err(Failure::DisabledInSystemSettings.into())
         } else {
-            Capability::Supported
+            Ok(())
         }
     }
 
-    fn current(&self) -> Capability {
-        Self::capability(*self.denied.lock().unwrap_or_else(PoisonError::into_inner))
+    fn current(&self) -> Availability {
+        Self::capability(*self.denied.lock().unpoison())
     }
 
     fn report(&self, denied: bool) {
-        let mut current = self.denied.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = self.denied.lock().unpoison();
         if *current != denied {
             *current = denied;
             let _ = self
@@ -88,20 +84,17 @@ struct PendingDeliveries(Mutex<HashSet<String>>);
 
 impl PendingDeliveries {
     fn register(&self, id: String) {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(id);
+        self.0.lock().unpoison().insert(id);
     }
 
     fn cancel(&self, ids: &[String], clear: impl FnOnce()) {
-        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.0.lock().unpoison();
         pending.retain(|id| !ids.contains(id));
         clear();
     }
 
     fn authorized(&self, id: &str, granted: bool, submit: impl FnOnce()) {
-        let mut pending = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut pending = self.0.lock().unpoison();
         if pending.remove(id) && granted {
             submit();
         }
@@ -120,7 +113,7 @@ impl Service {
         });
     }
 
-    pub(super) fn capability(&self) -> Capability {
+    pub(super) fn capability(&self) -> Availability {
         self.permission.current()
     }
 
@@ -134,12 +127,9 @@ impl Service {
             .getNotificationSettingsWithCompletionHandler(&completion);
     }
 
-    pub(super) fn start() -> Result<(Self, Receiver<Event>), Capability> {
+    pub(super) fn start() -> Result<(Self, Receiver<Event>), Failure> {
         if NSBundle::mainBundle().bundleIdentifier().is_none() {
-            return Err(Capability::Unavailable(
-                crate::tr!("Desktop notifications need Muxy to run from its app bundle.")
-                    .to_string(),
-            ));
+            return Err(Failure::MissingAppBundle);
         }
         let (sender, receiver) = async_channel::bounded(32);
         let permission = Arc::new(Permission {
@@ -208,16 +198,15 @@ mod tests {
         assert!(reported.try_recv().is_err(), "nothing changed");
         permission.report(true);
         permission.report(true);
-        assert!(matches!(
-            reported.try_recv(),
-            Ok(Event::Capability(Capability::Unavailable(_)))
-        ));
-        assert!(reported.try_recv().is_err(), "reported once");
-        assert!(!permission.current().is_supported());
-        permission.report(false);
         assert_eq!(
             reported.try_recv(),
-            Ok(Event::Capability(Capability::Supported))
+            Ok(Event::Capability(Err(
+                Failure::DisabledInSystemSettings.into()
+            )))
         );
+        assert!(reported.try_recv().is_err(), "reported once");
+        assert!(permission.current().is_err());
+        permission.report(false);
+        assert_eq!(reported.try_recv(), Ok(Event::Capability(Ok(()))));
     }
 }

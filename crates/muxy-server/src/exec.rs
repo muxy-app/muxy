@@ -3,12 +3,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{
-    Arc, Mutex, PoisonError,
+    Arc, Mutex,
     atomic::{AtomicBool, Ordering},
 };
 use std::time::Duration;
 
 use muxy_core::process::{Cap, Limits, Running};
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     ErrorCode, ExecRequest, ExecResult, MAX_EXEC_OUTPUT, Message, ReplyBody, RequestId, ServerPath,
 };
@@ -28,13 +29,7 @@ struct JobState {
 
 impl Drop for Jobs {
     fn drop(&mut self) {
-        for cancelled in self
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .active
-            .values()
-        {
+        for cancelled in self.state.lock().unpoison().active.values() {
             cancelled.store(true, Ordering::Release);
         }
     }
@@ -42,7 +37,7 @@ impl Drop for Jobs {
 
 impl Jobs {
     pub(crate) fn cancel(&self, job: u64) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unpoison();
         if let Some(cancelled) = state.active.get(&job) {
             cancelled.store(true, Ordering::Release);
         } else {
@@ -54,7 +49,7 @@ impl Jobs {
     }
 
     fn register(&self, job: u64) -> Result<Arc<AtomicBool>, ServerError> {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unpoison();
         if state.active.len() >= 32 || state.active.contains_key(&job) {
             return Err(error("too many commands or duplicate job ID"));
         }
@@ -91,11 +86,7 @@ impl Jobs {
                         })?;
                         execute(&request, &root, &cancelled, || output.is_closed())
                     });
-                state
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .active
-                    .remove(&job);
+                state.lock().unpoison().active.remove(&job);
                 output.push_control(Message::Reply {
                     id,
                     body: match result {
@@ -105,11 +96,7 @@ impl Jobs {
                 });
             });
         if let Err(cause) = spawn {
-            self.state
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .active
-                .remove(&job);
+            self.state.lock().unpoison().active.remove(&job);
             return Err(error(cause));
         }
         Ok(())
@@ -245,8 +232,7 @@ fn os_message(error: &io::Error) -> String {
     let text = error.to_string();
     let suffix = error
         .raw_os_error()
-        .map(|code| format!(" (os error {code})"))
-        .unwrap_or_default();
+        .map_or_default(|code| format!(" (os error {code})"));
     text.strip_suffix(&suffix).unwrap_or(&text).to_owned()
 }
 

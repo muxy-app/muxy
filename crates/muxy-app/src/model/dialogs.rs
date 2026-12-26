@@ -3,10 +3,10 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::Poll;
 
-use gpui::{AnyWindowHandle, AsyncApp, Context, Task};
 use muxy_app_core::ServerId;
 use muxy_protocol::DeviceId;
 use muxy_ui::dialog::Parent;
+use muxy_ui::runtime::{AnyWindowHandle, AsyncApp, Context, Task};
 
 use super::AppModel;
 
@@ -17,6 +17,7 @@ pub(crate) struct DialogId(u64);
 pub(crate) enum Question {
     Update(String),
     TerminalReset,
+    EndAll,
     ServerControl(ServerId, bool),
     RevokeDevice(DeviceId),
     EnablePush,
@@ -25,6 +26,7 @@ pub(crate) enum Question {
     ResetPush(DeviceId),
     ForgetServers(Vec<ServerId>),
     InstallServer(ServerId),
+    UpdateServer(ServerId),
     InstallFormServer(String),
 }
 

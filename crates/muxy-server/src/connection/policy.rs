@@ -27,6 +27,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::WriteServerSettings(_)
         | RequestBody::Exec(_)
         | RequestBody::CancelExec(_)
+        | RequestBody::ReportWorktreeTabs { .. }
         | RequestBody::IdentifyClient(ClientKind::Desktop | ClientKind::Tui | ClientKind::Cli) => {
             desktop_only(device)
         }
@@ -35,6 +36,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::ListSessions
         | RequestBody::ReadCatalog { .. }
         | RequestBody::MutateProject(_)
+        | RequestBody::SetWorktreeHidden { .. }
         | RequestBody::ListProjectSessions { .. }
         | RequestBody::CreateSession { .. }
         | RequestBody::EndSession(_)

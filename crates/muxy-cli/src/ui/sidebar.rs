@@ -97,9 +97,11 @@ fn project_list(
     let rows = project_rows(shared, state, catalog, usize::from(list.width));
     let total: usize = rows.iter().map(|row| row.lines.len()).sum();
     let height = usize::from(list.height);
-    if ui.revealed != Some(state.active) {
-        ui.revealed = Some(state.active);
-        reveal(ui, &rows, state.active, height);
+    if ui.revealed != state.active {
+        ui.revealed = state.active;
+        if let Some(active) = state.active {
+            reveal(ui, &rows, active, height);
+        }
     }
     ui.sidebar_scroll = ui.sidebar_scroll.min(total.saturating_sub(height));
     ui.hits.push((list, Target::SidebarList));
@@ -110,7 +112,7 @@ fn project_list(
         if line <= ui.sidebar_scroll || first >= ui.sidebar_scroll + height {
             continue;
         }
-        let active = row.project == state.active;
+        let active = Some(row.project) == state.active;
         let mut top = None;
         for (offset, text) in row.lines.into_iter().enumerate() {
             let Some(y) = (first + offset)
@@ -152,7 +154,7 @@ fn project_rows<'a>(
     catalog: &CatalogPage,
     width: usize,
 ) -> Vec<Row<'a>> {
-    projects::tree(catalog)
+    projects::tree(catalog, state.active)
         .into_iter()
         .map(|entry| {
             let project = entry.project;
@@ -160,7 +162,7 @@ fn project_rows<'a>(
                 .projects
                 .get(&project.id)
                 .is_some_and(|layout| !layout.tabs.is_empty());
-            let name_style = if project.id == state.active {
+            let name_style = if Some(project.id) == state.active {
                 theme::strong()
             } else {
                 theme::text()
@@ -190,16 +192,22 @@ fn project_rows<'a>(
             }
             let mut lines = vec![Line::from(first)];
             if !entry.worktree {
-                lines.push(Line::styled(
-                    format!(
-                        "  {}",
-                        truncate(
-                            &projects::display_path(catalog, &project.directory),
-                            width.saturating_sub(4)
-                        )
-                    ),
-                    theme::muted(),
-                ));
+                let hidden = shared
+                    .hidden_terminals
+                    .get(&project.id)
+                    .map(|count| format!("{count} hidden"));
+                let reserved = hidden.as_ref().map_or(0, |hidden| hidden.len() + 1);
+                let room = width.saturating_sub(4 + reserved);
+                let mut text = format!(
+                    "  {}",
+                    truncate(&projects::display_path(catalog, &project.directory), room)
+                );
+                if let Some(hidden) = hidden {
+                    let used = Span::raw(&text).width() + hidden.len() + 2;
+                    text.push_str(&" ".repeat(width.saturating_sub(used)));
+                    text.push_str(&hidden);
+                }
+                lines.push(Line::styled(text, theme::muted()));
             }
             Row {
                 project: project.id,

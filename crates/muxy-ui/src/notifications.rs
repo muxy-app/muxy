@@ -6,30 +6,43 @@ mod macos;
 mod windows;
 
 #[cfg(any(test, feature = "test-support"))]
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use async_channel::Receiver;
 #[cfg(any(test, feature = "test-support"))]
 use async_channel::Sender;
-use muxy_core::capability::Capability;
 
 #[cfg(windows)]
 use self::windows::Service;
 #[cfg(windows)]
-pub use self::windows::{ACTIVATION_ARGUMENT, CAPABILITY, identify_process};
-#[cfg(target_os = "linux")]
-pub use linux::CAPABILITY;
+pub use self::windows::{ACTIVATION_ARGUMENT, identify_process, registration};
+use crate::ServiceError;
+#[cfg(any(test, feature = "test-support"))]
+use crate::sync::Unpoison;
 #[cfg(target_os = "linux")]
 use linux::Service;
-#[cfg(target_os = "macos")]
-pub use macos::CAPABILITY;
 #[cfg(target_os = "macos")]
 use macos::Service;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Failure {
+    MissingAppBundle,
+    DisabledInSystemSettings,
+    SessionBus(String),
+    NoService,
+    DesktopRefused(String),
+    WindowsSetup(String),
+    DisabledInWindowsSettings,
+    WindowsRefused(String),
+}
+
+pub type Availability = crate::Support<Failure>;
+pub const CAPABILITY: Availability = Ok(());
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
     Opened(String),
-    Capability(Capability),
+    Capability(Availability),
 }
 
 #[derive(Debug)]
@@ -37,7 +50,7 @@ enum Backend {
     Native(Service),
     #[cfg(any(test, feature = "test-support"))]
     Simulated(SimulatedNotifications),
-    Absent(Capability),
+    Absent(ServiceError<Failure>),
 }
 
 #[derive(Debug)]
@@ -47,9 +60,9 @@ impl Notifications {
     pub fn start() -> (Self, Receiver<Event>) {
         match Service::start() {
             Ok((service, events)) => (Self(Backend::Native(service)), events),
-            Err(capability) => {
+            Err(error) => {
                 let (_, events) = async_channel::bounded(1);
-                (Self(Backend::Absent(capability)), events)
+                (Self(Backend::Absent(error.into())), events)
             }
         }
     }
@@ -57,15 +70,15 @@ impl Notifications {
     #[cfg(any(test, feature = "test-support"))]
     pub fn absent() -> (Self, Receiver<Event>) {
         let (_, events) = async_channel::bounded(1);
-        (Self(Backend::Absent(Capability::Unsupported)), events)
+        (Self(Backend::Absent(ServiceError::Unsupported)), events)
     }
 
-    pub fn capability(&self) -> Capability {
+    pub fn capability(&self) -> Availability {
         match &self.0 {
             Backend::Native(service) => service.capability(),
             #[cfg(any(test, feature = "test-support"))]
-            Backend::Simulated(_) => Capability::Supported,
-            Backend::Absent(capability) => capability.clone(),
+            Backend::Simulated(_) => Ok(()),
+            Backend::Absent(error) => Err(error.clone()),
         }
     }
 
@@ -126,7 +139,7 @@ impl SimulatedNotifications {
     }
 
     fn shown(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
-        self.shown.lock().unwrap_or_else(PoisonError::into_inner)
+        self.shown.lock().unpoison()
     }
 
     pub fn visible(&self) -> Vec<String> {
@@ -137,7 +150,7 @@ impl SimulatedNotifications {
         let _ = self.events.try_send(Event::Opened(id.to_owned()));
     }
 
-    pub fn report(&self, capability: Capability) {
+    pub fn report(&self, capability: Availability) {
         let _ = self.events.try_send(Event::Capability(capability));
     }
 }

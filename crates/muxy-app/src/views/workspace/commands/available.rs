@@ -3,7 +3,10 @@ use muxy_app_core::{Direction, ProjectStatus, TabCloseScope};
 use crate::model::AppModel;
 
 pub(super) fn project_present(model: &AppModel) -> bool {
-    model.state.current_project().status() != ProjectStatus::Missing
+    model
+        .state
+        .current_project()
+        .is_some_and(|project| project.status() != ProjectStatus::Missing)
 }
 
 pub(super) fn has_tab(model: &AppModel) -> bool {
@@ -67,12 +70,10 @@ pub(super) fn has_terminal(model: &AppModel) -> bool {
         .is_some()
 }
 
-pub(super) fn has_other_project(model: &AppModel) -> bool {
-    model.navigation_projects().len() >= 2
-}
-
-pub(super) fn has_other_tab(model: &AppModel) -> bool {
-    model.navigation_tabs().len() >= 2
+pub(super) fn has_session(model: &AppModel) -> bool {
+    model
+        .active_pane()
+        .is_some_and(|pane| model.state.pane_session(pane).is_some())
 }
 
 pub(super) fn can_add_worktree(model: &AppModel) -> bool {
@@ -156,28 +157,48 @@ pub(super) fn can_move_tab_right(model: &AppModel) -> bool {
 }
 
 pub(super) fn project_available(model: &AppModel) -> bool {
-    model.state.current_project().status() == ProjectStatus::Available
+    model
+        .state
+        .current_project()
+        .is_some_and(|project| project.status() == ProjectStatus::Available)
 }
 
 pub(super) fn can_rename_project(model: &AppModel) -> bool {
-    project_available(model) && !model.state.current_project().is_remote_home()
+    project_available(model)
 }
 
 pub(super) fn can_remove_project(model: &AppModel) -> bool {
-    !model.state.current_project().home
+    model
+        .state
+        .current_project_id()
+        .is_some_and(|id| !model.state.server_requires_project(id))
 }
 
 pub(super) fn can_reveal_project(model: &AppModel) -> bool {
-    project_available(model) && model.state.current_project().server_id.is_local()
+    model.state.current_project().is_some_and(|project| {
+        project.status() == ProjectStatus::Available && project.server_id.is_local()
+    })
 }
 
 pub(super) fn can_toggle_worktrees(model: &AppModel) -> bool {
-    let parent = model.current_parent_project();
+    let Some(parent) = model.current_parent_project() else {
+        return false;
+    };
     model
         .state
         .project(parent)
-        .is_some_and(|project| !project.home && project.status() == ProjectStatus::Available)
+        .is_some_and(|project| project.status() == ProjectStatus::Available)
         && model.tracks_worktrees(parent)
+}
+
+pub(super) fn can_hide_worktree(model: &AppModel) -> bool {
+    model.hideable_worktree().is_some()
+}
+
+pub(super) fn has_hidden_worktrees(model: &AppModel) -> bool {
+    model
+        .current_parent_project()
+        .is_some_and(|parent| !model.hidden_worktrees(parent).is_empty())
 }
 
 pub(super) fn can_open_project_in_app(model: &AppModel) -> bool {

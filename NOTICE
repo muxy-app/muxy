@@ -3,6 +3,13 @@ Copyright 2026 Muxy and its contributors
 
 This project is licensed under the Apache License, Version 2.0. See LICENSE.
 
+The action and test generators in crates/muxy-ui-macros and the actions!
+macro in crates/muxy-ui/src/lib.rs are adapted from GPUI by Zed Industries
+and contributors (https://github.com/zed-industries/gpui), licensed under
+the Apache License, Version 2.0. Muxy modified the macros to generate paths
+through muxy_ui. The original generators are in crates/gpui_macros/src
+at muxy-app/gpui revision 15d66f33.
+
 Code contributed up to and including commit 565bebd3 was licensed under the
 MIT License, and that code remains subject to the following notice:
 

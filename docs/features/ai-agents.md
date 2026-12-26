@@ -121,7 +121,9 @@ focus. Use the arrow keys and Return to open a row.
   counts, where Return opens the worktree. Completed and idle agents keep their
   place, so opening a finished agent doesn't move it.
 - **Settings → Appearance → Group by project** puts a heading naming each
-  project above its agents. It's on by default.
+  project above its agents. It's on by default. Click a heading to fold its
+  project into that one line, which counts its agents by status; click it or
+  press Return on it to unfold. Muxy remembers which projects are folded.
 - **Settings → Appearance → Agents panel density** shows each agent on two
   lines, its tab's title and then its agent and status, with its project too
   when agents aren't grouped (**Normal**), or on one short line with just its
@@ -168,11 +170,12 @@ This is separate from the running-agents panel.
   load automatically in bounded batches across providers; keep browsing while
   loading completes. Use **Refresh sessions** to pick up later changes.
 
-Discovery reads local JSONL transcripts and Cursor chat `meta.json` sidecars.
+Discovery reads local JSONL transcripts and Cursor/Grok `meta.json` sidecars.
 It runs in the background, caches metadata rather than conversations, and never
-installs hooks or launches a harness. Cursor's `store.db` conversation
-database stays unread. Files are not modified by discovery. Resuming hands
-control to the harness, which may update its session normally.
+installs hooks or launches a harness. Conversation SQLite databases
+(`store.db`, `session.sqlite`) stay unread. Files are not modified by
+discovery. Resuming hands control to the harness, which may update its session
+normally.
 
 | Provider | Session files | Resume command |
 | --- | --- | --- |
@@ -184,12 +187,13 @@ control to the harness, which may update its session normally.
 | Oh My Pi | `~/.omp/agent/sessions/*/*.jsonl` | `omp --resume ID` |
 | Xal | `~/.xal/sessions/*/*.jsonl` | `xal resume ID` |
 | Cursor | `~/.cursor/chats/*/*/meta.json` | `cursor-agent --resume ID` |
+| Grok | `~/.grok/agent-host/sessions/*/meta.json` | `grok --resume ID` |
 
-`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and `CURSOR_CONFIG_DIR` are respected when
-set to absolute paths. When `CURSOR_CONFIG_DIR` is unset and
+`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `CURSOR_CONFIG_DIR`, and `GROK_HOME` are
+respected when set to absolute paths. When `CURSOR_CONFIG_DIR` is unset and
 `XDG_CONFIG_HOME` is set, Cursor chats are read from
 `$XDG_CONFIG_HOME/cursor/chats`, as Cursor does.
-OpenCode, Grok, Kiro, Antigravity, and Hermes appear as **Not
+OpenCode, Kiro, Antigravity, and Hermes appear as **Not
 supported** in the filter menu: their database-only or unverified storage
 formats are not read.
 Running-agent detection for these providers is unaffected.
@@ -208,11 +212,6 @@ least one message. A Claude you hadn't sent anything to comes back as a plain
 shell. Other agents come
 back the same way once they report how to resume (OSC 7577). See
 [Program resume](server.md#program-resume) for the settings and limits.
-
-## Agents Focused sidebar
-
-Choose **Agents Focused** from the sidebar layout menu to list only the tabs
-that run an agent.
 
 ## From a shell and extensions
 

@@ -3,7 +3,7 @@ use std::future::Future;
 use crate::{Client, ClientError};
 use muxy_protocol::{
     CatalogPage, ErrorCode, MAX_PROJECTS, ProjectId, ProjectIntent, ProjectSession,
-    ProjectSessions, ReplyBody, RequestBody, SessionId, SessionStatus,
+    ProjectSessions, ReplyBody, RequestBody, SessionId, SessionStatus, WireCatalogPage,
 };
 
 const PAGED_ATTEMPTS: usize = 8;
@@ -41,12 +41,14 @@ pub(crate) async fn consistent_async<T, F: Future<Output = Result<T, ClientError
 }
 
 pub(crate) fn append_page(
-    result: &mut CatalogPage,
-    page: CatalogPage,
+    result: &mut WireCatalogPage,
+    page: WireCatalogPage,
     after: ProjectId,
 ) -> Result<(), ClientError> {
     if page.server != result.server
         || page.home != result.home
+        || page.home_placeholder != result.home_placeholder
+        || page.home_directory != result.home_directory
         || page.next.is_some_and(|next| next <= after)
         || page
             .projects
@@ -56,17 +58,26 @@ pub(crate) fn append_page(
     {
         return Err(ClientError::Protocol("invalid catalog pagination".into()));
     }
+    if let Some(children) = page.home_children {
+        result
+            .home_children
+            .get_or_insert_default()
+            .extend(children);
+    }
     result.projects.extend(page.projects);
     result.next = page.next;
     Ok(())
 }
 
+fn running(session: &ProjectSession) -> bool {
+    matches!(
+        session.status,
+        SessionStatus::Live | SessionStatus::Starting
+    )
+}
+
 fn available(session: &ProjectSession) -> bool {
-    !session.attached
-        && matches!(
-            session.status,
-            SessionStatus::Live | SessionStatus::Starting
-        )
+    !session.attached && running(session)
 }
 
 impl Client {
@@ -77,13 +88,6 @@ impl Client {
         let timeout = std::time::Duration::from_millis(u64::from(request.timeout_ms) + 10_000);
         match self.request_with_timeout(RequestBody::Exec(request), timeout)? {
             ReplyBody::Exec(result) => Ok(result),
-            body => Err(ClientError::UnexpectedReply(Box::new(body))),
-        }
-    }
-
-    pub fn cancel_exec(&self, job: u64) -> Result<(), ClientError> {
-        match self.request(RequestBody::CancelExec(job))? {
-            ReplyBody::ExecCancelled => Ok(()),
             body => Err(ClientError::UnexpectedReply(Box::new(body))),
         }
     }
@@ -181,7 +185,7 @@ impl Client {
         &self,
         after: Option<ProjectId>,
         revision: Option<u64>,
-    ) -> Result<CatalogPage, ClientError> {
+    ) -> Result<WireCatalogPage, ClientError> {
         match self.request(RequestBody::ReadCatalog { after, revision })? {
             ReplyBody::Catalog(page)
                 if revision.is_none_or(|revision| page.revision == revision)
@@ -206,11 +210,22 @@ impl Client {
             let page = self.catalog_page(Some(after), Some(result.revision))?;
             append_page(&mut result, page, after)?;
         }
-        Ok(result)
+        result.into_catalog().map_err(ClientError::Invalid)
     }
 
     pub fn mutate_project(&self, intent: ProjectIntent) -> Result<u64, ClientError> {
         match self.request(RequestBody::MutateProject(intent))? {
+            ReplyBody::ProjectMutated { revision } => Ok(revision),
+            body => Err(ClientError::UnexpectedReply(Box::new(body))),
+        }
+    }
+
+    pub fn set_worktree_hidden(
+        &self,
+        project: ProjectId,
+        hidden: bool,
+    ) -> Result<u64, ClientError> {
+        match self.request(RequestBody::SetWorktreeHidden { project, hidden })? {
             ReplyBody::ProjectMutated { revision } => Ok(revision),
             body => Err(ClientError::UnexpectedReply(Box::new(body))),
         }
@@ -221,6 +236,13 @@ impl Client {
         project: ProjectId,
     ) -> Result<ProjectSessions, ClientError> {
         self.all_project_sessions(project, available)
+    }
+
+    pub fn running_project_sessions(
+        &self,
+        project: ProjectId,
+    ) -> Result<ProjectSessions, ClientError> {
+        self.all_project_sessions(project, running)
     }
 
     pub fn all_project_sessions(
@@ -339,6 +361,26 @@ mod tests {
         assert_eq!(listing.revision, 2);
         assert_eq!(listing.sessions, [first, third]);
         assert_eq!(fake.answered().len(), 4);
+    }
+
+    #[test]
+    fn running_terminals_include_attached_ones_but_not_ended_ones() {
+        let fake = Fake::start();
+        let project = ProjectId::new();
+        let attached = session(project, 1, true);
+        let detached = session(project, 2, false);
+        let mut ended = session(project, 3, false);
+        ended.status = SessionStatus::Ended;
+        fake.queue(page(
+            1,
+            vec![attached.clone(), detached.clone(), ended],
+            None,
+        ));
+        let listing = fake
+            .client
+            .running_project_sessions(project)
+            .expect("listing");
+        assert_eq!(listing.sessions, [attached, detached]);
     }
 
     #[test]

@@ -260,8 +260,7 @@ fn character(value: u64) -> String {
     u32::try_from(value)
         .ok()
         .and_then(char::from_u32)
-        .map(String::from)
-        .unwrap_or_default()
+        .map_or_else(String::new, String::from)
 }
 
 fn display(arg: &Arg<'_>) -> String {

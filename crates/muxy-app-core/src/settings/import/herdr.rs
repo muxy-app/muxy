@@ -358,8 +358,8 @@ close_pane = ""
         let next = chords(&import, "next_tab");
         assert!(next.contains(&"ctrl-space n".to_owned()));
         assert!(next.contains(&"ctrl-s n".to_owned()));
-        assert!(import.unsupported_syntax.is_empty());
-        assert!(chords(&import, "close_pane").is_empty());
+        assert_eq!(import.unsupported_syntax, []);
+        assert_eq!(chords(&import, "close_pane"), Vec::<String>::new());
         assert!(chords(&import, "new_tab").contains(&"ctrl-space c".to_owned()));
     }
 
@@ -383,7 +383,7 @@ command = "lazygit"
             "{:?}",
             import.unsupported_actions
         );
-        assert!(import.bindings.is_empty());
+        assert_eq!(import.bindings, []);
         let broken = parse("[keys", false);
         assert_eq!(broken.unsupported_syntax.len(), 1);
     }

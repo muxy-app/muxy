@@ -1,17 +1,17 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Entity, Task, WeakEntity, Window};
 use muxy_app_core::browser::automation::{
     self, Args, DEFAULT_WAIT, MAX_WAIT, POLL_INTERVAL, string,
 };
 use muxy_app_core::extensions::{Action, Extension};
 use muxy_app_core::webview::WebviewDescriptor;
-use muxy_ui::javascript::is_async_function_body;
+use muxy_desktop_core::javascript::is_async_function_body;
+use muxy_ui::runtime::{self, Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 
 use super::AppModel;
-use crate::views::webview::automation::{Picture, png};
+use crate::views::webview::automation::png;
 use crate::views::webview::{SurfaceKind, Webview};
 
 type Reply = Task<Result<Value, String>>;
@@ -37,7 +37,7 @@ fn page_id(view: &Entity<Webview>) -> String {
     view.entity_id().as_u64().to_string()
 }
 
-fn page_entry(view: &Entity<Webview>, cx: &gpui::App) -> Value {
+fn page_entry(view: &Entity<Webview>, cx: &runtime::App) -> Value {
     let page = view.read(cx);
     json!({
         "pageId": page_id(view),
@@ -161,7 +161,7 @@ impl AppModel {
         Err(format!("{name} isn't loaded. Run muxy extension list."))
     }
 
-    fn pages_of(&self, name: &str, cx: &gpui::App) -> Vec<Value> {
+    fn pages_of(&self, name: &str, cx: &runtime::App) -> Vec<Value> {
         self.extension_views()
             .into_iter()
             .filter(|view| view.read(cx).source.owner == name)
@@ -394,7 +394,7 @@ fn screenshot(view: &Entity<Webview>, cx: &mut Context<AppModel>) -> Reply {
         cx,
     );
     cx.spawn(async move |_, cx| {
-        let picture: Picture = picture.await?;
+        let picture = picture.await?;
         cx.background_executor()
             .spawn(async move {
                 let png = png(picture)?;

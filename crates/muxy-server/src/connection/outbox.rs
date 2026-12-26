@@ -405,16 +405,13 @@ mod tests {
         };
         assert_eq!(sent, channel);
         assert!(outbox.ack(channel, frame.seq));
-        frame
-            .graphics
-            .map(|graphics| {
-                graphics
-                    .images
-                    .iter()
-                    .map(|image| (image.id, !image.rgba.is_empty()))
-                    .collect()
-            })
-            .unwrap_or_default()
+        frame.graphics.map_or_default(|graphics| {
+            graphics
+                .images
+                .iter()
+                .map(|image| (image.id, !image.rgba.is_empty()))
+                .collect()
+        })
     }
 
     #[test]

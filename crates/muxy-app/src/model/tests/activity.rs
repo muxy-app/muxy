@@ -1,16 +1,17 @@
 use super::*;
-use muxy_core::capability::{Capability, Feature};
+use muxy_core::capability::Feature;
 use muxy_protocol::{ActivityEvent, ActivityKind, ActivitySnapshot, AgentProvider};
-use muxy_ui::notifications::SimulatedNotifications;
+use muxy_ui::notifications::{Failure, SimulatedNotifications};
 
 fn simulate_notifications(
     model: &mut AppModel,
     cx: &mut Context<AppModel>,
 ) -> SimulatedNotifications {
     let (notifications, opened, simulated) = SimulatedNotifications::start();
-    model
-        .capabilities
-        .set(Feature::Notifications, notifications.capability());
+    model.capabilities.set(
+        Feature::Notifications,
+        crate::model::capabilities::from_ui(notifications.capability()),
+    );
     model.notifications = notifications;
     AppModel::follow_notifications(opened, cx);
     simulated
@@ -38,23 +39,21 @@ fn claims(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Vec<u64>> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);
         model.servers.local.activity.loaded = true;
-        model
-            .capabilities
-            .set(Feature::Notifications, Capability::Unsupported);
+        assert!(!model.capabilities.has_backend(Feature::Notifications));
         let mut snapshot = ActivitySnapshot {
             events: vec![completed(1, session, home)],
             ..ActivitySnapshot::default()
@@ -84,27 +83,27 @@ fn alerts_are_claimed_shown_and_cleared_only_with_a_notification_service(cx: &mu
             "opening a notification reads its alert"
         );
         model.activity_acknowledged(ServerId::local(), &[2], Ok(()), cx);
-        assert!(simulated.visible().is_empty());
+        assert_eq!(simulated.visible(), Vec::<String>::new());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let sibling = state.split_pane(pane, Direction::Right).expect("split");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         simulate_notifications(model, cx);
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
-        assert!(model.servers.local.activity.pane_sessions.is_empty());
+        assert_eq!(model.servers.local.activity.pane_sessions, []);
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);
         model.receive_attached(ServerId::local(), sibling, session, attachment(), false, cx);
         model.servers.local.activity.loaded = true;
@@ -151,10 +150,10 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
             "the remaining pane still owns the session's alerts"
         );
         model.detach_terminal(sibling, cx);
-        assert!(model.state.home().tabs.is_empty());
+        assert_eq!(first_project(&model.state).tabs, []);
         model.navigate_activity(ServerId::local(), 100, cx);
         assert!(
-            model.state.home().tabs.is_empty(),
+            first_project(&model.state).tabs.is_empty(),
             "stale clicks cannot reopen detached panes"
         );
         snapshot.events[0].id = 101;
@@ -167,17 +166,17 @@ fn detached_sessions_do_not_claim_alerts_or_reopen_from_notification_clicks(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     cx: &mut TestAppContext,
 ) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.window_active = false;
@@ -185,16 +184,20 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
         model.servers.local.activity.loaded = true;
         simulate_notifications(model, cx)
     });
-    simulated.report(Capability::Unavailable("turned off".into()));
+    let detail = "AccessDenied";
+    simulated.report(Err(Failure::DesktopRefused(detail.into()).into()));
     cx.run_until_parked();
     let mut snapshot = ActivitySnapshot {
         events: vec![completed(1, session, home)],
         ..ActivitySnapshot::default()
     };
     view.update(cx, |model, cx| {
-        assert_eq!(
-            model.capabilities.reason(Feature::Notifications).as_deref(),
-            Some("turned off")
+        assert!(model.capabilities.has_backend(Feature::Notifications));
+        assert!(
+            model
+                .capabilities
+                .reason(Feature::Notifications)
+                .is_some_and(|reason| reason.contains(detail))
         );
         let _ = requests.try_iter().count();
         model.receive_activity(ServerId::local(), Ok(snapshot.clone()), cx);
@@ -203,7 +206,7 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
             "a client that may not notify leaves the alert to another"
         );
     });
-    simulated.report(Capability::Supported);
+    simulated.report(Ok(()));
     cx.run_until_parked();
     view.update(cx, |model, cx| {
         snapshot.events.push(completed(2, session, home));
@@ -212,15 +215,15 @@ fn alerts_are_left_to_another_client_while_the_system_refuses_notifications(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     let session = SessionId::new(42).expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let simulated = view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.receive_attached(ServerId::local(), pane, session, attachment(), true, cx);

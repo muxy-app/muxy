@@ -252,7 +252,7 @@ impl<A: Clone + 'static> Focusable for CommandPalette<A> {
 impl<A: Clone + 'static> CommandPalette<A> {
     pub fn new(
         commands: Registry<A>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -267,7 +267,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
 
     pub fn dropdown(
         commands: Registry<A>,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -283,7 +283,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
     fn with_config(
         commands: Registry<A>,
         config: PickerConfig,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -318,7 +318,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
         palette
     }
 
-    pub fn set_appearance(&self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
+    pub fn set_appearance(&self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
         self.picker
             .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
     }
@@ -333,15 +333,6 @@ impl<A: Clone + 'static> CommandPalette<A> {
 
     pub fn is_page(&self, id: &str) -> bool {
         self.page.id.as_ref().is_some_and(|page| page == id)
-    }
-
-    pub fn current_id(&self) -> Option<&str> {
-        self.page
-            .registry
-            .commands
-            .iter()
-            .find(|command| command.current)
-            .map(|command| command.id.as_ref())
     }
 
     pub fn open_root_page(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -428,7 +419,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
     fn show_page(&mut self, cx: &mut Context<Self>) {
         self.picker.update(cx, |picker, cx| {
             picker.set_query(self.page.query.clone(), cx);
-            picker.set_placeholder(self.page.title.clone(), cx);
+            picker.set_scope(self.page.id.as_ref().map(|_| self.page.title.clone()), cx);
             picker.set_can_navigate_back(!self.parents.is_empty(), cx);
         });
         self.refresh(cx);

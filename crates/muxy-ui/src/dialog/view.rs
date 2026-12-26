@@ -1,3 +1,4 @@
+use crate::components::{h_flex, v_flex};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
@@ -8,7 +9,8 @@ use gpui::{
 use super::{Answer, Request};
 use crate::{
     controls::{self, Style},
-    text_input::{InputEvent, InputStyle, TextInput},
+    form, popover,
+    text_input::{InputEvent, TextInput},
     theme::Metrics,
 };
 
@@ -26,7 +28,10 @@ pub(super) struct Dialog {
 impl Dialog {
     #[cfg(test)]
     pub(super) fn look(&self) -> (gpui::Hsla, gpui::Pixels) {
-        (self.request.theme.bg, self.request.metrics.scaled(1.0))
+        (
+            self.request.style.theme.bg,
+            self.request.style.metrics.scaled(1.0),
+        )
     }
 
     #[cfg(test)]
@@ -58,8 +63,10 @@ impl Dialog {
             .or_else(|| (!buttons.is_empty()).then_some(0));
         let input = request.input.as_ref().map(|(value, placeholder)| {
             cx.new(|cx| {
-                let mut field =
-                    TextInput::new(InputStyle::field(&request.theme, &request.metrics), cx);
+                let mut field = TextInput::new(
+                    controls::ControlSize::Medium.input_style(&request.style),
+                    cx,
+                );
                 field.set_text(value.clone(), cx);
                 field.set_accessible_name(title.to_owned());
                 field.set_placeholder(placeholder.clone());
@@ -111,8 +118,7 @@ impl Dialog {
             prompt: self
                 .input
                 .as_ref()
-                .map(|input| input.read(cx).text().to_owned())
-                .unwrap_or_default(),
+                .map_or_default(|input| input.read(cx).text().to_owned()),
             picked: self.request.choices.picker.as_ref().and_then(|picker| {
                 (picker.selected < picker.items.len()).then_some(picker.selected)
             }),
@@ -154,36 +160,36 @@ impl Render for Dialog {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.dismissed && !self.focus.contains_focused(window, cx) {
             let focus = self.focus_handle(cx);
-            window.defer(cx, move |window, _| window.focus(&focus));
+            window.defer(cx, move |window, cx| window.focus(&focus, cx));
         }
-        let theme = &self.request.theme;
-        let metrics = &self.request.metrics;
+        let style = &self.request.style;
+        let Style { theme, metrics } = style;
         let window_metrics = Metrics::of_window(window);
-        let style = Style { theme, metrics };
-        let mut body = div()
+        let mut body = v_flex()
             .id("dialog-body")
-            .flex()
-            .flex_col()
             .gap(metrics.spacing5())
+            .px(metrics.spacing8())
+            .pt(metrics.scaled(14.0))
+            .pb(metrics.spacing7())
             .max_h(window_metrics.scaled(480.0))
             .min_h(px(0.0))
             .overflow_y_scroll()
+            .child(popover::dialog_title(style, self.title.clone().into()))
             .child(
                 div()
+                    .text_color(theme.fg_muted)
                     .text_size(metrics.font_headline())
-                    .child(self.title.clone()),
-            )
-            .child(div().child(self.message.clone()));
+                    .line_height(metrics.spacing8())
+                    .child(self.message.clone()),
+            );
         if let Some(input) = &self.input {
             body = body.child(controls::text_field(style, "dialog-input", input, None));
         }
         if let Some(picker) = &self.request.choices.picker {
-            let mut choices = div()
+            let mut choices = v_flex()
                 .id("dialog-choices")
                 .role(Role::RadioGroup)
                 .aria_label(picker.label.clone())
-                .flex()
-                .flex_col()
                 .gap(metrics.spacing5())
                 .child(div().child(picker.label.clone()));
             for (index, label) in picker.items.iter().enumerate() {
@@ -222,43 +228,41 @@ impl Render for Dialog {
             let checked = checkbox.checked;
             let enabled = checkbox.enabled;
             body = body.child(
-                div()
-                    .flex()
-                    .items_center()
+                h_flex()
                     .gap(metrics.spacing4())
-                    .when(!enabled, |row| row.opacity(0.5))
                     .child(
-                        controls::toggle(
+                        controls::Switch::new(
                             style,
-                            &format!("dialog-checkbox-{index}"),
+                            gpui::SharedString::from(format!(
+                                "settings-toggle-dialog-checkbox-{index}"
+                            )),
                             &checkbox.label,
                             checked,
-                            move |_, _, cx| {
-                                if enabled {
-                                    let _ = weak.update(cx, |view, cx| {
-                                        if let Some(checkbox) =
-                                            view.request.choices.checkboxes.get_mut(index)
-                                        {
-                                            checkbox.checked = !checkbox.checked;
-                                        }
-                                        cx.notify();
-                                    });
-                                }
-                            },
                         )
-                        .aria_disabled(!enabled),
+                        .enabled(enabled)
+                        .on_activate(move |_, _, cx| {
+                            let _ = weak.update(cx, |view, cx| {
+                                if let Some(checkbox) =
+                                    view.request.choices.checkboxes.get_mut(index)
+                                {
+                                    checkbox.checked = !checkbox.checked;
+                                }
+                                cx.notify();
+                            });
+                        }),
                     )
-                    .child(checkbox.label.clone()),
+                    .child(
+                        div()
+                            .when(!enabled, |label| label.opacity(controls::DISABLED))
+                            .child(checkbox.label.clone()),
+                    ),
             );
         }
-        let mut buttons = div()
+        let mut buttons = popover::dialog_footer(style)
             .debug_selector(|| "dialog-buttons".into())
-            .flex()
-            .flex_none()
-            .flex_wrap()
-            .when(self.buttons.len() > 3, Styled::flex_col)
-            .justify_end()
-            .gap(metrics.spacing4());
+            .when(self.buttons.len() > 3, |buttons| {
+                buttons.flex_col().items_stretch()
+            });
         for (index, button) in self.buttons.iter().enumerate() {
             let weak = cx.entity().downgrade();
             buttons = buttons.child(controls::button(
@@ -266,6 +270,10 @@ impl Render for Dialog {
                 &format!("dialog-answer-{index}"),
                 if self.request.danger == Some(index) {
                     controls::Button::danger(button.label())
+                } else if self.request.default == Some(index) {
+                    controls::Button::primary(button.label())
+                } else if self.request.cancel == Some(index) {
+                    controls::Button::ghost(button.label())
                 } else {
                     controls::Button::secondary(button.label())
                 },
@@ -274,17 +282,16 @@ impl Render for Dialog {
                 },
             ));
         }
-        div()
+        h_flex()
             .size_full()
-            .flex()
-            .items_center()
             .justify_center()
-            .bg(theme.backdrop)
+            .bg(popover::modal_backdrop(theme))
             .occlude()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
-                div()
+                form::traversal(popover::dialog_frame(theme, *metrics), &self.focus)
                     .id("dialog-card")
+                    .key_context(form::KEY_CONTEXT)
                     .role(Role::Dialog)
                     .aria_label(self.title.clone())
                     .aria_description(self.message.clone())
@@ -292,13 +299,7 @@ impl Render for Dialog {
                     .w(window_metrics.scaled(520.0))
                     .max_w_full()
                     .max_h((window.viewport_size().height - px(16.0)).max(px(0.0)))
-                    .p(metrics.spacing8())
-                    .flex()
-                    .flex_col()
-                    .gap(metrics.spacing8())
-                    .rounded(metrics.radius_lg())
-                    .bg(theme.bg)
-                    .text_color(theme.fg)
+                    .overflow_hidden()
                     .text_size(metrics.font_emphasis())
                     .on_key_down(cx.listener(|view, event: &gpui::KeyDownEvent, _, cx| {
                         match event.keystroke.key.as_str() {

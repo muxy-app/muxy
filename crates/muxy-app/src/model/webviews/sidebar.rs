@@ -1,4 +1,4 @@
-use gpui::{Context, Window};
+use muxy_ui::runtime::{Context, Window};
 use muxy_ui::webview::assets::Source;
 
 use super::{AppModel, Surface, SurfaceKind};

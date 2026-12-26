@@ -1,8 +1,10 @@
-use gpui::{Context, ParentElement, Styled, div};
 use muxy_protocol::ExitReason;
-use muxy_ui::tr;
+use muxy_ui::Stack;
+use muxy_ui::runtime::Context;
+use muxy_ui::toast::{ToastKind, compact_status};
 
 use super::terminal::pane::PaneState;
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 pub(crate) fn label(state: PaneState) -> Option<String> {
@@ -29,21 +31,20 @@ pub(crate) fn label(state: PaneState) -> Option<String> {
     }
 }
 
-pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<gpui::Div> {
+pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Stack> {
     let state = model.status(cx);
-    if !matches!(state, PaneState::Exited { .. }) {
+    let PaneState::Exited {
+        reason,
+        unavailable,
+    } = state
+    else {
         return None;
-    }
-    let text = label(state)?;
-    let m = model.metrics;
-    let theme = &model.theme;
-    Some(
-        div()
-            .flex()
-            .items_center()
-            .gap(m.spacing4())
-            .text_color(theme.fg_muted)
-            .text_size(m.font_footnote())
-            .child(text),
-    )
+    };
+    let kind = match reason {
+        _ if unavailable => Some(ToastKind::Warning),
+        Some(ExitReason::Signaled(_)) => Some(ToastKind::Warning),
+        Some(ExitReason::Exited(code)) if code != 0 => Some(ToastKind::Error),
+        _ => None,
+    };
+    Some(compact_status(&model.style(), label(state)?, kind))
 }

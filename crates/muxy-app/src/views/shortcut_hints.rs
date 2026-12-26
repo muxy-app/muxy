@@ -1,11 +1,8 @@
 use std::time::Duration;
 
-use gpui::{
-    AnyElement, Context, FontWeight, IntoElement, Modifiers, ParentElement, Pixels, Styled, Task,
-    div,
-};
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime::{self, Context, Modifiers, Task};
 
 use crate::model::AppModel;
 
@@ -22,12 +19,18 @@ pub(crate) struct ShortcutHints {
 }
 
 impl ShortcutHints {
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) fn show(&mut self, modifiers: Modifiers) {
+        self.modifiers = modifiers;
+        self.visible = true;
+    }
+
     pub(crate) fn label(&self, id: ShortcutId, keymap: &Keymap) -> Option<String> {
         if !self.visible {
             return None;
         }
         let chord = keymap.chord(id)?;
-        let key = gpui::Keystroke::parse(chord.as_str()).ok()?;
+        let key = runtime::Keystroke::parse_with_os(chord.as_str(), crate::OS).ok()?;
         if self.modifiers == Modifiers::default() || key.modifiers != self.modifiers {
             return None;
         }
@@ -59,9 +62,9 @@ pub(crate) fn key_glyph(key: &str) -> String {
 impl AppModel {
     pub(crate) fn tooltip(
         &self,
-        name: impl Into<gpui::SharedString>,
+        name: impl Into<runtime::SharedString>,
         id: ShortcutId,
-    ) -> gpui::SharedString {
+    ) -> runtime::SharedString {
         let name = name.into();
         match self.shortcut_label(id) {
             Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
@@ -69,9 +72,9 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<gpui::SharedString> {
+    pub(crate) fn shortcut_label(&self, id: ShortcutId) -> Option<runtime::SharedString> {
         let chord = self.settings.keymap.chord(id)?;
-        Some(super::command_palette::chord_label(chord).into())
+        Some(super::command_palette::chord_label(chord.as_str()).into())
     }
 
     pub(crate) fn update_shortcut_hints(&mut self, modifiers: Modifiers, cx: &mut Context<Self>) {
@@ -115,21 +118,4 @@ impl AppModel {
         }
         tracking
     }
-}
-
-pub(super) fn badge(label: String, size: Pixels, model: &AppModel) -> AnyElement {
-    let scale = if label.chars().count() > 1 { 0.4 } else { 0.7 };
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(size)
-        .rounded(size * 0.25)
-        .bg(model.theme.accent)
-        .text_color(model.theme.bg)
-        .text_size(size * scale)
-        .font_weight(FontWeight::BOLD)
-        .child(label)
-        .into_any_element()
 }

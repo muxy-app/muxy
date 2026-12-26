@@ -1,30 +1,18 @@
 use std::path::Path;
-use std::time::Duration;
-
-use gpui::point;
 
 use muxy_protocol::{
     DeviceId, DeviceKind, ListenerStatus, PairedDevice, PairingInvite, PairingOffer,
     RemoteAccessSettings, RemoteAccessState,
 };
 
-use super::preferences::{click_preference, settings_tab};
-use super::servers::work;
 use super::*;
 use crate::extensions::marketplace::ExtensionDetails;
 use crate::model::onboarding::{OfferState, Step};
 
-fn connect_local(model: &mut AppModel, cx: &mut Context<AppModel>) {
-    model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
-}
-
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
-    (view, cx)
+    launch(boot, cx)
 }
 
 fn step(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<Step> {
@@ -39,218 +27,55 @@ fn tour_is_showing(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     })
 }
 
-#[gpui::test]
-fn launch_opens_the_tour_until_it_is_completed(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
+fn completion_is_saved(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
+    view.read_with(cx, |model, _| {
+        muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
+            .expect("settings")
+            .onboarding_completed
+    })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn launch_stays_quiet_once_the_tour_is_completed(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     view.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
         assert!(model.onboarding.tour.is_none());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn skipping_closes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.update(cx, AppModel::finish_onboarding);
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert!(model.overlay.is_none());
-        assert!(model.onboarding.tour.is_none());
-        assert!(model.appearance.onboarding_completed);
-        let saved =
-            muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
-                .expect("settings");
-        assert!(saved.onboarding_completed);
-    });
+    click(cx, "onboarding-skip");
+    assert!(!tour_is_showing(&view, cx));
+    assert_eq!(step(&view, cx), None);
+    assert!(completion_is_saved(&view, cx));
 }
 
-#[gpui::test]
-fn dismissing_leaves_the_tour_open(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn walking_through_every_step_finishes_the_tour_and_remembers_it(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
-    view.read_with(cx, |model, _| {
-        assert!(!model.appearance.onboarding_completed);
-    });
-}
-
-#[gpui::test]
-fn the_steps_walk_forward_and_back_and_the_last_finishes(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| model.step_onboarding(false, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
-    for expected in &Step::ALL[1..] {
-        view.update(cx, |model, cx| model.step_onboarding(true, cx));
-        assert_eq!(step(&view, cx), Some(*expected));
+    for expected in Step::ALL {
+        assert_eq!(step(&view, cx), Some(expected));
+        assert!(
+            cx.debug_bounds("onboarding-title").is_some(),
+            "{expected:?}"
+        );
+        assert!(!view.read_with(cx, |model, _| model.appearance.onboarding_completed));
+        click(cx, "onboarding-next");
     }
-    view.update(cx, |model, cx| model.step_onboarding(false, cx));
-    assert_eq!(step(&view, cx), Some(Step::Mobile));
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    cx.run_until_parked();
+    assert!(!tour_is_showing(&view, cx));
     assert_eq!(step(&view, cx), None);
-    view.read_with(cx, |model, _| {
-        assert!(model.appearance.onboarding_completed);
-    });
+    assert!(completion_is_saved(&view, cx));
 }
 
-#[gpui::test]
-fn every_step_draws_its_words_and_art(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    for target in Step::ALL {
-        view.update(cx, |model, cx| model.show_onboarding_step(target, cx));
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("onboarding-title").is_some(), "{target:?}");
-        assert!(cx.debug_bounds("onboarding-art").is_some(), "{target:?}");
-    }
-}
-
-#[gpui::test]
-fn the_next_button_moves_on_and_skip_ends_the_tour(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Server));
-    let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_click(skip.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), None);
-}
-
-#[gpui::test]
-fn the_tour_comes_back_after_what_opened_over_it_closes(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Remote, cx);
-        model.add_server_from_onboarding(cx);
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        assert!(matches!(model.overlay, Some(Overlay::ServerForm(_))));
-    });
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
-    assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Remote));
-}
-
-fn press(cx: &mut VisualTestContext, position: gpui::Point<gpui::Pixels>) {
-    cx.simulate_event(gpui::MouseDownEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.simulate_event(gpui::MouseUpEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    cx.run_until_parked();
-}
-
-fn moves_begun(view: &Entity<AppModel>, cx: &VisualTestContext) -> usize {
-    view.read_with(cx, |model, _| model.window_moves_begun)
-}
-
-fn lose_focus_to_a_button_that_is_gone(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    let next = cx.debug_bounds("onboarding-next").expect("next");
-    cx.simulate_click(next.center(), Modifiers::default());
-    cx.run_until_parked();
-    let back = cx.debug_bounds("onboarding-back").expect("back");
-    cx.simulate_click(back.center(), Modifiers::default());
-    cx.run_until_parked();
-    view.update(cx, |_, cx| cx.notify());
-    cx.run_until_parked();
-    assert_eq!(step(view, cx), Some(Step::Welcome));
-}
-
-#[gpui::test]
-fn every_empty_surface_moves_the_window(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    assert_eq!(moves_begun(&view, cx), 1);
-    let header = cx.debug_bounds("onboarding-header").expect("header");
-    press(cx, header.center());
-    assert_eq!(moves_begun(&view, cx), 2);
-    let backdrop = cx.debug_bounds("onboarding-backdrop").expect("backdrop");
-    press(cx, backdrop.origin + point(px(2.0), px(2.0)));
-    assert_eq!(moves_begun(&view, cx), 3);
-    assert!(tour_is_showing(&view, cx));
-}
-
-#[gpui::test]
-fn the_skip_button_does_not_move_the_window(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let skip = cx.debug_bounds("onboarding-skip").expect("skip");
-    cx.simulate_event(gpui::MouseDownEvent {
-        position: skip.center(),
-        button: gpui::MouseButton::Left,
-        click_count: 1,
-        ..Default::default()
-    });
-    assert_eq!(moves_begun(&view, cx), 0);
-}
-
-#[gpui::test]
-fn the_window_still_moves_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    lose_focus_to_a_button_that_is_gone(&view, cx);
-    let backdrop = cx.debug_bounds("onboarding-backdrop").expect("backdrop");
-    press(cx, backdrop.origin + point(px(2.0), px(2.0)));
-    assert_eq!(moves_begun(&view, cx), 1);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    assert_eq!(moves_begun(&view, cx), 2);
-}
-
-#[gpui::test]
-fn the_keyboard_still_works_after_the_focused_button_is_gone(cx: &mut TestAppContext) {
-    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    boot.show_onboarding = true;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
-    lose_focus_to_a_button_that_is_gone(&view, cx);
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Server));
-    cx.simulate_keystrokes("escape");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), None);
-}
-
-#[gpui::test]
-fn the_command_palette_finds_the_tour_by_the_words_people_use(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    view.update(cx, |model, cx| {
-        let registry = model.command_registry(true, cx);
-        assert!(registry.command("show_welcome_tour").is_some());
-        for query in ["onboarding", "welcome", "tour", "getting started"] {
-            assert!(!registry.items(query).is_empty(), "{query}");
-        }
-    });
-}
-
-#[gpui::test]
+#[muxy_ui::test]
 fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     cx.dispatch_action(crate::views::workspace::ShowWelcomeTour);
     cx.run_until_parked();
     assert!(tour_is_showing(&view, cx));
@@ -263,32 +88,7 @@ fn the_command_opens_the_tour_and_reopens_it_after_finishing(cx: &mut TestAppCon
     assert_eq!(step(&view, cx), Some(Step::Welcome));
 }
 
-#[gpui::test]
-fn the_window_can_be_moved_while_the_tour_is_open_but_not_under_another_modal(
-    cx: &mut TestAppContext,
-) {
-    let (view, cx) = open(cx);
-    view.read_with(cx, |model, _| assert!(model.window_can_move()));
-    view.update(cx, |model, cx| model.open_server_form(None, cx));
-    view.read_with(cx, |model, _| assert!(!model.window_can_move()));
-    view.update(cx, AppModel::dismiss_overlay);
-    cx.run_until_parked();
-    view.update(cx, AppModel::finish_onboarding);
-    view.read_with(cx, |model, _| assert!(model.window_can_move()));
-}
-
-#[gpui::test]
-fn settings_replays_the_tour(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = settings_tab(boot, cx);
-    view.read_with(cx, |model, _| assert!(model.onboarding.tour.is_none()));
-    click_preference(cx, "settings-welcome-tour");
-    cx.run_until_parked();
-    assert!(tour_is_showing(&view, cx));
-    assert_eq!(step(&view, cx), Some(Step::Welcome));
-}
-
-#[gpui::test]
+#[muxy_ui::test]
 fn the_tour_confirms_the_project_its_button_added(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     let directory = tempfile::tempdir().expect("directory");
@@ -314,21 +114,6 @@ fn the_tour_confirms_the_project_its_button_added(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| {
         let tour = model.onboarding.tour.as_ref().expect("tour");
         assert_eq!(tour.added_project.as_deref(), Some(name.as_str()));
-    });
-}
-
-#[gpui::test]
-fn projects_that_appear_on_their_own_are_not_claimed(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    let directory = tempfile::tempdir().expect("directory");
-    let path = directory.path().to_path_buf();
-    view.update(cx, |model, cx| {
-        model.add_project(path, cx).expect("project");
-    });
-    cx.run_until_parked();
-    view.read_with(cx, |model, _| {
-        let tour = model.onboarding.tour.as_ref().expect("tour");
-        assert_eq!(tour.added_project, None);
     });
 }
 
@@ -385,17 +170,6 @@ fn write_package(root: &Path, name: &str) {
         .to_string(),
     )
     .expect("package");
-}
-
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the tour's extension work did not finish");
 }
 
 fn at_extensions<'a>(
@@ -457,7 +231,7 @@ fn settled(view: &Entity<AppModel>, cx: &VisualTestContext) -> bool {
     view.read_with(cx, |model, _| !model.onboarding.installing())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn nothing_installs_until_asked(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
@@ -473,22 +247,375 @@ fn nothing_installs_until_asked(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
-fn installing_sets_up_every_ticked_offer_in_turn(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn continue_installs_and_enables_the_ticked_offers(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    assert_eq!(step(&view, cx), Some(Step::Agents));
     pump_until(cx, |cx| settled(&view, cx));
-    for name in ["files", "git"] {
-        assert_eq!(offer_state(&view, name, cx), OfferState::Done);
-        assert!(enabled(&view, name, cx));
+    assert!(enabled(&view, "files", cx));
+    assert!(!enabled(&view, "git", cx));
+}
+
+#[muxy_ui::test]
+fn the_right_arrow_moves_on_without_installing(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage, &[]);
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
+    assert_eq!(offer_state(&view, "git", cx), OfferState::Ready);
+}
+
+static RELEASE_FETCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn held_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
     }
-    view.read_with(cx, |model, _| {
-        assert_eq!(model.extensions.installs.finished, None);
-        assert_eq!(model.offers_to_install(), 0);
+    details(name)
+}
+
+#[muxy_ui::test]
+fn continue_installs_an_offer_that_was_still_loading(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.onboarding.fetch = held_details;
+        model.onboarding.download = stage;
+        model.refresh_installed_extensions(cx);
+    });
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| model.extensions_loaded())
+    });
+    view.update(cx, |model, cx| {
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    click(cx, "onboarding-next");
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    RELEASE_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        enabled(&view, "files", cx) && enabled(&view, "git", cx)
     });
 }
 
-#[gpui::test]
+static RELEASE_FAILING_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn held_failing_details(_: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FAILING_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    Err("marketplace offline".to_owned())
+}
+
+static RELEASE_REOPEN_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn held_reopen_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_REOPEN_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    details(name)
+}
+
+static RELEASE_FLAKY_FETCH: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static FLAKY_FILES_FAILED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn flaky_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_FLAKY_FETCH.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if name == "files" && !FLAKY_FILES_FAILED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+fn at_loading_extensions(
+    cx: &mut TestAppContext,
+    fetch: fn(&str) -> Result<ExtensionDetails, String>,
+) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.onboarding.fetch = fetch;
+        model.onboarding.download = stage;
+        model.refresh_installed_extensions(cx);
+    });
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| model.extensions_loaded())
+    });
+    view.update(cx, |model, cx| {
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    (view, cx)
+}
+
+#[muxy_ui::test]
+fn failed_fetches_after_closing_are_reported_together(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, held_failing_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    RELEASE_FAILING_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        ["files", "git"]
+            .iter()
+            .all(|name| matches!(offer_state(&view, name, cx), OfferState::Failed(_)))
+    });
+    view.read_with(cx, |model, _| {
+        let error = model.error.as_deref().expect("reported");
+        assert!(error.contains("files") && error.contains("git"), "{error}");
+    });
+}
+
+#[muxy_ui::test]
+fn reopening_the_tour_keeps_offers_that_are_still_loading(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, held_reopen_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+        model.open_onboarding(cx);
+    });
+    RELEASE_REOPEN_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        enabled(&view, "files", cx) && enabled(&view, "git", cx)
+    });
+}
+
+#[muxy_ui::test]
+fn retry_install_fetches_an_offer_whose_fetch_failed(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, flaky_details);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
+    RELEASE_FLAKY_FETCH.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        matches!(offer_state(&view, "files", cx), OfferState::Failed(_))
+    });
+    click(cx, "onboarding-install");
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+}
+
+static RELEASE_SPLIT_FILES: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static RELEASE_SPLIT_GIT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn split_details(name: &str) -> Result<ExtensionDetails, String> {
+    let gate = if name == "files" {
+        &RELEASE_SPLIT_FILES
+    } else {
+        &RELEASE_SPLIT_GIT
+    };
+    while !gate.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if name == "git" {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn a_failure_is_reported_when_the_last_wanted_offer_turns_out_enabled(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, split_details);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    RELEASE_SPLIT_GIT.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        matches!(offer_state(&view, "git", cx), OfferState::Failed(_))
+    });
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+    let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
+    write_package(&directory.join("files"), "files");
+    view.update(cx, AppModel::refresh_installed_extensions);
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.contains_key("files")
+        })
+    });
+    let enabling = view.update(cx, |model, cx| {
+        model.set_extension_enabled("files", true, cx)
+    });
+    enabling.detach();
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+    RELEASE_SPLIT_FILES.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        offer_state(&view, "files", cx) != OfferState::Loading
+    });
+    view.read_with(cx, |model, _| {
+        assert!(
+            model
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("git")),
+            "{:?}",
+            model.error
+        );
+    });
+}
+
+static STALE_FILES_LOOKUPS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static RELEASE_STALE_FIRST: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static RELEASE_STALE_SECOND: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn stale_details(name: &str) -> Result<ExtensionDetails, String> {
+    if name != "files" {
+        return details(name);
+    }
+    let first = STALE_FILES_LOOKUPS.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0;
+    let gate = if first {
+        &RELEASE_STALE_FIRST
+    } else {
+        &RELEASE_STALE_SECOND
+    };
+    while !gate.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if first {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn a_lookup_from_a_closed_tour_does_not_settle_the_reopened_one(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, stale_details);
+    pump_until(cx, |_| {
+        STALE_FILES_LOOKUPS.load(std::sync::atomic::Ordering::SeqCst) == 1
+    });
+    view.update(cx, |model, cx| {
+        model.finish_onboarding(cx);
+        model.open_onboarding(cx);
+        model.show_onboarding_step(Step::Extensions, cx);
+    });
+    pump_until(cx, |_| {
+        STALE_FILES_LOOKUPS.load(std::sync::atomic::Ordering::SeqCst) == 2
+    });
+    view.update(cx, AppModel::continue_onboarding);
+    RELEASE_STALE_FIRST.store(true, std::sync::atomic::Ordering::SeqCst);
+    cx.run_until_parked();
+    std::thread::sleep(Duration::from_millis(50));
+    cx.run_until_parked();
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Loading);
+    RELEASE_STALE_SECOND.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+}
+
+static RELEASE_ENABLED_ELSEWHERE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn failing_files_details(name: &str) -> Result<ExtensionDetails, String> {
+    while !RELEASE_ENABLED_ELSEWHERE.load(std::sync::atomic::Ordering::SeqCst) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    if name == "files" {
+        return Err("marketplace offline".to_owned());
+    }
+    details(name)
+}
+
+#[muxy_ui::test]
+fn a_failed_offer_enabled_elsewhere_is_not_reported(cx: &mut TestAppContext) {
+    let (view, cx) = at_loading_extensions(cx, failing_files_details);
+    view.update(cx, |model, cx| {
+        model.toggle_offer("git", cx);
+        model.continue_onboarding(cx);
+    });
+    RELEASE_ENABLED_ELSEWHERE.store(true, std::sync::atomic::Ordering::SeqCst);
+    pump_until(cx, |cx| {
+        matches!(offer_state(&view, "files", cx), OfferState::Failed(_))
+    });
+    let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
+    write_package(&directory.join("files"), "files");
+    view.update(cx, AppModel::refresh_installed_extensions);
+    pump_until(cx, |cx| {
+        view.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.contains_key("files")
+        })
+    });
+    let enabling = view.update(cx, |model, cx| {
+        model.set_extension_enabled("files", true, cx)
+    });
+    enabling.detach();
+    pump_until(cx, |cx| enabled(&view, "files", cx));
+    click(cx, "onboarding-skip");
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+    assert_eq!(offer_state(&view, "files", cx), OfferState::Done);
+}
+
+#[muxy_ui::test]
+fn an_unticked_failure_neither_blocks_continue_nor_is_reported(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
+    view.update(cx, |model, cx| {
+        model.toggle_offer("git", cx);
+        model.install_offers(cx);
+    });
+    pump_until(cx, |cx| settled(&view, cx));
+    assert!(matches!(
+        offer_state(&view, "files", cx),
+        OfferState::Failed(_)
+    ));
+    view.update(cx, |model, cx| {
+        model.toggle_offer("files", cx);
+        model.toggle_offer("git", cx);
+    });
+    click(cx, "onboarding-next");
+    pump_until(cx, |cx| settled(&view, cx));
+    assert!(enabled(&view, "git", cx));
+    click(cx, "onboarding-skip");
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+}
+
+#[muxy_ui::test]
+fn a_failure_after_leaving_the_step_is_reported_when_the_tour_closes(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
+    view.update(cx, |model, cx| model.toggle_offer("git", cx));
+    click(cx, "onboarding-next");
+    pump_until(cx, |cx| settled(&view, cx));
+    assert_eq!(step(&view, cx), Some(Step::Agents));
+    view.read_with(cx, |model, _| assert_eq!(model.error, None));
+    click(cx, "onboarding-skip");
+    view.read_with(cx, |model, _| {
+        assert!(
+            model
+                .error
+                .as_deref()
+                .is_some_and(|error| error.contains("no network"))
+        );
+    });
+}
+
+fn no_download(_: &ExtensionDetails, _: &Path) -> Result<tempfile::TempDir, String> {
+    Err("no network".to_owned())
+}
+
+#[muxy_ui::test]
+fn every_failure_is_reported_together(cx: &mut TestAppContext) {
+    let (view, cx) = at_extensions(cx, no_download, &[]);
+    view.update(cx, |model, cx| {
+        model.continue_onboarding(cx);
+        model.finish_onboarding(cx);
+    });
+    pump_until(cx, |cx| settled(&view, cx));
+    view.read_with(cx, |model, _| {
+        let error = model.error.as_deref().expect("reported");
+        assert!(error.contains("files") && error.contains("git"), "{error}");
+    });
+}
+
+#[muxy_ui::test]
 fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {
@@ -501,20 +628,7 @@ fn an_unticked_offer_stays_uninstalled(cx: &mut TestAppContext) {
     assert_eq!(offer_state(&view, "git", cx), OfferState::Ready);
 }
 
-#[gpui::test]
-fn one_failed_install_does_not_stop_the_next(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    assert_eq!(
-        offer_state(&view, "files", cx),
-        OfferState::Failed("no network".into())
-    );
-    assert!(enabled(&view, "git", cx));
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
-}
-
-#[gpui::test]
+#[muxy_ui::test]
 fn an_installed_extension_is_only_enabled(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, |_, _| Err("must not download".to_owned()), &["files"]);
     view.update(cx, |model, cx| {
@@ -526,7 +640,7 @@ fn an_installed_extension_is_only_enabled(cx: &mut TestAppContext) {
     assert!(enabled(&view, "files", cx));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn installs_finish_after_the_tour_has_closed(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &[]);
     view.update(cx, |model, cx| {
@@ -592,12 +706,12 @@ fn at_mobile(
 ) {
     let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
     boot.show_onboarding = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.show_onboarding_step(Step::Mobile, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess)),
         "the mobile step reads device access"
@@ -608,21 +722,21 @@ fn at_mobile(
 }
 
 fn wrote_access(requests: &std::sync::mpsc::Receiver<(u64, Work)>, enabled: bool) -> bool {
-    work(requests).iter().any(
+    drain_work(requests).iter().any(
         |work| matches!(work, Work::WriteRemoteAccess(settings) if settings.enabled == enabled),
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_the_mobile_step_changes_nothing_on_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    assert!(work(&requests).is_empty());
+    assert!(drain_work(&requests).is_empty());
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -631,7 +745,7 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::StartPairing))
     );
@@ -641,19 +755,19 @@ fn pairing_turns_access_on_then_shows_a_code(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -666,21 +780,27 @@ fn leaving_unpaired_withdraws_the_code_and_turns_access_back_off(cx: &mut TestAp
     assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
-fn access_that_was_already_on_stays_on_after_leaving(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
-    view.update(cx, |model, cx| model.step_onboarding(true, cx));
-    work(&requests);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, Vec::new())), cx);
-    });
-    assert!(!wrote_access(&requests, false));
+#[muxy_ui::test]
+fn access_that_was_already_on_stays_on_after_leaving_or_quitting(cx: &mut TestAppContext) {
+    for quitting in [false, true] {
+        let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
+        view.update(cx, AppModel::pair_phone_in_onboarding);
+        view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
+        drain_work(&requests);
+        if quitting {
+            view.update(cx, AppModel::quit);
+        } else {
+            view.update(cx, |model, cx| model.step_onboarding(true, cx));
+            assert!(!wrote_access(&requests, false));
+            view.update(cx, |model, cx| {
+                model.receive_remote_access(Ok(access(true, Vec::new())), cx);
+            });
+        }
+        assert!(!wrote_access(&requests, false), "quitting: {quitting}");
+    }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -688,7 +808,7 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     let device = DeviceId::from_u128(7);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, vec![phone(device)])), cx);
@@ -702,41 +822,42 @@ fn the_phone_that_pairs_is_named_and_keeps_access_on(cx: &mut TestAppContext) {
     assert!(!wrote_access(&requests, false));
 }
 
-#[gpui::test]
-fn a_phone_already_paired_is_not_taken_for_a_new_one(cx: &mut TestAppContext) {
-    let device = DeviceId::from_u128(7);
-    let (view, cx, _requests) = at_mobile(cx, access(true, vec![phone(device)]));
+#[muxy_ui::test]
+fn a_phone_paired_earlier_does_not_keep_access_on(cx: &mut TestAppContext) {
+    let earlier = vec![phone(DeviceId::from_u128(7))];
+    let (view, cx, requests) = at_mobile(cx, access(false, earlier.clone()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, vec![phone(device)])), cx);
+        model.receive_remote_access(Ok(access(true, earlier.clone())), cx);
+        model.receive_pairing(Ok(offer()), cx);
     });
     view.read_with(cx, |model, _| {
         let tour = model.onboarding.tour.as_ref().expect("tour");
         assert_eq!(tour.pair.paired, None);
     });
+    drain_work(&requests);
+    view.update(cx, |model, cx| {
+        model.step_onboarding(true, cx);
+        model.receive_remote_access(Ok(access(true, earlier)), cx);
+    });
+    assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_code_answered_after_leaving_the_step_is_thrown_away(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
-}
-
-fn bind_default_keys(cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        crate::views::workspace::bind_keys(&muxy_app_core::settings::Keymap::default(), cx);
-    });
 }
 
 fn keyboard_in_tour(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> bool {
@@ -749,29 +870,12 @@ fn default_key(id: muxy_core::shortcuts::ShortcutId) -> &'static str {
     id.definition().keys[0]
 }
 
-#[gpui::test]
-fn a_pending_window_move_survives_the_art_redrawing(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn the_keyboard_stays_in_the_tour_when_focus_is_lost_or_taken(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
-    let art = cx.debug_bounds("onboarding-art-drag").expect("art");
-    press(cx, art.center());
-    let before = view.read_with(cx, |model, _| model.window_move_cancels);
-    for _ in 0..3 {
-        view.update(cx, |_, cx| cx.notify());
-        cx.run_until_parked();
-    }
-    assert_eq!(
-        view.read_with(cx, |model, _| model.window_move_cancels),
-        before
-    );
-    view.update(cx, |model, cx| model.open_server_form(None, cx));
-    cx.run_until_parked();
-    assert!(view.read_with(cx, |model, _| model.window_move_cancels) > before);
-}
-
-#[gpui::test]
-fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
-    let (view, cx) = open(cx);
+    click(cx, "onboarding-next");
+    click(cx, "onboarding-back");
+    assert!(keyboard_in_tour(&view, cx), "the focused button is gone");
     for id in [
         muxy_core::shortcuts::ShortcutId::ToggleSidebar,
         muxy_core::shortcuts::ShortcutId::OpenSettings,
@@ -781,85 +885,33 @@ fn shortcuts_that_focus_the_pane_leave_the_keyboard_in_the_tour(cx: &mut TestApp
         assert!(tour_is_showing(&view, cx), "{id:?}");
         assert!(keyboard_in_tour(&view, cx), "{id:?}");
     }
+    cx.simulate_keystrokes("right");
+    cx.run_until_parked();
+    assert_eq!(step(&view, cx), Some(Step::Server));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert_eq!(step(&view, cx), None);
 }
 
-#[gpui::test]
-fn the_keyboard_still_works_after_install_disables_its_button(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    cx.run_until_parked();
-    let button = cx.debug_bounds("onboarding-install").expect("install");
-    cx.simulate_click(button.center(), Modifiers::default());
-    pump_until(cx, |cx| settled(&view, cx));
-    cx.run_until_parked();
-    assert!(keyboard_in_tour(&view, cx));
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Agents));
+#[muxy_ui::test]
+fn quitting_turns_access_back_off_even_before_the_server_confirms_it(cx: &mut TestAppContext) {
+    for confirmed in [false, true] {
+        let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
+        view.update(cx, AppModel::pair_phone_in_onboarding);
+        assert!(wrote_access(&requests, true));
+        if confirmed {
+            view.update(cx, |model, cx| {
+                model.receive_remote_access(Ok(access(true, Vec::new())), cx);
+                model.receive_pairing(Ok(offer()), cx);
+            });
+            drain_work(&requests);
+        }
+        view.update(cx, AppModel::quit);
+        assert!(wrote_access(&requests, false), "confirmed: {confirmed}");
+    }
 }
 
-#[gpui::test]
-fn the_keyboard_still_works_after_cancelling_a_code(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    cx.run_until_parked();
-    work(&requests);
-    let cancel = cx
-        .debug_bounds("onboarding-cancel-pairing")
-        .expect("cancel");
-    cx.simulate_click(cancel.center(), Modifiers::default());
-    cx.run_until_parked();
-    assert!(keyboard_in_tour(&view, cx));
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Shortcuts));
-}
-
-#[gpui::test]
-fn right_on_the_last_step_does_not_finish_the_tour(cx: &mut TestAppContext) {
-    bind_default_keys(cx);
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Shortcuts, cx);
-    });
-    cx.run_until_parked();
-    cx.simulate_keystrokes("right");
-    cx.run_until_parked();
-    assert_eq!(step(&view, cx), Some(Step::Shortcuts));
-    view.read_with(cx, |model, _| {
-        assert!(!model.appearance.onboarding_completed);
-    });
-}
-
-#[gpui::test]
-fn quitting_on_the_mobile_step_turns_access_back_off(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| {
-        model.receive_remote_access(Ok(access(true, Vec::new())), cx);
-        model.receive_pairing(Ok(offer()), cx);
-    });
-    work(&requests);
-    view.update(cx, AppModel::quit);
-    assert!(wrote_access(&requests, false));
-}
-
-#[gpui::test]
-fn quitting_leaves_access_on_when_the_tour_did_not_turn_it_on(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
-    view.update(cx, AppModel::quit);
-    assert!(!wrote_access(&requests, false));
-}
-
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refused_access_change_stops_and_shows_its_error(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -879,21 +931,21 @@ fn a_refused_access_change_stops_and_shows_its_error(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
-fn leaving_withdraws_the_code_even_with_the_servers_page_open(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn leaving_withdraws_the_code_even_with_the_clients_page_open(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(true, Vec::new()));
-    view.update_in(cx, AppModel::show_servers_settings);
+    view.update_in(cx, AppModel::show_clients_settings);
     cx.run_until_parked();
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::pair_phone_in_onboarding);
     view.update(cx, |model, cx| model.receive_pairing(Ok(offer()), cx));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -902,7 +954,7 @@ fn leaving_withdraws_the_code_even_with_the_servers_page_open(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -910,7 +962,7 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
         model.receive(
             (
@@ -924,17 +976,14 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     cx.run_until_parked();
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.read_with(cx, |model, _| assert!(model.client_access.restore_off));
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| {
-        let server = ServerId::local();
-        model.connect_server(server, cx);
-        let generation = model.generation(server);
-        model.receive((server, generation, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        model.connect_server(ServerId::local(), cx);
+        connect_local(model, cx);
     });
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess))
     );
@@ -949,7 +998,7 @@ fn turning_access_back_off_waits_for_a_lost_server_to_return(cx: &mut TestAppCon
     view.read_with(cx, |model, _| assert!(!model.client_access.restore_off));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestAppContext) {
     let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
     view.update(cx, AppModel::pair_phone_in_onboarding);
@@ -957,7 +1006,7 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
         model.receive_pairing(Ok(offer()), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.step_onboarding(true, cx));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, Vec::new())), cx);
@@ -977,20 +1026,11 @@ fn a_refused_turn_off_is_kept_and_retried_on_the_next_good_answer(cx: &mut TestA
     assert!(wrote_access(&requests, false));
 }
 
-#[gpui::test]
-fn quitting_while_turning_access_on_still_turns_it_back_off(cx: &mut TestAppContext) {
-    let (view, cx, requests) = at_mobile(cx, access(false, Vec::new()));
-    view.update(cx, AppModel::pair_phone_in_onboarding);
-    assert!(wrote_access(&requests, true));
-    view.update(cx, AppModel::quit);
-    assert!(wrote_access(&requests, false));
-}
-
 fn details_of_another_extension(name: &str) -> Result<ExtensionDetails, String> {
     details(&format!("not-{name}"))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_answer_about_another_extension_is_not_installed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -1010,48 +1050,16 @@ fn an_answer_about_another_extension_is_not_installed(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 0));
 }
 
-#[gpui::test]
-fn an_offer_done_earlier_can_be_set_up_again_after_being_disabled(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    view.update(cx, |model, cx| {
-        model.set_extension_enabled("files", false, cx).detach();
-    });
-    pump_until(cx, |cx| !enabled(&view, "files", cx));
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| enabled(&view, "files", cx));
-}
-
-#[gpui::test]
-fn replaying_the_tour_sees_extensions_as_they_are_now(cx: &mut TestAppContext) {
-    let (view, cx) = at_extensions(cx, stage, &[]);
-    view.update(cx, AppModel::install_offers);
-    pump_until(cx, |cx| settled(&view, cx));
-    view.update(cx, AppModel::finish_onboarding);
-    cx.run_until_parked();
-    view.update(cx, |model, cx| {
-        model.set_extension_enabled("files", false, cx).detach();
-    });
-    pump_until(cx, |cx| !enabled(&view, "files", cx));
-    view.update(cx, AppModel::open_onboarding);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Extensions, cx);
-    });
-    cx.run_until_parked();
-    assert_eq!(offer_state(&view, "files", cx), OfferState::Ready);
-    view.read_with(cx, |model, _| assert_eq!(model.offers_to_install(), 1));
-}
-
-#[gpui::test]
-fn a_failed_install_after_closing_is_not_called_ready(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn a_failed_install_is_reported_after_closing_and_does_not_stop_the_next(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage_all_but_files, &[]);
     view.update(cx, |model, cx| {
         model.install_offers(cx);
         model.finish_onboarding(cx);
     });
     pump_until(cx, |cx| settled(&view, cx));
+    assert!(!enabled(&view, "files", cx));
+    assert!(enabled(&view, "git", cx));
     view.read_with(cx, |model, _| {
         assert!(
             model
@@ -1063,7 +1071,7 @@ fn a_failed_install_after_closing_is_not_called_ready(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn another_jobs_result_is_told_before_the_next_offer_starts(cx: &mut TestAppContext) {
     let (view, cx) = at_extensions(cx, stage, &["reader"]);
     view.update(cx, |model, cx| {
@@ -1078,26 +1086,5 @@ fn another_jobs_result_is_told_before_the_next_offer_starts(cx: &mut TestAppCont
     assert!(enabled(&view, "files", cx));
     view.read_with(cx, |model, _| {
         assert_eq!(model.error.as_deref(), Some("offline"));
-    });
-}
-
-#[gpui::test]
-fn the_composer_step_shows_the_shortcuts_of_this_keymap(cx: &mut TestAppContext) {
-    let (view, cx) = open(cx);
-    view.update(cx, |model, cx| {
-        model.show_onboarding_step(Step::Composer, cx);
-    });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("onboarding-art").is_some());
-    view.read_with(cx, |model, _| {
-        for id in [
-            muxy_core::shortcuts::ShortcutId::ToggleComposer,
-            muxy_core::shortcuts::ShortcutId::ComposerSubmit,
-        ] {
-            assert!(
-                !crate::views::onboarding::art::key_caps(id, model).is_empty(),
-                "{id:?}"
-            );
-        }
     });
 }

@@ -1,6 +1,7 @@
-use gpui::{Context, InteractiveElement, IntoElement, ParentElement, Styled, div, px};
-pub(crate) use muxy_ui::popover::PopoverAnchor as PickerAnchor;
-use muxy_ui::{controls, tr};
+use muxy_desktop_core::repository_actions::Action as AiAction;
+pub(crate) use muxy_ui::field::PickerAnchor;
+use muxy_ui::runtime::{self, Context, IntoElement};
+use muxy_ui::{Stack, controls};
 
 use super::{SettingsEvent, SettingsView};
 
@@ -42,7 +43,7 @@ pub(crate) enum PickerKind {
     Terminal(&'static str),
     Theme(bool),
     QuickTheme(bool),
-    AiProvider(crate::repository_actions::Action),
+    AiProvider(AiAction),
     PromptProvider,
     ExtensionSidebar,
     FileOpener,
@@ -86,62 +87,43 @@ impl SettingsView {
     pub(super) fn picker(
         &self,
         kind: PickerKind,
+        name: &str,
         value: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let anchor = self.picker_anchors[&kind].clone();
-        let recorder = anchor.clone();
-        let name = match kind {
-            PickerKind::Font(FontSlot::Codepoint) => tr!("Font"),
-            PickerKind::Terminal(id) if id.starts_with("adjust-") => {
-                tr!("%@ unit", &super::control_name(id))
-            }
-            _ => super::control_name(kind.id()),
+    ) -> runtime::AnyElement {
+        let anchor = &self.picker_anchors[&kind];
+        let width = if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
+            100.0
+        } else {
+            controls::CONTROL_WIDTH
         };
-        div()
-            .flex()
-            .min_w(px(0.0))
-            .debug_selector(move || format!("settings-picker-{}", kind.id()))
-            .child(controls::picker_trigger(
-                self.style(),
-                kind.id(),
-                &name,
-                value,
-                (!self.compact).then_some(
-                    if matches!(kind, PickerKind::Terminal(id) if id.starts_with("adjust-")) {
-                        100.0
-                    } else {
-                        controls::CONTROL_WIDTH
-                    },
-                ),
-                false,
-                cx.listener(move |pane, _, _, cx| {
-                    pane.recording = None;
-                    cx.emit(SettingsEvent::Picker(kind, anchor.clone()));
-                }),
-            ))
-            .on_children_prepainted(move |bounds, window, _| {
-                recorder.set(
-                    bounds
-                        .first()
-                        .copied()
-                        .filter(|bounds| window.content_mask().bounds.intersects(bounds)),
-                );
-            })
-            .into_any_element()
+        let request = PickerRequest {
+            kind,
+            anchor: anchor.clone(),
+        };
+        let trigger = controls::PickerTrigger::new(&self.layout_style(), kind.id(), name, value)
+            .width((!self.compact).then(|| self.metrics.scaled(width)))
+            .open(self.active_picker == Some(kind))
+            .on_toggle(cx.listener(move |pane, _, _, cx| {
+                pane.recording = None;
+                cx.emit(SettingsEvent::Picker(request.clone()));
+            }))
+            .max_height(self.metrics.control_medium());
+        muxy_ui::field::picker(trigger, anchor)
     }
 }
 
 pub(crate) fn dropdown(
-    picker: gpui::AnyElement,
+    style: &muxy_ui::Style,
+    picker: runtime::AnyElement,
     source: PickerRequest,
     cx: &mut Context<super::tab::SettingsTab>,
-) -> gpui::AnyElement {
+) -> runtime::AnyElement {
     let model = cx.weak_entity();
     muxy_ui::popover::anchored_popover(
-        source.anchor,
-        div()
-            .debug_selector(|| "settings-dropdown".into())
+        source.anchor.bounds,
+        Stack::block(style)
+            .test_selector(|| "settings-dropdown".into())
             .child(picker)
             .into_any_element(),
         move |window, cx| {

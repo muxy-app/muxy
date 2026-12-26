@@ -1,14 +1,14 @@
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Entity, Task, WeakEntity, Window};
 use muxy_app_core::PaneId;
 use muxy_app_core::browser::automation::{
     self, Args, DEFAULT_NAVIGATION_WAIT, DEFAULT_WAIT, MAX_WAIT, POLL_INTERVAL, flag,
     optional_string, string,
 };
 use muxy_app_core::browser::{is_blank, resolve_target, url_host};
+use muxy_desktop_core::javascript::is_async_function_body;
 use muxy_ui::browser::polybrowser::{Cookie, Timestamp};
-use muxy_ui::javascript::is_async_function_body;
+use muxy_ui::runtime::{Context, Entity, Task, WeakEntity, Window};
 use serde_json::{Value, json};
 
 use super::OpenBrowser;
@@ -166,8 +166,7 @@ impl AppModel {
                 Some(view) => view.profile.name().to_owned(),
                 None => self
                     .pane_profile(browser.profile.as_deref())
-                    .map(|profile| profile.name().to_owned())
-                    .unwrap_or_default(),
+                    .map_or_default(|profile| profile.name().to_owned()),
             };
             tabs.push(json!({
                 "tabId": pane.to_string(),

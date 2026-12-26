@@ -2,13 +2,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::{Context, Window};
 use muxy_app_core::ProjectStatus;
 use muxy_ui::popover::PopoverAnchor;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Window};
+#[cfg(not(test))]
+use muxy_ui::task::then;
 
 use super::AppModel;
 use super::preferences::Change;
+use crate::l10n::tr;
 use crate::opener::ProjectApp;
 
 pub(crate) type Open = Arc<dyn Fn(&Path, &str) -> io::Result<()> + Send + Sync>;
@@ -16,7 +18,7 @@ pub(crate) type Open = Arc<dyn Fn(&Path, &str) -> io::Result<()> + Send + Sync>;
 #[derive(Clone)]
 pub(crate) struct Listed {
     pub(crate) app: ProjectApp,
-    pub(crate) icon: Option<Arc<gpui::RenderImage>>,
+    pub(crate) icon: Option<Arc<runtime::RenderImage>>,
 }
 
 impl AsRef<ProjectApp> for Listed {
@@ -45,12 +47,12 @@ impl Default for ProjectApps {
 const ICON_PIXELS: u32 = 64;
 
 #[cfg(not(test))]
-fn icon(app: &ProjectApp) -> Option<Arc<gpui::RenderImage>> {
+fn icon(app: &ProjectApp) -> Option<Arc<runtime::RenderImage>> {
     #[cfg(target_os = "macos")]
     {
         let bgra = muxy_ui::app_icon::bgra(&app.path, ICON_PIXELS)?;
         let pixels = image::RgbaImage::from_raw(ICON_PIXELS, ICON_PIXELS, bgra)?;
-        Some(Arc::new(gpui::RenderImage::new([image::Frame::new(
+        Some(Arc::new(runtime::RenderImage::new([image::Frame::new(
             pixels,
         )])))
     }
@@ -73,18 +75,15 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |model, cx| {
-            let listed = found.await;
-            let _ = model.update(cx, |model, cx| {
-                model.project_apps.listed = Some(listed);
-                cx.notify();
-            });
+        then(cx, found, move |model, listed, cx| {
+            model.project_apps.listed = Some(listed);
+            cx.notify();
         })
         .detach();
     }
 
     pub(crate) fn project_apps_directory(&self) -> Option<PathBuf> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         (project.server_id.is_local() && project.status() == ProjectStatus::Available)
             .then(|| project.directory.clone())
     }
@@ -139,22 +138,10 @@ impl AppModel {
     ) {
         let open = Arc::clone(&self.project_apps.open);
         let result = crate::opener::submit(move || open(&directory, &app));
-        let failed = |model: &mut Self, error: String, cx: &mut Context<Self>| {
+        self.on_open_error(result, cx, |model, error, cx| {
             model.forget_uninstalled_project_apps();
             model.fail(tr!("Could not open project: %@", error).to_string(), cx);
-        };
-        match result {
-            Ok(result) => cx
-                .spawn(async move |model, cx| {
-                    if let Ok(Err(error)) = result.recv().await {
-                        let _ = model.update(cx, |model, cx| {
-                            failed(model, error.to_string(), cx);
-                        });
-                    }
-                })
-                .detach(),
-            Err(error) => failed(self, error.to_string(), cx),
-        }
+        });
     }
 
     fn forget_uninstalled_project_apps(&mut self) {
@@ -199,7 +186,7 @@ impl AppModel {
             .collect();
         editors.sort_by_key(|(_, listed)| listed.app.name.to_lowercase());
         if !editors.is_empty() {
-            items.push(Item::heading(tr!("Editors & IDEs")).separated());
+            items.push(Item::heading(tr!("Editors & IDEs")).separated_if(true));
             items.extend(
                 editors
                     .into_iter()
@@ -208,12 +195,12 @@ impl AppModel {
         }
         let anchor = self.project_apps.anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.drops_from = anchor;
+            menu.popup.drops_from = anchor;
         }
     }
 }

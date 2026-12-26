@@ -1,3 +1,4 @@
+use muxy_client::input::{Key, Modifiers, encode_key};
 use muxy_protocol::Modes;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -34,86 +35,33 @@ pub(crate) fn encode(key: KeyEvent, modes: Modes) -> Option<Vec<u8>> {
     {
         return None;
     }
-    let control = key.modifiers.contains(KeyModifiers::CONTROL);
-    let alt = key.modifiers.contains(KeyModifiers::ALT);
-    let modifier = 1
-        + u8::from(key.modifiers.contains(KeyModifiers::SHIFT))
-        + 2 * u8::from(alt)
-        + 4 * u8::from(control);
-    let sequence = |suffix: char| {
-        if modifier > 1 {
-            format!("\x1b[1;{modifier}{suffix}").into_bytes()
-        } else {
-            format!(
-                "\x1b{}{suffix}",
-                if modes.application_cursor_keys {
-                    'O'
-                } else {
-                    '['
-                }
-            )
-            .into_bytes()
-        }
+    let modifiers = Modifiers {
+        shift: key.modifiers.contains(KeyModifiers::SHIFT),
+        alt: key.modifiers.contains(KeyModifiers::ALT),
+        control: key.modifiers.contains(KeyModifiers::CONTROL),
     };
-    let numbered = |number: u8| {
-        if modifier > 1 {
-            format!("\x1b[{number};{modifier}~").into_bytes()
-        } else {
-            format!("\x1b[{number}~").into_bytes()
-        }
-    };
-    let bytes = match key.code {
-        KeyCode::Up => return Some(sequence('A')),
-        KeyCode::Down => return Some(sequence('B')),
-        KeyCode::Right => return Some(sequence('C')),
-        KeyCode::Left => return Some(sequence('D')),
-        KeyCode::Home => return Some(sequence('H')),
-        KeyCode::End => return Some(sequence('F')),
-        KeyCode::Insert => return Some(numbered(2)),
-        KeyCode::Delete => return Some(numbered(3)),
-        KeyCode::PageUp => return Some(numbered(5)),
-        KeyCode::PageDown => return Some(numbered(6)),
-        KeyCode::F(number @ 1..=4) => {
-            let suffix = char::from(b'P' + number - 1);
-            return Some(if modifier > 1 {
-                format!("\x1b[1;{modifier}{suffix}").into_bytes()
-            } else {
-                format!("\x1bO{suffix}").into_bytes()
-            });
-        }
-        KeyCode::F(number @ 5..=12) => {
-            return Some(numbered(
-                [15, 17, 18, 19, 20, 21, 23, 24][usize::from(number - 5)],
-            ));
-        }
-        KeyCode::Enter => vec![b'\r'],
-        KeyCode::Tab => vec![b'\t'],
-        KeyCode::BackTab => b"\x1b[Z".to_vec(),
-        KeyCode::Esc => vec![0x1b],
-        KeyCode::Backspace => vec![0x7f],
-        KeyCode::Char(character) if control => vec![control_byte(character)?],
-        KeyCode::Char(character) => character.to_string().into_bytes(),
+    let mut character = [0; 4];
+    let key = match key.code {
+        KeyCode::Up => Key::Up,
+        KeyCode::Down => Key::Down,
+        KeyCode::Right => Key::Right,
+        KeyCode::Left => Key::Left,
+        KeyCode::Home => Key::Home,
+        KeyCode::End => Key::End,
+        KeyCode::Insert => Key::Insert,
+        KeyCode::Delete => Key::Delete,
+        KeyCode::PageUp => Key::PageUp,
+        KeyCode::PageDown => Key::PageDown,
+        KeyCode::F(number @ 1..=12) => Key::Function(number),
+        KeyCode::Enter => Key::Enter,
+        KeyCode::Tab => Key::Tab,
+        KeyCode::BackTab => Key::BackTab,
+        KeyCode::Esc => Key::Escape,
+        KeyCode::Backspace => Key::Backspace,
+        KeyCode::Char(value) => Key::Text(value.encode_utf8(&mut character)),
         _ => return None,
     };
-    if alt {
-        Some([&[0x1b][..], &bytes].concat())
-    } else {
-        Some(bytes)
-    }
-}
-
-fn control_byte(character: char) -> Option<u8> {
-    match character {
-        ' ' | '@' | '2' => Some(0),
-        '[' | '3' => Some(0x1b),
-        '\\' | '4' => Some(0x1c),
-        ']' | '5' => Some(0x1d),
-        '^' | '6' => Some(0x1e),
-        '_' | '-' | '7' | '/' => Some(0x1f),
-        '?' | '8' => Some(0x7f),
-        value if value.is_ascii_alphabetic() => Some(value.to_ascii_uppercase() as u8 - b'@'),
-        _ => None,
-    }
+    encode_key(key, modifiers, modes)
 }
 
 #[cfg(test)]

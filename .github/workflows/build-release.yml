@@ -16,6 +16,21 @@ on:
         required: false
         type: string
         default: ''
+      macos_runner:
+        description: github for GitHub's macos-15 machines, vm for copies of the release VM template
+        required: false
+        type: string
+        default: github
+      windows_runner:
+        description: github for GitHub's windows-11-arm machines, vm for copies of the release VM template
+        required: false
+        type: string
+        default: github
+      linux_runner:
+        description: Where the arm64 Linux jobs run, github for GitHub's machines, vm for containers in copies of the release VM template
+        required: false
+        type: string
+        default: github
 
 permissions:
   contents: read
@@ -32,7 +47,8 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && 'ubuntu:22.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -62,16 +78,20 @@ jobs:
       VERSION: ${{ inputs.version }}
       BUILD_NUMBER: ${{ inputs.build_number }}
       ARCH: ${{ matrix.arch }}
+      DEVELOPER_DIR: ${{ matrix.platform == 'macos' && '/Applications/Xcode_16.4.app/Contents/Developer' || '' }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/${{ matrix.directory }}
     steps:
+      - name: Install what GitHub's machines have and a bare container lacks
+        if: matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm'
+        run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config binutils
+        run: bash scripts/apt-install.sh build-essential pkg-config binutils
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - name: Install Rosetta to run the x86_64 build on Apple silicon
         if: runner.os == 'macOS' && matrix.arch == 'x86_64'
@@ -192,7 +212,8 @@ jobs:
 
   linux-desktop:
     name: Build (Linux desktop, ${{ matrix.arch }})
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'ubuntu:24.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -209,17 +230,23 @@ jobs:
       ARCH: ${{ matrix.arch }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/linux-desktop-${{ matrix.arch }}
     steps:
+      - name: Install what GitHub's machines have and a bare container lacks
+        if: matrix.arch == 'arm64' && inputs.linux_runner == 'vm'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils docker.io
+          useradd --create-home package-check
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
       - run: >-
-          sudo apt-get update && sudo apt-get install -y
+          bash scripts/apt-install.sh
           build-essential pkg-config clang cmake binutils libfontconfig1-dev libfreetype-dev
           libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libvulkan-dev
           libssl-dev libwebkit2gtk-4.1-0 curl dpkg-dev file desktop-file-utils
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - uses: mlugg/setup-zig@v2
         with:
@@ -231,6 +258,7 @@ jobs:
           bash scripts/build-desktop-release-linux.sh "$ARCH" "$VERSION"
       - name: Verify install, helpers, leases and uninstall without a display
         run: >-
+          ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'runuser -u package-check --' || '' }}
           python3 scripts/verify-desktop-linux.py
           "$PACKAGE_DIR/muxy-desktop-$VERSION-linux-$ARCH.tar.gz" --version "$VERSION"
       - name: Verify APT dependencies, package lifecycle, AppImage and the user-local installer
@@ -258,7 +286,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ inputs.windows_runner == 'vm' && fromJSON('["self-hosted", "vm-windows"]') || 'windows-11-arm' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -266,10 +294,8 @@ jobs:
         include:
           - arch: x86_64
             target: x86_64-pc-windows-msvc
-            runner: windows-latest
           - arch: arm64
             target: aarch64-pc-windows-msvc
-            runner: windows-11-arm
     env:
       VERSION: ${{ inputs.version }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/windows-${{ matrix.arch }}
@@ -285,13 +311,12 @@ jobs:
           ref: ${{ inputs.source }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
           targets: ${{ matrix.target }}
       - uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
-      - if: matrix.arch == 'arm64'
-        run: |
+      - run: |
           if (-not (Get-Command clang -ErrorAction SilentlyContinue)) {
             choco install llvm --yes --no-progress
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -307,12 +332,12 @@ jobs:
           $resource = Join-Path $env:RUNNER_TEMP "muxy-$env:VERSION.res"
           $numbers = ($env:VERSION.Split('-')[0]).Replace('.', ',') + ',0'
           zig rc /fo $resource /d "MUXY_VERSION_NUMBERS=$numbers" /d ('MUXY_VERSION_STRING="{0}"' -f $env:VERSION) packaging/windows/version.rc
-          $binaries = @{ 'muxy-app' = 'muxy-app'; 'muxy-cli' = 'muxy'; 'muxy-server' = 'muxy-server' }
-          foreach ($build in $binaries.GetEnumerator()) {
-            cargo rustc --locked --release --target $target -p $build.Key --bin $build.Value -- -C "link-arg=$resource"
-            $info = (Get-Item "target/$target/release/$($build.Value).exe").VersionInfo
+          $env:CARGO_ENCODED_RUSTFLAGS = "-C$([char]0x1f)link-arg=$resource"
+          cargo build --locked --release --target $target -p muxy-app -p muxy-cli -p muxy-server
+          foreach ($binary in 'muxy-app', 'muxy', 'muxy-server') {
+            $info = (Get-Item "target/$target/release/$binary.exe").VersionInfo
             if ($info.ProductName -cne 'Muxy' -or $info.ProductVersion -cne $env:VERSION) {
-              throw "Incorrect product name or version in $($build.Value).exe"
+              throw "Incorrect product name or version in $binary.exe"
             }
           }
       - name: Package and verify the portable archive
@@ -330,18 +355,19 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-mobile-sdk
       cancel-in-progress: false
-    runs-on: macos-15
+    runs-on: ${{ inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version }}
       PACKAGE_DIR: target/packages/${{ inputs.version }}/mobile-sdk
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.source }}
       - uses: dtolnay/rust-toolchain@stable
         with:
-          toolchain: 1.92.0
+          toolchain: 1.100.1
       - name: Install cargo-ndk for the runner's Android NDK
         run: cargo install cargo-ndk --locked --version 4.1.2
       - name: Stamp the build version without committing a bump

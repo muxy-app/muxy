@@ -1,4 +1,5 @@
 use super::*;
+use muxy_ui::runtime;
 
 fn history_page(terminal: &mut muxy_terminal::Terminal, size: Size) -> HistoryPage {
     let muxy_terminal::TerminalHistory {
@@ -34,24 +35,14 @@ fn history_page(terminal: &mut muxy_terminal::Terminal, size: Size) -> HistoryPa
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn command_click_opens_osc8_links_after_scrolling_into_history(cx: &mut TestAppContext) {
-    let (pane, cx) = cx.add_window_view(|_, cx| {
-        TerminalPane::new(
-            Palette::new(true),
-            muxy_app_core::settings::TerminalSettings::default(),
-            cx,
-        )
+    let (pane, cx) = cx.add_window_view(|_, cx| live_pane(cx));
+    let opened = record(&pane, cx, |event| match event {
+        PaneEvent::OpenLink(target) => Some(target.clone()),
+        _ => None,
     });
-    let opened = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     cx.update(|window, cx| {
-        let targets = opened.clone();
-        cx.subscribe(&pane, move |_, event, _| {
-            if let PaneEvent::OpenLink(target) = event {
-                targets.borrow_mut().push(target.clone());
-            }
-        })
-        .detach();
         pane.update(cx, |pane, cx| {
             prepare_mouse(pane);
             let size = pane.viewport.unwrap();
@@ -74,14 +65,10 @@ fn command_click_opens_osc8_links_after_scrolling_into_history(cx: &mut TestAppC
                 },
                 cx,
             );
-            let mut click = gpui::MouseDownEvent {
+            let mut click = runtime::MouseDownEvent {
                 position: point(px(10.0), px(5.0)),
                 click_count: 1,
-                modifiers: gpui::Modifiers {
-                    platform: cfg!(target_os = "macos"),
-                    control: !cfg!(target_os = "macos"),
-                    ..Default::default()
-                },
+                modifiers: runtime::Modifiers::secondary_key(cx),
                 ..Default::default()
             };
             pane.mouse_down(&click, window, cx);

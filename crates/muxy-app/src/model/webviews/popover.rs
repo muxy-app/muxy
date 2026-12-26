@@ -1,5 +1,5 @@
-use gpui::{Context, Window};
-use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::runtime::{self, Context, Window};
+use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
 use serde_json::{Value, json};
 
@@ -15,7 +15,6 @@ pub(crate) struct Popover {
     pub owner: String,
     pub id: String,
     pub anchor_key: String,
-    pub anchor: PopoverAnchor,
     pub placement: Placement,
     pub width: f64,
     pub height: f64,
@@ -24,7 +23,7 @@ pub(crate) struct Popover {
 }
 
 impl AppModel {
-    fn popover_event(&self, name: &str, owner: &str, id: &str, cx: &gpui::App) {
+    fn popover_event(&self, name: &str, owner: &str, id: &str, cx: &runtime::App) {
         self.emit_extension_event(
             None,
             name,
@@ -85,19 +84,17 @@ impl AppModel {
                 return;
             }
         };
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.webviews.popover = Some(Popover {
             owner: owner.into(),
             id: popover.into(),
             anchor_key: anchor_key.into(),
-            anchor: self.extensions.items.anchor(anchor_key),
             placement,
             width: declared.width,
             height: declared.height,
             surface,
             closing: false,
         });
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Popover, cx);
         self.popover_event("popover.opened", owner, popover, cx);
         cx.notify();
@@ -127,9 +124,10 @@ impl AppModel {
         popover.closing = true;
         let entity = popover.surface.view.entity_id();
         let result = popover.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(popover) = model
                     .webviews
                     .popover
@@ -141,8 +139,8 @@ impl AppModel {
                         model.close_extension_popover(cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 

@@ -116,7 +116,7 @@ fn alternate_scroll_is_three_cursor_presses_and_only_on_the_alternate_screen()
     let mut terminal = terminal()?;
     let mut wheel = event(MouseAction::Scroll, None);
     wheel.scroll = Some(ScrollDirection::Up);
-    assert!(terminal.encode_mouse(&wheel)?.is_empty());
+    assert_eq!(terminal.encode_mouse(&wheel)?, b"");
     terminal.feed(b"\x1b[?1049h");
     assert_eq!(terminal.encode_mouse(&wheel)?, b"\x1b[A\x1b[A\x1b[A");
     wheel.scroll = Some(ScrollDirection::Down);
@@ -126,18 +126,17 @@ fn alternate_scroll_is_three_cursor_presses_and_only_on_the_alternate_screen()
     wheel.scroll = Some(ScrollDirection::Up);
     assert_eq!(terminal.encode_mouse(&wheel)?, b"\x1bOA\x1bOA\x1bOA");
     terminal.feed(b"\x1b[?1007l");
-    assert!(terminal.encode_mouse(&wheel)?.is_empty());
+    assert_eq!(terminal.encode_mouse(&wheel)?, b"");
     terminal.feed(b"\x1b[?1007h\x1b[?1049l");
-    assert!(terminal.encode_mouse(&wheel)?.is_empty());
+    assert_eq!(terminal.encode_mouse(&wheel)?, b"");
     for action in [
         MouseAction::Press,
         MouseAction::Motion,
         MouseAction::Release,
     ] {
-        assert!(
-            terminal
-                .encode_mouse(&event(action, Some(MouseButton::Left)))?
-                .is_empty()
+        assert_eq!(
+            terminal.encode_mouse(&event(action, Some(MouseButton::Left)))?,
+            b""
         );
     }
     Ok(())
@@ -199,7 +198,7 @@ fn cell_reports_skip_motion_within_a_cell_even_after_pixel_reports() -> Result<(
         ..event(MouseAction::Motion, None)
     };
     assert_eq!(terminal.encode_mouse(&moved(33))?, b"\x1b[<35;3;4M");
-    assert!(terminal.encode_mouse(&moved(40))?.is_empty());
+    assert_eq!(terminal.encode_mouse(&moved(40))?, b"");
     assert_eq!(terminal.encode_mouse(&moved(50))?, b"\x1b[<35;4;4M");
     terminal.feed(b"\x1b[?1016h");
     assert_eq!(terminal.encode_mouse(&moved(51))?, b"\x1b[<35;51;110M");

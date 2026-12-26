@@ -83,10 +83,11 @@ impl Fixture {
             prompts: Vec::new(),
             frame_state: None,
             next_tick: None,
+            settle_deadline: None,
             tick_deferred: false,
             synchronized_since: None,
             output_state: OutputState::Open,
-            archive: Archive::memory(1024 * 1024),
+            archive: Archive::memory(),
             resume: crate::resume::Tracker::new(
                 SessionId::from(std::num::NonZeroU64::MIN),
                 crate::resume::Store::default(),
@@ -131,13 +132,13 @@ fn deferred_refresh_wakes_when_synchronized_output_finishes() -> Result<(), Faul
         .synchronized_since
         .ok_or("missing sync start")?;
     fixture.owner.tick()?;
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     assert!(fixture.owner.tick_deferred);
     assert_eq!(fixture.owner.next_tick, Some(since + SYNC_TIMEOUT));
 
     fixture.owner.feed(b" second\x1b[?2026")?;
     assert_eq!(fixture.owner.next_tick, Some(since + SYNC_TIMEOUT));
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     fixture.owner.feed(b"l")?;
     assert!(
         fixture
@@ -173,7 +174,7 @@ fn synchronized_frames_do_not_bypass_the_refresh_interval() -> Result<(), Fault>
         fixture.owner.feed(b"\x1b[?2026l")?;
         assert_eq!(fixture.owner.next_tick, Some(deadline));
         assert!(!fixture.owner.tick_deferred);
-        assert!(fixture.frames().is_empty());
+        assert_eq!(fixture.frames(), []);
     }
     fixture.owner.tick()?;
     assert_eq!(fixture.frames().len(), 1);
@@ -190,7 +191,7 @@ fn partial_output_does_not_postpone_the_synchronization_timeout() -> Result<(), 
     fixture.owner.feed(b" second")?;
     assert_eq!(fixture.owner.synchronized_since, since);
     assert_eq!(fixture.owner.next_tick, deadline);
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
     Ok(())
 }
 
@@ -232,7 +233,34 @@ fn ordinary_output_keeps_a_frame_budget_and_stops_ticking_when_idle() -> Result<
     fixture.owner.tick()?;
     assert!(!fixture.owner.has_pending_work());
     assert!(fixture.owner.next_tick.is_none());
-    assert!(fixture.frames().is_empty());
+    assert_eq!(fixture.frames(), []);
+    Ok(())
+}
+
+#[test]
+fn output_after_a_quiet_spell_is_sent_once_it_settles() -> Result<(), Fault> {
+    let mut fixture = Fixture::new()?;
+    let before = Instant::now();
+    fixture.owner.feed(b"first")?;
+    let after = Instant::now();
+    let first = fixture.owner.next_tick.ok_or("missing first tick")?;
+    assert!(first <= after + SETTLE);
+    let deadline = fixture.owner.settle_deadline.ok_or("missing deadline")?;
+    assert!((before + TICK..=after + TICK).contains(&deadline));
+
+    thread::sleep(Duration::from_millis(1));
+    fixture.owner.feed(b" second")?;
+    let second = fixture.owner.next_tick.ok_or("missing second tick")?;
+    assert!(second > first);
+
+    while Instant::now() < deadline {
+        fixture.owner.feed(b".")?;
+        assert_eq!(fixture.owner.settle_deadline, Some(deadline));
+        assert!(fixture.owner.next_tick <= Some(deadline));
+    }
+    assert!(matches!(fixture.owner.next_wake(), Wake::Tick));
+    fixture.owner.tick()?;
+    assert_eq!(fixture.frames().len(), 1);
     Ok(())
 }
 
@@ -303,7 +331,7 @@ fn attachments_that_share_images_get_them_whole_and_others_get_them_fitted() -> 
     }));
 
     fixture.owner.detach(AttachmentId(2));
-    assert!(fixture.owner.full_graphics.images.is_empty());
+    assert_eq!(fixture.owner.full_graphics.images.len(), 0);
     let relisted = fixture.owner.terminal.full_graphics()?;
     assert_ne!(
         relisted.images[0].rgba.as_ptr(),
@@ -338,11 +366,9 @@ fn an_app_that_attaches_is_told_when_images_go_back_to_what_was_last_sent() -> R
         AttachmentEvent::Frame(frame) => frame.graphics,
         _ => None,
     });
-    assert!(
-        cleared
-            .ok_or("the cleared images were not sent")?
-            .images
-            .is_empty()
+    assert_eq!(
+        cleared.ok_or("the cleared images were not sent")?.images,
+        []
     );
     Ok(())
 }

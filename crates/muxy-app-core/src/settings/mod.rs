@@ -26,13 +26,13 @@ pub use worktrees::{
 
 pub use appearance::{
     AgentSessionsPosition, AgentsPanelDensity, AgentsPanelDock, AgentsPanelGrouping,
-    AgentsPanelIcon, AppLayout, Appearance, ExtensionsLayout, InterfaceSize, ProjectOrder,
-    SidebarCollapsedStyle,
+    AgentsPanelIcon, Appearance, ExtensionsLayout, HostFilter, InterfaceSize, ProjectOrder,
+    SidebarCollapsedStyle, SidebarView,
 };
 pub use browser::BrowserSettings;
 pub use chord::KeyChord;
 pub const MAX_SEQUENCE_STEPS: usize = chord::MAX_STEPS;
-pub use commands::CustomCommand;
+pub use commands::{CustomCommand, RunIn};
 pub use composer::{ComposerPosition, ComposerPresentation, ComposerSettings};
 pub use config::{
     ClipboardSettings, CloseBehavior, CommitChoices, NewPaneDirectory, OpenerSettings,

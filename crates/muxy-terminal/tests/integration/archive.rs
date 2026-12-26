@@ -32,9 +32,9 @@ fn capture_preserves_history_styles_wide_text_and_the_next_frame() -> TestResult
     );
     assert_eq!(terminal.modes()?, modes);
     assert_eq!(terminal.take_changed_rows()?, before);
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     terminal.archive()?;
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     terminal.feed(b"\x1b[1;1Hchanged");
     let changed = terminal.take_changed_rows()?;
     assert_eq!(changed.len(), 1);

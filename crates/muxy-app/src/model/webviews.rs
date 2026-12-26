@@ -3,18 +3,20 @@ mod panels;
 mod popover;
 mod results;
 mod sidebar;
+pub(in crate::model) mod spare;
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{Context, Entity, Subscription, Window};
 use muxy_app_core::{
     PaneContent, PaneId, Tab,
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
-use muxy_ui::webview::Cover;
+use muxy_ui::runtime::{self, Context, Entity, Subscription, Window};
+use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
+use muxy_ui::webview::{Covers, Grips};
 use serde_json::{Value, json};
 
 use super::AppModel;
@@ -41,7 +43,7 @@ pub(crate) struct Modal {
     result: ModalResult,
     completion: async_channel::Sender<Value>,
     closing: bool,
-    opener: Option<gpui::WeakEntity<Webview>>,
+    opener: Option<runtime::WeakEntity<Webview>>,
 }
 
 impl Drop for Modal {
@@ -51,13 +53,6 @@ impl Drop for Modal {
         }
     }
 }
-
-type Occlusion = (Option<gpui::EntityId>, Cover);
-type Grip = (
-    Option<gpui::EntityId>,
-    gpui::Bounds<gpui::Pixels>,
-    gpui::CursorStyle,
-);
 
 struct Target {
     pane: Option<PaneId>,
@@ -74,17 +69,18 @@ pub(crate) struct Webviews {
     pub panels: std::collections::BTreeMap<muxy_ui::panel::PanelId, panels::Panel>,
     registered_panels: HashMap<(String, String), panels::Definition>,
     pub(in crate::model) panel_sessions: panel_sessions::PanelSessions,
-    pub panel_size: panels::PanelSize,
-    pub area: gpui::Size<f32>,
+    projectless_panel_sizes: muxy_app_core::PanelSizes,
+    pub area: runtime::Size<f32>,
     pub popover: Option<popover::Popover>,
     pub sidebar: Option<sidebar::SidebarSurface>,
     sidebar_failure: Option<(String, String)>,
-    pub occlusions: Rc<std::cell::RefCell<Vec<Occlusion>>>,
-    grips: Rc<std::cell::RefCell<Vec<Grip>>>,
+    pub occlusions: Covers,
+    pub grips: Grips,
     results: results::Results,
     sequence: u64,
     close_sequence: u64,
-    restore_focus: Option<gpui::WeakEntity<Webview>>,
+    restore_focus: Option<runtime::WeakEntity<Webview>>,
+    pub(in crate::model) spare: spare::SpareWebview,
 }
 
 fn page_subscription(
@@ -125,7 +121,8 @@ impl AppModel {
                         self.webview_panel_shown(id) && panel.surface.view == view
                     });
             if live {
-                self.focus_owner.place(&view.read(cx).focus, window);
+                self.focus_owner
+                    .place(&view.read(cx).focus.clone(), window, cx);
             }
         }
         self.webviews.occlusions.borrow_mut().clear();
@@ -133,8 +130,7 @@ impl AppModel {
         let coverage = self.coverage();
         let blocked = coverage.hides_webviews();
         let resizing = self.resizing_surfaces(window, cx);
-        self.spinners
-            .set_blocked(resizing || coverage.hides_spinners());
+        self.spinners.set_blocked(self.spinners_hidden(window, cx));
         let shortcuts = self.webview_shortcuts();
         self.present_page_panes(&descriptors, blocked, resizing, window, cx);
         self.sync_webview_panels(blocked, resizing, window, cx);
@@ -204,7 +200,7 @@ impl AppModel {
         self.sync_browsers(blocked, resizing, window, cx);
     }
 
-    pub(crate) fn page_window(&self, pane: PaneId) -> gpui::WindowId {
+    pub(crate) fn page_window(&self, pane: PaneId) -> runtime::WindowId {
         self.tab_windows
             .page_home(pane)
             .unwrap_or_else(|| self.window.window_id())
@@ -249,11 +245,21 @@ impl AppModel {
         }
     }
 
-    fn resizing_surfaces(&self, window: &Window, cx: &gpui::App) -> bool {
+    fn resizing_surfaces(&self, window: &Window, cx: &runtime::App) -> bool {
+        self.layout_drag_pending() || self.moving_surfaces(window, cx)
+    }
+
+    pub(crate) fn spinners_hidden(&self, window: &Window, cx: &runtime::App) -> bool {
+        self.coverage().hides_spinners()
+            || self.tab_drag.is_active()
+            || self.layout_drag.active()
+            || self.moving_surfaces(window, cx)
+    }
+
+    fn moving_surfaces(&self, window: &Window, cx: &runtime::App) -> bool {
         self.sidebar_resize.is_some()
             || self.agents_panel.resize.is_active()
             || self.split_resize.active()
-            || self.layout_drag_pending()
             || self.floating.drag.is_some()
             || self
                 .webviews
@@ -276,7 +282,7 @@ impl AppModel {
 
     fn sync_extension_surfaces(
         &self,
-        shortcuts: &Rc<Vec<gpui::Keystroke>>,
+        shortcuts: &Rc<Vec<runtime::Keystroke>>,
         coverage: super::coverage::Coverage,
         resizing: bool,
         window: &Window,
@@ -376,7 +382,7 @@ impl AppModel {
         self.prune_webview_results(cx);
     }
 
-    fn prune_webview_results(&mut self, cx: &gpui::App) {
+    fn prune_webview_results(&mut self, cx: &runtime::App) {
         let live_documents = self
             .webviews
             .panes
@@ -467,7 +473,9 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> Result<Surface, String> {
         self.capabilities.check(Feature::ExtensionWebviews)?;
-        let view = Webview::create(page, &self.theme, self.metrics, window, cx)?;
+        let spare = self.webviews.spare.take();
+        self.schedule_spare_webview(cx);
+        let view = Webview::create(page, spare, &self.theme, self.metrics, window, cx)?;
         let subscription = page_subscription(&view, window, cx);
         cx.observe_release(&view, |model, _, cx| model.forget_expired_calls(cx))
             .detach();
@@ -495,7 +503,11 @@ impl AppModel {
         singleton: bool,
         cx: &mut Context<Self>,
     ) -> Result<PaneId, String> {
-        self.open_webview_tab_in(self.state.current_project().id, descriptor, singleton, cx)
+        let project = self
+            .state
+            .current_project_id()
+            .ok_or_else(|| "no project is open".to_owned())?;
+        self.open_webview_tab_in(project, descriptor, singleton, cx)
     }
 
     pub(crate) fn open_webview_tab_in(
@@ -641,8 +653,9 @@ impl AppModel {
                     self.close_extension_popover(cx);
                 } else if let Some(panel) = panel {
                     self.remove_webview_panel(&panel, cx);
-                } else if let Some(pane) = pane {
-                    let _ = self.transact(|state| state.close_pane(pane), cx);
+                } else if let Some(pane) = pane
+                    && let Ok(Some(())) = self.transact(|state| state.close_pane(pane), cx)
+                {
                     self.sync_visible(cx);
                     self.focus_owner.request_active_pane();
                 }
@@ -724,7 +737,8 @@ impl AppModel {
         if let Some(pane) = pane {
             self.focus_pane(pane, cx);
         }
-        self.focus_owner.place(&view.read(cx).focus, window);
+        self.focus_owner
+            .place(&view.read(cx).focus.clone(), window, cx);
         if !in_overlay {
             let outside: Vec<_> = self
                 .webviews
@@ -800,7 +814,7 @@ impl AppModel {
             opener.entity_id(),
             opener.read(cx).native.generation(),
         )?;
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -817,7 +831,6 @@ impl AppModel {
     }
 
     fn show_webview_modal(&mut self, modal: Modal, cx: &mut Context<Self>) {
-        self.overlay_subscription = None;
         self.open_overlay(Overlay::Webview, cx);
         self.modal_event("modal.opened", &modal, cx);
         self.webviews.modal = Some(modal);
@@ -831,7 +844,7 @@ impl AppModel {
         }
     }
 
-    fn modal_event(&self, event: &str, modal: &Modal, cx: &gpui::App) {
+    fn modal_event(&self, event: &str, modal: &Modal, cx: &runtime::App) {
         self.emit_extension_event(
             None,
             event,
@@ -865,17 +878,18 @@ impl AppModel {
         modal.closing = true;
         let id = modal.id.clone();
         let result = modal.surface.view.update(cx, Webview::before_close);
-        cx.spawn(async move |model, cx| {
-            let prevent = result.recv().await.unwrap_or(false);
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { result.recv().await.unwrap_or(false) },
+            move |model, prevent, cx| {
                 if let Some(modal) = model.webviews.modal.as_mut().filter(|modal| modal.id == id) {
                     modal.closing = false;
                     if !prevent {
                         model.complete_webview_modal(Value::Null, cx);
                     }
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -911,10 +925,7 @@ impl AppModel {
                 {
                     return;
                 }
-                let Ok(reply) = view.update(cx, Webview::before_close) else {
-                    prevent = true;
-                    break;
-                };
+                let reply = view.update(cx, Webview::before_close);
                 if reply.recv().await.unwrap_or(true) {
                     prevent = true;
                     break;
@@ -938,7 +949,7 @@ impl AppModel {
         .detach();
     }
 
-    pub(crate) fn webview_title<'a>(&'a self, tab: &'a Tab, cx: &'a gpui::App) -> &'a str {
+    pub(crate) fn webview_title<'a>(&'a self, tab: &'a Tab, cx: &'a runtime::App) -> &'a str {
         if let Some(title) = &tab.custom_title {
             return title;
         }
@@ -949,7 +960,7 @@ impl AppModel {
     pub(crate) fn pane_title<'a>(
         &'a self,
         pane: &'a muxy_app_core::Pane,
-        cx: &'a gpui::App,
+        cx: &'a runtime::App,
     ) -> &'a str {
         if let Some(surface) = self.webviews.panes.get(&pane.id)
             && let Some(title) = &surface.view.read(cx).title
@@ -965,14 +976,14 @@ impl AppModel {
     }
 }
 
-pub(super) fn dispatch_shortcut(key: gpui::Keystroke, window: &Window, cx: &mut gpui::App) {
+pub(super) fn dispatch_shortcut(key: runtime::Keystroke, window: &Window, cx: &mut runtime::App) {
     window.defer(cx, move |window, cx| {
         window.dispatch_keystroke(key, cx);
     });
 }
 
 impl AppModel {
-    pub(crate) fn blur_webviews(&self, cx: &gpui::App) {
+    pub(crate) fn blur_webviews(&self, cx: &runtime::App) {
         for surface in self.browsers.views.values() {
             surface.view.read(cx).native.blur();
         }
@@ -997,167 +1008,9 @@ impl AppModel {
             view.read(cx).native.blur();
         }
     }
-
-    pub(crate) fn webview_occlusion(&self) -> gpui::AnyElement {
-        self.webview_occlusion_except(None)
-    }
-
-    pub(crate) fn webview_occlusion_except(
-        &self,
-        except: Option<gpui::EntityId>,
-    ) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        let occlusions = self.webviews.occlusions.clone();
-        gpui::canvas(
-            move |bounds, _, _| occlusions.borrow_mut().push((except, bounds.into())),
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .into_any_element()
-    }
-
-    pub(crate) fn webview_layer(&self, owner: gpui::EntityId) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        let occlusions = self.webviews.occlusions.clone();
-        gpui::canvas(
-            move |_, _, _| {
-                occlusions
-                    .borrow_mut()
-                    .push((Some(owner), Cover::default()));
-            },
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .size_0()
-        .into_any_element()
-    }
-
-    pub(crate) fn webview_grips(
-        &self,
-        owner: Option<gpui::EntityId>,
-    ) -> impl Fn(gpui::CursorStyle) -> gpui::AnyElement + 'static {
-        use gpui::{IntoElement, Styled};
-        let grips = self.webviews.grips.clone();
-        move |cursor| {
-            let grips = grips.clone();
-            gpui::canvas(
-                move |bounds, window, _| {
-                    let visible = bounds.intersect(&window.content_mask().bounds);
-                    grips.borrow_mut().push((owner, visible, cursor));
-                },
-                |_, (), _, _| (),
-            )
-            .absolute()
-            .size_full()
-            .into_any_element()
-        }
-    }
-
-    pub(crate) fn webview_grip(
-        &self,
-        owner: Option<gpui::EntityId>,
-        cursor: gpui::CursorStyle,
-    ) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        let grips = self.webviews.grips.clone();
-        gpui::canvas(
-            move |bounds, window, _| {
-                let visible = bounds.intersect(&window.content_mask().bounds);
-                grips.borrow_mut().push((owner, visible, cursor));
-            },
-            |_, (), _, _| (),
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
-    }
-
-    pub(crate) fn apply_webview_regions(&self, cx: &gpui::App) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        let main = self.window.window_id();
-        let pages_elsewhere: Vec<_> = self
-            .webviews
-            .panes
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) != main)
-            .map(|(_, surface)| surface.view.read(cx).native.clone())
-            .collect();
-        let browsers_elsewhere: Vec<_> = self
-            .browsers
-            .views
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) != main)
-            .map(|(_, surface)| surface.view.read(cx).native.clone())
-            .collect();
-        let views: Vec<_> = self
-            .webviews
-            .panes
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) == main)
-            .map(|(_, surface)| (&surface.view, true))
-            .chain(
-                self.webviews
-                    .panels
-                    .values()
-                    .map(|panel| (&panel.surface.view, false)),
-            )
-            .chain(
-                self.webviews
-                    .sidebar
-                    .iter()
-                    .map(|sidebar| (&sidebar.surface.view, false)),
-            )
-            .map(|(view, pane)| (view.entity_id(), view.read(cx).native.clone(), pane))
-            .collect();
-        let browsers: Vec<_> = self
-            .browsers
-            .views
-            .iter()
-            .filter(|(pane, _)| self.page_window(**pane) == main)
-            .map(|(_, surface)| {
-                (
-                    surface.view.entity_id(),
-                    surface.view.read(cx).native.clone(),
-                )
-            })
-            .collect();
-        let occlusions = self.webviews.occlusions.clone();
-        let covers = self.webviews.occlusions.clone();
-        let grips = self.webviews.grips.clone();
-        let spinners = self.spinners.clone();
-        gpui::canvas(
-            move |_, window, _| {
-                for view in &pages_elsewhere {
-                    view.occlude(&[], window);
-                    view.set_grips(&[]);
-                }
-                for view in &browsers_elsewhere {
-                    view.occlude(&[], window);
-                    view.set_grips(&[]);
-                }
-                for (id, view, pane) in &views {
-                    view.occlude(&occlusions_for(*id, &occlusions.borrow()), window);
-                    view.set_grips(&grips_for(*id, *pane, &grips.borrow()));
-                }
-                for (id, view) in &browsers {
-                    view.occlude(&occlusions_for(*id, &occlusions.borrow()), window);
-                    view.set_grips(&grips_for(*id, true, &grips.borrow()));
-                }
-            },
-            move |_, (), _, _| {
-                spinners.present(&covers.borrow());
-            },
-        )
-        .absolute()
-        .size_full()
-        .into_any_element()
-    }
 }
 
-fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<gpui::Keystroke> {
+fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<runtime::Keystroke> {
     use muxy_core::shortcuts::{ALL, ShortcutSettings};
     ALL.iter()
         .filter(|shortcut| !matches!(shortcut.id, "find" | "find_next" | "find_previous"))
@@ -1165,15 +1018,17 @@ fn surface_shortcuts(keymap: &muxy_app_core::settings::Keymap) -> Vec<gpui::Keys
             shortcut
                 .contexts
                 .iter()
-                .filter(|context| context.is_none() || **context == Some("WorkspaceTabs"))
+                .filter(|context| {
+                    context.is_none() || **context == Some(crate::shortcuts::WORKSPACE)
+                })
                 .flat_map(|context| keymap.keys(shortcut.id, *context))
         })
-        .filter_map(|key| gpui::Keystroke::parse(&key).ok())
+        .filter_map(|key| runtime::Keystroke::parse_with_os(&key, crate::OS).ok())
         .collect()
 }
 
 impl AppModel {
-    pub(super) fn webview_shortcuts(&mut self) -> Rc<Vec<gpui::Keystroke>> {
+    pub(super) fn webview_shortcuts(&mut self) -> Rc<Vec<runtime::Keystroke>> {
         if let Some(shortcuts) = &self.webview_shortcuts {
             return shortcuts.clone();
         }
@@ -1245,7 +1100,7 @@ impl AppModel {
             let view = view.downgrade();
             let request = request.clone();
             cx.spawn(async move |model, cx| {
-                let result: Result<std::sync::Arc<gpui::Image>, String> = load.await;
+                let result: Result<std::sync::Arc<runtime::Image>, String> = load.await;
                 let _ = view.update(cx, |view, _| {
                     if view.native.generation() != request.generation {
                         return;
@@ -1254,7 +1109,7 @@ impl AppModel {
                         if view.icon_revision != revision {
                             return Value::Null;
                         }
-                        view.icon = Some(crate::views::webview::PageIcon::Svg(image));
+                        view.icon = Some(crate::views::webview::PageIcon::svg(image));
                         Value::Null
                     });
                     view.reply(&request, result);
@@ -1268,79 +1123,6 @@ impl AppModel {
         }
         Some(Ok(Value::Null))
     }
-
-    pub(crate) fn webview_glyph(
-        &self,
-        tab: &Tab,
-        size: gpui::Pixels,
-        foreground: gpui::Hsla,
-        cx: &gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        let pane = tab.displayed_pane(self.state.shown_pane(tab))?;
-        if tab.pinned {
-            return None;
-        }
-        self.page_glyph(pane, size, foreground, cx)
-    }
-
-    pub(crate) fn page_glyph(
-        &self,
-        pane: &muxy_app_core::Pane,
-        size: gpui::Pixels,
-        foreground: gpui::Hsla,
-        cx: &gpui::App,
-    ) -> Option<gpui::AnyElement> {
-        use gpui::{IntoElement, Styled};
-        if matches!(pane.content, PaneContent::Browser(_)) {
-            return Some(self.browser_glyph(pane.id, size, foreground, cx));
-        }
-        if !matches!(pane.content, PaneContent::Webview(_)) {
-            return None;
-        }
-        let icon = self
-            .webviews
-            .panes
-            .get(&pane.id)
-            .and_then(|surface| surface.view.read(cx).icon.as_ref());
-        Some(
-            if let Some(crate::views::webview::PageIcon::Svg(image)) = icon {
-                gpui::img(image.clone()).size(size).into_any_element()
-            } else {
-                let symbol = if let Some(crate::views::webview::PageIcon::Symbol(symbol)) = icon {
-                    symbol.clone()
-                } else {
-                    "puzzlepiece.extension".into()
-                };
-                muxy_ui::components::SymbolGlyph::new(symbol, size, foreground)
-                    .or("puzzlepiece.extension")
-                    .into_any_element()
-            },
-        )
-    }
-}
-
-fn grips_for(
-    id: gpui::EntityId,
-    pane: bool,
-    grips: &[Grip],
-) -> Vec<(gpui::Bounds<gpui::Pixels>, gpui::CursorStyle)> {
-    grips
-        .iter()
-        .filter(|(owner, _, _)| *owner == Some(id) || (pane && owner.is_none()))
-        .map(|(_, bounds, cursor)| (*bounds, *cursor))
-        .collect()
-}
-
-fn occlusions_for(id: gpui::EntityId, occlusions: &[Occlusion]) -> Vec<Cover> {
-    let start = occlusions
-        .iter()
-        .position(|(owner, _)| *owner == Some(id))
-        .map_or(0, |index| index + 1);
-    occlusions[start..]
-        .iter()
-        .filter(|(_, cover)| !cover.bounds.is_empty())
-        .map(|(_, cover)| cover.clone())
-        .collect()
 }
 
 impl AppModel {
@@ -1365,11 +1147,13 @@ impl AppModel {
                 self.register_extension_panel(extension, panel);
             }
         }
+        self.schedule_spare_webview(cx);
         cx.notify();
     }
 
     pub(super) fn remove_extension_surfaces(&mut self, cx: &mut Context<Self>) {
         self.remove_owner_surfaces(None, cx);
+        self.webviews.spare = spare::SpareWebview::default();
     }
 
     pub(in crate::model) fn remove_owner_surfaces(
@@ -1456,7 +1240,7 @@ impl AppModel {
             cx,
         )?;
         let (completion, result) = async_channel::bounded(1);
-        surface.view.read(cx).focus.focus(window);
+        surface.view.read(cx).focus.clone().focus(window, cx);
         self.show_webview_modal(
             Modal {
                 id: id.clone(),
@@ -1498,16 +1282,15 @@ impl AppModel {
 
 #[cfg(test)]
 mod open_failure_tests {
-    use gpui::TestAppContext;
     use muxy_app_core::webview::WebviewDescriptor;
     use muxy_app_core::{AppState, ServerId};
     use muxy_core::capability::{Capability, Feature};
+    use muxy_ui::runtime::TestAppContext;
 
     use super::{Registered, Source};
-    use crate::model::AppModel;
-    use crate::model::tests::stub_boot;
+    use crate::model::tests::{launch, stub_boot};
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn a_tab_that_cannot_open_in_a_missing_project_leaves_nothing_behind(cx: &mut TestAppContext) {
         let root = tempfile::tempdir().expect("directory");
         let folder = root.path().join("project");
@@ -1517,7 +1300,7 @@ mod open_failure_tests {
             .add_project(ServerId::local(), folder.clone())
             .expect("project");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model
                 .capabilities
@@ -1549,7 +1332,7 @@ mod open_failure_tests {
             let browser = crate::model::browsers::OpenBrowser {
                 url: None,
                 profile: None,
-                project: model.state.current_project().id,
+                project: model.state.current_project_id().expect("project"),
                 split: false,
                 select: true,
                 focus_address: false,

@@ -1,13 +1,17 @@
 pub(crate) mod icons;
 pub(crate) mod logo;
 
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, StatefulInteractiveElement, Styled, Window, div, px, size,
-};
+use super::form;
+use crate::l10n::{tr, tr_key, translate};
 use muxy_app_core::{ProjectId, ProjectStatus, TabId, WorkspaceId};
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
+use muxy_ui::controls;
+use muxy_ui::form::Form;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    self, AnyElement, Context, Entity, FluentBuilder, Focusable, IntoElement, Pixels, Point,
+    Window, px, size,
+};
+use muxy_ui::text_input::TextInput;
 
 use super::overlays::{Mark, Overlay, OverlayView, clamp};
 use super::server_menu::Servers;
@@ -30,6 +34,7 @@ enum Target {
 }
 
 pub(crate) struct Editor {
+    _events: runtime::Subscription,
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
@@ -39,7 +44,7 @@ pub(crate) struct Editor {
 impl AppModel {
     pub(crate) fn editor_position(&self, window: &Window) -> Point<Pixels> {
         let size = window.viewport_size();
-        gpui::point(
+        runtime::point(
             size.width / 2.0 - self.metrics.scaled(120.0),
             size.height / 3.0,
         )
@@ -61,9 +66,7 @@ impl AppModel {
             return;
         };
         if matches!(field, Field::Icon) {
-            if muxy_ui::symbols::PROJECT_ICONS {
-                self.open_project_icons(id, position, window, cx);
-            }
+            self.open_project_icons(id, position, window, cx);
             return;
         }
         let text = project.name.clone();
@@ -140,27 +143,25 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let input = cx.new(|cx| {
-            let mut input = TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_accessibility_id("settings-field-project-editor")
-                .with_text(text);
-            input.set_accessible_name(title(target));
-            input
+        let input = form::small_input(self, "project-editor", title(target), cx, |input| {
+            input.with_text(text)
         });
         input.update(cx, TextInput::select_all_text);
-        input.focus_handle(cx).focus(window);
-        self.overlay_subscription = Some(cx.subscribe(&input, |model, _, event, cx| match event {
-            InputEvent::Submitted => model.submit_project_editor(cx),
-            InputEvent::Cancelled => model.dismiss_overlay(cx),
-            InputEvent::Changed => {
+        input.focus_handle(cx).focus(window, cx);
+        let events = form::bind(
+            &input,
+            Self::submit_project_editor,
+            |model, _, cx| {
                 if let Some(Overlay::ProjectEditor(editor)) = &mut model.overlay {
                     editor.error = None;
                 }
                 cx.notify();
-            }
-        }));
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::ProjectEditor(Editor {
+                _events: events,
                 target,
                 input,
                 position,
@@ -218,16 +219,20 @@ impl OverlayView for Editor {
     fn marks_bounds(&self, _: &AppModel) -> bool {
         true
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(&[&self.input], cx)
+    }
 }
 
-fn title(target: Target) -> gpui::SharedString {
+fn title(target: Target) -> &'static str {
     match target {
-        Target::Tab(_) => tr!("Rename Tab"),
-        Target::Project(_) => tr!("Rename Project"),
-        Target::Workspace(_) => tr!("Rename Workspace"),
-        Target::NewWorkspace(_) => tr!("New Workspace"),
-        Target::NewServerGroup(_) => tr!("New Group"),
-        Target::ServerGroup(_) => tr!("Rename Group"),
+        Target::Tab(_) => tr_key!("Rename Tab"),
+        Target::Project(_) => tr_key!("Rename Project"),
+        Target::Workspace(_) => tr_key!("Rename Workspace"),
+        Target::NewWorkspace(_) => tr_key!("New Workspace"),
+        Target::NewServerGroup(_) => tr_key!("New Group"),
+        Target::ServerGroup(_) => tr_key!("Rename Group"),
     }
 }
 
@@ -240,65 +245,76 @@ fn render(
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
+    let style = &model.style();
+    let heading = translate(title(editor.target));
     let origin = clamp(
         editor.position,
         size(m.scaled(320.0), m.scaled(220.0)),
         window.viewport_size(),
     );
-    muxy_ui::popover::surface(theme, m)
+    Popover::new(style)
+        .surface()
         .id("project-editor")
-        .role(gpui::Role::Dialog)
+        .role(runtime::Role::Dialog)
         .accessibility_id("project-editor")
-        .aria_label(title(editor.target))
+        .label(heading.clone())
+        .contain_focus(&model.overlay_focus)
         .absolute()
         .left(origin.x)
         .top(origin.y)
-        .w(m.scaled(320.0)
-            .min((window.viewport_size().width - px(16.0)).max(px(0.0))))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(mark.map(|mark| mark.of(model)))
-        .child(muxy_ui::popover::header(theme, m).child(title(editor.target)))
+        .width(
+            m.scaled(320.0)
+                .min((window.viewport_size().width - px(16.0)).max(px(0.0))),
+        )
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .when_some(mark, |card, mark| mark.cut(card, model))
+        .child(Popover::new(style).title().child(heading))
         .child(
-            muxy_ui::popover::body(m)
-                .child(muxy_ui::controls::text_field(
-                    muxy_ui::controls::Style { theme, metrics: &m },
-                    "project-editor",
-                    &editor.input,
-                    None,
-                ))
+            Popover::new(style)
+                .body()
+                .child(
+                    controls::TextField::new(style, "project-editor", &editor.input)
+                        .size(controls::ControlSize::Small)
+                        .invalid(editor.error.is_some()),
+                )
                 .children(editor.error.as_ref().map(|error| {
-                    muxy_ui::accessibility::announced(
-                        div()
-                            .id("project-editor-error")
-                            .text_size(m.font_footnote())
-                            .text_color(theme.danger),
+                    Form::new(style).message(
+                        "project-editor-error",
                         error.clone(),
+                        theme.danger,
                         true,
                     )
-                    .child(error.clone())
                 })),
         )
         .child(
-            muxy_ui::popover::footer(theme, m)
-                .child(muxy_ui::controls::button(
-                    muxy_ui::controls::Style { theme, metrics: &m },
-                    "project-editor-cancel",
-                    muxy_ui::controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                ))
-                .child(muxy_ui::controls::button(
-                    muxy_ui::controls::Style { theme, metrics: &m },
-                    "save-project-editor",
-                    muxy_ui::controls::Button::primary(&if matches!(
-                        editor.target,
-                        Target::NewWorkspace(_) | Target::NewServerGroup(_)
-                    ) {
-                        tr!("Create")
-                    } else {
-                        tr!("Save")
-                    }),
-                    cx.listener(|model, _, _, cx| model.submit_project_editor(cx)),
-                )),
+            Popover::new(style)
+                .footer()
+                .child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-project-editor-cancel",
+                        &tr!("Cancel"),
+                    )
+                    .size(controls::ControlSize::Small)
+                    .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+                )
+                .child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-save-project-editor",
+                        &if matches!(
+                            editor.target,
+                            Target::NewWorkspace(_) | Target::NewServerGroup(_)
+                        ) {
+                            tr!("Create")
+                        } else {
+                            tr!("Save")
+                        },
+                    )
+                    .size(controls::ControlSize::Small)
+                    .kind(controls::ButtonKind::Primary)
+                    .on_activate(cx.listener(|model, _, _, cx| model.submit_project_editor(cx))),
+                ),
         )
         .into_any_element()
 }

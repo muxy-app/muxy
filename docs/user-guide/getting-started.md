@@ -123,7 +123,7 @@ Debian packages and AppImages do not use the in-app updater.
 
 ### Remove
 
-Stop the local server in **Settings → Servers**, then quit Muxy. Stopping the
+Stop the local server in **Settings → Local Server**, then quit Muxy. Stopping the
 server ends its running terminals. Removal keeps your settings, projects and
 saved session data.
 
@@ -218,7 +218,8 @@ shell's startup file to keep them on `PATH`.
 Run `muxy --version` and `muxy-server --version`, then `muxy` to open the
 [terminal UI](../features/terminal-ui.md). Updating them never restarts a
 running [server](../features/server.md#lifetime); stop it to switch to the new
-version.
+version. A desktop app connected over SSH switches it once no terminals are
+running there.
 
 ## Upgrading from Muxy 1.x
 

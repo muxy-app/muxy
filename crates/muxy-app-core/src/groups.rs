@@ -373,6 +373,8 @@ impl AppState {
         tab: Tab,
         near: Option<TabId>,
     ) -> Result<(), AppError> {
+        self.project(project)
+            .ok_or(AppError::UnknownProject(project))?;
         let target = self.project_mut(project)?;
         if let Some(groups) = &mut target.groups {
             groups.insert(tab.id, near);
@@ -382,11 +384,7 @@ impl AppState {
     }
 
     fn shared_project(&self, tab: TabId, other: TabId) -> Result<ProjectId, AppError> {
-        let project = self
-            .projects
-            .iter()
-            .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))?;
+        let project = &self.projects[self.tab_location(tab)?.0];
         project.require_available()?;
         if project
             .tabs

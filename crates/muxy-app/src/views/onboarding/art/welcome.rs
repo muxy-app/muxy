@@ -1,10 +1,9 @@
-use gpui::{Div, ParentElement, Styled, div};
-
 use super::kit::{
     CYAN, Frame, GREEN, TEXT, VIOLET, app_window, cursor, dim, mono, muted, solid, tint, units,
 };
 use super::logo;
 use super::timeline::{cycle, lerp, progress, rise, typed};
+use muxy_ui::{Align, Direction, Justify, Length, Space, Stack};
 
 pub(super) const STILL: f32 = 7.5;
 
@@ -67,10 +66,10 @@ const TERMINALS: [Terminal; 3] = [
     },
 ];
 
-pub(super) fn scene(frame: &Frame) -> Div {
+pub(super) fn scene(frame: &Frame) -> Stack {
     let t = frame.t;
-    div()
-        .size_full()
+    Stack::block(frame.style)
+        .fill()
         .relative()
         .children(
             TERMINALS
@@ -87,7 +86,7 @@ pub(super) fn scene(frame: &Frame) -> Div {
         ))
 }
 
-fn window(frame: &Frame, terminal: &Terminal, index: usize) -> Div {
+fn window(frame: &Frame, terminal: &Terminal, index: usize) -> Stack {
     let t = frame.t;
     let spread = rise(t, 0.4 + units(index) * 0.12, 0.9);
     let x = lerp(246.0 - terminal.width / 2.0, terminal.x, spread);
@@ -95,21 +94,20 @@ fn window(frame: &Frame, terminal: &Terminal, index: usize) -> Div {
     app_window(frame, x, y, terminal.width, terminal.height)
         .opacity(progress(t, 0.35 + units(index) * 0.12, 0.45))
         .child(
-            div()
+            Stack::new(frame.style)
+                .align(Align::Center)
                 .absolute()
-                .top_0()
-                .left_0()
-                .w_full()
-                .h(frame.px(25.0))
-                .flex()
-                .items_center()
-                .justify_center()
+                .top(Length::ZERO)
+                .left(Length::ZERO)
+                .width(Length::FULL)
+                .height(Length::scaled(25.0))
+                .justify(Justify::Center)
                 .child(mono(frame, 9.5, dim(), terminal.title)),
         )
         .child(screen(frame, terminal))
 }
 
-fn screen(frame: &Frame, terminal: &Terminal) -> Div {
+fn screen(frame: &Frame, terminal: &Terminal) -> Stack {
     let local = cycle((frame.t - 0.8 - terminal.delay).max(0.0), PERIOD);
     let ending = 1.0 - progress(local, PERIOD - 0.5, 0.4);
     let typed_command = typed(terminal.command, local, 0.15, 20.0);
@@ -125,19 +123,17 @@ fn screen(frame: &Frame, terminal: &Terminal) -> Div {
             })
         });
     let finished = local >= done_typing + 0.5 + units(terminal.output.len()) * 0.85;
-    div()
+    Stack::new(frame.style)
+        .direction(Direction::Column)
         .absolute()
-        .top(frame.px(28.0))
-        .left(frame.px(12.0))
-        .flex()
-        .flex_col()
-        .gap(frame.px(3.0))
+        .top(Length::scaled(28.0))
+        .left(Length::scaled(12.0))
+        .gap(Space::scaled(3.0))
         .opacity(ending)
         .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(frame.px(5.0))
+            Stack::new(frame.style)
+                .align(Align::Center)
+                .gap(Space::scaled(5.0))
                 .child(mono(frame, 10.0, tint(CYAN, 0.9), "❯"))
                 .child(mono(frame, 10.0, solid(TEXT), typed_command.to_owned()))
                 .children((local < done_typing).then(|| cursor(frame, 10.0, muted()))),

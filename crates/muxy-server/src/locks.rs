@@ -1,6 +1,8 @@
 use std::collections::HashMap;
 use std::hash::Hash;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
+
+use muxy_core::sync::Unpoison;
 
 #[derive(Debug, Default)]
 pub(crate) struct KeyedLocks<K, L> {
@@ -9,7 +11,7 @@ pub(crate) struct KeyedLocks<K, L> {
 
 impl<K: Eq + Hash, L: Default> KeyedLocks<K, L> {
     pub(crate) fn get(&self, key: K) -> Arc<L> {
-        let mut entries = self.entries.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut entries = self.entries.lock().unpoison();
         entries.retain(|_, lock| lock.strong_count() > 0);
         let lock = entries
             .get(&key)

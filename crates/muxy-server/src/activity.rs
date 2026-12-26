@@ -3,9 +3,10 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use muxy_core::sync::{Unpoison, lock};
 use muxy_protocol::{
     ACTIVITY_HISTORY_LIMIT, ActivityEvent, ActivityKind, ActivitySnapshot, AgentActivity,
     AgentState, ProjectId, SessionId, Topic,
@@ -172,7 +173,7 @@ impl Activity {
         let (mut state, _) = self
             .wake
             .wait_timeout_while(state, interval, |state| !state.tabs.stale())
-            .unwrap_or_else(PoisonError::into_inner);
+            .unpoison();
         state.tabs.take_panes()
     }
 
@@ -317,10 +318,6 @@ impl Activity {
     }
 }
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
-    value.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,7 +339,7 @@ mod tests {
         activity.update(agent(AgentState::Blocked), false);
         let first = activity.snapshot().events[0].id;
         assert_eq!(activity.claim(&[first]), vec![first]);
-        assert!(activity.claim(&[first]).is_empty());
+        assert_eq!(activity.claim(&[first]), Vec::<u64>::new());
         activity.update(agent(AgentState::Working), false);
         activity.update(agent(AgentState::Idle), true);
         let snapshot = activity.snapshot();
@@ -353,7 +350,7 @@ mod tests {
         activity.acknowledge(&[first]);
         assert_eq!(activity.snapshot().events, snapshot.events);
         activity.acknowledge(&[second]);
-        assert!(activity.snapshot().events.is_empty());
+        assert_eq!(activity.snapshot().events, []);
         activity.update(agent(AgentState::Blocked), false);
         let blocked = activity.snapshot().events[0].id;
         activity.acknowledge(&[blocked]);
@@ -363,11 +360,11 @@ mod tests {
         let completed = activity.snapshot().events[0].id;
         activity.claim(&[completed]);
         activity.clear_agent(agent(AgentState::Idle).session);
-        assert!(activity.snapshot().agents.is_empty());
+        assert_eq!(activity.snapshot().agents, []);
         assert_eq!(activity.snapshot().events.len(), 1);
         let revision = activity.revision();
         activity.remove(agent(AgentState::Idle).session);
-        assert!(activity.snapshot().events.is_empty());
+        assert_eq!(activity.snapshot().events, []);
         assert!(lock(&activity.state).claimed.is_empty());
         assert!(activity.revision() > revision);
     }

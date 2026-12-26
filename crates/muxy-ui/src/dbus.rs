@@ -1,11 +1,13 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use zbus::blocking::{Connection, connection::Builder, fdo::DBusProxy};
 
+use crate::sync::lock;
+
 pub(crate) fn session() -> zbus::Result<Connection> {
     static SESSION: Mutex<Option<Connection>> = Mutex::new(None);
-    let mut session = SESSION.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut session = lock(&SESSION);
     if let Some(connection) = session.as_ref() {
         return Ok(connection.clone());
     }

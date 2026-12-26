@@ -64,7 +64,10 @@ impl NativeBrowser {
     #[allow(clippy::unused_self)]
     pub fn choose(&self, _option: Option<usize>) {}
 
-    pub fn new(window: &Window, options: &Options<'_>) -> Result<(Self, Receiver<Event>), String> {
+    pub fn new(
+        window: &Window,
+        options: &Options<'_>,
+    ) -> Result<(Self, Receiver<Event>), crate::ServiceError> {
         let mtm = MainThreadMarker::new().ok_or("browser must be created on the main thread")?;
         let parent = crate::appkit::gpui_view(window)?;
         let mut host = Host::new(parent.clone(), mtm);
@@ -149,16 +152,12 @@ impl NativeBrowser {
         self.host.occlude(occlusions, window);
     }
 
-    pub fn occlude_also(&self, bounds: Bounds<Pixels>) {
-        self.host.occlude_also(bounds);
+    pub fn occlude_also(&self, cover: impl Into<crate::webview::Cover>) {
+        self.host.occlude_also(cover.into());
     }
 
     pub fn clicked_within(&self, elapsed: std::time::Duration) -> bool {
         self.host.clicked_within(elapsed)
-    }
-
-    pub fn is_visible(&self) -> bool {
-        self.host.is_visible()
     }
 
     pub fn set_visible(&self, visible: bool) {

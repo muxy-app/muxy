@@ -805,7 +805,7 @@ keybinds clear-defaults=true {
 
         let broken = parse("keybinds {", false);
         assert_eq!(broken.unsupported_syntax.len(), 1);
-        assert!(broken.bindings.is_empty());
+        assert_eq!(broken.bindings, []);
     }
 
     #[test]

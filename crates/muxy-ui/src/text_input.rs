@@ -1,6 +1,6 @@
-use muxy_core::shortcuts::ShortcutId;
-
-use crate::scrollbar::{MINIMUM_THUMB_LENGTH, TRACK_INSET, ThumbGeometry, WIDTH};
+use crate::scrollbar::{
+    MINIMUM_THUMB_LENGTH, TRACK_INSET, ThumbGeometry, WIDTH, thumb_color, thumb_quad,
+};
 use crate::theme::{Metrics, Theme};
 use gpui::accesskit::ActionData;
 use gpui::{
@@ -8,9 +8,9 @@ use gpui::{
     Element, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle,
     Focusable, GlobalElementId, Hsla, InteractiveElement, IntoElement, LayoutId, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, ParentElement, Pixels, Point, Render,
-    Role, ScrollWheelEvent, ShapedLine, SharedString, Size, StatefulInteractiveElement, Style,
-    Styled, Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrapBoundary,
-    WrappedLine, actions, div, fill, point, prelude::FluentBuilder, px, size,
+    Role, ScrollEvent, ShapedLine, SharedString, Size, StatefulInteractiveElement, Style, Styled,
+    Task, TextAlign, TextRun, UTF16Selection, UnderlineStyle, Window, WrapBoundary, WrappedLine,
+    actions, div, fill, point, prelude::FluentBuilder, px, size,
 };
 use std::cell::RefCell;
 use std::ops::Range;
@@ -64,62 +64,9 @@ actions!(
 pub const DEFAULT_CONTEXT: &str = "TextInput";
 pub const BARE_CONTEXT: &str = "BareInput";
 pub const MULTILINE_CONTEXT: &str = "MultilineInput";
-pub const SEARCH_CONTEXT: &str = "TerminalSearchInput";
 
 pub fn growing_input(input: &Entity<TextInput>) -> impl IntoElement {
-    div().flex_grow().min_w(px(0.0)).child(input.clone())
-}
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::TextInputBackspace, &Backspace);
-    registry.register(ShortcutId::TextInputDelete, &Delete);
-    registry.register(ShortcutId::TextInputLeft, &Left);
-    registry.register(ShortcutId::TextInputRight, &Right);
-    registry.register(ShortcutId::TextInputWordLeft, &WordLeft);
-    registry.register(ShortcutId::TextInputWordRight, &WordRight);
-    registry.register(ShortcutId::TextInputHome, &Home);
-    registry.register(ShortcutId::TextInputEnd, &End);
-    registry.register(ShortcutId::TextInputSelectLeft, &SelectLeft);
-    registry.register(ShortcutId::TextInputSelectRight, &SelectRight);
-    registry.register(ShortcutId::TextInputSelectWordLeft, &SelectWordLeft);
-    registry.register(ShortcutId::TextInputSelectWordRight, &SelectWordRight);
-    registry.register(ShortcutId::TextInputSelectHome, &SelectHome);
-    registry.register(ShortcutId::TextInputSelectEnd, &SelectEnd);
-    registry.register(ShortcutId::TextInputSelectAll, &SelectAll);
-    registry.register(ShortcutId::TextInputCopy, &Copy);
-    registry.register(ShortcutId::TextInputCut, &Cut);
-    registry.register(ShortcutId::TextInputPaste, &Paste);
-    registry.register(ShortcutId::TextInputUndo, &Undo);
-    registry.register(ShortcutId::TextInputRedo, &Redo);
-    registry.register(ShortcutId::TextInputDocumentStart, &DocumentStart);
-    registry.register(ShortcutId::TextInputDocumentEnd, &DocumentEnd);
-    registry.register(
-        ShortcutId::TextInputShowCharacterPalette,
-        &ShowCharacterPalette,
-    );
-    registry.register(ShortcutId::TextInputInsertNewline, &InsertNewline);
-    registry.register(ShortcutId::TextInputUp, &Up);
-    registry.register(ShortcutId::TextInputDown, &Down);
-    registry.register(ShortcutId::TextInputSelectUp, &SelectUp);
-    registry.register(ShortcutId::TextInputSelectDown, &SelectDown);
-    registry.register(ShortcutId::TextInputDeleteWord, &DeleteWord);
-    registry.register(ShortcutId::TextInputPageUp, &PageUp);
-    registry.register(ShortcutId::TextInputPageDown, &PageDown);
-    registry.register(ShortcutId::TextInputSelectPageUp, &SelectPageUp);
-    registry.register(ShortcutId::TextInputSelectPageDown, &SelectPageDown);
-    registry.register(
-        ShortcutId::TextInputSelectDocumentStart,
-        &SelectDocumentStart,
-    );
-    registry.register(ShortcutId::TextInputSelectDocumentEnd, &SelectDocumentEnd);
-    registry.register(ShortcutId::TextInputSubmit, &Submit);
-    registry.register(ShortcutId::TextInputCancel, &Cancel);
-}
-
-pub fn key_bindings() -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
-    register_shortcuts(&mut registry);
-    registry.into_bindings()
+    div().flex_grow(1.).min_w(px(0.0)).child(input.clone())
 }
 
 pub fn line_ranges(text: &str) -> Vec<Range<usize>> {
@@ -344,6 +291,7 @@ pub struct InputStyle {
     pub cursor: Hsla,
     pub selection: Hsla,
     pub scrollbar: Hsla,
+    pub scrollbar_scale: f32,
     pub font_size: Pixels,
     pub line_height: Pixels,
 }
@@ -352,11 +300,12 @@ impl InputStyle {
     pub fn field(theme: &Theme, metrics: &Metrics) -> Self {
         Self {
             text: theme.fg,
-            placeholder: theme.fg_dim,
+            placeholder: theme.fg_muted,
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,
-            scrollbar: theme.fg_alpha(0.35),
+            scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_emphasis(),
             line_height: metrics.line_height_field(),
         }
@@ -365,11 +314,12 @@ impl InputStyle {
     pub fn compact(theme: &Theme, metrics: &Metrics) -> Self {
         Self {
             text: theme.fg,
-            placeholder: theme.fg_dim,
+            placeholder: theme.fg_muted,
             ghost: theme.fg_alpha(0.35),
             cursor: theme.accent,
             selection: theme.accent_soft,
-            scrollbar: theme.fg_alpha(0.35),
+            scrollbar: thumb_color(theme, false),
+            scrollbar_scale: metrics.multiplier(),
             font_size: metrics.font_body(),
             line_height: metrics.line_height_compact(),
         }
@@ -558,6 +508,8 @@ pub struct TextInput {
     accessible_label: Option<&'static str>,
     accessible_name: Option<SharedString>,
     accessibility_id: Option<SharedString>,
+    edited: bool,
+    revealed: bool,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -602,6 +554,8 @@ impl TextInput {
             accessible_label: None,
             accessible_name: None,
             accessibility_id: None,
+            edited: false,
+            revealed: false,
         }
     }
 
@@ -641,6 +595,14 @@ impl TextInput {
         self.accessible_name = Some(name.into());
     }
 
+    fn placeholder(&self) -> SharedString {
+        if self.placeholder_key {
+            crate::l10n::translate(&self.placeholder)
+        } else {
+            self.placeholder.clone()
+        }
+    }
+
     fn accessible_name(&self) -> Option<SharedString> {
         if self.accessible_name.is_some() {
             return self.accessible_name.clone();
@@ -648,12 +610,7 @@ impl TextInput {
         match self.accessible_label {
             Some(key) => Some(crate::l10n::translate(key)),
             None if self.placeholder.is_empty() => None,
-            None if self.placeholder_key => Some(
-                muxy_core::l10n::translate(&self.placeholder)
-                    .into_owned()
-                    .into(),
-            ),
-            None => Some(self.placeholder.clone()),
+            None => Some(self.placeholder()),
         }
     }
 
@@ -688,6 +645,15 @@ impl TextInput {
 
     pub fn text(&self) -> &str {
         &self.content
+    }
+
+    pub fn edited(&self) -> bool {
+        self.edited
+    }
+
+    fn changed(&mut self, cx: &mut Context<Self>) {
+        self.edited = true;
+        cx.emit(InputEvent::Changed);
     }
 
     pub fn selected_range(&self) -> Range<usize> {
@@ -852,17 +818,6 @@ impl TextInput {
             self.last_layout = None;
             cx.notify();
         }
-    }
-
-    pub fn set_paste_delegate(
-        &mut self,
-        delegate: impl FnMut(&mut Window, &mut App) -> bool + 'static,
-    ) {
-        self.paste_delegate = Some(Rc::new(RefCell::new(Box::new(delegate))));
-    }
-
-    pub fn clear_paste_delegate(&mut self) {
-        self.paste_delegate = None;
     }
 
     pub fn set_placeholder(&mut self, placeholder: impl Into<SharedString>) {
@@ -1222,17 +1177,9 @@ impl TextInput {
 
     fn restart_blink(&mut self, cx: &mut Context<Self>) {
         self.cursor_visible = true;
-        self.blink = Some(cx.spawn(async move |input, cx| {
-            loop {
-                cx.background_executor().timer(BLINK_INTERVAL).await;
-                let updated = input.update(cx, |input, cx| {
-                    input.cursor_visible = !input.cursor_visible;
-                    cx.notify();
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
+        self.blink = Some(crate::task::every(cx, BLINK_INTERVAL, |input, cx| {
+            input.cursor_visible = !input.cursor_visible;
+            cx.notify();
         }));
     }
 
@@ -1364,16 +1311,11 @@ impl TextInput {
         self.marked_range = None;
         self.goal_x = None;
         self.follow_caret = true;
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
     }
 
-    fn on_scroll_wheel(
-        &mut self,
-        event: &ScrollWheelEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn on_scroll_wheel(&mut self, event: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(layout) = self.last_layout.as_ref() else {
             return;
         };
@@ -1481,7 +1423,7 @@ impl TextInput {
                 coalescing,
             );
         }
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
     }
 
@@ -1596,7 +1538,7 @@ impl EntityInputHandler for TextInput {
         );
         self.selection_reversed = false;
         self.follow_caret = true;
-        cx.emit(InputEvent::Changed);
+        self.changed(cx);
         cx.notify();
         window.invalidate_character_coordinates();
     }
@@ -1691,7 +1633,7 @@ impl Render for TextInput {
             })
             .on_a11y_action(AccessibleAction::Click, {
                 let focus = self.focus_handle.clone();
-                move |_, window, _| window.focus(&focus)
+                move |_, window, cx| window.focus(&focus, cx)
             })
             .on_a11y_action(AccessibleAction::SetValue, {
                 let input = cx.entity().downgrade();
@@ -1700,7 +1642,7 @@ impl Render for TextInput {
                         let value = value.to_string();
                         let _ = input.update(cx, |input, cx| {
                             input.set_text(value, cx);
-                            cx.emit(InputEvent::Changed);
+                            input.changed(cx);
                         });
                     }
                 }
@@ -1752,12 +1694,12 @@ impl Render for TextInput {
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel));
+            .on_scroll(cx.listener(Self::on_scroll_wheel));
 
         container = if self.multiline {
-            container.flex_col().flex_grow().min_h(px(0.0))
+            container.flex_col().flex_grow(1.).min_h(px(0.0))
         } else {
-            container.flex_grow()
+            container.flex_grow(1.)
         };
 
         if let Some(family) = self.font_family.clone() {
@@ -1784,14 +1726,6 @@ struct PrepaintState {
     shaped_font: gpui::Font,
     shaped_font_size: Pixels,
     shaped_line_height: Pixels,
-}
-
-impl IntoElement for TextElement {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for TextElement {
@@ -1842,6 +1776,13 @@ impl Element for TextElement {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        let focused = self.input.read(cx).focus_handle.is_focused(window);
+        if self.input.read(cx).revealed != focused {
+            self.input.update(cx, |input, _| input.revealed = focused);
+            if focused {
+                window.request_autoscroll(bounds);
+            }
+        }
         let input = self.input.read(cx);
         let input_style = input.style;
         let multiline = input.multiline;
@@ -1857,13 +1798,7 @@ impl Element for TextElement {
 
         let shows_placeholder = input.content.is_empty();
         let display_text: SharedString = if shows_placeholder {
-            if input.placeholder_key {
-                muxy_core::l10n::translate(&input.placeholder)
-                    .into_owned()
-                    .into()
-            } else {
-                input.placeholder.clone()
-            }
+            input.placeholder()
         } else if input.secure {
             "*".repeat(input.content.len()).into()
         } else {
@@ -2044,17 +1979,19 @@ impl Element for TextElement {
             })
             .flatten()
             .map(|geometry| {
-                fill(
-                    Bounds::new(
-                        point(
-                            bounds.right() - px(WIDTH) - px(TRACK_INSET),
-                            bounds.top() + px(TRACK_INSET) + px(geometry.origin as f32),
-                        ),
-                        size(px(WIDTH), px(geometry.length as f32)),
+                let slot = Bounds::new(
+                    point(
+                        bounds.right() - px(WIDTH) - px(TRACK_INSET),
+                        bounds.top() + px(TRACK_INSET) + px(geometry.origin as f32),
                     ),
+                    size(px(WIDTH), px(geometry.length as f32)),
+                );
+                thumb_quad(
+                    slot,
+                    input_style.scrollbar_scale,
+                    false,
                     input_style.scrollbar,
                 )
-                .corner_radii(px(WIDTH / 2.0))
             });
 
         PrepaintState {
@@ -2145,7 +2082,14 @@ impl Element for TextElement {
             }
 
             if let Some(ghost) = prepaint.ghost.take() {
-                let _ = ghost.paint(prepaint.ghost_origin, line_height, window, cx);
+                let _ = ghost.paint(
+                    prepaint.ghost_origin,
+                    line_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
             }
 
             if focused
@@ -2263,7 +2207,7 @@ mod gpui_regression_tests {
         cx: &'a mut TestAppContext,
         text: &str,
     ) -> (Entity<TextInput>, &'a mut VisualTestContext) {
-        cx.update(|cx| cx.bind_keys(key_bindings()));
+        cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let text = text.to_owned();
         cx.add_window_view(|window, cx| {
             let input = TextInput::new(
@@ -2274,7 +2218,7 @@ mod gpui_regression_tests {
                 cx,
             )
             .with_text(text);
-            window.focus(&input.focus_handle);
+            window.focus(&input.focus_handle, cx);
             input
         })
     }

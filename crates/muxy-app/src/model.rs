@@ -21,32 +21,40 @@ pub(crate) mod focus;
 pub(crate) mod git;
 mod insert_path;
 mod language;
+mod layout;
 mod links;
+mod menu_bar;
 pub(crate) mod onboarding;
 mod pairing;
+mod recent;
 pub(crate) use pairing::PairingForm;
 mod pane_runtime;
 pub(crate) mod preferences;
 pub(crate) mod project_apps;
-mod project_icons;
+pub(crate) mod project_icons;
 pub(crate) mod project_layouts;
 pub(crate) mod proxy;
-mod quick_terminal;
+pub(crate) mod quick_terminal;
 mod reconnect;
 pub(crate) mod remote_files;
 mod remote_servers;
+mod remote_updates;
+mod saves;
 pub(crate) use remote_servers::{
     ConnectionTest, Install, PendingRemote, RemoteIntent, RemoteServer, ServerFields, by_group,
     join_destination, released_version, split_destination,
 };
+pub(crate) use remote_updates::Outdated;
 mod server_groups;
 mod server_status;
 mod servers;
 pub(crate) use server_status::ServerStatus;
 mod session_links;
 pub(crate) mod sidebar_peek;
+pub(crate) mod tab_list;
 pub(crate) mod tab_windows;
 mod tabs;
+mod terminal_areas;
 pub(crate) mod tips;
 mod updates;
 pub(crate) use updates::UpdateAction;
@@ -60,22 +68,27 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Subscription, Task, Window};
+use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{
     AppState, Direction, PaneContent, PaneId, ProjectId, ProjectStatus, ServerId, TabId,
-    WindowBounds, restore, store,
+    WindowBounds, restore,
 };
 use muxy_client::ClientEvent;
+use muxy_desktop_core::picker::search::SearchService;
 use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_ui::runtime::{
+    self, AppContext, Context, Entity, FocusHandle, Subscription, Task, Window,
+};
+use muxy_ui::task::{after, each};
 
 use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
+use crate::l10n::tr;
 use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
 use crate::views::terminal::colors::Palette;
 use crate::views::terminal::pane::{PaneEvent, PaneState, Screen, TerminalPane};
 use close_check::CloseCheck;
 use muxy_ui::theme::{Metrics, Theme};
-use muxy_ui::tr;
 
 pub(crate) struct PaneView {
     pub(crate) view: Entity<TerminalPane>,
@@ -83,22 +96,8 @@ pub(crate) struct PaneView {
 }
 
 impl PaneView {
-    pub(crate) fn element(&self) -> gpui::AnyElement {
-        use gpui::{IntoElement, Styled};
-        gpui::AnyView::from(self.view.clone())
-            .cached(
-                gpui::div()
-                    .size_full()
-                    .min_w(gpui::px(0.0))
-                    .min_h(gpui::px(0.0))
-                    .style()
-                    .clone(),
-            )
-            .into_any_element()
-    }
-
-    pub(crate) fn focus(&self, window: &mut Window, cx: &gpui::App) {
-        self.view.read(cx).focus.focus(window);
+    pub(crate) fn focus(&self, window: &mut Window, cx: &mut runtime::App) {
+        self.view.read(cx).focus.clone().focus(window, cx);
     }
 }
 
@@ -123,6 +122,7 @@ struct CloseRequest {
     panes: Vec<PaneId>,
     ending: Vec<(PaneId, ServerId, SessionId)>,
     checking: usize,
+    busy: Vec<(PaneId, String)>,
     whole_tab: bool,
     behavior: muxy_app_core::settings::CloseBehavior,
     restart: Option<bool>,
@@ -135,6 +135,7 @@ struct CloseRequest {
 )]
 pub(crate) struct AppModel {
     pub(crate) extensions: extensions::Runtime,
+    pub(crate) hovered_row: Option<crate::views::sidebar::filter::ListRow>,
     pub(crate) sidebar_view: Entity<crate::views::cached::CachedView<Self>>,
     pub(crate) webviews: webviews::Webviews,
     pub(crate) browsers: browsers::Browsers,
@@ -149,7 +150,7 @@ pub(crate) struct AppModel {
     pub(crate) project_apps: project_apps::ProjectApps,
     pub(crate) existing_sessions: crate::views::session_picker::ExistingSessions,
     pub(crate) quick: quick_terminal::QuickTerminalRuntime,
-    pub(crate) window: gpui::AnyWindowHandle,
+    pub(crate) window: runtime::AnyWindowHandle,
     pub(crate) state: AppState,
     pub(crate) grids: HashMap<PaneId, PaneView>,
     pub(crate) error: Option<String>,
@@ -170,6 +171,10 @@ pub(crate) struct AppModel {
     server_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
+    pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
     pub(crate) remote_selection: Vec<ServerId>,
     pub(crate) remote_selection_anchor: Option<ServerId>,
     pub(crate) servers_page: crate::views::servers_page::ServersPage,
@@ -183,10 +188,11 @@ pub(crate) struct AppModel {
     pane_runtime: HashMap<PaneId, pane_runtime::PaneRuntime>,
     terminal_preview: Option<preferences::TerminalPreview>,
     terminal_background: preferences::TerminalBackground,
-    pub(crate) theme: Theme,
+    pub(crate) theme: Rc<Theme>,
     pub(crate) themes: crate::theme::Catalog,
     pub(crate) metrics: Metrics,
-    traffic_lights: Option<gpui::Point<gpui::Pixels>>,
+    #[cfg(target_os = "macos")]
+    traffic_lights: Option<runtime::Point<runtime::Pixels>>,
     pub(crate) palette: Palette,
     pub(crate) dark: bool,
     pub(crate) overlay: Option<Overlay>,
@@ -196,7 +202,7 @@ pub(crate) struct AppModel {
     pub(crate) sidebar_resize: Option<crate::views::sidebar::SidebarResize>,
     pub(crate) sidebar_peek: sidebar_peek::SidebarPeek,
     #[cfg(not(target_os = "macos"))]
-    pub(crate) sidebar_available_width: gpui::Pixels,
+    pub(crate) sidebar_available_width: runtime::Pixels,
     pub(crate) agent_sessions: agent_sessions::AgentSessions,
     pub(crate) agents_panel: agents_panel::AgentsPanel,
     pub(crate) tab_drag: crate::views::tab_strip::TabDragState,
@@ -207,39 +213,43 @@ pub(crate) struct AppModel {
     pub(crate) project_logo_task: Option<Task<()>>,
     pub(crate) project_logos: crate::views::project_editor::logo::Cache,
     pub(crate) expanded_worktrees: HashSet<ProjectId>,
-    pub(crate) tab_sidebar_selection: Option<(ProjectId, Option<TabId>)>,
-    pub(crate) projects_without_tabs_shown: bool,
+    settled_project: Option<ProjectId>,
+    pub(crate) shown_selection: Option<(ProjectId, Option<TabId>)>,
     pub(crate) shortcut_hints: crate::views::shortcut_hints::ShortcutHints,
+    pub(crate) list_drag: crate::views::tab_sidebar::drag::ListDrag,
+    pub(crate) main_content: Rc<std::cell::Cell<Option<runtime::Bounds<runtime::Pixels>>>>,
+    pub(crate) header_widths: crate::views::splits::HeaderWidths,
     #[cfg(target_os = "macos")]
     pub(crate) window_drag: Option<muxy_ui::window_drag::WindowDrag>,
     #[cfg(test)]
     pub(crate) window_moves_begun: usize,
-    #[cfg(test)]
-    pub(crate) window_move_cancels: usize,
-    #[cfg(target_os = "macos")]
-    pub(crate) sidebar_vibrancy: Option<muxy_ui::vibrancy::SidebarVibrancy>,
-    pub(crate) overlay_subscription: Option<Subscription>,
-    pub(crate) picker_search: crate::picker::search::SearchService,
+    pub(crate) picker_search: SearchService,
     pub(crate) navigation: crate::navigation::Navigation,
     pub(crate) configuration_error: Option<String>,
     dismissed_banners: [Option<String>; 2],
     pub(crate) problem_toast: Option<banners::Toast>,
     pub(crate) notice_toast: Option<banners::Toast>,
+    pub(crate) toast_covers: banners::Covers,
     problem_task: Option<Task<()>>,
     notice_task: Option<Task<()>>,
     language_task: Option<Task<()>>,
     path: PathBuf,
+    terminal_areas: HashMap<Option<muxy_app_core::TabWindowId>, Size>,
     deferred_save: Option<Task<()>>,
-    webview_shortcuts: Option<Rc<Vec<gpui::Keystroke>>>,
+    saves: saves::Saves,
+    webview_shortcuts: Option<Rc<Vec<runtime::Keystroke>>>,
     pub(crate) spinners: crate::views::tab_activity::Spinners,
     pending: HashMap<PaneId, ServerId>,
     detached_pending: HashSet<PaneId>,
     pending_close: Option<CloseCheckId>,
     close_request: Option<CloseRequest>,
     pub(crate) dialogs: dialogs::Dialogs,
+    pub(crate) fresh_launch: bool,
     pub(crate) window_active: bool,
     window_accessibility: window_accessibility::WindowAccessibility,
     notifications: muxy_ui::notifications::Notifications,
+    menu_bar: muxy_ui::menu_bar::MenuBar,
+    menu_bar_state: Option<muxy_ui::menu_bar::State>,
     pub(crate) capabilities: muxy_core::capability::Capabilities,
     flushing: HashSet<ServerId>,
     quitting: Quitting,
@@ -257,14 +267,15 @@ impl AppModel {
         self.grids.get(id)
     }
 
-    pub(crate) fn dialog_parent(&self, window: gpui::AnyWindowHandle) -> muxy_ui::dialog::Parent {
-        muxy_ui::dialog::Parent::new(
-            window,
-            muxy_ui::controls::Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
-        )
+    pub(crate) fn style(&self) -> muxy_ui::Style {
+        muxy_ui::Style::new(self.theme.clone(), self.metrics)
+    }
+
+    pub(crate) fn dialog_parent(
+        &self,
+        window: runtime::AnyWindowHandle,
+    ) -> muxy_ui::dialog::Parent {
+        muxy_ui::dialog::Parent::new(window, self.style())
     }
 
     pub(crate) fn refresh_theme(&mut self, cx: &mut Context<Self>) {
@@ -287,13 +298,14 @@ impl AppModel {
                 continue;
             }
             pane.view.update(cx, |pane, cx| {
-                pane.palette = self.palette;
+                pane.set_palette(&self.palette);
                 pane.update_find_appearance(&self.theme, self.metrics, cx);
                 pane.update_insert_path_appearance(&self.theme, self.metrics, cx);
                 cx.notify();
             });
         }
         self.refresh_quick_terminal(cx);
+        self.sync_sidebar_filter_style(cx);
         if let Some(input) = self.agent_sessions.input.as_ref() {
             input.update(cx, |input, cx| {
                 input.set_style(
@@ -302,21 +314,16 @@ impl AppModel {
                 );
             });
         }
-        if let Some(input) = self.servers_page.search_input() {
+        for input in [
+            self.servers_page.search_input(),
+            self.servers_page.port_input(),
+        ]
+        .into_iter()
+        .flatten()
+        {
             input.update(cx, |input, cx| {
                 input.set_style(
-                    muxy_ui::text_input::InputStyle::compact(
-                        &self.theme,
-                        &self.servers_page.metrics,
-                    ),
-                    cx,
-                );
-            });
-        }
-        if let Some(input) = self.servers_page.port_input() {
-            input.update(cx, |input, cx| {
-                input.set_style(
-                    muxy_ui::text_input::InputStyle::field(&self.theme, &self.servers_page.metrics),
+                    muxy_ui::controls::ControlSize::Medium.input_style(&self.style()),
                     cx,
                 );
             });
@@ -332,16 +339,21 @@ impl AppModel {
             open.picker
                 .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
         }
+        if let Some(Overlay::NewTab(open)) = &self.overlay {
+            let (theme, metrics) = (self.theme.clone(), self.metrics);
+            open.picker
+                .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+        }
         if let Some(Overlay::FileOpener(open)) = &self.overlay {
             open.picker.update(cx, |picker, cx| {
                 picker.set_appearance(self.theme.clone(), self.metrics, cx);
             });
         }
-        if let Some(Overlay::Commands(crate::views::command_palette::Palette { palette, dark })) =
-            &self.overlay
-        {
-            let active = self.themes.active_name(self.appearance.theme(*dark), *dark);
-            palette.update(cx, |palette, cx| {
+        if let Some(Overlay::Commands(open)) = &self.overlay {
+            let active = self
+                .themes
+                .active_name(self.appearance.theme(open.dark), open.dark);
+            open.picker.update(cx, |palette, cx| {
                 palette.set_appearance(self.theme.clone(), self.metrics, cx);
                 if palette.is_page(crate::views::theme_picker::PAGE_ID) {
                     palette.set_current(&active, cx);
@@ -351,6 +363,7 @@ impl AppModel {
         cx.notify();
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn sync_traffic_lights(&mut self, window: &Window) {
         let position =
             crate::views::titlebar::traffic_light_position(self.metrics, window.scale_factor());
@@ -448,6 +461,13 @@ impl AppModel {
             }
             Err(error) => {
                 self.appearance = self.settings.appearance.clone();
+                if self
+                    .state
+                    .current_project()
+                    .is_some_and(|project| !self.project_shown(project))
+                {
+                    self.appearance.sidebar_focus = false;
+                }
                 self.refresh_theme(cx);
                 self.fail(
                     tr!("Could not save appearance: %@", error.to_string()).to_string(),
@@ -531,8 +551,8 @@ impl AppModel {
                 tab: Some(tab.id),
             });
         }
-        let project = self.state.current_project();
-        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+        let project = self.state.current_project()?;
+        if project.status() != ProjectStatus::Available || !self.project_shown(project) {
             return None;
         }
         let tab = if self.main_visible_tabs().is_empty() {
@@ -548,7 +568,10 @@ impl AppModel {
 
     fn resolve_location(&self, location: Location) -> Option<Location> {
         let project = self.state.project(location.project)?;
-        if project.status() != ProjectStatus::Available || !self.project_listed(project) {
+        if project.status() != ProjectStatus::Available
+            || !self.project_shown(project)
+            || self.hidden_worktree(project)
+        {
             return None;
         }
         let Some(tab) = location.tab else {
@@ -600,7 +623,7 @@ impl AppModel {
             if self.window_active {
                 window.modifiers()
             } else {
-                gpui::Modifiers::default()
+                runtime::Modifiers::default()
             },
             cx,
         );
@@ -618,6 +641,7 @@ impl AppModel {
         } else {
             self.cancel_titlebar_drag(cx);
             self.finish_sidebar_resize(cx);
+            self.finish_split_resize(self.window.window_id(), cx);
         }
         if let Some(pane) = self.active_pane().and_then(|id| self.terminal(&id)) {
             pane.view.update(cx, |pane, cx| {
@@ -633,16 +657,7 @@ impl AppModel {
     pub(crate) fn new(boot: Boot, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let stopped_in_background = boot.stopped_in_background;
         let show_onboarding = boot.show_onboarding;
-        let events = cx.spawn(async move |this, cx| {
-            while let Ok(update) = boot.updates.recv().await {
-                if this
-                    .update(cx, |model, cx| model.receive(update, cx))
-                    .is_err()
-                {
-                    break;
-                }
-            }
-        });
+        let events = each(cx, boot.updates, Self::receive);
         let appearance = cx.observe_window_appearance(window, |model: &mut Self, window, cx| {
             model.dark = crate::theme::is_dark(window);
             model.refresh_theme(cx);
@@ -655,13 +670,18 @@ impl AppModel {
         let changes = cx.observe_in(&cx.entity(), window, |model: &mut Self, _, window, cx| {
             model.sync_pane_focus(cx);
             model.update_worktree_switcher(cx);
+            model.update_hidden_worktrees(cx);
+            model.update_new_tab_list(cx);
             model.schedule_extension_events(window, cx);
             model.sync_onboarding(cx);
+            model.sync_menu_bar();
         });
         let quit = cx.on_app_quit(|model: &mut Self, cx| {
             #[cfg(not(test))]
             crate::ai::terminate_all();
-            model.save(cx);
+            model.menu_bar.remove();
+            model.split_resize.end();
+            model.save_now(cx);
             model.flush_composer(cx)
         });
         let theme_directory = boot.state_path.with_file_name("themes");
@@ -700,19 +720,24 @@ impl AppModel {
         let (notifications, opened) = muxy_ui::notifications::Notifications::start();
         #[cfg(test)]
         let (notifications, opened) = muxy_ui::notifications::Notifications::absent();
+        #[cfg(not(test))]
+        let (menu_bar, menu_bar_actions) = muxy_ui::menu_bar::MenuBar::start();
+        #[cfg(test)]
+        let (menu_bar, menu_bar_actions) = muxy_ui::menu_bar::MenuBar::absent();
         #[cfg(test)]
         muxy_ui::dialog::simulate(cx);
         Self::follow_notifications(opened, cx);
+        Self::follow_menu_bar(menu_bar_actions, cx);
         muxy_ui::webview::set_data_directory(&boot.state_path.with_file_name("webviews"));
         let mut capabilities = capabilities::backends();
         #[cfg(not(test))]
         capabilities.set(
             muxy_core::capability::Feature::QuickTerminal,
-            muxy_ui::quick_terminal::platform::capability(window),
+            capabilities::from_ui(muxy_ui::drop_down_panel::platform::capability(window)),
         );
         capabilities.set(
             muxy_core::capability::Feature::Notifications,
-            notifications.capability(),
+            capabilities::from_ui(notifications.capability()),
         );
         let mut model = Self {
             extensions: extensions::Runtime::new(
@@ -720,6 +745,7 @@ impl AppModel {
                     .parent()
                     .unwrap_or_else(|| std::path::Path::new(".")),
             ),
+            hovered_row: None,
             sidebar_view: crate::views::cached::CachedView::new(
                 |model, window, cx| crate::views::sidebar::sidebar(model, window, cx),
                 cx,
@@ -756,9 +782,8 @@ impl AppModel {
             project_logos: HashMap::new(),
             project_icons: project_icons::ProjectIcons::default(),
             expanded_worktrees: HashSet::new(),
-            tab_sidebar_selection: None,
-            projects_without_tabs_shown: boot.settings.appearance.remember_projects_without_tabs
-                && boot.settings.appearance.projects_without_tabs_shown,
+            settled_project: None,
+            shown_selection: None,
             shortcut_hints: crate::views::shortcut_hints::ShortcutHints::default(),
             settings: boot.settings,
             terminal: boot.terminal,
@@ -770,6 +795,10 @@ impl AppModel {
             server_anchor: Rc::default(),
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
+            host_filter_anchor: Rc::default(),
+            new_tab_anchor: Rc::default(),
+            top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
+            sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
             remote_selection: Vec::new(),
             remote_selection_anchor: None,
             servers_page: crate::views::servers_page::ServersPage::new(metrics),
@@ -788,6 +817,7 @@ impl AppModel {
             theme,
             themes,
             metrics,
+            #[cfg(target_os = "macos")]
             traffic_lights: None,
             palette,
             dark,
@@ -798,33 +828,34 @@ impl AppModel {
             sidebar_resize: None,
             sidebar_peek: sidebar_peek::SidebarPeek::default(),
             #[cfg(not(target_os = "macos"))]
-            sidebar_available_width: gpui::px(f32::MAX),
+            sidebar_available_width: runtime::px(f32::MAX),
             agent_sessions: agent_sessions::AgentSessions::new(cx),
             agents_panel: agents_panel::AgentsPanel::new(cx),
             tab_drag: crate::views::tab_strip::TabDragState::default(),
             tab_windows: tab_windows::TabWindows::default(),
             move_drag: crate::views::move_drag::MoveDragState::default(),
             layout_drag: crate::views::splits::drag::LayoutDragState::default(),
+            list_drag: crate::views::tab_sidebar::drag::ListDrag::default(),
+            main_content: Rc::default(),
+            header_widths: crate::views::splits::HeaderWidths::default(),
             #[cfg(target_os = "macos")]
             window_drag: muxy_ui::window_drag::WindowDrag::new(window),
             #[cfg(test)]
             window_moves_begun: 0,
-            #[cfg(test)]
-            window_move_cancels: 0,
-            #[cfg(target_os = "macos")]
-            sidebar_vibrancy: None,
-            overlay_subscription: None,
-            picker_search: crate::picker::search::SearchService::default(),
+            picker_search: SearchService::default(),
             navigation: crate::navigation::Navigation::default(),
             configuration_error,
             dismissed_banners: [None, None],
             problem_toast: None,
             notice_toast: None,
+            toast_covers: banners::Covers::default(),
             problem_task: None,
             notice_task: None,
             language_task: None,
             path: boot.state_path,
+            terminal_areas: HashMap::new(),
             deferred_save: None,
+            saves: saves::Saves::default(),
             webview_shortcuts: None,
             spinners: crate::views::tab_activity::Spinners::default(),
             pending: HashMap::new(),
@@ -832,10 +863,13 @@ impl AppModel {
             pending_close: None,
             close_request: None,
             dialogs: dialogs::Dialogs::default(),
+            fresh_launch: boot.fresh,
             window_active: window.is_window_active(),
             window_accessibility: window_accessibility::WindowAccessibility::default(),
             capabilities,
             notifications,
+            menu_bar,
+            menu_bar_state: None,
             flushing: HashSet::new(),
             quitting: Quitting::Idle,
             updates: updates::Updater::default(),
@@ -846,12 +880,11 @@ impl AppModel {
             _changes: changes,
             _quit: quit,
         };
-        if !model.project_listed(model.state.current_project()) {
-            let home = model.state.home().id;
-            let _ = model.state.select_project(home);
-        }
+        model.migrate_sidebar_servers(cx);
         model.reveal_restored_server(cx);
+        model.settle_selection(cx);
         model.sync_agents_panel(cx);
+        model.sync_menu_bar();
         model.ensure_servers_search(cx);
         model.bind_extension_keys(cx);
         model.refresh_installed_extensions(cx);
@@ -866,13 +899,13 @@ impl AppModel {
         model.sync_pane_focus(cx);
         model.save_bounds(window, cx);
         model.save(cx);
-        model.focus.focus(window);
+        model.focus.focus(window, cx);
         model.record_location();
         Self::start_diagnostics(cx);
         model.start_update_checks(cx);
         model.start_tips(window, cx);
         model.sync_ssh_proxy(cx);
-        model.start_servers();
+        model.start_servers(cx);
         if stopped_in_background {
             model.explain_background_stop(cx);
         }
@@ -886,7 +919,7 @@ impl AppModel {
         if let tab_windows::Surface::Tab(id) = self.surface() {
             return self.window_tab(id);
         }
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         let selected = self.state.window().selected_tab.get(&project.id).copied()?;
         if project.status() == ProjectStatus::Missing {
             return None;
@@ -912,11 +945,15 @@ impl AppModel {
         if self.surface() != tab_windows::Surface::Main {
             return vec![active];
         }
-        self.state.visible_tabs(self.state.current_project().id)
+        self.state
+            .current_project_id()
+            .map_or_else(Vec::new, |id| self.state.visible_tabs(id))
     }
 
     pub(crate) fn main_visible_tabs(&self) -> Vec<TabId> {
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return Vec::new();
+        };
         if project.status() == ProjectStatus::Missing
             || !self.state.window().selected_tab.contains_key(&project.id)
         {
@@ -948,7 +985,7 @@ impl AppModel {
             .collect()
     }
 
-    fn inherited_directory(&self, source: PaneId, cx: &gpui::App) -> Option<PathBuf> {
+    fn inherited_directory(&self, source: PaneId, cx: &runtime::App) -> Option<PathBuf> {
         if self.settings.panes.new_pane_directory
             != muxy_app_core::settings::NewPaneDirectory::Current
         {
@@ -958,7 +995,11 @@ impl AppModel {
             .and_then(|pane| pane.view.read(cx).directory())
     }
 
-    pub(crate) fn new_tab_directory(&self, project: ProjectId, cx: &gpui::App) -> Option<PathBuf> {
+    pub(crate) fn new_tab_directory(
+        &self,
+        project: ProjectId,
+        cx: &runtime::App,
+    ) -> Option<PathBuf> {
         let source = self.active_pane()?;
         if self.state.pane_project(source)?.id != project {
             return None;
@@ -973,12 +1014,14 @@ impl AppModel {
         let Some(source) = self.active_pane() else {
             return;
         };
-        let directory = self.inherited_directory(source, cx).unwrap_or_else(|| {
-            self.state.pane_project(source).map_or_else(
-                || self.state.current_project().directory.clone(),
-                |project| project.directory.clone(),
-            )
-        });
+        let Some(directory) = self.inherited_directory(source, cx).or_else(|| {
+            self.state
+                .pane_project(source)
+                .or_else(|| self.state.current_project())
+                .map(|project| project.directory.clone())
+        }) else {
+            return;
+        };
         let mut size = self
             .terminal(&source)
             .and_then(|pane| pane.view.read(cx).viewport())
@@ -1070,7 +1113,9 @@ impl AppModel {
             self.focus_pane(neighbor, cx);
             return;
         }
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
         if let Some(tab) = project.groups().and_then(|groups| {
             let group = groups.group_of(self.active_tab()?)?.id();
             let neighbor = groups.layout().neighbor(group, direction)?;
@@ -1111,19 +1156,24 @@ impl AppModel {
             "project.select",
             format_args!(
                 "from={:?} to={project:?} quitting={:?}",
-                self.state.current_project().id,
+                self.state.current_project_id(),
                 self.quitting
             ),
         );
         if self.quitting != Quitting::Idle {
             return;
         }
-        if self.state.select_project(project).is_ok() {
-            self.reveal_server(self.state.current_project().server_id, cx);
+        if self.state.select_project(project).is_ok()
+            && let Some(server) = self
+                .state
+                .current_project()
+                .map(|project| project.server_id)
+        {
+            self.reveal_server(server, cx);
             self.dismiss_overlay(cx);
             self.changed(cx);
             self.focus_owner.request_active_pane();
-            self.connect_on_demand(self.state.current_project().server_id, cx);
+            self.connect_on_demand(server, cx);
         }
     }
 
@@ -1136,16 +1186,17 @@ impl AppModel {
     }
 
     pub(crate) fn cycle_project(&mut self, forward: bool, cx: &mut Context<Self>) {
-        let projects = self.navigation_projects();
+        let projects = self.numbered_projects(cx);
         if projects.is_empty() {
             return;
         }
+        let current = self
+            .state
+            .current_project()
+            .map(muxy_app_core::Project::root_id);
         let next = projects
             .iter()
-            .position(|id| {
-                *id == self.state.current_project().id
-                    || Some(*id) == self.state.current_project().parent_id
-            })
+            .position(|project| Some(project.root) == current)
             .map_or(0, |index| {
                 if forward {
                     (index + 1) % projects.len()
@@ -1153,8 +1204,14 @@ impl AppModel {
                     (index + projects.len() - 1) % projects.len()
                 }
             });
-        let target = self.preferred_worktree(projects[next]);
-        self.select_project(target, cx);
+        let project = projects[next];
+        let preferred = self.preferred_worktree(project.root);
+        let target = if self.tab_view() && !self.lists_tabs_of(preferred, cx) {
+            project.target
+        } else {
+            preferred
+        };
+        self.open_listed_project(target, cx);
     }
 
     pub(crate) fn add_project(
@@ -1199,6 +1256,7 @@ impl AppModel {
         create: impl FnOnce(&mut AppState) -> Result<ProjectId, muxy_app_core::AppError>,
         cx: &mut Context<Self>,
     ) -> Option<ProjectId> {
+        self.reveal_server(server, cx);
         let mut added = None;
         if !self.edit_project(
             |state| {
@@ -1214,7 +1272,6 @@ impl AppModel {
             return None;
         }
         let project = added?;
-        self.reveal_server(server, cx);
         self.hide_new_project_worktrees(project, cx);
         if initial_terminal && self.connection(server) == ConnectionState::Disconnected {
             self.connect_server(server, cx);
@@ -1293,7 +1350,7 @@ impl AppModel {
             &merged,
         ))?;
         let previous = std::mem::replace(&mut self.state, merged);
-        if let Err(error) = store::save(&self.path, &self.state) {
+        if let Err(error) = self.write_now(self.state.clone(), cx) {
             self.state = previous;
             return Err(error.to_string());
         }
@@ -1347,11 +1404,15 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn remove_project_confirmed(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+    pub(crate) fn remove_project_confirmed(
+        &mut self,
+        project: ProjectId,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some(server) = self.state.project_server(project) else {
-            return;
+            return false;
         };
-        if self.edit_project(
+        if !self.edit_project(
             |state| {
                 for session in state.remove_project(project)? {
                     state.queue_discard(server, session);
@@ -1360,9 +1421,11 @@ impl AppModel {
             },
             cx,
         ) {
-            self.discard_pending(server, cx);
-            self.forget_expired_calls(cx);
+            return false;
         }
+        self.discard_pending(server, cx);
+        self.forget_expired_calls(cx);
+        true
     }
 
     pub(crate) fn refresh_project_statuses(&mut self, cx: &mut Context<Self>) {
@@ -1377,11 +1440,20 @@ impl AppModel {
     pub(crate) fn new_tab(&mut self, cx: &mut Context<Self>) {
         let surface = self.surface();
         let project = match surface {
-            tab_windows::Surface::Tab(id) => self.state.tab_window(id).map_or_else(
-                || self.state.current_project().id,
-                |(project, ..)| project.id,
-            ),
-            tab_windows::Surface::Main => self.state.current_project().id,
+            tab_windows::Surface::Tab(id) => self
+                .state
+                .tab_window(id)
+                .map(|(project, ..)| project.id)
+                .or_else(|| self.state.current_project_id()),
+            tab_windows::Surface::Main => self.state.current_project_id(),
+        };
+        let Some(project) = project else {
+            if surface == tab_windows::Surface::Main
+                && let Some(server) = self.shown_servers().first().copied()
+            {
+                self.new_home_tab(server, cx);
+            }
+            return;
         };
         let directory = self.new_tab_directory(project, cx);
         if surface != tab_windows::Surface::Main {
@@ -1395,6 +1467,26 @@ impl AppModel {
         self.open_new_tab(project, directory.as_deref(), cx);
     }
 
+    pub(crate) fn new_home_tab(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        if self.quitting != Quitting::Idle {
+            return;
+        }
+        if !server.is_local() && self.state.server_home_directory(server).is_none() {
+            if self.server_name(server).is_none() {
+                return;
+            }
+            self.reveal_server(server, cx);
+            self.pending_remote = Some(PendingRemote::new(server, RemoteIntent::HomeTab));
+            self.connect_remote_server(server, cx);
+            cx.notify();
+            return;
+        }
+        if !server.is_local() {
+            self.pending_remote = None;
+        }
+        self.open_home_tab_in(server, None, cx);
+    }
+
     fn open_new_tab(
         &mut self,
         project: ProjectId,
@@ -1403,6 +1495,10 @@ impl AppModel {
     ) {
         if self.quitting != Quitting::Idle {
             return;
+        }
+        let server = self.state.project_server(project);
+        if let Some(server) = server {
+            self.reveal_server(server, cx);
         }
         match self.state.open_terminal_tab(project) {
             Ok(_) => {
@@ -1414,9 +1510,9 @@ impl AppModel {
             }
             Err(error) => self.fail(error.to_string(), cx),
         }
-        let server = self.state.current_project().server_id;
-        self.reveal_server(server, cx);
-        if self.connection(server) == ConnectionState::Disconnected {
+        if let Some(server) = server
+            && self.connection(server) == ConnectionState::Disconnected
+        {
             self.connect_server(server, cx);
         }
     }
@@ -1427,27 +1523,36 @@ impl AppModel {
         directory: &std::path::Path,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.open_home_tab_in(server, Some(directory), cx)
+    }
+
+    fn open_home_tab_in(
+        &mut self,
+        server: ServerId,
+        directory: Option<&std::path::Path>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        self.reveal_server(server, cx);
+        let created = self.state.home_project(server).is_none();
         if !self.edit_tab(
             |state| {
-                let home = state
-                    .server_home(server)
-                    .ok_or_else(|| {
-                        muxy_app_core::AppError::InvalidState("server has no Home project".into())
-                    })?
-                    .id;
-                state.open_terminal_tab(home)?;
-                let pane = state.window().active_pane.ok_or_else(|| {
-                    muxy_app_core::AppError::InvalidState("terminal has no active pane".into())
-                })?;
-                state.prepare_creation(pane, directory);
+                state.open_home_tab(server)?;
+                if let Some(directory) = directory {
+                    let pane = state.window().active_pane.ok_or_else(|| {
+                        muxy_app_core::AppError::InvalidState("terminal has no active pane".into())
+                    })?;
+                    state.prepare_creation(pane, directory);
+                }
                 Ok(())
             },
             cx,
         ) {
             return false;
         }
+        if created {
+            self.replay_projects(cx);
+        }
         self.changed(cx);
-        self.reveal_server(server, cx);
         self.focus_owner.request_active_pane();
         if self.connection(server) == ConnectionState::Disconnected {
             self.connect_server(server, cx);
@@ -1479,15 +1584,17 @@ impl AppModel {
         let Some(project) = self.tab_project(tab).map(|project| project.id) else {
             return;
         };
-        let elsewhere = self.state.current_project().id != project;
+        let elsewhere = self.state.current_project_id() != Some(project);
         match self.state.select_tab(project, tab) {
             Ok(()) => {
-                if elsewhere {
-                    self.reveal_server(self.state.current_project().server_id, cx);
+                if let Some(server) = self.state.project_server(project) {
+                    if elsewhere {
+                        self.reveal_server(server, cx);
+                    }
+                    self.changed(cx);
+                    self.focus_owner.request_active_pane();
+                    self.connect_on_demand(server, cx);
                 }
-                self.changed(cx);
-                self.focus_owner.request_active_pane();
-                self.connect_on_demand(self.state.current_project().server_id, cx);
             }
             Err(error) => self.fail(error.to_string(), cx),
         }
@@ -1497,47 +1604,27 @@ impl AppModel {
         if self.surface() != tab_windows::Surface::Main {
             return;
         }
-        let tabs = self.navigation_tabs();
-        if tabs.is_empty() {
-            return;
+        if let Some(tab) = self.neighboring_tab(forward, cx) {
+            self.select_tab(tab, cx);
         }
-        let current = tabs.iter().position(|tab| Some(*tab) == self.active_tab());
-        let next = match (current, forward) {
-            (Some(current), true) => (current + 1) % tabs.len(),
-            (Some(current), false) => (current + tabs.len() - 1) % tabs.len(),
-            (None, true) => 0,
-            (None, false) => tabs.len() - 1,
-        };
-        self.select_tab(tabs[next], cx);
     }
 
     pub(crate) fn move_tab(&mut self, from: TabId, to: TabId, cx: &mut Context<Self>) {
-        let tabs = &self.state.current_project().tabs;
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
+        let project_id = project.id;
         let positions = (
-            tabs.iter().position(|tab| tab.id == from),
-            tabs.iter().position(|tab| tab.id == to),
+            project.tabs.iter().position(|tab| tab.id == from),
+            project.tabs.iter().position(|tab| tab.id == to),
         );
         if let (Some(from), Some(to)) = positions {
-            match self
-                .state
-                .move_tab(self.state.current_project().id, from, to)
-            {
-                Ok(()) => self.changed(cx),
+            match self.state.move_tab(project_id, from, to) {
+                Ok(()) => {
+                    self.changed(cx);
+                }
                 Err(error) => self.fail(error.to_string(), cx),
             }
-        }
-    }
-
-    pub(crate) fn move_agent_tab(&mut self, from: TabId, to: TabId, cx: &mut Context<Self>) {
-        let project = self.state.current_project();
-        let id = project.id;
-        let visible: Vec<_> = self.sidebar_tabs(project).map(|tab| tab.id).collect();
-        if !visible.contains(&from) || !visible.contains(&to) {
-            return;
-        }
-        match self.state.move_visible_tab(id, from, to, &visible) {
-            Ok(()) => self.changed(cx),
-            Err(error) => self.fail(error.to_string(), cx),
         }
     }
 
@@ -1640,6 +1727,7 @@ impl AppModel {
             panes,
             ending,
             checking: 0,
+            busy: Vec::new(),
             whole_tab: pane.is_none(),
             behavior: if restart.is_some() {
                 muxy_app_core::settings::CloseBehavior::CloseSession
@@ -1656,12 +1744,19 @@ impl AppModel {
         while let Some(request) = &self.close_request {
             if request.behavior == muxy_app_core::settings::CloseBehavior::Detach
                 || !self.settings.window.confirm_running_process
-                || request.checking == request.ending.len()
             {
                 self.close_confirmed(cx);
                 return;
             }
-            let tab = request.tab;
+            if request.checking == request.ending.len() {
+                if request.busy.is_empty() {
+                    self.close_confirmed(cx);
+                } else {
+                    let tab = request.tab;
+                    self.ask_close(tab, cx);
+                }
+                return;
+            }
             let (pane, server, session) = request.ending[request.checking];
             match self.check_close(server, pane, session, cx) {
                 CloseCheck::Asked(check) => {
@@ -1672,9 +1767,11 @@ impl AppModel {
                     self.close_request = None;
                     return;
                 }
-                CloseCheck::Running => {
-                    self.ask_close(tab, cx);
-                    return;
+                CloseCheck::Running(program) => {
+                    if let Some(request) = &mut self.close_request {
+                        request.busy.push((pane, program));
+                        request.checking += 1;
+                    }
                 }
                 CloseCheck::Safe => {
                     if let Some(request) = &mut self.close_request {
@@ -1685,22 +1782,39 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn closing_one_pane(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| !request.whole_tab)
-    }
-
-    pub(crate) fn restarting_terminal(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| request.restart.is_some())
-    }
-
-    pub(crate) fn closing_multiple_tabs(&self) -> bool {
-        self.close_request
-            .as_ref()
-            .is_some_and(|request| request.tabs.len() > 1)
+    pub(crate) fn close_question(&self) -> (String, String, String) {
+        let Some(request) = &self.close_request else {
+            return crate::views::confirm::close_question(false, true, "", 1, &[], 0);
+        };
+        let title = |id: TabId| {
+            self.tab(id)
+                .map_or_default(|tab| tab.title(self.state.shown_pane(tab)).trim().to_owned())
+        };
+        let mut busy_tabs = Vec::new();
+        let busy: Vec<_> = request
+            .busy
+            .iter()
+            .map(|(pane, program)| {
+                let tab = request.tabs.iter().copied().find(|&id| {
+                    self.tab(id)
+                        .is_some_and(|tab| tab.panes.iter().any(|item| item.id == *pane))
+                });
+                if let Some(tab) = tab
+                    && !busy_tabs.contains(&tab)
+                {
+                    busy_tabs.push(tab);
+                }
+                (program.clone(), tab.map_or_default(title))
+            })
+            .collect();
+        crate::views::confirm::close_question(
+            request.restart.is_some(),
+            request.whole_tab,
+            &title(request.tab),
+            request.tabs.len(),
+            &busy,
+            busy_tabs.len(),
+        )
     }
 
     fn ask_close(&mut self, tab: TabId, cx: &mut Context<Self>) {
@@ -1744,6 +1858,7 @@ impl AppModel {
                 }
                 if let Some(request) = &mut self.close_request {
                     request.checking = request.ending.len();
+                    request.busy.clear();
                 }
                 self.check_next_close(cx);
             }
@@ -1827,7 +1942,7 @@ impl AppModel {
                 self.state.queue_discard(server, session);
             }
         }
-        if result.is_err() || !self.save(cx) {
+        if result.is_err() || !self.save_now(cx) {
             self.state = previous;
             return;
         }
@@ -1879,17 +1994,47 @@ impl AppModel {
     }
 
     pub(crate) fn end_all_and_quit(&mut self, cx: &mut Context<Self>) {
-        if self.quitting != Quitting::Idle || !self.preferences_before_quit(cx) {
+        if self.quitting != Quitting::Idle || !self.end_all_ready(cx) {
+            return;
+        }
+        self.dismiss_overlay(cx);
+        let quick = self.quick.panel.map(runtime::AnyWindowHandle::from);
+        let window = cx
+            .active_window()
+            .filter(|window| Some(*window) != quick)
+            .unwrap_or(self.window);
+        self.ask_once(
+            dialogs::Question::EndAll,
+            window,
+            async |parent, cx| crate::views::confirm::prompt_end_all(parent, cx).await,
+            |model, response, cx| match response {
+                Ok(true) => model.end_all_sessions(cx),
+                Ok(false) => model.focus_owner.request_active_pane(),
+                Err(error) => model.fail(error, cx),
+            },
+            cx,
+        );
+    }
+
+    fn end_all_ready(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.ready(ServerId::local()) {
+            return true;
+        }
+        self.fail(
+            tr!("Connect to the server before ending all sessions").to_string(),
+            cx,
+        );
+        false
+    }
+
+    pub(crate) fn end_all_sessions(&mut self, cx: &mut Context<Self>) {
+        if self.quitting != Quitting::Idle
+            || !self.preferences_before_quit(cx)
+            || !self.end_all_ready(cx)
+        {
             return;
         }
         let local = ServerId::local();
-        if !self.ready(local) {
-            self.fail(
-                tr!("Connect to the server before ending all sessions").to_string(),
-                cx,
-            );
-            return;
-        }
         self.restore_client_access_before_quit(cx);
         let mut sessions = self.state.session_references(local);
         sessions.extend(self.state.pending_discards(local));
@@ -1909,7 +2054,15 @@ impl AppModel {
         if !self.ready(server) || !self.confirmed(server) {
             return;
         }
+        let mut unsaved = false;
         for operation in self.state.pending_cancellations(server).to_vec() {
+            if !self
+                .saves
+                .on_disk(|saved| saved.pending_cancellations(server).contains(&operation))
+            {
+                unsaved = true;
+                continue;
+            }
             let cancelling = self
                 .servers
                 .get_mut(server)
@@ -1923,13 +2076,17 @@ impl AppModel {
         }
         self.sync_references(cx);
         self.state.prepare_closes(server);
-        if !self.state.pending_discards(server).is_empty() && !self.save(cx) {
-            return;
-        }
         for session in self.state.pending_discards(server).to_vec() {
             let Some(operation) = self.state.close_operation(server, session) else {
                 continue;
             };
+            if !self
+                .saves
+                .on_disk(|saved| saved.close_operation(server, session) == Some(operation))
+            {
+                unsaved = true;
+                continue;
+            }
             let discarding = self
                 .servers
                 .get_mut(server)
@@ -1941,13 +2098,16 @@ impl AppModel {
                 break;
             }
         }
+        if unsaved {
+            self.saves.clean_up_later(server);
+            self.save(cx);
+        }
     }
 
     fn discard_created(&mut self, server: ServerId, session: SessionId, cx: &mut Context<Self>) {
         self.state.queue_discard(server, session);
-        if self.save(cx) {
-            self.discard_pending(server, cx);
-        }
+        self.save(cx);
+        self.discard_pending(server, cx);
     }
 
     fn changed(&mut self, cx: &mut Context<Self>) {
@@ -1978,26 +2138,12 @@ impl AppModel {
                 return Err(error);
             }
         };
-        if self.save(cx) {
+        if self.save_now(cx) {
             self.sync_session_names(cx);
             Ok(Some(value))
         } else {
             self.state = previous;
             Ok(None)
-        }
-    }
-
-    fn save(&mut self, cx: &mut Context<Self>) -> bool {
-        self.deferred_save = None;
-        match store::save(&self.path, &self.state) {
-            Ok(()) => true,
-            Err(error) => {
-                self.fail(
-                    tr!("Could not save tabs: %@", error.to_string()).to_string(),
-                    cx,
-                );
-                false
-            }
         }
     }
 
@@ -2009,20 +2155,42 @@ impl AppModel {
             width: f64::from(f32::from(bounds.size.width)),
             height: f64::from(f32::from(bounds.size.height)),
         };
-        if self.state.window().bounds != Some(bounds)
-            && self.state.set_window_bounds(Some(bounds)).is_ok()
-        {
+        let before = self.state.window().bounds;
+        self.window_resized(None, before, bounds);
+        if before != Some(bounds) && self.state.set_window_bounds(Some(bounds)).is_ok() {
             self.save_soon(cx);
         }
     }
 
+    fn name_untitled(&mut self, pane: PaneId) -> bool {
+        let untitled = self
+            .state
+            .pane(pane)
+            .is_some_and(|placed| placed.title.is_empty());
+        untitled && self.state.set_pane_title(pane, String::new()).is_ok()
+    }
+
+    fn name_untitled_later(pane: PaneId, cx: &mut Context<Self>) {
+        after(
+            cx,
+            crate::views::terminal::pane::TITLE_HOLD_LIMIT,
+            move |model, cx| {
+                if model.terminal(&pane).is_none() && model.name_untitled(pane) {
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
+    }
+
     fn save_soon(&mut self, cx: &mut Context<Self>) {
-        self.deferred_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, AppModel::save);
-        }));
+        self.deferred_save = Some(after(
+            cx,
+            std::time::Duration::from_millis(200),
+            move |model, cx| {
+                model.save(cx);
+            },
+        ));
     }
 
     fn sync_references(&mut self, cx: &mut Context<Self>) {
@@ -2043,6 +2211,7 @@ impl AppModel {
             }
         }
         self.sync_session_names(cx);
+        self.report_worktree_tabs(cx);
     }
 
     fn sync_session_names(&mut self, cx: &mut Context<Self>) {
@@ -2113,15 +2282,23 @@ impl AppModel {
     }
 
     fn sync_visible(&mut self, cx: &mut Context<Self>) {
-        if !self.project_listed(self.state.current_project()) {
-            let home = self.state.home().id;
-            let _ = self.state.select_project(home);
-            self.state.reveal_current_project();
+        if self.quick.visible && self.state.quick_terminal().is_none() {
+            self.hide_quick_terminal(true, cx);
+        }
+        self.settle_selection(cx);
+        self.header_widths.retain(&self.state);
+        if self.appearance.sidebar_focus
+            && self
+                .state
+                .current_project()
+                .is_none_or(|project| !self.project_shown(project))
+        {
+            self.set_project_focus(None, cx);
         }
         self.sync_agent_sessions(cx);
         self.sync_composer(cx);
         self.sync_project_layouts(cx);
-        self.sync_servers_page(false, cx);
+        self.sync_clients_page(false, cx);
         self.sync_settings_tab(cx);
         self.sync_git(cx);
         self.sync_references(cx);
@@ -2137,6 +2314,19 @@ impl AppModel {
             if let Some(pane) = self.grids.remove(&id) {
                 let zoom = pane.view.read(cx).zoomed_font_size();
                 self.set_pane_zoom(id, zoom);
+                let (held, metadata) = pane.view.update(cx, |pane, _| {
+                    (pane.take_held_title(), pane.session_metadata())
+                });
+                match held {
+                    Some(title) if title.is_empty() => Self::name_untitled_later(id, cx),
+                    Some(title) => {
+                        let _ = self.state.set_pane_title(id, title);
+                    }
+                    None => {}
+                }
+                if let Some(metadata) = metadata {
+                    self.keep_hidden_metadata(id, metadata);
+                }
                 pane.view.update(cx, |pane, cx| {
                     pane.set_focused(false, cx);
                     pane.set_native_visible(false, cx);
@@ -2189,6 +2379,8 @@ impl AppModel {
         }
         let open_context = self.opener_context(id);
         let (snapshot, scroll) = self.take_hidden_screen(id);
+        let metadata = self.hidden_metadata(id);
+        let starting = self.state.pane_session(id).is_none();
         let state = self.pane_state(id);
         let palette = self
             .is_quick_terminal(id)
@@ -2196,13 +2388,19 @@ impl AppModel {
             .flatten()
             .map_or(self.palette, |(_, palette)| palette);
         let view = cx.new(|cx| {
-            let mut pane = TerminalPane::new(palette, terminal, cx);
+            let mut pane = TerminalPane::with_style(palette, terminal, self.style(), cx);
             pane.native_vibrancy =
                 self.terminal_background.available && !self.is_quick_terminal(id);
             pane.configured_font_size = self.terminal.font_size;
             pane.copy_on_select = self.settings.clipboard.copy_on_select;
             pane.open_context = open_context;
             pane.grid = snapshot.map(Screen::Detached);
+            if let Some(metadata) = metadata {
+                pane.show_metadata(metadata);
+            }
+            if starting {
+                pane.hold_title(cx);
+            }
             pane.set_state(state, cx);
             if state == PaneState::Live {
                 pane.scroll = scroll;
@@ -2308,8 +2506,8 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn status(&self, cx: &gpui::App) -> PaneState {
-        match self.connection(self.state.current_project().server_id) {
+    pub(crate) fn status(&self, cx: &runtime::App) -> PaneState {
+        match self.connection(self.status_server()) {
             ConnectionState::Connecting => PaneState::Connecting,
             ConnectionState::Disconnected => PaneState::Disconnected,
             ConnectionState::Ready => self
@@ -2404,7 +2602,13 @@ impl AppModel {
                 }
             } else if let Some(pane) = self.terminal(&id)
                 && pane.view.read(cx).channel().is_none()
-                && let Some(size) = pane.view.read(cx).viewport()
+                && let Some(size) = pane.view.read(cx).viewport().or_else(|| {
+                    self.state
+                        .pane_session(id)
+                        .is_none()
+                        .then(|| self.estimated_viewport(id))
+                        .flatten()
+                })
             {
                 self.start_attach(id, size, cx);
             }
@@ -2447,7 +2651,13 @@ impl AppModel {
         if project.status() == ProjectStatus::Missing {
             return;
         }
-        let directory = project.directory.clone();
+        let directory = if self.is_quick_terminal(pane) {
+            self.state
+                .pane_home(pane)
+                .unwrap_or_else(|| project.directory.clone())
+        } else {
+            project.directory.clone()
+        };
         let project_id = project.id;
         let directory = self.state.prepare_creation(pane, &directory);
         let session = self.state.pane_session(pane).map(|(_, session)| session);
@@ -2456,13 +2666,22 @@ impl AppModel {
         } else {
             BTreeMap::new()
         };
+        let proxy = self.pane_uses_proxy(pane);
+        if !self.saves.on_disk(|saved| {
+            saved.creation_prepared(pane, &directory)
+                && saved.pane(pane).is_some_and(|pane| pane.proxy == proxy)
+        }) {
+            self.save(cx);
+            if session.is_none() {
+                self.saves.attach_later(pane, size);
+                return;
+            }
+        }
+        self.saves.attach_sent(pane);
         let colors = (session.is_none() && self.is_quick_terminal(pane))
             .then(|| self.quick_theme())
             .flatten()
             .map(|(_, palette)| palette.terminal_colors());
-        if !self.save(cx) {
-            return;
-        }
         let directory = PathBuf::from(directory);
         if self.pending.insert(pane, server).is_some() {
             return;
@@ -2489,6 +2708,7 @@ impl AppModel {
     }
 
     fn viewport(&mut self, id: PaneId, size: Size, cx: &mut Context<Self>) {
+        self.remember_terminal_area(id, size, cx);
         let attachment = self.attachment(id, cx);
         let server = attachment.map_or_else(
             || self.state.pane_server(id).unwrap_or_else(ServerId::local),
@@ -2542,12 +2762,7 @@ impl AppModel {
         );
     }
 
-    fn fetch_history(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::scroll::HistoryRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn fetch_history(&mut self, pane: PaneId, request: HistoryRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -2573,12 +2788,7 @@ impl AppModel {
         );
     }
 
-    fn search(
-        &mut self,
-        pane: PaneId,
-        request: crate::views::terminal::find::SearchRequest,
-        cx: &mut Context<Self>,
-    ) {
+    fn search(&mut self, pane: PaneId, request: SearchRequest, cx: &mut Context<Self>) {
         let Some((server, session)) = self.state.pane_session(pane) else {
             return;
         };
@@ -2611,7 +2821,11 @@ impl AppModel {
         sessions: &[SessionInfo],
         cx: &mut Context<Self>,
     ) {
-        if self.state.current_project().server_id == server {
+        if self
+            .state
+            .current_project()
+            .is_some_and(|project| project.server_id == server)
+        {
             self.git.reset_context();
         }
         let Some(runtime) = self.servers.get_mut(server) else {
@@ -2658,7 +2872,7 @@ impl AppModel {
             self.read_server_settings(cx);
         }
         if server.is_local() {
-            self.sync_servers_page(true, cx);
+            self.sync_clients_page(true, cx);
             self.settle_restored_access(cx);
         }
         cx.notify();
@@ -2699,12 +2913,34 @@ impl AppModel {
                 self.receive_session_page(project, result, cx);
             }
             Update::SessionLocated { session, result } => {
+                if local
+                    && self.unowned_quick_session() == Some(session)
+                    && let Ok(owner) = &result
+                {
+                    if let Some(info) = owner {
+                        self.state
+                            .settle_session_moves(server, std::slice::from_ref(info));
+                        self.save(cx);
+                        self.ensure_visible(cx);
+                    } else {
+                        self.close_ended_quick_terminal(cx);
+                    }
+                }
                 self.receive_located_session(server, session, result, cx);
             }
             Update::CreationCancelled { operation, result } => {
                 self.receive_creation_cancelled(server, operation, result, cx);
             }
             Update::Catalog(result) => self.receive_catalog(server, result, cx),
+            Update::WorktreeTabsRejected(error) => {
+                Self::worktree_tabs_rejected(server, &error, cx);
+            }
+            Update::WorktreeHidden {
+                project,
+                hidden,
+                result,
+            } => self.receive_worktree_hidden(server, project, hidden, result, cx),
+            Update::RestoreSessions(result) if local => self.receive_restore_sessions(result, cx),
             Update::ProjectMutated { operation, result } => {
                 self.receive_project_mutation(server, operation, result, cx);
             }
@@ -2713,8 +2949,11 @@ impl AppModel {
                     runtime.info = Some(info.clone());
                     runtime.features = features;
                 }
+                self.report_worktree_tabs(cx);
                 if local {
                     self.receive_server_info(info, cx);
+                } else {
+                    self.receive_remote_info(server, cx);
                 }
             }
             Update::ServerChecked(result) if local => self.receive_server_update(result, cx),
@@ -2727,6 +2966,7 @@ impl AppModel {
             Update::PreparedForInstall(result) if local => {
                 self.receive_update_prepared(result, cx);
             }
+            Update::RestartedIfIdle(result) => self.receive_idle_restart(server, &result, cx),
             Update::Search {
                 pane,
                 request,
@@ -2843,7 +3083,7 @@ impl AppModel {
             Update::EndedAll(result) if local => self.finish_end_all(result, cx),
             Update::Flushed if self.quitting == Quitting::Preserve => {
                 if self.flushed(server, cx) {
-                    if self.save(cx) {
+                    if self.save_now(cx) {
                         cx.quit();
                     } else {
                         self.quitting = Quitting::Idle;
@@ -2854,6 +3094,7 @@ impl AppModel {
                 self.flush_before_update(server, cx);
             }
             Update::ReferencesSynced(Ok(()))
+            | Update::RestoreSessions(_)
             | Update::Flushed
             | Update::ServerChecked(_)
             | Update::ServerSettings(_)
@@ -2913,7 +3154,12 @@ impl AppModel {
             self.refresh_quick_terminal(cx);
         }
         let command = self.state.take_startup_command(pane);
-        let saved = self.save(cx);
+        let saved = if command.is_some() {
+            self.save_now(cx)
+        } else {
+            self.save(cx);
+            false
+        };
         self.sync_references(cx);
         if let Some(command) = command
             && (!saved
@@ -2944,6 +3190,20 @@ impl AppModel {
             }
         } else {
             self.send(server, Work::Detach(attachment.terminal.channel()), cx);
+            let metadata = muxy_protocol::SessionMetadata {
+                title: attachment.title,
+                directory: attachment.directory,
+                process: attachment.process,
+            };
+            let _ = self.state.set_pane_title(
+                pane,
+                muxy_app_core::title::derive(
+                    &metadata.title,
+                    metadata.process.as_ref(),
+                    &metadata.directory,
+                ),
+            );
+            self.keep_hidden_metadata(pane, metadata);
             self.refresh_hidden_screen(pane, attachment.terminal.grid);
         }
     }
@@ -2993,6 +3253,7 @@ impl AppModel {
         if self.state.pane_tab(pane).is_none() && !self.is_quick_terminal(pane) {
             return;
         }
+        self.name_untitled(pane);
         if session.is_none()
             && matches!(error, muxy_client::ClientError::Server(reply) if reply.code == muxy_protocol::ErrorCode::BadPath)
             && self.state.pane_session(pane).is_none()
@@ -3011,28 +3272,32 @@ impl AppModel {
     fn receive_tab_close_checked(
         &mut self,
         session: SessionId,
-        running: Result<bool, String>,
+        running: Result<Option<String>, String>,
         cx: &mut Context<Self>,
     ) {
         self.pending_close = None;
         let Some(request) = &self.close_request else {
             return;
         };
-        let tab = request.tab;
-        let still_shown =
-            request
-                .ending
-                .get(request.checking)
-                .is_some_and(|&(pane, server, checked)| {
-                    checked == session && self.state.pane_session(pane) == Some((server, session))
-                });
-        if !still_shown {
+        let shown = request
+            .ending
+            .get(request.checking)
+            .filter(|&&(pane, server, checked)| {
+                checked == session && self.state.pane_session(pane) == Some((server, session))
+            })
+            .map(|&(pane, _, _)| pane);
+        let Some(pane) = shown else {
             self.close_request = None;
             return;
-        }
+        };
         match running {
-            Ok(true) => self.ask_close(tab, cx),
-            Ok(false) => self.advance_close(cx),
+            Ok(Some(program)) => {
+                if let Some(request) = &mut self.close_request {
+                    request.busy.push((pane, program));
+                }
+                self.advance_close(cx);
+            }
+            Ok(None) => self.advance_close(cx),
             Err(message) => {
                 self.close_request = None;
                 self.fail(message, cx);
@@ -3196,7 +3461,15 @@ impl AppModel {
         let panes: Vec<_> = self.state.session_panes(server, session).collect();
         let mut moved = false;
         for pane in panes {
-            let _ = self.state.set_pane_title(pane, title.clone());
+            let held = self
+                .terminal(&pane)
+                .map(|terminal| terminal.view.read(cx).title_held());
+            if held != Some(true) {
+                let _ = self.state.set_pane_title(pane, title.clone());
+            }
+            if held.is_none() {
+                self.keep_hidden_metadata(pane, metadata.clone());
+            }
             moved |= self.state.remember_directory(pane, &metadata.directory);
         }
         if moved {
@@ -3273,6 +3546,8 @@ impl AppModel {
                 self.refresh_session_picker(cx);
                 if local {
                     self.reconcile_server_update(cx);
+                } else {
+                    self.restart_for_update(server, cx);
                 }
             }
             ClientEvent::ServerRestarting if local => self.expect_server_restart(),
@@ -3305,7 +3580,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<(PaneId, Entity<TerminalPane>)> {
         self.grids
             .iter()
@@ -3316,7 +3591,7 @@ impl AppModel {
         &self,
         server: ServerId,
         channel: muxy_protocol::ChannelId,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<Entity<TerminalPane>> {
         self.grids
             .values()
@@ -3369,7 +3644,7 @@ impl AppModel {
     fn receive_search(
         &mut self,
         pane: PaneId,
-        request: &crate::views::terminal::find::SearchRequest,
+        request: &SearchRequest,
         result: Result<muxy_protocol::SearchPage, muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {
@@ -3422,7 +3697,7 @@ impl AppModel {
 
 impl Drop for AppModel {
     fn drop(&mut self) {
-        let _ = store::save(&self.path, &self.state);
+        self.saves.write_last(&self.path, &self.state);
         self.stop_workers();
     }
 }
@@ -3454,14 +3729,20 @@ pub(crate) mod tests {
     mod floating_tabs;
     mod focus;
     mod git;
+    mod hidden_worktrees;
     mod insert_path;
     mod layout_drag;
     mod links;
     #[cfg(unix)]
     mod manage_servers;
+    mod menu_bar;
     mod navigation;
     mod new_tab;
+    mod new_tab_list;
+    #[cfg(target_os = "macos")]
+    mod no_top_bar;
     mod onboarding;
+    mod pane_titles;
     mod preferences;
     mod project_apps;
     mod project_layouts;
@@ -3471,58 +3752,66 @@ pub(crate) mod tests {
     mod quick_terminal;
     #[cfg(unix)]
     mod remote_parity;
+    mod saves;
+    #[cfg(target_os = "macos")]
+    mod screenshots;
     mod servers;
     mod session_links;
     mod session_names;
     mod session_ownership;
     mod session_show;
+    mod sidebar_filter;
+    mod sidebar_layout;
     mod sidebar_peek;
     mod splits;
+    mod support;
     mod tab_groups;
+    mod tab_list;
+    mod tab_list_drag;
     mod tab_menu;
     mod tab_sidebar;
     mod tab_windows;
     mod tips;
+    #[cfg(target_os = "macos")]
+    mod top_bar_menu;
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     mod updates;
     mod window_title;
-    mod worktrees;
+    pub(in crate::model) mod worktrees;
 
     use std::io;
     use std::time::Duration;
 
-    use gpui::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
+    use muxy_app_core::store;
+    use muxy_ui::runtime::{Keystroke, Modifiers, TestAppContext, VisualTestContext, px, size};
 
     use super::*;
+    pub(crate) use support::*;
 
-    pub(in crate::model) fn acknowledge_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
-        if let Some(sessions) = &mut model.servers.local.catalog.restore {
-            for session in sessions {
-                if let Some(project) = model
-                    .state
-                    .panes()
-                    .find(|placed| placed.pane.session() == Some(session.id))
-                    .and_then(|placed| placed.project)
-                {
-                    session.project = project.id;
-                }
-            }
-        }
+    pub(in crate::model) fn local_home_directory() -> muxy_protocol::ServerPath {
+        muxy_protocol::ServerPath::from(
+            muxy_core::paths::home_dir()
+                .expect("home directory")
+                .as_path(),
+        )
+    }
 
-        while let Some(intent) = model
-            .state
-            .project_intents(ServerId::local())
-            .first()
-            .cloned()
-        {
-            model
-                .state
-                .complete_project_intent(ServerId::local(), intent.operation, true)
-                .expect("fixture server acknowledged project");
-        }
+    pub(in crate::model) fn first_project(state: &AppState) -> &muxy_app_core::Project {
+        &state.projects()[0]
+    }
+
+    pub(in crate::model) fn project_id(state: &AppState) -> ProjectId {
+        state.projects()[0].id
+    }
+
+    pub(in crate::model) fn home_project(state: &AppState) -> &muxy_app_core::Project {
+        state.home_project(ServerId::local()).expect("home project")
+    }
+
+    pub(in crate::model) fn send_local_catalog(model: &mut AppModel, cx: &mut Context<AppModel>) {
         let page = muxy_protocol::CatalogPage {
             server: muxy_protocol::ServerIdentity::from_u128(1),
-            home: model.state.home().id,
+            home_directory: local_home_directory(),
             revision: model.state.catalog_revision(ServerId::local()) + 1,
             projects: model
                 .state
@@ -3532,13 +3821,8 @@ pub(crate) mod tests {
                 .map(muxy_app_core::Project::descriptor)
                 .collect(),
             next: None,
-            legacy_home: None,
         };
         model.receive_catalog(ServerId::local(), Ok(page), cx);
-    }
-
-    pub(in crate::model) fn local(generation: u64, update: Update) -> (ServerId, u64, Update) {
-        (ServerId::local(), generation, update)
     }
 
     fn acknowledge_close(model: &mut AppModel, cx: &mut Context<AppModel>) {
@@ -3561,51 +3845,6 @@ pub(crate) mod tests {
                 cx,
             );
         }
-    }
-
-    pub(crate) fn stub_boot(state: AppState) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>) {
-        let (boot, requests, _) = remote_boot(state, Vec::new());
-        (boot, requests)
-    }
-
-    pub(in crate::model) type Remotes =
-        Rc<std::cell::RefCell<HashMap<ServerId, std::sync::mpsc::Receiver<(u64, Work)>>>>;
-
-    pub(in crate::model) fn remote_boot(
-        state: AppState,
-        servers: Vec<muxy_app_core::settings::ServerEntry>,
-    ) -> (Boot, std::sync::mpsc::Receiver<(u64, Work)>, Remotes) {
-        let (work, requests) = std::sync::mpsc::channel();
-        let (_, updates) = async_channel::unbounded();
-        let directory = crate::test_support::directory();
-        let remotes = Remotes::default();
-        let started = Rc::clone(&remotes);
-        let workers = crate::boot::Workers::with(move |server, _| {
-            let (sender, receiver) = std::sync::mpsc::channel();
-            started.borrow_mut().insert(server, receiver);
-            Ok(sender)
-        });
-        let settings = muxy_app_core::settings::Settings {
-            servers,
-            ..muxy_app_core::settings::Settings::default()
-        };
-        (
-            Boot {
-                import_message: None,
-                stopped_in_background: false,
-                show_onboarding: false,
-                composer: muxy_app_core::composer::ComposerStore::load_from(&directory),
-                state,
-                state_path: directory.join("state.json"),
-                settings,
-                terminal: muxy_app_core::settings::TerminalSettings::default(),
-                work,
-                workers,
-                updates,
-            },
-            requests,
-            remotes,
-        )
     }
 
     fn saved_screen() -> muxy_protocol::SavedScreen {
@@ -3643,13 +3882,12 @@ pub(crate) mod tests {
         })
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn exit_before_first_attachment_closes_and_persists_the_tab(cx: &mut TestAppContext) {
-        let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (boot, requests) = stub_boot(state_with_project());
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let session = SessionId::new(42).expect("session");
@@ -3667,9 +3905,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.terminal(&pane).is_none());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            let work: Vec<_> = drain_work(&requests);
             assert!(
                 !work
                     .iter()
@@ -3699,9 +3937,9 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.home().tabs.is_empty());
-            let restored = store::load(&model.path).expect("saved state");
-            assert!(restored.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
+            let restored = saved_state(model, cx);
+            assert_eq!(first_project(&restored).tabs, []);
             assert_eq!(
                 restore::plan(&restored, ServerId::local(), &[]),
                 restore::RestorePlan::default()
@@ -3709,19 +3947,19 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn disconnected_close_removes_the_tab_and_retries_cleanup_after_reload(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        let tab = state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        let tab = state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let saved = view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3732,7 +3970,7 @@ pub(crate) mod tests {
                 cx,
             );
             model.close_tab(tab, cx);
-            assert!(model.state.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.error.is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(
@@ -3740,10 +3978,10 @@ pub(crate) mod tests {
                     .try_iter()
                     .any(|(_, work)| matches!(work, Work::Discard(_, _)))
             );
-            store::load(&model.path).expect("persisted close")
+            saved_state(model, cx)
         });
         let (boot, requests) = stub_boot(saved);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -3758,8 +3996,8 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            assert!(model.state.home().tabs.is_empty());
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            assert_eq!(first_project(&model.state).tabs, []);
+            let work: Vec<_> = drain_work(&requests);
             assert!(
                 work.iter()
                     .any(|work| matches!(work, Work::Discard(id, _) if *id == session))
@@ -3776,34 +4014,33 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(
-                store::load(&model.path)
-                    .expect("cleanup acknowledged")
-                    .pending_discards(ServerId::local())
-                    .is_empty()
+            assert_eq!(
+                saved_state(model, cx).pending_discards(ServerId::local()),
+                []
             );
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn connected_close_removes_tab_immediately_and_survives_a_lost_reply(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        let tab = state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
+        let tab = state.open_terminal_tab(home).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
-        let other = state.open_terminal_tab(state.home().id).expect("other tab");
+        let other = state.open_terminal_tab(home).expect("other tab");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
                     ServerId::local(),
                     1,
                     Update::Connected(vec![SessionInfo {
-                        project: model.state.home().id,
+                        project: home,
                         id: session,
                         directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
                     }]),
@@ -3813,7 +4050,7 @@ pub(crate) mod tests {
             acknowledge_catalog(model, cx);
             model.settings.window.confirm_running_process = false;
             model.close_tab(tab, cx);
-            assert_eq!(model.state.home().tabs.len(), 1);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(model.active_tab(), Some(other));
             assert_eq!(
                 store::load(&model.path)
@@ -3837,12 +4074,11 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs.len(), 1);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             assert!(model.error.is_none());
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert!(
                 requests
                     .try_iter()
@@ -3859,31 +4095,32 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn dismissed_cleanup_failure_stays_dismissed_across_retries_and_clears_on_success(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        let tab = state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
+        let tab = state.open_terminal_tab(home).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
-        state.open_terminal_tab(state.home().id).expect("other tab");
+        state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
                     ServerId::local(),
                     1,
                     Update::Connected(vec![SessionInfo {
-                        project: model.state.home().id,
+                        project: home,
                         id: session,
                         directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
                     }]),
@@ -3905,30 +4142,31 @@ pub(crate) mod tests {
             assert!(model.visible_error().is_none());
             assert_eq!(model.state.pending_discards(ServerId::local()), &[session]);
             model.receive(discarded(Ok(())), cx);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(model.error.is_none());
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnecting_lets_a_pending_cleanup_failure_be_reported_again(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        let tab = state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
+        let tab = state.open_terminal_tab(home).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
-        state.open_terminal_tab(state.home().id).expect("other tab");
+        state.open_terminal_tab(home).expect("other tab");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
                     ServerId::local(),
                     1,
                     Update::Connected(vec![SessionInfo {
-                        project: model.state.home().id,
+                        project: home,
                         id: session,
                         directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
                     }]),
@@ -3957,17 +4195,17 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_status_changes_preserve_the_final_rows_in_the_viewport(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         cx.simulate_resize(size(px(800.0), px(600.0)));
         view.update(cx, |model, cx| {
             model.receive(
@@ -3983,19 +4221,7 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    1,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
         });
         cx.run_until_parked();
         let terminal = view.read_with(cx, |model, _| {
@@ -4041,17 +4267,15 @@ pub(crate) mod tests {
         }
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn metadata_titles_and_close_confirmation_follow_the_attached_process(cx: &mut TestAppContext) {
         let close = muxy_core::shortcuts::ShortcutId::ClosePane
             .definition()
             .keys[0];
-        let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-        cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (boot, requests) = stub_boot(state_with_project());
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let pane = model.active_pane().expect("pane");
             let mut attachment = attachment();
@@ -4060,6 +4284,7 @@ pub(crate) mod tests {
                 name: "sleep".into(),
                 is_shell: false,
             });
+            attachment.terminal.grid.prompts.insert(0);
             model.receive(
                 (
                     ServerId::local(),
@@ -4076,7 +4301,7 @@ pub(crate) mod tests {
         });
         cx.run_until_parked();
         assert_eq!(
-            view.read_with(cx, |model, _| model.state.home().tabs[0]
+            view.read_with(cx, |model, _| first_project(&model.state).tabs[0]
                 .title(model.state.window().active_pane)
                 .to_owned()),
             "sleep"
@@ -4093,7 +4318,7 @@ pub(crate) mod tests {
         });
         cx.run_until_parked();
         assert_eq!(
-            view.read_with(cx, |model, _| model.state.home().tabs[0]
+            view.read_with(cx, |model, _| first_project(&model.state).tabs[0]
                 .title(model.state.window().active_pane)
                 .to_owned()),
             "hello"
@@ -4104,16 +4329,12 @@ pub(crate) mod tests {
         view.read_with(cx, |model, _| {
             assert!(model.dialogs.is_open());
             assert!(model.overlay.is_none());
-            assert_eq!(model.state.home().tabs.len(), 1);
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
         });
-        assert_eq!(
-            cx.pending_prompt(),
-            Some((
-                crate::views::confirm::PANE_TITLE.into(),
-                crate::views::confirm::PANE_MESSAGE.into()
-            ))
-        );
+        let (title, message) = cx.pending_prompt().expect("close question");
+        assert_eq!(title, "Close Pane?");
+        assert!(message.contains("\u{201c}sleep\u{201d}"), "{message}");
         cx.simulate_keystrokes(close);
         view.update(cx, acknowledge_close);
         cx.run_until_parked();
@@ -4130,10 +4351,10 @@ pub(crate) mod tests {
         cx.simulate_keystrokes(close);
         view.update(cx, acknowledge_close);
         cx.run_until_parked();
-        cx.simulate_prompt_answer("Close");
+        cx.simulate_prompt_answer("Close Pane");
         cx.run_until_parked();
         assert!(!cx.has_pending_prompt());
-        assert!(view.read_with(cx, |model, _| model.state.home().tabs.is_empty()));
+        assert!(view.read_with(cx, |model, _| first_project(&model.state).tabs.is_empty()));
         assert_eq!(
             requests
                 .try_iter()
@@ -4143,20 +4364,21 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn closing_before_reattachment_checks_metadata_after_switch_and_reconnect(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        let first = state.open_terminal_tab(state.home().id).expect("first");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
+        let first = state.open_terminal_tab(home).expect("first");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("session");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
-        state.open_terminal_tab(state.home().id).expect("second");
+        state.open_terminal_tab(home).expect("second");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         for generation in 1..=2 {
             view.update(cx, |model, cx| {
                 if generation == 2 {
@@ -4165,13 +4387,7 @@ pub(crate) mod tests {
                         name: "sh".into(),
                         is_shell: true,
                     });
-                    let attached = Update::Attached {
-                        pane,
-                        session,
-                        attachment,
-                        created: false,
-                    };
-                    model.receive(local(1, attached), cx);
+                    attach(model, pane, attachment, cx);
                     model.receive(local(1, Update::Event(ClientEvent::Disconnected)), cx);
                     model.connect(cx);
                 }
@@ -4188,9 +4404,9 @@ pub(crate) mod tests {
                 model.close_tab(first, cx);
                 model.close_tab(first, cx);
                 let check = model.pending_close.expect("close check");
-                assert_eq!(model.state.home().tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
-                let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+                assert_eq!(first_project(&model.state).tabs.len(), 2);
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
+                let work: Vec<_> = drain_work(&requests);
                 assert!(!work.iter().any(|work| matches!(work, Work::Discard(_, _))));
                 assert_eq!(
                     work.iter()
@@ -4218,63 +4434,27 @@ pub(crate) mod tests {
                 assert!(model.dialogs.is_open());
             });
             cx.run_until_parked();
-            assert_eq!(
-                cx.pending_prompt(),
-                Some((
-                    crate::views::confirm::TITLE.into(),
-                    crate::views::confirm::MESSAGE.into()
-                ))
-            );
+            let (title, message) = cx.pending_prompt().expect("close question");
+            assert!(title.starts_with("Close"), "{title}");
+            assert!(message.contains("\u{201c}sleep\u{201d}"), "{message}");
             cx.simulate_prompt_answer("Cancel");
             cx.run_until_parked();
             assert!(!cx.has_pending_prompt());
             view.read_with(cx, |model, _| {
-                assert_eq!(model.state.home().tabs.len(), 2);
-                assert!(model.state.pending_discards(ServerId::local()).is_empty());
+                assert_eq!(first_project(&model.state).tabs.len(), 2);
+                assert_eq!(model.state.pending_discards(ServerId::local()), []);
                 assert!(!model.dialogs.is_open());
             });
         }
     }
 
-    pub(in crate::model) fn attachment() -> muxy_client::Attachment {
-        attachment_on(1)
-    }
-
-    pub(in crate::model) fn attachment_on(channel: u32) -> muxy_client::Attachment {
-        let screen = saved_screen();
-        let grid = muxy_client::RunGrid {
-            graphics: muxy_protocol::Graphics::default(),
-            prompts: std::collections::BTreeSet::default(),
-            prompt_state: muxy_client::ScreenPrompts::default(),
-            links: muxy_client::ScreenLinks::default(),
-            size: screen.size,
-            rows: screen.rows.into_iter().map(|row| row.runs).collect(),
-            cursor: screen.cursor,
-            modes: muxy_protocol::Modes::default(),
-            history: std::collections::VecDeque::new(),
-            history_cursor: None,
-            history_total: 0,
-            history_fresh: true,
-        };
-        muxy_client::Attachment {
-            terminal: muxy_client::AttachedTerminal::new(muxy_protocol::ChannelId(channel), grid),
-            server_input: false,
-            title: String::new(),
-            directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
-            process: Some(muxy_protocol::ForegroundProcess {
-                name: "sh".into(),
-                is_shell: true,
-            }),
-        }
-    }
-
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_renews_dead_tabs_in_their_folder_and_rejects_stale_connections(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("ID");
         state
             .set_pane_session(pane, Some(session))
@@ -4282,10 +4462,9 @@ pub(crate) mod tests {
         let folder = crate::test_support::project_directory();
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         let renewed = view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             assert_eq!(
                 model.state.pane_session(pane),
                 Some((ServerId::local(), session))
@@ -4307,13 +4486,13 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs.len(), 1);
-            let renewed = model.state.home().tabs[0].panes[0].id;
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
+            let renewed = first_project(&model.state).tabs[0].panes[0].id;
             assert_ne!(renewed, pane);
             assert!(model.state.pane_tab(pane).is_none());
             assert_eq!(model.active_pane(), Some(renewed));
             assert_eq!(
-                store::load(&model.path).expect("saved state").home().tabs[0].panes[0].id,
+                first_project(&saved_state(model, cx)).tabs[0].panes[0].id,
                 renewed
             );
             model.receive(
@@ -4333,12 +4512,12 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.servers.local.connection == ConnectionState::Connecting);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
-            assert!(model.servers.local.connection == ConnectionState::Ready);
-            assert_eq!(model.state.home().tabs.len(), 1);
-            assert_eq!(model.state.home().tabs[0].panes[0].id, renewed);
+            assert_eq!(model.servers.local.connection, ConnectionState::Connecting);
+            connect_local(model, cx);
+            assert_eq!(model.servers.local.connection, ConnectionState::Ready);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
+            assert_eq!(first_project(&model.state).tabs[0].panes[0].id, renewed);
+            model.finish_saves(cx);
             renewed
         });
         let attaches: Vec<_> = requests
@@ -4353,7 +4532,7 @@ pub(crate) mod tests {
                 _ => None,
             })
             .collect();
-        assert!(!attaches.is_empty());
+        assert_ne!(attaches, []);
         assert!(
             attaches
                 .iter()
@@ -4361,12 +4540,12 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn a_server_stop_keeps_panes_until_they_start_again_and_an_exit_still_closes(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        let home = state.home().id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
         state.open_terminal_tab(home).expect("tab");
         let left = state.window().active_pane.expect("pane");
         let right = state.split_pane(left, Direction::Right).expect("split");
@@ -4379,7 +4558,7 @@ pub(crate) mod tests {
             .set_pane_session(right, Some(exited))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4409,7 +4588,10 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs[0].layout.leaves(), vec![left]);
+            assert_eq!(
+                first_project(&model.state).tabs[0].layout.leaves(),
+                vec![left]
+            );
             model.receive(
                 (
                     ServerId::local(),
@@ -4421,7 +4603,10 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs[0].layout.leaves(), vec![left]);
+            assert_eq!(
+                first_project(&model.state).tabs[0].layout.leaves(),
+                vec![left]
+            );
             assert_eq!(
                 model.state.pane_session(left),
                 Some((ServerId::local(), stopped))
@@ -4435,9 +4620,11 @@ pub(crate) mod tests {
                 cx,
             );
             model.connect(cx);
-            model.receive((ServerId::local(), 2, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
-            assert_eq!(model.state.home().tabs[0].layout.leaves(), vec![left]);
+            connect_local(model, cx);
+            assert_eq!(
+                first_project(&model.state).tabs[0].layout.leaves(),
+                vec![left]
+            );
             model.receive(
                 (
                     ServerId::local(),
@@ -4450,19 +4637,19 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            let leaves = model.state.home().tabs[0].layout.leaves();
+            let leaves = first_project(&model.state).tabs[0].layout.leaves();
             assert_eq!(leaves.len(), 1);
             assert_ne!(leaves[0], left);
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn an_unreadable_end_reason_renews_and_a_missing_folder_falls_back_once(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("ID");
         state
             .set_pane_session(pane, Some(session))
@@ -4471,10 +4658,9 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&folder).expect("folder");
         assert!(state.remember_directory(pane, &folder.as_path().into()));
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4487,7 +4673,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            let renewed = model.state.home().tabs[0].panes[0].id;
+            let renewed = first_project(&model.state).tabs[0].panes[0].id;
             assert_ne!(renewed, pane);
             assert!(model.state.starts_outside_project(renewed));
             let bad_path = || {
@@ -4509,7 +4695,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            let fallback = model.state.home().tabs[0].panes[0].id;
+            let fallback = first_project(&model.state).tabs[0].panes[0].id;
             assert_ne!(fallback, renewed);
             assert!(!model.state.starts_outside_project(fallback));
             model.receive(
@@ -4525,15 +4711,15 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs[0].panes[0].id, fallback);
+            assert_eq!(first_project(&model.state).tabs[0].panes[0].id, fallback);
         });
         let _ = std::fs::remove_dir(folder);
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn restore_closes_only_the_pane_with_invalid_session_membership(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        let home = state.home().id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
         let session = SessionId::new(42).expect("session");
         state.open_terminal_tab(home).expect("tab");
         let valid = state.window().active_pane.expect("pane");
@@ -4549,7 +4735,7 @@ pub(crate) mod tests {
             .set_pane_session(invalid, Some(session))
             .expect("session");
         let (boot, _requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.apply_restore(
                 ServerId::local(),
@@ -4574,12 +4760,12 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn session_exit_closes_duplicate_and_hidden_panes_preserving_live_splits(
         cx: &mut TestAppContext,
     ) {
-        let mut state = AppState::bootstrap().expect("state");
-        let home = state.home().id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
         let dead = SessionId::new(42).expect("ID");
         let live = SessionId::new(43).expect("ID");
         state.open_terminal_tab(home).expect("tab");
@@ -4601,32 +4787,26 @@ pub(crate) mod tests {
             .set_pane_session(state.window().active_pane.expect("pane"), Some(dead))
             .expect("session");
         state
-            .select_tab(home, state.home().tabs[0].id)
+            .select_tab(home, first_project(&state).tabs[0].id)
             .expect("select");
         let (boot, _) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             let active = model.active_pane();
             model.receive((ServerId::local(), 1, Update::CloseSessionPanes(dead)), cx);
             assert_eq!(model.active_pane(), active);
-            assert_eq!(model.state.home().tabs.len(), 1);
-            assert_eq!(model.state.home().tabs[0].layout.leaves(), vec![neighbor]);
-            assert!(
-                model
-                    .state
-                    .project(hidden)
-                    .expect("project")
-                    .tabs
-                    .is_empty()
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
+            assert_eq!(
+                first_project(&model.state).tabs[0].layout.leaves(),
+                vec![neighbor]
             );
+            assert_eq!(model.state.project(hidden).expect("project").tabs, []);
             assert_eq!(
                 model.state.session_references(ServerId::local()),
                 vec![live]
             );
             assert_eq!(
-                store::load(&model.path)
-                    .expect("saved state")
-                    .session_references(ServerId::local()),
+                saved_state(model, cx).session_references(ServerId::local()),
                 vec![live]
             );
             model.receive(
@@ -4651,15 +4831,15 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             assert!(model.active_pane().is_none());
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn ended_sessions_close_their_panes_and_keep_their_saved_output(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        let home = state.home().id;
+        let mut state = state_with_project();
+        let home = project_id(&state);
         let ended = SessionId::new(42).expect("ID");
         let gone = SessionId::new(43).expect("ID");
         for session in [ended, gone] {
@@ -4670,7 +4850,7 @@ pub(crate) mod tests {
                 .expect("session");
         }
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4685,8 +4865,8 @@ pub(crate) mod tests {
                 cx,
             );
             acknowledge_catalog(model, cx);
-            assert_eq!(model.state.home().tabs.len(), 2);
-            let away = model.state.home().tabs[1].panes[0].id;
+            assert_eq!(first_project(&model.state).tabs.len(), 2);
+            let away = first_project(&model.state).tabs[1].panes[0].id;
             model.receive(
                 (
                     ServerId::local(),
@@ -4699,7 +4879,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs.len(), 1);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert!(model.state.pane_tab(away).is_none());
             model.receive(
                 (
@@ -4712,8 +4892,8 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.home().tabs.is_empty());
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
             assert!(
                 !requests
                     .try_iter()
@@ -4722,17 +4902,17 @@ pub(crate) mod tests {
         });
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn reconnect_surviving_session_and_failed_end_all_preserve_tabs(cx: &mut TestAppContext) {
-        let mut state = AppState::bootstrap().expect("state");
-        state.open_terminal_tab(state.home().id).expect("tab");
-        let pane = state.home().tabs[0].panes[0].id;
+        let mut state = state_with_project();
+        state.open_terminal_tab(project_id(&state)).expect("tab");
+        let pane = first_project(&state).tabs[0].panes[0].id;
         let session = SessionId::new(42).expect("ID");
         state
             .set_pane_session(pane, Some(session))
             .expect("session");
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.receive(
                 (
@@ -4742,7 +4922,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert_eq!(model.state.home().tabs.len(), 1);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
             model.connect(cx);
             model.receive(
                 (
@@ -4758,19 +4938,7 @@ pub(crate) mod tests {
             );
             acknowledge_catalog(model, cx);
             model.viewport(pane, Size { cols: 80, rows: 24 }, cx);
-            model.receive(
-                (
-                    ServerId::local(),
-                    2,
-                    Update::Attached {
-                        pane,
-                        session,
-                        attachment: attachment(),
-                        created: false,
-                    },
-                ),
-                cx,
-            );
+            attach(model, pane, attachment(), cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4792,7 +4960,7 @@ pub(crate) mod tests {
                     .channel()
                     .is_some()
             );
-            model.end_all_and_quit(cx);
+            model.end_all_sessions(cx);
             model.receive(
                 (
                     ServerId::local(),
@@ -4801,8 +4969,8 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.quitting == Quitting::Idle);
-            assert_eq!(model.state.home().tabs.len(), 1);
+            assert_eq!(model.quitting, Quitting::Idle);
+            assert_eq!(first_project(&model.state).tabs.len(), 1);
             assert!(
                 model
                     .error
@@ -4817,19 +4985,19 @@ pub(crate) mod tests {
         );
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn close_during_creation_removes_tab_before_discard_acknowledgement(cx: &mut TestAppContext) {
-        let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (boot, requests) = stub_boot(state_with_project());
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
-            model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-            acknowledge_catalog(model, cx);
+            connect_local(model, cx);
             model.new_tab(cx);
             let tab = model.active_tab().expect("tab");
             let pane = model.active_pane().expect("pane");
             model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+            model.finish_saves(cx);
             model.close_tab(tab, cx);
-            assert!(model.state.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
             let session = SessionId::new(42).expect("ID");
             model.receive(
                 (
@@ -4844,6 +5012,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
+            model.finish_saves(cx);
             assert!(
                 requests
                     .try_iter()
@@ -4860,7 +5029,7 @@ pub(crate) mod tests {
                 ),
                 cx,
             );
-            assert!(model.state.home().tabs.is_empty());
+            assert_eq!(first_project(&model.state).tabs, []);
         });
     }
 

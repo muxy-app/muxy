@@ -69,23 +69,29 @@ pub fn initial(name: &str) -> &str {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Project {
     pub id: ProjectId,
-    #[serde(default)]
-    pub home: bool,
+    #[serde(default, rename = "home", skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) server_required: bool,
     pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_at: Option<std::time::SystemTime>,
     pub icon: Option<String>,
     #[serde(default)]
     pub logo: Option<std::sync::Arc<[u8]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) logo_hash: Option<String>,
     pub color: Color,
     pub server_id: ServerId,
     #[serde(with = "crate::catalog::directory")]
     pub directory: PathBuf,
     pub kind: Option<ProjectKind>,
     pub parent_id: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
     pub tabs: Vec<Tab>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) groups: Option<crate::TabGroups>,
+    #[serde(default, skip_serializing_if = "crate::PanelSizes::is_empty")]
+    pub panel_sizes: crate::PanelSizes,
     #[serde(skip)]
     pub(crate) status: ProjectStatus,
 }
@@ -99,6 +105,8 @@ pub struct RemovedProject {
     pub icon: Option<String>,
     #[serde(default)]
     pub logo: Option<std::sync::Arc<[u8]>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) logo_hash: Option<String>,
     pub color: Color,
 }
 
@@ -110,6 +118,7 @@ impl From<&Project> for RemovedProject {
             name: project.name.clone(),
             icon: project.icon.clone(),
             logo: project.logo.clone(),
+            logo_hash: project.logo_hash.clone(),
             color: project.color.clone(),
         }
     }
@@ -138,12 +147,16 @@ pub const PROJECT_COLORS: [(&str, &str); 12] = [
 ];
 
 impl Project {
+    pub fn root_id(&self) -> ProjectId {
+        self.parent_id.unwrap_or(self.id)
+    }
+
     pub fn status(&self) -> ProjectStatus {
         self.status
     }
 
-    pub fn is_remote_home(&self) -> bool {
-        self.home && !self.server_id.is_local()
+    pub(crate) fn logo_missing(&self) -> bool {
+        self.logo.is_none() && self.logo_hash.is_some()
     }
 
     pub(crate) fn refresh_status(&mut self) {

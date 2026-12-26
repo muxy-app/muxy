@@ -1,13 +1,14 @@
 use std::path::PathBuf;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, Focusable, IntoElement, ParentElement, Styled, Window, div};
 use muxy_app_core::settings::ProfileKind;
 use muxy_app_core::settings::import::{self, Import, Resolution, Source};
-use muxy_ui::controls::{self, Choice};
-use muxy_ui::{form, tr};
+use muxy_ui::controls::{self, ButtonKind, Choice};
+use muxy_ui::form::Form;
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
+use muxy_ui::{Direction, Space, Stack};
 
 use super::{SettingsEvent, SettingsView};
+use crate::l10n::tr;
 use crate::model::preferences::{Change, ProfileChange};
 
 const SHOWN_ISSUES: usize = 8;
@@ -27,7 +28,6 @@ pub(super) struct Preview {
     resolution: Resolution,
 }
 
-#[allow(clippy::too_many_lines, reason = "One view of the profile controls")]
 pub(super) fn block(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let settings = &pane.snapshot.settings;
     let active = settings.active_profile().to_owned();
@@ -36,102 +36,45 @@ pub(super) fn block(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyE
         .iter()
         .find(|profile| profile.id == active)
         .map_or(ProfileKind::Muxy, |profile| profile.kind);
-    let gap = pane.layout_metrics.scaled(6.0);
-    let mut profiles = div().flex().flex_wrap().gap(gap);
+    let style = &pane.layout_style();
+    let mut profiles = Stack::new(style).wrap(true).gap(Space::S3);
     for profile in &list {
         let id = profile.id.clone();
-        let label = profile.title.clone();
-        let button = if profile.id == active {
-            controls::Button::primary(&label)
-        } else {
-            controls::Button::secondary(&label)
-        };
-        profiles = profiles.child(controls::button(
-            pane.style(),
-            &format!("profile-{}", profile.id),
-            button.named(&tr!("Use profile %@", &label)),
-            cx.listener(move |_, _, _, cx| {
+        profiles = profiles.child(
+            controls::Button::new(
+                style,
+                format!("settings-button-profile-{}", profile.id),
+                &profile.title,
+            )
+            .kind(if profile.id == active {
+                ButtonKind::Primary
+            } else {
+                ButtonKind::Secondary
+            })
+            .named(&tr!("Use profile %@", &profile.title))
+            .on_activate(cx.listener(move |_, _, _, cx| {
                 cx.emit(SettingsEvent::Change(Change::Profile(
                     ProfileChange::Switch(id.clone()),
                 )));
-            }),
-        ));
+            })),
+        );
     }
-    let idle = pane.profile_editor.is_none();
-    let mut actions = div().flex().flex_wrap().gap(gap).child(controls::button(
-        pane.style(),
-        "profile-duplicate",
-        controls::Button::secondary(&tr!("Duplicate")).enabled(idle),
-        cx.listener(|pane, _, window, cx| pane.open_profile_editor(Editor::Duplicate, window, cx)),
-    ));
-    if kind == ProfileKind::Custom {
-        let (rename, delete) = (active.clone(), active.clone());
-        actions = actions
-            .child(controls::button(
-                pane.style(),
-                "profile-rename",
-                controls::Button::secondary(&tr!("Rename")).enabled(idle),
-                cx.listener(move |pane, _, window, cx| {
-                    pane.open_profile_editor(Editor::Rename(rename.clone()), window, cx);
-                }),
-            ))
-            .child(controls::button(
-                pane.style(),
-                "profile-delete",
-                controls::Button::danger(&tr!("Delete")).enabled(idle),
-                cx.listener(move |pane, _, window, cx| {
-                    pane.open_profile_editor(Editor::Delete(delete.clone()), window, cx);
-                }),
-            ));
-    }
-    actions = actions.child(controls::button(
-        pane.style(),
-        "profile-import",
-        controls::Button::secondary(&tr!("Import…")).enabled(idle),
-        cx.listener(|pane, _, window, cx| {
-            pane.open_profile_editor(
-                Editor::Import {
-                    source: Source::Tmux,
-                    preview: None,
-                },
-                window,
-                cx,
-            );
-        }),
-    ));
-    div()
-        .flex()
-        .flex_col()
-        .gap(pane.layout_metrics.scaled(8.0))
+    Stack::new(style)
+        .direction(Direction::Column)
+        .gap(Space::S4)
         .child(pane.note(
             &tr!("A profile is a named set of shortcuts. tmux, Zellij and Herdr profiles are built in; duplicate one to change it, or import your own configuration."),
             false,
         ))
         .child(profiles)
-        .child(actions)
+        .child(actions(pane, &active, kind, cx))
         .when(kind == ProfileKind::Preset, |body| {
             body.child(pane.readable_note(
                 "settings-profile-read-only",
                 &tr!("This profile is built in. Duplicate it to change its shortcuts."),
             ))
         })
-        .child(form::row(
-            pane.layout_style(),
-            &tr!("Record multi-step shortcuts"),
-            Some(&tr!("With multi-step recording, press each step in turn, such as Ctrl+B then C, and pause to finish. A multi-step shortcut waits one second for its next key, then passes the typed keys to the terminal.")),
-            controls::checkbox(
-                pane.style(),
-                "record-sequences",
-                &tr!("Record multi-step shortcuts"),
-                pane.sequence_recording(),
-                false,
-                cx.listener(|pane, _, _, cx| {
-                    pane.sequence.enabled = !pane.sequence_recording();
-                    cx.notify();
-                }),
-            ),
-            false,
-        ))
+        .child(recording_row(pane, cx))
         .when_some(pane.profile_editor.as_ref(), |body, editor| {
             body.child(editor_view(pane, editor, cx))
         })
@@ -145,9 +88,87 @@ pub(super) fn block(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyE
         .into_any_element()
 }
 
+fn actions(
+    pane: &SettingsView,
+    active: &str,
+    kind: ProfileKind,
+    cx: &mut Context<SettingsView>,
+) -> Stack {
+    let style = &pane.layout_style();
+    let idle = pane.profile_editor.is_none();
+    let custom = kind == ProfileKind::Custom;
+    Stack::new(style)
+        .wrap(true)
+        .gap(Space::S3)
+        .child(
+            controls::Button::new(
+                style,
+                "settings-button-profile-duplicate",
+                &tr!("Duplicate"),
+            )
+            .enabled(idle)
+            .on_activate(cx.listener(|pane, _, window, cx| {
+                pane.open_profile_editor(Editor::Duplicate, window, cx);
+            })),
+        )
+        .when(custom, |row| {
+            let (rename, delete) = (active.to_owned(), active.to_owned());
+            row.child(
+                controls::Button::new(style, "settings-button-profile-rename", &tr!("Rename"))
+                    .enabled(idle)
+                    .on_activate(cx.listener(move |pane, _, window, cx| {
+                        pane.open_profile_editor(Editor::Rename(rename.clone()), window, cx);
+                    })),
+            )
+            .child(
+                controls::Button::new(style, "settings-button-profile-delete", &tr!("Delete"))
+                    .kind(ButtonKind::Danger)
+                    .enabled(idle)
+                    .on_activate(cx.listener(move |pane, _, window, cx| {
+                        pane.open_profile_editor(Editor::Delete(delete.clone()), window, cx);
+                    })),
+            )
+        })
+        .child(
+            controls::Button::new(style, "settings-button-profile-import", &tr!("Import…"))
+                .enabled(idle)
+                .on_activate(cx.listener(|pane, _, window, cx| {
+                    pane.open_profile_editor(
+                        Editor::Import {
+                            source: Source::Tmux,
+                            preview: None,
+                        },
+                        window,
+                        cx,
+                    );
+                })),
+        )
+}
+
+fn recording_row(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack {
+    let style = &pane.layout_style();
+    Form::new(style).row(
+        &tr!("Record multi-step shortcuts"),
+        Some(&tr!("With multi-step recording, press each step in turn, such as Ctrl+B then C, and pause to finish. A multi-step shortcut waits one second for its next key, then passes the typed keys to the terminal.")),
+        controls::Checkbox::new(
+            style,
+            "checkbox-record-sequences",
+            &tr!("Record multi-step shortcuts"),
+            pane.sequence_recording(),
+        )
+        .on_activate(cx.listener(|pane, _, _, cx| {
+            pane.sequence.enabled = !pane.sequence_recording();
+            cx.notify();
+        }))
+        .into_any_element(),
+        false,
+    )
+}
+
 #[allow(clippy::too_many_lines, reason = "One view per editor")]
-fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsView>) -> AnyElement {
-    let mut body = div().flex().flex_col();
+fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsView>) -> Stack {
+    let style = &pane.layout_style();
+    let mut body = Stack::new(style).direction(Direction::Column);
     match editor {
         Editor::Delete(name) => {
             body = body.child(pane.note(
@@ -156,8 +177,7 @@ fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsVi
             ));
         }
         Editor::Duplicate | Editor::Rename(_) => {
-            body = body.child(form::row(
-                pane.layout_style(),
+            body = body.child(Form::new(style).row(
                 &tr!("Profile name"),
                 None,
                 pane.field("profile-name"),
@@ -170,36 +190,37 @@ fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsVi
                 .map(|source| Choice::new(source.title(), source.title()))
                 .collect();
             body = body
-                .child(form::row(
-                    pane.layout_style(),
-                    &tr!("Import from"),
-                    None,
-                    controls::segmented(
-                        pane.style(),
-                        "profile-source",
+                .child(
+                    Form::new(style).row(
                         &tr!("Import from"),
-                        &choices,
-                        source.title(),
-                        cx.listener(|pane, selected: &gpui::SharedString, _, cx| {
-                            if let Some(source) = Source::ALL
-                                .into_iter()
-                                .find(|source| source.title() == selected.as_ref())
-                            {
-                                pane.choose_import_source(source, cx);
-                            }
-                        }),
+                        None,
+                        controls::segmented(
+                            style,
+                            controls::ControlSize::Medium,
+                            "profile-source",
+                            &tr!("Import from"),
+                            &choices,
+                            source.title(),
+                            cx.listener(|pane, selected: &runtime::SharedString, _, cx| {
+                                if let Some(source) = Source::ALL
+                                    .into_iter()
+                                    .find(|source| source.title() == selected.as_ref())
+                                {
+                                    pane.choose_import_source(source, cx);
+                                }
+                            }),
+                        )
+                        .into_any_element(),
+                        pane.compact,
                     ),
-                    pane.compact,
-                ))
-                .child(form::row(
-                    pane.layout_style(),
+                )
+                .child(Form::new(style).row(
                     &tr!("Configuration file"),
-                    Some(tr!("The file is only read, never changed.").as_str()),
+                    Some(&tr!("The file is only read, never changed.")),
                     pane.field("profile-path"),
                     pane.compact,
                 ))
-                .child(form::row(
-                    pane.layout_style(),
+                .child(Form::new(style).row(
                     &tr!("Profile name"),
                     None,
                     pane.field("profile-name"),
@@ -210,20 +231,23 @@ fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsVi
             }
         }
     }
+    body.child(editor_buttons(pane, editor, cx))
+}
+
+fn editor_buttons(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsView>) -> Stack {
+    let style = &pane.layout_style();
     let confirm = match editor {
         Editor::Delete(_) => tr!("Delete"),
         Editor::Import { .. } => tr!("Import"),
         Editor::Duplicate => tr!("Create"),
         Editor::Rename(_) => tr!("Rename"),
     };
-    let mut buttons = div().flex().gap(pane.layout_metrics.scaled(6.0));
+    let mut buttons = Stack::new(style).gap(Space::S3);
     if matches!(editor, Editor::Import { .. }) {
-        buttons = buttons.child(controls::button(
-            pane.style(),
-            "profile-preview",
-            controls::Button::secondary(&tr!("Preview")),
-            cx.listener(|pane, _, _, cx| pane.preview_import(cx)),
-        ));
+        buttons = buttons.child(
+            controls::Button::new(style, "settings-button-profile-preview", &tr!("Preview"))
+                .on_activate(cx.listener(|pane, _, _, cx| pane.preview_import(cx))),
+        );
     }
     let ready = match editor {
         Editor::Import { preview, .. } => preview
@@ -231,37 +255,36 @@ fn editor_view(pane: &SettingsView, editor: &Editor, cx: &mut Context<SettingsVi
             .is_some_and(|preview| preview.resolution.imported() > 0),
         _ => true,
     };
-    let button = if matches!(editor, Editor::Delete(_)) {
-        controls::Button::danger(&confirm)
+    let kind = if matches!(editor, Editor::Delete(_)) {
+        ButtonKind::Danger
     } else {
-        controls::Button::primary(&confirm)
+        ButtonKind::Primary
     };
-    buttons = buttons
-        .child(controls::button(
-            pane.style(),
-            "profile-confirm",
-            button.enabled(ready),
-            cx.listener(|pane, _, _, cx| pane.save_profile_editor(cx)),
-        ))
-        .child(controls::button(
-            pane.style(),
-            "profile-cancel",
-            controls::Button::secondary(&tr!("Cancel")),
-            cx.listener(|pane, _, _, cx| pane.cancel_profile_editor(cx)),
-        ));
-    body.child(buttons).into_any_element()
+    buttons
+        .child(
+            controls::Button::new(style, "settings-button-profile-confirm", &confirm)
+                .kind(kind)
+                .enabled(ready)
+                .on_activate(cx.listener(|pane, _, _, cx| pane.save_profile_editor(cx))),
+        )
+        .child(
+            controls::Button::new(style, "settings-button-profile-cancel", &tr!("Cancel"))
+                .on_activate(cx.listener(|pane, _, _, cx| pane.cancel_profile_editor(cx))),
+        )
 }
 
-fn preview_view(pane: &SettingsView, preview: &Preview) -> AnyElement {
+fn preview_view(pane: &SettingsView, preview: &Preview) -> Stack {
     let import = &preview.import;
     let resolution = &preview.resolution;
-    let mut body = div().flex().flex_col().child(pane.note(
-        &tr!(
-            "%@ shortcuts can be imported.",
-            resolution.imported().to_string()
-        ),
-        false,
-    ));
+    let mut body = Stack::new(&pane.layout_style())
+        .direction(Direction::Column)
+        .child(pane.note(
+            &tr!(
+                "%@ shortcuts can be imported.",
+                resolution.imported().to_string()
+            ),
+            false,
+        ));
     for (title, issues, error) in [
         (tr!("Conflicts, not imported"), &resolution.conflicts, true),
         (
@@ -295,7 +318,7 @@ fn preview_view(pane: &SettingsView, preview: &Preview) -> AnyElement {
             ));
         }
     }
-    body.into_any_element()
+    body
 }
 
 fn expand_home(path: &str) -> PathBuf {
@@ -350,7 +373,9 @@ impl SettingsView {
         self.errors.remove("profiles");
         self.results.reset();
         if !matches!(self.profile_editor, Some(Editor::Delete(_))) {
-            self.fields["profile-name"].focus_handle(cx).focus(window);
+            self.fields["profile-name"]
+                .focus_handle(cx)
+                .focus(window, cx);
         }
         cx.notify();
     }

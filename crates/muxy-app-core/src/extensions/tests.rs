@@ -44,7 +44,7 @@ fn reloading_replaces_old_load_errors_instead_of_piling_them_up() {
     assert_eq!(registry.errors.len(), 1);
     fs::remove_dir_all(&broken).unwrap();
     registry.reload();
-    assert!(registry.errors.is_empty());
+    assert_eq!(registry.errors, Vec::<String>::new());
 }
 
 #[test]
@@ -1112,4 +1112,18 @@ fn a_hand_edited_sources_file_keeps_its_valid_entries() {
     assert_eq!(registry.source("theirs"), added);
     assert!(registry.source("bad").is_official());
     assert!(registry.errors.is_empty(), "{:?}", registry.errors);
+}
+
+#[test]
+fn a_command_that_opens_a_modal_counts_as_a_page() {
+    let has_pages = |action: serde_json::Value| {
+        let command = json!({"id": "run", "title": "Run", "action": action});
+        serde_json::from_value::<Manifest>(json!({ "commands": [command] }))
+            .unwrap()
+            .has_pages()
+    };
+    assert!(has_pages(
+        json!({"kind": "openModal", "entry": "index.html"})
+    ));
+    assert!(!has_pages(json!({"kind": "event"})));
 }

@@ -2,6 +2,7 @@ use std::cell::Cell;
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
 
+use crate::activity::RingColors;
 use block2::RcBlock;
 use gpui::{Bounds, Pixels, Rgba, Window};
 use objc2::rc::Retained;
@@ -23,7 +24,6 @@ use objc2_quartz_core::{
 
 const LINE_FRACTION: f64 = 1.0 / 8.0;
 const ARC_FRACTION: f64 = 0.28;
-const TRACK_ALPHA: f32 = 0.25;
 const FRAMES_PER_SECOND: f32 = 30.0;
 
 pub struct NativeSpinner {
@@ -32,7 +32,7 @@ pub struct NativeSpinner {
     track: Retained<CAShapeLayer>,
     arc: Retained<CAShapeLayer>,
     frame: Cell<Option<NSRect>>,
-    color: Cell<Option<Rgba>>,
+    colors: Cell<Option<RingColors>>,
     scale_factor: Cell<Option<f32>>,
     visible: Cell<bool>,
     turning: Cell<bool>,
@@ -69,14 +69,20 @@ impl NativeSpinner {
             track,
             arc,
             frame: Cell::new(None),
-            color: Cell::new(None),
+            colors: Cell::new(None),
             scale_factor: Cell::new(None),
             visible: Cell::new(false),
             turning: Cell::new(false),
         })
     }
 
-    pub fn show(&self, bounds: Bounds<Pixels>, color: Rgba, visible: bool, scale_factor: f32) {
+    pub(crate) fn show(
+        &self,
+        bounds: Bounds<Pixels>,
+        colors: RingColors,
+        visible: bool,
+        scale_factor: f32,
+    ) {
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         let frame = crate::appkit::frame_in(&self.parent, bounds);
@@ -96,14 +102,9 @@ impl NativeSpinner {
                 shape.setContentsScale(f64::from(scale_factor));
             }
         }
-        if self.color.get() != Some(color) {
-            let track = Rgba {
-                a: color.a * TRACK_ALPHA,
-                ..color
-            };
-            stroke(&self.track, track);
-            stroke(&self.arc, color);
-            self.color.set(Some(color));
+        if self.colors.replace(Some(colors)) != Some(colors) {
+            stroke(&self.track, colors.track.into());
+            stroke(&self.arc, colors.arc.into());
         }
         CATransaction::commit();
         self.set_visible(visible);

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{AnyWindowHandle, Context, Task, Window};
+use muxy_ui::runtime::{AnyWindowHandle, Context, Task, Window};
 
 use super::pane::{PaneState, TerminalPane};
 

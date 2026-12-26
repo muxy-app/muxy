@@ -228,10 +228,35 @@ class WorkflowTests(unittest.TestCase):
                 self.assertIn(
                     "if: github.ref == 'refs/heads/main' && steps.zig-cache.outputs.cache-hit != 'true'", job)
 
+    def test_one_macos_job_still_reports_the_tests_when_lint_fails(self):
+        job = self.job("macos")
+        self.assertNotIn("matrix", job)
+        steps = job.split("\n      - ")
+        lint = next(index for index, step in enumerate(steps) if "--part lint" in step)
+        test = next(index for index, step in enumerate(steps) if "--part test" in step)
+        fixtures = next(index for index, step in enumerate(steps) if "append-only" in step)
+        setup = next(index for index, step in enumerate(steps) if "Swatinem/rust-cache" in step)
+        self.assertLess(setup, min(fixtures, lint, test))
+        self.assertIn("if: ${{ !cancelled() && steps.rust-cache.outcome == 'success' }}\n", steps[test])
+        last_release = next(step for step in steps if "last-release" in step)
+        self.assertIn("!cancelled() && steps.test.outcome == 'success' && env.SCOPE != 'desktop'", last_release)
+
     def test_ci_and_releases_build_on_the_same_pinned_macos_image(self):
         labels = set(re.findall(r"macos-[\w.-]+", "\n".join(
             line for line in (WORKFLOW + RELEASE_WORKFLOW).splitlines() if "runs-on:" in line or "runner:" in line)))
         self.assertEqual(labels, {"macos-15"})
+
+    def test_every_macos_release_job_builds_with_the_xcode_of_both_kinds_of_machine(self):
+        xcode = "/Applications/Xcode_16.4.app/Contents/Developer"
+        expected = {"build": f"${{{{ matrix.platform == 'macos' && '{xcode}' || '' }}}}", "mobile-sdk": xcode}
+        jobs = re.split(r"^  (?=[\w-]+:\n)", RELEASE_WORKFLOW.split("\njobs:\n", 1)[1], flags=re.MULTILINE)
+        macos = {job.split(":", 1)[0]: job for job in jobs if "macos-15" in job}
+        self.assertEqual(set(macos), set(expected))
+        for name, job in macos.items():
+            env = re.search(r"^    env:\n((?:      .*\n)+)", job, re.MULTILINE)
+            self.assertIsNotNone(env, name)
+            developer_dir = re.findall(r"^      DEVELOPER_DIR: (.+)$", env.group(1), re.MULTILINE)
+            self.assertEqual(developer_dir, [expected[name]], name)
 
     def test_release_builds_do_not_read_or_spend_the_shared_rust_caches(self):
         self.assertNotIn("rust-cache", RELEASE_WORKFLOW)

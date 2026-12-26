@@ -3,7 +3,7 @@ use std::error::Error;
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use muxy_app_core::{AppState, PaneContent, TabId, store};
+use muxy_app_core::{AppState, PaneContent, ProjectId, TabId, store};
 
 fn main() -> ExitCode {
     match run() {
@@ -25,7 +25,6 @@ fn run() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = env::args().skip(1).collect();
     let path = store::default_path()?;
     let mut state = store::load(&path)?;
-    let home = state.home().id;
     let mut stdout = io::stdout().lock();
     match args.as_slice() {
         [command] if command == "show" => {
@@ -33,32 +32,42 @@ fn run() -> Result<(), Box<dyn Error>> {
             return show(&mut stdout, &state).map_err(Into::into);
         }
         [command] if command == "new-tab" => {
-            let tab = state.open_terminal_tab(home)?;
+            let project = match state.current_project() {
+                Some(project) => project.id,
+                None => state.ensure_local_project()?,
+            };
+            let tab = state.open_terminal_tab(project)?;
             store::save(&path, &state)?;
             writeln!(stdout, "Opened tab {tab}")?;
         }
         [command, id] if command == "close-tab" => {
             let tab: TabId = id.parse()?;
-            state.close_tab(home, tab)?;
+            let project = tab_project(&state, tab)?;
+            state.close_tab(project, tab)?;
             store::save(&path, &state)?;
             writeln!(stdout, "Closed tab {tab}")?;
         }
         [command, id] if command == "select-tab" => {
             let tab: TabId = id.parse()?;
-            state.select_tab(home, tab)?;
+            let project = tab_project(&state, tab)?;
+            state.select_tab(project, tab)?;
             store::save(&path, &state)?;
             writeln!(stdout, "Selected tab {tab}")?;
         }
         [command, id, index] if command == "move-tab" => {
             let tab: TabId = id.parse()?;
+            let project = tab_project(&state, tab)?;
             let from = state
-                .home()
-                .tabs
-                .iter()
-                .position(|candidate| candidate.id == tab)
-                .ok_or_else(|| format!("tab {tab} does not belong to Home"))?;
+                .project(project)
+                .and_then(|project| {
+                    project
+                        .tabs
+                        .iter()
+                        .position(|candidate| candidate.id == tab)
+                })
+                .ok_or_else(|| format!("tab {tab} does not belong to any project"))?;
             let to = index.parse()?;
-            state.move_tab(home, from, to)?;
+            state.move_tab(project, from, to)?;
             store::save(&path, &state)?;
             writeln!(stdout, "Moved tab {tab} to index {to}")?;
         }
@@ -70,6 +79,15 @@ fn run() -> Result<(), Box<dyn Error>> {
         }
     }
     Ok(())
+}
+
+fn tab_project(state: &AppState, tab: TabId) -> Result<ProjectId, Box<dyn Error>> {
+    state
+        .projects()
+        .iter()
+        .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
+        .map(|project| project.id)
+        .ok_or_else(|| format!("tab {tab} does not belong to any project").into())
 }
 
 fn show(output: &mut impl Write, state: &AppState) -> io::Result<()> {

@@ -3,8 +3,6 @@ use muxy_protocol::{
     RemoteAccessState,
 };
 
-use super::groups::press;
-use super::tab::open_tab;
 use super::*;
 
 fn now() -> u64 {
@@ -54,13 +52,15 @@ fn servers_tab(
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
     let (boot, requests, _) = remote_boot(AppState::bootstrap().expect("state"), Vec::new());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
-    work(&requests);
-    open_tab(&view, cx);
+    drain_work(&requests);
+    cx.update(|window, cx| {
+        view.update(cx, |model, cx| model.show_clients_settings(window, cx));
+    });
+    cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess)),
         "opening the page reads device access"
@@ -78,7 +78,7 @@ fn close_servers_tab(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
     view.read_with(cx, |model, cx| {
@@ -90,11 +90,7 @@ fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
             Some("7419".into())
         );
     });
-    for selector in [
-        "clients-this-computer",
-        "clients-access-row",
-        "clients-status",
-    ] {
+    for selector in ["clients-tab", "clients-access-row", "clients-status"] {
         assert!(
             cx.debug_bounds(selector).is_some(),
             "{selector} is on screen"
@@ -102,17 +98,10 @@ fn the_page_shows_access_and_its_port(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
-fn the_page_holds_this_computers_server_and_pairs_only_once_clients_are_allowed(
-    cx: &mut TestAppContext,
-) {
+#[muxy_ui::test]
+fn the_page_pairs_only_once_clients_are_allowed(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(false, None, Vec::new()));
-    for selector in ["settings-row-server", "clients-access-row", "servers-add"] {
-        assert!(
-            cx.debug_bounds(selector).is_some(),
-            "{selector} is on screen"
-        );
-    }
+    assert!(cx.debug_bounds("clients-access-row").is_some());
     for selector in [
         "clients-status-row",
         "clients-pair-row",
@@ -139,16 +128,20 @@ fn the_page_holds_this_computers_server_and_pairs_only_once_clients_are_allowed(
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(false, None, Vec::new()));
-    view.update(cx, |model, cx| model.set_client_port("80", cx));
+    type_port(&view, cx, "80");
+    view.update(cx, AppModel::commit_client_port);
     view.read_with(cx, |model, _| {
-        assert!(model.client_access().error.is_some());
+        assert!(model.client_access().port_error.is_some());
     });
-    assert!(work(&requests).is_empty(), "an invalid port isn't sent");
-    view.update(cx, |model, cx| model.set_client_access(true, cx));
-    assert!(work(&requests).iter().any(|work| matches!(
+    assert!(
+        drain_work(&requests).is_empty(),
+        "an invalid port isn't sent"
+    );
+    view.update(cx, |model, cx| model.switch_client_access(true, cx));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings {
             enabled: true,
@@ -157,7 +150,78 @@ fn access_and_port_changes_go_to_the_server_or_say_why_not(cx: &mut TestAppConte
     )));
     view.read_with(cx, |model, _| {
         assert!(model.client_access().error.is_none());
+        assert!(model.client_access().port_error.is_none());
     });
+}
+
+fn answer_read(
+    view: &Entity<AppModel>,
+    cx: &mut VisualTestContext,
+    requests: &std::sync::mpsc::Receiver<(u64, Work)>,
+    state: RemoteAccessState,
+) {
+    assert!(
+        drain_work(requests)
+            .iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess)),
+        "a port is saved onto the server's current settings"
+    );
+    view.update(cx, |model, cx| model.receive_remote_access(Ok(state), cx));
+}
+
+fn type_port(view: &Entity<AppModel>, cx: &mut VisualTestContext, port: &str) {
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .port_input()
+            .cloned()
+            .expect("port field")
+    });
+    input.update(cx, |input, cx| {
+        input.select_all_text(cx);
+        input.replace_selection(port, cx);
+    });
+    cx.run_until_parked();
+}
+
+#[muxy_ui::test]
+fn a_typed_port_is_saved_on_leaving_the_field_and_the_switch_keeps_it(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .port_input()
+            .cloned()
+            .expect("port field")
+    });
+    cx.update(|window, cx| window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx));
+    cx.run_until_parked();
+    type_port(&view, cx, "7420");
+    cx.update(Window::blur);
+    cx.run_until_parked();
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7420
+        })
+    )));
+    view.update(cx, |model, cx| model.switch_client_access(false, cx));
+    assert!(
+        drain_work(&requests).is_empty(),
+        "the switch waits for the port to be saved"
+    );
+    let mut saved = access(true, None, Vec::new());
+    saved.settings.port = 7420;
+    view.update(cx, |model, cx| model.receive_remote_access(Ok(saved), cx));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: false,
+            port: 7420
+        })
+    )));
 }
 
 fn phone_with_push(push: muxy_protocol::PushStatus) -> PairedDevice {
@@ -180,7 +244,7 @@ fn with_push(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     assert!(cx.debug_bounds("clients-push-row").is_none());
@@ -189,7 +253,7 @@ fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mu
     view.update_in(cx, |model, window, cx| {
         model.set_push_notifications(true, window.window_handle(), cx);
     });
-    assert!(work(&requests).is_empty(), "push is already on");
+    assert!(drain_work(&requests).is_empty(), "push is already on");
     view.update_in(cx, |model, window, cx| {
         model.set_push_notifications(false, window.window_handle(), cx);
     });
@@ -198,7 +262,7 @@ fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mu
         "no phone is affected, so nothing to confirm"
     );
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::SetPushNotifications(false)))
     );
@@ -213,7 +277,7 @@ fn the_push_switch_shows_for_servers_that_have_it_and_goes_to_the_server(cx: &mu
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &mut TestAppContext) {
     let phone = phone_with_push(muxy_protocol::PushStatus::Active);
     let (view, cx, requests) = servers_tab(cx, access(true, None, vec![phone]));
@@ -225,7 +289,7 @@ fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &m
     assert!(cx.has_pending_prompt());
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
-    assert!(work(&requests).is_empty(), "cancelling keeps push on");
+    assert!(drain_work(&requests).is_empty(), "cancelling keeps push on");
     view.update_in(cx, |model, window, cx| {
         model.set_push_notifications(false, window.window_handle(), cx);
     });
@@ -233,7 +297,7 @@ fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &m
     cx.simulate_prompt_answer("Pause");
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::SetPushNotifications(false)))
     );
@@ -259,7 +323,10 @@ fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &m
     );
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
-    assert!(work(&requests).is_empty(), "cancelling keeps push off");
+    assert!(
+        drain_work(&requests).is_empty(),
+        "cancelling keeps push off"
+    );
     view.update_in(cx, |model, window, cx| {
         model.set_push_notifications(true, window.window_handle(), cx);
     });
@@ -267,13 +334,13 @@ fn pausing_phones_that_get_notifications_asks_first_and_says_what_is_kept(cx: &m
     cx.simulate_prompt_answer("Turn On");
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::SetPushNotifications(true)))
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn resetting_a_phones_notifications_asks_and_goes_to_the_server(cx: &mut TestAppContext) {
     let phone = phone_with_push(muxy_protocol::PushStatus::Active);
     let id = phone.id;
@@ -287,18 +354,18 @@ fn resetting_a_phones_notifications_asks_and_goes_to_the_server(cx: &mut TestApp
     cx.simulate_prompt_answer("Reset");
     cx.run_until_parked();
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ResetPush(device) if *device == id))
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn device_changes_refresh_only_while_the_page_is_open(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, AppModel::remote_access_changed);
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess))
     );
@@ -306,16 +373,16 @@ fn device_changes_refresh_only_while_the_page_is_open(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     close_servers_tab(&view, cx);
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, AppModel::remote_access_changed);
     assert!(
-        !work(&requests)
+        !drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::ReadRemoteAccess))
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_cancel_during_another_request_still_reaches_the_server(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -326,7 +393,7 @@ fn a_cancel_during_another_request_still_reaches_the_server(cx: &mut TestAppCont
         assert!(model.client_access.pairing.is_none());
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .all(|work| !matches!(work, Work::CancelPairing))
     );
@@ -334,13 +401,13 @@ fn a_cancel_during_another_request_still_reaches_the_server(cx: &mut TestAppCont
         model.receive_remote_access(Ok(access(true, Some(now() + 300), Vec::new())), cx);
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -349,7 +416,7 @@ fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     assert!(cx.debug_bounds("clients-code").is_some());
     close_servers_tab(&view, cx);
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
@@ -358,12 +425,35 @@ fn closing_settings_withdraws_a_code_still_on_screen(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn asking_for_a_code_during_a_refresh_shows_it_once_the_refresh_ends(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, |model, cx| {
+        model.read_remote_access(cx);
+        model.show_pairing_code(cx);
+    });
+    let sent = drain_work(&requests);
+    assert!(
+        sent.iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess))
+    );
+    assert!(!sent.iter().any(|work| matches!(work, Work::StartPairing)));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::StartPairing))
+    );
+}
+
+#[muxy_ui::test]
 fn closing_settings_withdraws_a_pending_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, AppModel::show_pairing_code);
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::StartPairing))
     );
@@ -373,46 +463,52 @@ fn closing_settings_withdraws_a_pending_code(cx: &mut TestAppContext) {
         assert!(model.client_access.pairing.is_none());
     });
     assert!(
-        work(&requests)
+        drain_work(&requests)
             .iter()
             .any(|work| matches!(work, Work::CancelPairing))
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn leaving_the_page_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
-    work(&requests);
-    press(cx, "settings-category-General".into());
-    assert!(cancels_code(&sent(&requests)), "the code was only shown");
+    drain_work(&requests);
+    click(cx, "settings-category-Remote Servers");
+    assert!(
+        cancels_code(&drain_work(&requests)),
+        "the code was only shown"
+    );
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
-    work(&requests);
-    press(cx, "settings-category-Servers".into());
-    assert!(reads_access(&sent(&requests)));
+    drain_work(&requests);
+    click(cx, "settings-category-Clients");
+    assert!(reads_access(&drain_work(&requests)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn searching_hides_the_page_and_withdraws_a_shown_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
-    work(&requests);
-    press(cx, "settings-search".into());
+    drain_work(&requests);
+    click(cx, "settings-search");
     cx.simulate_input("theme");
     cx.run_until_parked();
-    assert!(cancels_code(&sent(&requests)), "the code is off screen");
+    assert!(
+        cancels_code(&drain_work(&requests)),
+        "the code is off screen"
+    );
     view.read_with(cx, |model, _| {
         assert!(model.client_access.pairing.is_none());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_page_reads_access_again_when_its_server_returns(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -426,40 +522,46 @@ fn the_page_reads_access_again_when_its_server_returns(cx: &mut TestAppContext) 
         );
     });
     cx.run_until_parked();
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, connect_local);
     assert!(
-        reads_access(&sent(&requests)),
+        reads_access(&drain_work(&requests)),
         "the page is still on screen"
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn switching_tabs_withdraws_a_shown_code_and_coming_back_reads_access(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let (settings, terminal) = view.update(cx, |model, cx| {
         let (_, settings) = model.state.settings_tab().expect("settings tab");
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let terminal = model.state.open_terminal_tab(home).expect("terminal");
         model.select_tab(settings, cx);
         model.receive_pairing(Ok(offer(now() + 300)), cx);
         (settings, terminal)
     });
     cx.run_until_parked();
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.select_tab(terminal, cx));
     cx.run_until_parked();
-    assert!(cancels_code(&sent(&requests)), "the code is off screen");
+    assert!(
+        cancels_code(&drain_work(&requests)),
+        "the code is off screen"
+    );
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
-    work(&requests);
+    drain_work(&requests);
     view.update(cx, |model, cx| model.select_tab(settings, cx));
     cx.run_until_parked();
-    assert!(reads_access(&sent(&requests)), "the list may have changed");
+    assert!(
+        reads_access(&drain_work(&requests)),
+        "the list may have changed"
+    );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn focusing_a_split_beside_settings_keeps_a_shown_code(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     view.update(cx, |model, cx| {
@@ -474,11 +576,11 @@ fn focusing_a_split_beside_settings_keeps_a_shown_code(cx: &mut TestAppContext) 
                 .active_pane()
                 .is_some_and(|pane| model.state.is_settings_pane(pane))
         );
-        model.sync_servers_page(false, cx);
+        model.sync_clients_page(false, cx);
     });
     cx.run_until_parked();
     assert!(
-        !cancels_code(&sent(&requests)),
+        !cancels_code(&drain_work(&requests)),
         "the code is still on screen"
     );
     view.read_with(cx, |model, _| {
@@ -494,10 +596,9 @@ fn window_without_tab(
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
     let (boot, requests, _) = remote_boot(AppState::bootstrap().expect("state"), Vec::new());
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, connect_local);
-    work(&requests);
+    drain_work(&requests);
     (view, cx, requests)
 }
 
@@ -508,10 +609,6 @@ fn copy_link(view: &Entity<AppModel>, cx: &mut VisualTestContext) {
 
 fn clipboard(cx: &mut VisualTestContext) -> Option<String> {
     cx.read_from_clipboard().and_then(|item| item.text())
-}
-
-fn sent(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
-    work(requests)
 }
 
 fn asks_for_code(work: &[Work]) -> bool {
@@ -527,46 +624,49 @@ fn cancels_code(work: &[Work]) -> bool {
     work.iter().any(|work| matches!(work, Work::CancelPairing))
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_uses_the_code_on_screen(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let code = offer(now() + 300);
     view.update(cx, |model, cx| model.receive_pairing(Ok(code.clone()), cx));
-    work(&requests);
+    drain_work(&requests);
     copy_link(&view, cx);
     assert_eq!(clipboard(cx), Some(code.invite.to_link()));
-    let work = sent(&requests);
+    let work = drain_work(&requests);
     assert!(!asks_for_code(&work) && !reads_access(&work), "{work:?}");
     view.read_with(cx, |model, _| {
         assert_eq!(model.notice.as_deref(), Some("Pairing link copied"));
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_away_from_the_page_copies_in_place(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     copy_link(&view, cx);
     assert!(
-        reads_access(&sent(&requests)),
+        reads_access(&drain_work(&requests)),
         "a code may have changed unseen"
     );
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
-    assert!(asks_for_code(&sent(&requests)));
+    assert!(asks_for_code(&drain_work(&requests)));
     let code = offer(now() + 300);
     view.update(cx, |model, cx| model.receive_pairing(Ok(code.clone()), cx));
     cx.run_until_parked();
     assert_eq!(clipboard(cx), Some(code.invite.to_link()));
-    view.update(cx, |model, cx| model.sync_servers_page(false, cx));
+    view.update(cx, |model, cx| model.sync_clients_page(false, cx));
     view.read_with(cx, |model, _| {
         assert!(model.state.settings_tab().is_none(), "no tab opens");
         assert_eq!(model.notice.as_deref(), Some("Pairing link copied"));
     });
-    assert!(!cancels_code(&sent(&requests)), "a copied code stays valid");
+    assert!(
+        !cancels_code(&drain_work(&requests)),
+        "a copied code stays valid"
+    );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_copied_code_outlives_the_page_but_a_shown_one_does_not(cx: &mut TestAppContext) {
     for copied in [true, false] {
         let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
@@ -576,23 +676,27 @@ fn a_copied_code_outlives_the_page_but_a_shown_one_does_not(cx: &mut TestAppCont
         if copied {
             copy_link(&view, cx);
         }
-        work(&requests);
+        drain_work(&requests);
         close_servers_tab(&view, cx);
-        assert_eq!(cancels_code(&sent(&requests)), !copied, "copied: {copied}");
+        assert_eq!(
+            cancels_code(&drain_work(&requests)),
+            !copied,
+            "copied: {copied}"
+        );
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_again_replaces_a_code_used_meanwhile(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     for expires_at in [now() + 300, now() + 301] {
         copy_link(&view, cx);
-        assert!(reads_access(&sent(&requests)));
+        assert!(reads_access(&drain_work(&requests)));
         view.update(cx, |model, cx| {
             model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
         });
         assert!(
-            asks_for_code(&sent(&requests)),
+            asks_for_code(&drain_work(&requests)),
             "the used code isn't copied"
         );
         let code = offer(expires_at);
@@ -601,14 +705,14 @@ fn copying_again_replaces_a_code_used_meanwhile(cx: &mut TestAppContext) {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
     let (view, cx, requests) = window_without_tab(cx);
     copy_link(&view, cx);
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
     });
-    assert!(!asks_for_code(&sent(&requests)));
+    assert!(!asks_for_code(&drain_work(&requests)));
     assert_eq!(clipboard(cx), None);
     view.read_with(cx, |model, _| {
         assert!(model.error.is_some(), "the reason shows as a toast");
@@ -616,27 +720,27 @@ fn copying_the_link_with_access_off_says_why_not(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_code_cancelled_before_it_arrives_is_not_copied(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     copy_link(&view, cx);
-    assert!(asks_for_code(&sent(&requests)));
+    assert!(asks_for_code(&drain_work(&requests)));
     view.update(cx, AppModel::cancel_pairing);
     view.update(cx, |model, cx| {
         model.receive_pairing(Ok(offer(now() + 300)), cx);
     });
-    assert!(cancels_code(&sent(&requests)));
+    assert!(cancels_code(&drain_work(&requests)));
     view.update(cx, |model, cx| {
         model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
     });
     assert!(
-        !asks_for_code(&sent(&requests)),
+        !asks_for_code(&drain_work(&requests)),
         "no new code after cancelling"
     );
     assert_eq!(clipboard(cx), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
     let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
     let input = view.read_with(cx, |model, _| {
@@ -661,8 +765,9 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
         model.receive_remote_access(Ok(reported(7419)), cx);
     });
     assert_eq!(port(cx), "7420", "a device reconnecting keeps the edit");
-    view.update(cx, |model, cx| model.set_client_port("7420", cx));
-    assert!(work(&requests).iter().any(|work| matches!(
+    view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, reported(7419));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
         work,
         Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
     )));
@@ -677,4 +782,319 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
         "7421",
         "once saved, the field follows the server again"
     );
+}
+
+#[muxy_ui::test]
+fn a_port_error_goes_once_the_field_shows_the_saved_port_again(cx: &mut TestAppContext) {
+    let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "80");
+    view.update(cx, AppModel::commit_client_port);
+    view.read_with(cx, |model, _| {
+        assert!(model.client_access().port_error.is_some());
+    });
+    type_port(&view, cx, "7419");
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.client_access().port_error, None);
+    });
+}
+
+#[muxy_ui::test]
+fn a_port_the_server_refused_stays_in_the_field_and_can_be_sent_again(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let sent_7420 = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests).iter().any(|work| {
+            matches!(
+                work,
+                Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+            )
+        })
+    };
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(sent_7420(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Err(muxy_client::ClientError::Timeout), cx);
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7420"));
+    view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(sent_7420(&requests));
+}
+
+#[muxy_ui::test]
+fn a_port_typed_in_a_detached_settings_window_is_saved_on_leaving_the_field(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, |model, cx| {
+        let (_, tab) = model.state.settings_tab().expect("settings tab");
+        model.move_tab_to_window(tab, None, None, cx);
+    });
+    cx.run_until_parked();
+    let (detached, input) = view.read_with(cx, |model, _| {
+        let id = model.state.tab_windows().next().expect("window").2.id;
+        (
+            model.tab_windows.handle(id).expect("handle"),
+            model
+                .servers_page
+                .port_input()
+                .cloned()
+                .expect("port field"),
+        )
+    });
+    detached
+        .update(cx, |_, window, cx| {
+            window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx);
+        })
+        .expect("detached window");
+    cx.run_until_parked();
+    type_port(&view, cx, "7420");
+    detached
+        .update(cx, |_, window, cx| window.blur(cx))
+        .expect("detached window");
+    cx.run_until_parked();
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+    )));
+}
+
+#[muxy_ui::test]
+fn saving_only_the_port_keeps_access_off_when_it_was_switched_off_elsewhere(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    let sent = drain_work(&requests);
+    assert!(
+        sent.iter()
+            .any(|work| matches!(work, Work::ReadRemoteAccess))
+    );
+    assert!(
+        !sent
+            .iter()
+            .any(|work| matches!(work, Work::WriteRemoteAccess(_)))
+    );
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+    });
+    let writes: Vec<_> = drain_work(&requests)
+        .into_iter()
+        .filter_map(|work| match work {
+            Work::WriteRemoteAccess(settings) => Some(settings),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        writes,
+        [RemoteAccessSettings {
+            enabled: false,
+            port: 7420
+        }]
+    );
+}
+
+#[muxy_ui::test]
+fn switching_clients_off_ignores_a_port_draft_even_when_it_waited(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let disabled = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests).iter().any(|work| {
+            matches!(
+                work,
+                Work::WriteRemoteAccess(RemoteAccessSettings {
+                    enabled: false,
+                    port: 7419
+                })
+            )
+        })
+    };
+    type_port(&view, cx, "80");
+    view.update(cx, |model, cx| model.switch_client_access(false, cx));
+    assert!(disabled(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+        model.read_remote_access(cx);
+        model.switch_client_access(false, cx);
+    });
+    assert!(!disabled(&requests));
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(disabled(&requests));
+}
+
+#[muxy_ui::test]
+fn revoke_waits_for_a_client_access_request_to_finish(cx: &mut TestAppContext) {
+    let phone = PairedDevice {
+        id: muxy_protocol::DeviceId::from_u128(5),
+        name: "Phone".into(),
+        paired_at: 1,
+        last_seen: None,
+        connected: false,
+        kind: muxy_protocol::DeviceKind::Phone,
+        push: None,
+    };
+    let paired = || access(true, None, vec![phone.clone()]);
+    let (view, cx, _requests) = servers_tab(cx, paired());
+    let row: &'static str = Box::leak(format!("clients-paired-{}", phone.id).into_boxed_str());
+    let selector: &'static str =
+        Box::leak(format!("settings-button-clients-revoke-{}", phone.id).into_boxed_str());
+    let press = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        let row = cx.debug_bounds(row).expect("client row");
+        cx.simulate_mouse_move(row.center(), None, Modifiers::none());
+        redraw(cx);
+        let bounds = cx.debug_bounds(selector).expect("revoke button");
+        cx.simulate_click(bounds.center(), Modifiers::none());
+        cx.run_until_parked();
+        cx.has_pending_prompt()
+    };
+    view.update(cx, AppModel::read_remote_access);
+    assert!(!press(cx), "a refresh is running");
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(paired()), cx);
+    });
+    assert!(press(cx));
+}
+
+#[muxy_ui::test]
+fn a_waiting_switch_off_lost_to_a_disconnect_says_so(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, |model, cx| {
+        model.read_remote_access(cx);
+        model.switch_client_access(false, cx);
+        assert_eq!(model.visible_error(), None);
+        model.disconnect(ServerId::local(), cx);
+        assert!(model.visible_error().is_some());
+    });
+    assert!(
+        !drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::WriteRemoteAccess(_)))
+    );
+}
+
+#[muxy_ui::test]
+fn switching_off_drops_an_invalid_port_so_clients_can_be_switched_on_again(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, "80");
+    view.update(cx, |model, cx| {
+        model.switch_client_access(false, cx);
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+    });
+    drain_work(&requests);
+    view.update(cx, |model, cx| model.switch_client_access(true, cx));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7419
+        })
+    )));
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.client_access().port_error, None);
+    });
+}
+
+#[muxy_ui::test]
+fn a_port_save_writes_the_committed_port_and_a_revert_cancels_it(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    let writes = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
+        drain_work(requests)
+            .into_iter()
+            .filter_map(|work| match work {
+                Work::WriteRemoteAccess(settings) => Some(settings.port),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    type_port(&view, cx, "9000");
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert_eq!(writes(&requests), [7420]);
+    let mut saved = access(true, None, Vec::new());
+    saved.settings.port = 7420;
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(saved.clone()), cx);
+        model.commit_client_port(cx);
+        model.revert_client_port(cx);
+    });
+    answer_read(&view, cx, &requests, saved);
+    assert_eq!(writes(&requests), [0_u16; 0]);
+}
+
+#[muxy_ui::test]
+fn a_port_committed_during_a_request_is_refused_and_stays_in_the_field(cx: &mut TestAppContext) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    view.update(cx, AppModel::read_remote_access);
+    drain_work(&requests);
+    type_port(&view, cx, "7420");
+    view.update(cx, AppModel::commit_client_port);
+    view.update(cx, |model, cx| {
+        assert!(model.client_access().port_error.is_some());
+        model.receive_remote_access(Ok(access(true, None, Vec::new())), cx);
+    });
+    assert!(drain_work(&requests).is_empty(), "nothing waits to be sent");
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7420"));
+    view.update(cx, AppModel::commit_client_port);
+    answer_read(&view, cx, &requests, access(true, None, Vec::new()));
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings { port: 7420, .. })
+    )));
+}
+
+fn switch_on_with_hidden_draft(cx: &mut TestAppContext, draft: &str) {
+    let (view, cx, requests) = servers_tab(cx, access(true, None, Vec::new()));
+    type_port(&view, cx, draft);
+    view.update(cx, |model, cx| {
+        model.receive_remote_access(Ok(access(false, None, Vec::new())), cx);
+        model.switch_client_access(true, cx);
+    });
+    assert!(drain_work(&requests).iter().any(|work| matches!(
+        work,
+        Work::WriteRemoteAccess(RemoteAccessSettings {
+            enabled: true,
+            port: 7419
+        })
+    )));
+    let text = view.read_with(cx, |model, cx| {
+        model
+            .servers_page
+            .port_input()
+            .map(|input| input.read(cx).text().to_owned())
+    });
+    assert_eq!(text.as_deref(), Some("7419"));
+}
+
+#[muxy_ui::test]
+fn a_hidden_invalid_port_draft_never_blocks_switching_clients_on(cx: &mut TestAppContext) {
+    switch_on_with_hidden_draft(cx, "80");
+}
+
+#[muxy_ui::test]
+fn a_hidden_valid_port_draft_is_dropped_when_switching_clients_on(cx: &mut TestAppContext) {
+    switch_on_with_hidden_draft(cx, "7420");
 }

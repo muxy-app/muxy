@@ -1,12 +1,13 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::shared_memory::Region;
 use muxy_protocol::{
     AttachSnapshot, ChannelId, ClientKind, DeviceId, DeviceKind, ErrorCode, ExitReason,
-    ForegroundProcess, Message, MetadataEvent, OperationId, ReplyBody, RequestId, ScreenFrame,
-    SessionClient, SessionId, SharedPixels, Size, TerminalColors, Topic,
+    ForegroundProcess, Message, MetadataEvent, OperationId, ProjectId, ReplyBody, RequestId,
+    ScreenFrame, SessionClient, SessionId, SharedPixels, Size, TerminalColors, Topic,
 };
 
 use crate::notifier::Notifier;
@@ -107,7 +108,7 @@ impl Connection {
         self.lock().state.client
     }
 
-    pub(super) fn identify(&self, kind: ClientKind) -> SessionClient {
+    pub(crate) fn identify(&self, kind: ClientKind) -> SessionClient {
         let mut inner = self.lock();
         if inner.state.client.kind != kind {
             inner.state.client.kind = kind;
@@ -115,6 +116,14 @@ impl Connection {
             inner.positions_changed = true;
         }
         inner.state.client
+    }
+
+    pub(crate) fn report_worktree_tabs(&self, app: OperationId, worktrees: BTreeSet<ProjectId>) {
+        self.lock().state.worktree_tabs = Some((app, worktrees));
+    }
+
+    pub(crate) fn worktree_tabs(&self) -> Option<(OperationId, BTreeSet<ProjectId>)> {
+        self.lock().state.worktree_tabs.clone()
     }
 
     pub(crate) fn owner(&self) -> Option<OperationId> {
@@ -519,7 +528,7 @@ impl Connection {
     }
 
     pub(super) fn next(&self) -> Option<(ChannelId, Message)> {
-        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut inner = self.inner.lock().unpoison();
         loop {
             if let Some(next) = inner.outbox.next_control() {
                 return Some(next);
@@ -531,10 +540,7 @@ impl Connection {
             if let Some(next) = inner.outbox.next_channel(images) {
                 return Some(next);
             }
-            inner = self
-                .ready
-                .wait(inner)
-                .unwrap_or_else(PoisonError::into_inner);
+            inner = self.ready.wait(inner).unpoison();
         }
     }
 
@@ -563,7 +569,7 @@ impl Connection {
 
     fn lock(&self) -> Locked<'_> {
         Locked {
-            inner: Some(self.inner.lock().unwrap_or_else(PoisonError::into_inner)),
+            inner: Some(self.inner.lock().unpoison()),
             notifier: &self.notifier,
         }
     }
@@ -724,7 +730,7 @@ mod tests {
         )?;
         assert_eq!(sent(&commands), [2]);
         connection.set_colors(colors(3));
-        assert!(sent(&commands).is_empty());
+        assert_eq!(sent(&commands), b"");
         connection.set_session_colors(session, Some(colors(4)));
         assert_eq!(sent(&commands), [4]);
         connection.set_session_colors(session, None);
@@ -761,7 +767,7 @@ mod tests {
             },
         };
         connection.push_control(message("ignored".into()));
-        assert!(connection.take_control().is_empty());
+        assert_eq!(connection.take_control(), []);
         referencing(&connection, &[session]);
         connection.push_control(message("first".into()));
         connection.push_control(message("latest".into()));
@@ -769,7 +775,7 @@ mod tests {
         connection.push_control(message("pending".into()));
         referencing(&connection, &[]);
         connection.push_control(message("ignored".into()));
-        assert!(connection.take_control().is_empty());
+        assert_eq!(connection.take_control(), []);
     }
 
     #[test]

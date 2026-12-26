@@ -1,24 +1,19 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui::{Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_core::capability::{Capability, Feature};
+use muxy_ui::runtime::{Entity, TestAppContext, VisualTestContext};
 use serde_json::{Map, Value, json};
 
 use crate::model::AppModel;
-use crate::model::tests::stub_boot;
-
-fn open_model(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.add_window_view(|window, cx| AppModel::new(boot, window, cx))
-}
+use crate::model::tests::{launch, stub_boot};
 
 #[allow(
     clippy::needless_pass_by_value,
     reason = "Every caller builds the arguments with json!"
 )]
-fn call(
+pub(super) fn call(
     model: &Entity<AppModel>,
     cx: &mut VisualTestContext,
     verb: &str,
@@ -37,7 +32,6 @@ fn call(
         let _ = reply.send(task.await).await;
     })
     .detach();
-    cx.executor().allow_parking();
     for _ in 0..2_000 {
         cx.run_until_parked();
         if let Ok(result) = replied.try_recv() {
@@ -60,13 +54,14 @@ fn write_manifest(root: &Path) {
     .unwrap();
 }
 
-fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn sent_events(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String> {
     model.read_with(cx, |model, _| model.extensions.events.sent.take())
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestAppContext) {
-    let (model, cx) = open_model(cx);
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (model, cx) = launch(boot, cx);
     let source = tempfile::tempdir().unwrap();
     write_manifest(source.path());
     let path = source.path().display().to_string();
@@ -132,7 +127,7 @@ fn commands_run_its_commands_and_send_it_only_the_events_it_lists(cx: &mut TestA
             "{args}"
         );
     }
-    assert!(sent_events(&model, cx).is_empty());
+    assert_eq!(sent_events(&model, cx), Vec::<String>::new());
 
     assert_eq!(
         call(&model, cx, "extension.pages", json!({"name": "hello"})),
