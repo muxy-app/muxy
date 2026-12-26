@@ -253,6 +253,7 @@ pub(crate) fn group_strip(
         .relative()
         .height(Length::scaled(32.0))
         .fixed()
+        .clip(true)
         .background(Paint::Bg)
         .child(scrolling(
             Scroll::with_state(
