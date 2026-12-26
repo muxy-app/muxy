@@ -24,7 +24,7 @@ impl OverlayView for ServerPopover {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::Above(model.server_anchor())
+        Placement::StatusBar(model.server_anchor())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {

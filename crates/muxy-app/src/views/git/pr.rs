@@ -552,7 +552,7 @@ impl OverlayView for PullRequestPopover {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::Above(model.git.pull_request_anchor.clone())
+        Placement::StatusBar(model.git.pull_request_anchor.clone())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {

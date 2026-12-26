@@ -89,7 +89,7 @@ impl OverlayView for GitPicker {
     }
 
     fn placement(&self, _: &AppModel) -> Placement {
-        Placement::Above(self.anchor.clone())
+        Placement::StatusBar(self.anchor.clone())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {

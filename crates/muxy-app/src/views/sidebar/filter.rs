@@ -505,7 +505,7 @@ impl AppModel {
         match row {
             ListRow::Tab(id) => self.select_tab(id, cx),
             ListRow::Project(id) if self.tab_view() => self.press_group(id, cx),
-            ListRow::Project(id) => self.open_project(self.preferred_worktree(id), cx),
+            ListRow::Project(id) => self.open_project(self.pressed_project(id), cx),
             ListRow::Worktree(id) => self.select_project(id, cx),
         }
     }

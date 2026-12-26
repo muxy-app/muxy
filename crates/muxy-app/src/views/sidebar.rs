@@ -1684,7 +1684,7 @@ fn press_project(
         model.expanded_worktrees.insert(id);
         model.toggle_sidebar(window, cx);
     } else {
-        model.open_project(model.preferred_worktree(id), cx);
+        model.open_project(model.pressed_project(id), cx);
         model.focus_active(window, cx);
     }
 }

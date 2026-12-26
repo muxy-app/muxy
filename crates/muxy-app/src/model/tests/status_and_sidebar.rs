@@ -1,4 +1,5 @@
 use super::git::registered_current_project;
+use super::worktrees::pruning_fixture;
 use super::*;
 use crate::views::workspace::commands::run_extension_command;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest};
@@ -147,6 +148,49 @@ fn a_missing_project_can_be_opened_and_removed_from_its_page(cx: &mut TestAppCon
 }
 
 #[muxy_ui::test]
+fn a_missing_project_opens_while_one_of_its_worktrees_is_current(cx: &mut TestAppContext) {
+    let (mut state, root, [worktree, ..], directory) = pruning_fixture();
+    let projects = state
+        .projects()
+        .iter()
+        .map(|project| {
+            let mut descriptor = project.descriptor();
+            if project.id == root {
+                descriptor.directory = directory.path().join("gone").into();
+            }
+            descriptor
+        })
+        .collect();
+    state
+        .apply_catalog(
+            ServerId::local(),
+            &muxy_protocol::CatalogPage {
+                server: muxy_protocol::ServerIdentity::from_u128(1),
+                home_directory: local_home_directory(),
+                revision: 2,
+                projects,
+                next: None,
+            },
+        )
+        .expect("catalog");
+    state.refresh_project_statuses();
+    state.select_project(worktree).expect("worktree");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let index = view.read_with(cx, |model, _| {
+        model
+            .listed_parents()
+            .iter()
+            .position(|project| project.id == root)
+            .expect("listed")
+    });
+    click(cx, format!("project-row-{index}").leak());
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project_id(), Some(root));
+    });
+}
+
+#[muxy_ui::test]
 fn closing_a_pinned_tab_says_why_it_stays(cx: &mut TestAppContext) {
     let mut state = state_with_project();
     let project = state.current_project_id().expect("project");
@@ -188,9 +232,61 @@ fn new_worktree_is_offered_before_worktrees_are_shown(cx: &mut TestAppContext) {
 }
 
 #[cfg(not(windows))]
-mod offline_server {
+mod remote_server {
     use super::super::servers::{connect_remote, entry};
     use super::*;
+    use crate::views::workspace::RestartServer;
+
+    #[muxy_ui::test]
+    fn the_restart_shortcut_leaves_a_paired_computer_running(cx: &mut TestAppContext) {
+        let remote = ServerId::new();
+        let project = ProjectId::new();
+        let (boot, _, _remotes) = remote_boot(state_with_project(), vec![entry(remote, "box")]);
+        let (view, cx) = launch(boot, cx);
+        view.update_in(cx, |model, window, cx| {
+            connect_local(model, cx);
+            connect_remote(model, remote, vec![], &[(project, "/srv/app")], cx);
+            model.select_project(project, cx);
+            model.settings.servers[0].paired = Some(muxy_app_core::settings::PairedServer {
+                hosts: vec!["studio.local".into()],
+                port: 4097,
+                fingerprint: "00".repeat(32),
+                device: muxy_protocol::DeviceId::from_u128(3),
+            });
+            model.focus_active(window, cx);
+        });
+        redraw(cx);
+        cx.dispatch_action(RestartServer);
+        cx.run_until_parked();
+        assert!(
+            !cx.has_pending_prompt(),
+            "a paired computer is not restarted"
+        );
+        view.update(cx, |model, _| model.settings.servers[0].paired = None);
+        cx.dispatch_action(RestartServer);
+        cx.run_until_parked();
+        assert!(cx.has_pending_prompt(), "another server still asks");
+    }
+
+    #[muxy_ui::test]
+    fn the_servers_list_stays_by_its_button_while_the_bar_is_hidden(cx: &mut TestAppContext) {
+        let remote = ServerId::new();
+        let (boot, _, _remotes) = remote_boot(state_with_project(), vec![entry(remote, "box")]);
+        let (view, cx) = launch(boot, cx);
+        cx.simulate_resize(size(px(1400.0), px(900.0)));
+        view.update(cx, |model, cx| {
+            connect_local(model, cx);
+            model.toggle_status_bar(cx);
+        });
+        click(cx, "remote-servers-section");
+        redraw(cx);
+        let button = cx.debug_bounds("remote-servers-section").expect("button");
+        let list = cx.debug_bounds("remote-servers-popover").expect("list");
+        assert!(
+            list.left() <= button.right() && list.bottom() <= button.top(),
+            "the list opens away from its button: {list:?} {button:?}"
+        );
+    }
 
     fn offline_remote(
         cx: &mut TestAppContext,

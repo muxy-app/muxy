@@ -96,6 +96,7 @@ impl<V: Render + 'static> OverlayView for Entity<V> {
 
 pub(crate) enum Placement {
     Above(PopoverAnchor),
+    StatusBar(PopoverAnchor),
     Below(PopoverAnchor),
     Modal,
     Own,
@@ -302,8 +303,10 @@ pub(crate) fn place(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
+    let centered =
+        matches!(placement, Placement::StatusBar(_)) && !model.appearance.status_bar_visible;
     let (anchor, above) = match placement {
-        Placement::Above(anchor) => (anchor, true),
+        Placement::Above(anchor) | Placement::StatusBar(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
         Placement::Modal => {
             return Popover::new(&model.style())
@@ -324,7 +327,7 @@ pub(crate) fn place(
     let dismiss = move |_: &mut Window, cx: &mut App| {
         let _ = owner.update(cx, AppModel::dismiss_overlay);
     };
-    if above && !model.appearance.status_bar_visible {
+    if centered {
         muxy_ui::popover::centered_popover(content)
     } else if above {
         muxy_ui::popover::anchored_popover_above(anchor, content, dismiss)

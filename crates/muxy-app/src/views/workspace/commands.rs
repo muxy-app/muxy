@@ -431,6 +431,9 @@ static COMMANDS: &[CommandDef] = &[
     .keywords("Restart Server")
     .available(can_restart_server)
     .run(|model, window, cx| {
+        if !can_restart_server(model) {
+            return;
+        }
         model.confirm_server_control(model.status_server(), true, window.window_handle(), cx);
     }),
     row::<Find>(ShortcutId::Find, Label::Key(tr_key!("Find…")))

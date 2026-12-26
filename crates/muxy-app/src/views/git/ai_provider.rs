@@ -189,7 +189,7 @@ impl OverlayView for AiProviderMenu {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::Above(model.ai.anchors[self.action.index()].clone())
+        Placement::StatusBar(model.ai.anchors[self.action.index()].clone())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {
