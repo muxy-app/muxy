@@ -1,28 +1,55 @@
-use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use muxy_app_core::{AppState, Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::PaneHeader;
 use muxy_ui::runtime::{
-    AnyElement, App, Color, Context, FluentBuilder, IntoElement, MouseButton, SharedString, Window,
-    px,
+    AnyElement, App, Color, Context, FluentBuilder, IntoElement, MouseButton, Pixels, SharedString,
+    Window, px,
 };
 use muxy_ui::{
-    Align, ClickInfo, Justify, Length, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+    Align, ClickInfo, Justify, Length, Measure, PressInfo, Radius, Sides, Space, Stack, TextStyle,
 };
 
 use crate::l10n::tr;
 use crate::model::AppModel;
-use crate::model::tab_windows::Carrier;
+use crate::model::tab_windows::{Carrier, HeaderEdges};
+use crate::views::menu::{Command, Item, MenuIcon};
 
-#[derive(Clone, Copy)]
-enum Perform {
+const NAME_ROOM: f32 = 90.0;
+
+#[derive(Default)]
+pub(crate) struct HeaderWidths(RefCell<HashMap<PaneId, Rc<Cell<Pixels>>>>);
+
+impl HeaderWidths {
+    fn of(&self, pane: PaneId) -> Rc<Cell<Pixels>> {
+        self.0.borrow_mut().entry(pane).or_default().clone()
+    }
+
+    pub(crate) fn retain(&self, state: &AppState) {
+        let panes: HashSet<_> = state
+            .projects()
+            .iter()
+            .flat_map(|project| &project.tabs)
+            .flat_map(|tab| &tab.panes)
+            .map(|pane| pane.id)
+            .collect();
+        self.0.borrow_mut().retain(|pane, _| panes.contains(pane));
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Perform {
     Pane(fn(&mut AppModel, PaneId, &mut Context<AppModel>)),
     Active(fn(&mut AppModel, &mut Context<AppModel>)),
 }
 
 impl Perform {
-    fn run(self, model: &mut AppModel, pane: PaneId, cx: &mut Context<AppModel>) {
+    pub(crate) fn run(self, model: &mut AppModel, pane: PaneId, cx: &mut Context<AppModel>) {
         match self {
             Self::Pane(run) => run(model, pane, cx),
             Self::Active(run) => {
@@ -69,9 +96,11 @@ pub(super) fn header(
         .terminal(&id)
         .is_some_and(|terminal| terminal.view.read(cx).bell_flashing);
     let zoomed = tab.zoomed == Some(id);
-    let actions = actions(pane, tab, model);
-    let count = u16::try_from(actions.len()).unwrap_or(u16::MAX);
     let edges = model.header_edges(id, tab);
+    let width = model.header_widths.of(id);
+    let mut actions = actions(pane, tab, model);
+    let hidden = overflow(&mut actions, width.get(), edges, model);
+    let count = u16::try_from(actions.len() + usize::from(!hidden.is_empty())).unwrap_or(u16::MAX);
     let narrows = matches!(edges.carries, Some(Carrier::Main));
     let glyph_end = if narrows { m.scaled(19.0) } else { px(0.0) };
     let shown = m.spacing4()
@@ -113,7 +142,7 @@ pub(super) fn header(
                 Radius::px(f32::from((m.radius_lg() - px(1.0)).max(px(0.0)))),
             )
         })
-        .text_style(TextStyle::EMPHASIS)
+        .text_style(TextStyle::BODY)
         .text_paint(surface.foreground)
         .on_press(MouseButton::Left, press_header(id, edges, cx))
         .on_press(MouseButton::Right, open_menu(id, cx))
@@ -124,6 +153,12 @@ pub(super) fn header(
                 }
             }))
         })
+        .child(Measure::width_changes(
+            &model.style(),
+            width,
+            px(0.5),
+            cx.entity_id(),
+        ))
         .child(handle(pane, tab, bell, narrows, surface, model, cx))
         .when(active && narrows, |header| {
             header.child(
@@ -147,19 +182,95 @@ pub(super) fn header(
                 .gap(Space::S2)
                 .opacity(if active { 1.0 } else { 0.0 })
                 .group_hover(group, |style| style.opacity(1.0))
-                .children(
-                    actions
-                        .into_iter()
-                        .rev()
-                        .map(|action| button(id, action, surface, model, cx)),
-                ),
+                .children(buttons(id, actions, hidden, surface, model, cx)),
         )
+        .into_any_element()
+}
+
+fn buttons(
+    id: PaneId,
+    actions: Vec<Action>,
+    hidden: Vec<Action>,
+    surface: PaneHeader,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> Vec<AnyElement> {
+    let mut buttons: Vec<_> = actions
+        .into_iter()
+        .rev()
+        .map(|action| button(id, action, surface, model, cx))
+        .collect();
+    if !hidden.is_empty() {
+        buttons.push(more_button(id, hidden, surface, model, cx));
+    }
+    buttons
+}
+
+fn overflow(
+    actions: &mut Vec<Action>,
+    width: Pixels,
+    edges: HeaderEdges,
+    model: &AppModel,
+) -> Vec<Action> {
+    if width <= px(0.0) {
+        return Vec::new();
+    }
+    let m = model.metrics;
+    let room =
+        width - m.spacing6() - m.spacing4() - edges.leading - edges.trailing - m.scaled(NAME_ROOM);
+    let button = m.control_small();
+    let stride = button + m.spacing2();
+    let mut slots = 2;
+    let mut used = stride * 2.0 + button;
+    while used <= room && slots < actions.len() {
+        slots += 1;
+        used += stride;
+    }
+    if actions.len() <= slots {
+        return Vec::new();
+    }
+    actions.drain(..=actions.len() - slots).collect()
+}
+
+fn more_button(
+    id: PaneId,
+    hidden: Vec<Action>,
+    surface: PaneHeader,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
+    let source = SharedString::from(format!("pane-more-{id}"));
+    let open = model.menu_opened_from(&source);
+    surface
+        .action(
+            &model.style(),
+            source.clone(),
+            tr!("More Actions"),
+            Icon::MoreVertical,
+            open,
+        )
+        .test_selector(move || format!("pane-more-{id}"))
+        .size(Length::CONTROL_SMALL)
+        .on_click(cx.listener(move |model, event: &ClickInfo, window, cx| {
+            cx.stop_propagation();
+            model.focus_pane(id, cx);
+            model.focus_active(window, cx);
+            let items = hidden
+                .iter()
+                .map(|action| {
+                    let command = Command::PaneAction(id, action.perform, action.shortcut);
+                    Item::action(action.label.clone(), command).icon(MenuIcon::Glyph(action.icon))
+                })
+                .collect();
+            model.open_menu_from(&source, items, event.position, window, cx);
+        }))
+        .tooltip(tr!("More Actions"))
         .into_any_element()
 }
 
 fn press_header(
     id: PaneId,
-    edges: crate::model::tab_windows::HeaderEdges,
+    edges: HeaderEdges,
     cx: &Context<AppModel>,
 ) -> impl Fn(&PressInfo, &mut Window, &mut App) + 'static {
     cx.listener(move |model, event: &PressInfo, window, cx| {

@@ -51,6 +51,7 @@ impl Command {
             Self::ToggleZoomPane(_) => Some(ShortcutId::ToggleZoomPane),
             Self::EqualizeSplits(_) => Some(ShortcutId::EqualizeSplits),
             Self::ClosePane(_) => Some(ShortcutId::ClosePane),
+            Self::PaneAction(_, _, shortcut) => shortcut,
             Self::DetachTerminal(_) => Some(ShortcutId::DetachTerminal),
             Self::ExistingSessions(_) => Some(ShortcutId::ExistingTerminals),
             Self::Tab(_, TabAction::Close) => Some(ShortcutId::CloseTab),
@@ -115,6 +116,7 @@ impl Command {
             | Self::ToggleZoomPane(id)
             | Self::EqualizeSplits(id)
             | Self::ClosePane(id)
+            | Self::PaneAction(id, _, _)
             | Self::DetachTerminal(id)
             | Self::CopySessionId(id) => model.terminal(&id).map(|pane| pane.view.read(cx)),
             _ => None,

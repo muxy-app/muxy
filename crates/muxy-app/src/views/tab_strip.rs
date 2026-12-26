@@ -346,12 +346,11 @@ pub(super) fn zoom_control(
 fn close_control(
     id: TabId,
     group: SharedString,
-    titled: bool,
     shown: bool,
     style: &Style,
     cx: &mut Context<AppModel>,
 ) -> Stack<Identified> {
-    tabs::close_button(style, format!("close-{id}"), group, titled, shown)
+    tabs::close_button(style, format!("close-{id}"), group, shown)
         .test_selector(|| "close-tab-button".into())
         .on_click(cx.listener(move |model, _, window, cx| {
             cx.stop_propagation();
@@ -397,14 +396,8 @@ fn tab_cell(
     let shows_title = width >= f32::from(style.metrics.scaled(80.0));
     let id = tab.id;
     let group = SharedString::from(format!("tab-{id}"));
-    let close = close_control(
-        id,
-        group.clone(),
-        shows_title,
-        active && shows_title,
-        &style,
-        cx,
-    );
+    let close =
+        (!tab.pinned && shows_title).then(|| close_control(id, group.clone(), active, &style, cx));
     let status = super::tab_activity::tab_status(tab, model);
     let description = tab_description(tab.pinned, status, bell, super::tab_icon::pane_count(tab));
     let state = TabState {
@@ -510,12 +503,10 @@ fn tab_cell(
         })
         .child(tabs::tab_label(
             &style,
-            group,
             glyph,
             shows_title.then(|| title.into()),
-            !tab.pinned,
         ))
-        .when(!tab.pinned, |cell| cell.child(close))
+        .children(close)
 }
 
 pub(super) fn tint(tab: &Tab) -> Option<Color> {
