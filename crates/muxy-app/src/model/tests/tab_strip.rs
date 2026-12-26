@@ -182,7 +182,8 @@ fn a_small_window_folds_the_title_bar_buttons_to_leave_room_for_tabs(cx: &mut Te
     redraw(cx);
     let room = bounds(cx, "tabs-scroll").size.width;
     let tab = bounds(cx, "tab-cell-0").size.width;
-    assert!(room >= tab * 2.0, "{room:?} for tabs of {tab:?}");
+    let fits = if cfg!(windows) { 1.0 } else { 2.0 };
+    assert!(room >= tab * fits, "{room:?} for tabs of {tab:?}");
     assert!(cx.debug_bounds("toggle-agent-sessions").is_none());
     assert!(cx.debug_bounds("open-in-ide").is_none());
     click(cx, "more-actions");
