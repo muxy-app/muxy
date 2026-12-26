@@ -25,15 +25,16 @@ quit the app, and every app shows the same screen and history.
   no title until its shell draws its first prompt or half a second passes
   after it connects, so the title appears once. The focused pane, or
   the one under the pointer, shows buttons there to split it right or down,
-  float it, maximize it, or close it.
+  float it, maximize it, or close it. In a narrow pane, the buttons that would
+  crowd out its name move into a **More Actions** button.
   Drag a pane by its title to move it, as with `Cmd`-drag; in a tab window, the
   empty part of the top pane header moves the window instead. Right-click the
   header for the same menu as the terminal.
   A terminal's header takes the background a full-screen app paints its screen
   in, so it blends with the app. Turn headers off with **Settings → Appearance
   → Show pane headers**.
-- Panes that aren't focused are dimmed, and the focused pane's tab is
-  underlined.
+- Panes that aren't focused are dimmed below their headers, and the focused
+  pane's tab is underlined.
 - New tabs and panes open in the project folder. Turn on **Settings → Terminal →
   Keep working directory** to open them in the focused pane's folder instead. A
   new tab in another project still opens in that project's folder.
