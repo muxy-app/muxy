@@ -196,11 +196,12 @@ Imported shortcuts replace the Muxy default of the same action in that profile.
 | Source | Default file | What is imported |
 | --- | --- | --- |
 | tmux | `~/.tmux.conf` | tmux's default bindings, then `bind`, `unbind`, `set prefix` / `prefix2` / `base-index`. Prefix bindings become `prefix key` sequences, `-n` (root) bindings stay direct, and keys reached through `switch-client -T table` become longer sequences. `send-prefix` on the prefix key becomes `terminal.send_key`. Supported commands: new, kill, next, previous and select window, split, kill, select and resize pane, zoom, break pane, detach, rename window, swap window, even layouts, paste, switch client and a bare `command-prompt` |
-| Zellij | `~/.config/zellij/config.kdl` | Default `keybinds`, then yours (`bind`, `unbind`, `shared`, `shared_except`, `shared_among`, `clear-defaults`). A shortcut that enters a mode becomes the first step of every shortcut in that mode. Bindings with one action, optionally followed by `SwitchToMode "normal"`, are imported |
+| Zellij | `~/.config/zellij/config.kdl` | Default `keybinds`, then yours (`bind`, `unbind`, `shared`, `shared_except`, `shared_among`, `clear-defaults`). A shortcut that enters a mode becomes the first step of every shortcut in that mode, by the shortest way into the mode. Bindings with one action, optionally followed by `SwitchToMode "normal"`, are imported |
 | Herdr | `~/.config/herdr/config.toml` | The `[keys]` table: `prefix`, `prefix+key`, key lists per action and `1..9` ranges |
 
 Not imported, and listed in the preview: tmux key tables such as `copy-mode`,
-chained tmux commands (`\;`), `source-file`, `if-shell` and `%if`; Zellij
-bindings with several actions, plugins and `Run`; Herdr custom commands and the
-navigate and resize modes. Zellij modes stay active in Zellij until you leave
+chained tmux commands (`\;`), windows and splits that run a command,
+`source-file`, `if-shell` and `%if`; Zellij bindings with several actions,
+plugins, `Run`, `NewPane` other than `Right` or `Down` and your `locked` mode
+bindings; Herdr custom commands and the navigate and resize modes. Zellij modes stay active in Zellij until you leave
 them; in Muxy each shortcut runs once, and the preview says so.

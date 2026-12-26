@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use super::{Import, Issue, modifier_step};
 
@@ -479,10 +479,10 @@ impl State {
     fn finish(&mut self) {
         let mut leads: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
         leads.insert("normal".into(), vec![Vec::new()]);
-        let mut queue = vec![("normal".to_owned(), 0usize)];
+        let mut queue = VecDeque::from([("normal".to_owned(), 0usize)]);
         let mut sticky: BTreeMap<String, usize> = BTreeMap::new();
         let mut done: Vec<String> = Vec::new();
-        while let Some((mode, depth)) = queue.pop() {
+        while let Some((mode, depth)) = queue.pop_front() {
             if done.contains(&mode) || depth > 3 {
                 continue;
             }
@@ -511,8 +511,12 @@ impl State {
                 if others.is_empty() {
                     match switch {
                         Some(target) if target != "normal" && target != mode => {
-                            leads.entry(target.clone()).or_default().extend(chords);
-                            queue.push((target, depth + 1));
+                            let entries = leads.entry(target.clone()).or_default();
+                            let shortest = entries.first().map(Vec::len);
+                            entries.extend(chords.into_iter().filter(|chord| {
+                                shortest.is_none_or(|length| chord.len() == length)
+                            }));
+                            queue.push_back((target, depth + 1));
                         }
                         _ => {}
                     }
@@ -530,14 +534,17 @@ impl State {
                             self.import.bind(action, chord, &bind.origin);
                         }
                     }
-                    Err(reason) if bind.user => self
-                        .import
-                        .unsupported_actions
-                        .push(Issue::new(bind.origin.clone(), reason)),
+                    Err(reason) if bind.user => {
+                        let issue = Issue::new(bind.origin.clone(), reason);
+                        if !self.import.unsupported_actions.contains(&issue) {
+                            self.import.unsupported_actions.push(issue);
+                        }
+                    }
                     Err(_) => {}
                 }
             }
         }
+        self.report_locked();
         for (mode, count) in sticky {
             self.import.notes.push(Issue::new(
                 format!("{mode} mode"),
@@ -563,6 +570,38 @@ impl State {
                 format!("{mode} mode"),
                 format!("{count} bindings are not imported; no shortcut enters this mode"),
             ));
+        }
+    }
+
+    fn report_locked(&mut self) {
+        for bind in self
+            .modes
+            .get("locked")
+            .into_iter()
+            .flat_map(BTreeMap::values)
+        {
+            let handled = self
+                .import
+                .bindings
+                .iter()
+                .any(|binding| binding.origin == bind.origin)
+                || self
+                    .import
+                    .unsupported_actions
+                    .iter()
+                    .any(|issue| issue.origin == bind.origin);
+            if bind.user
+                && !handled
+                && bind
+                    .actions
+                    .iter()
+                    .any(|action| action.name != "SwitchToMode")
+            {
+                self.import.unsupported_actions.push(Issue::new(
+                    bind.origin.clone(),
+                    "Muxy has no locked mode, so this binding is not imported",
+                ));
+            }
         }
     }
 }
@@ -593,10 +632,10 @@ fn translate(actions: &[&Action], switch: Option<&str>) -> Result<&'static str, 
         )),
     };
     match action.name.as_str() {
-        "NewPane" => match arg {
-            Some("Down") => Ok("split_down"),
-            Some("Stacked") => Err("stacked panes have no Muxy equivalent".into()),
-            _ => Ok("split_right"),
+        "NewPane" => match arg.map(str::to_ascii_lowercase).as_deref() {
+            Some("down") => Ok("split_down"),
+            Some("right") | None => Ok("split_right"),
+            Some(other) => Err(format!("NewPane {other} has no Muxy equivalent")),
         },
         "MoveFocus" | "MoveFocusOrTab" => direction([
             "focus_pane_left",
@@ -817,6 +856,71 @@ keybinds clear-defaults=true {
         let import = parse(user, false);
         assert_eq!(chords(&import, "new_tab"), ["alt-a"]);
         assert_eq!(import.bindings.len(), 1);
+    }
+
+    #[test]
+    fn modes_that_link_to_each_other_are_entered_by_the_shortest_way() {
+        let user = r#"
+keybinds clear-defaults=true {
+    pane {
+        bind "x" { CloseFocus; }
+    }
+    tab {
+        bind "n" { NewTab; }
+    }
+    shared_except "locked" "pane" {
+        bind "Ctrl p" { SwitchToMode "pane"; }
+    }
+    shared_except "locked" "tab" {
+        bind "Ctrl t" { SwitchToMode "tab"; }
+    }
+    shared_among "normal" "pane" "tab" {
+        bind "Alt p" { TogglePaneInGroup; }
+    }
+}
+"#;
+        let import = parse(user, false);
+        assert_eq!(chords(&import, "close_pane"), ["ctrl-p x"]);
+        assert_eq!(chords(&import, "new_tab"), ["ctrl-t n"]);
+        let grouping = import
+            .unsupported_actions
+            .iter()
+            .filter(|issue| issue.reason.contains("TogglePaneInGroup"));
+        assert_eq!(grouping.count(), 1, "{import:?}");
+    }
+
+    #[test]
+    fn other_new_panes_and_locked_mode_bindings_are_reported() {
+        let user = r#"keybinds clear-defaults=true {
+    normal {
+        bind "Alt s" { NewPane "stacked"; }
+        bind "Alt u" { NewPane "Up"; }
+    }
+    locked {
+        bind "Ctrl g" { SwitchToMode "normal"; }
+        bind "Alt t" { NewTab; }
+    }
+    shared_among "normal" "locked" {
+        bind "Alt c" { NewTab; }
+    }
+}
+"#;
+        let import = parse(user, false);
+        assert_eq!(chords(&import, "new_tab"), ["alt-c"]);
+        assert_eq!(import.bindings.len(), 1);
+        let origins: Vec<&str> = import
+            .unsupported_actions
+            .iter()
+            .map(|issue| issue.origin.as_str())
+            .collect();
+        assert_eq!(
+            origins,
+            [
+                "line 3: bind \"Alt s\"",
+                "line 4: bind \"Alt u\"",
+                "line 8: bind \"Alt t\""
+            ]
+        );
     }
 
     #[test]

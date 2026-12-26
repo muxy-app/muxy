@@ -828,7 +828,9 @@ impl Render for SettingsView {
             self.render_count += 1;
         }
         self.initialize_focus(window, cx);
-        if let Some(focus) = self.recorder_focus.restore.take() {
+        if let Some(focus) = self.recorder_focus.restore.take()
+            && self.focus.is_focused(window)
+        {
             focus.focus(window, cx);
         }
         let view = cx.entity();
@@ -980,6 +982,31 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
         assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+    }
+
+    #[muxy_ui::test]
+    fn two_steps_are_recorded_from_a_focused_shortcut_button(cx: &mut TestAppContext) {
+        let (view, cx) = settings(cx);
+        view.update(cx, |view, cx| {
+            view.sequence.enabled = true;
+            view.show_keyboard(cx);
+        });
+        cx.run_until_parked();
+        let id = muxy_core::shortcuts::ALL[0].id;
+        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][0].clone());
+        cx.update(|window, cx| focus.focus(window, cx));
+        cx.simulate_keystrokes("space ctrl-b");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("k");
+        cx.executor().advance_clock(keyboard::SEQUENCE_PAUSE);
+        cx.run_until_parked();
+        view.read_with(cx, |view, _| {
+            assert_eq!(
+                view.snapshot.settings.keymap.binding(id),
+                Some(&"ctrl-b k".parse().unwrap())
+            );
+        });
+        cx.update(|window, _| assert!(focus.is_focused(window)));
     }
 
     #[muxy_ui::test]

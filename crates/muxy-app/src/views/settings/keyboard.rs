@@ -194,13 +194,13 @@ impl SettingsView {
         let Some(id) = self.recording.clone() else {
             return;
         };
-        self.recorder_focus.restore = self.recorder_focus.recording.take();
         self.results.dirty = true;
         cx.stop_propagation();
         if keystroke.key == "escape" && !keystroke.modifiers.modified() {
             self.recording = None;
             self.sequence.steps.clear();
             self.sequence.task = None;
+            self.restore_recorder_focus();
             cx.notify();
             return;
         }
@@ -235,7 +235,16 @@ impl SettingsView {
                 self.errors.insert(id, format!("{error}"));
             }
         }
+        self.restore_recorder_focus();
         cx.notify();
+    }
+
+    fn restore_recorder_focus(&mut self) {
+        if self.recording.is_none()
+            && let Some(focus) = self.recorder_focus.recording.take()
+        {
+            self.recorder_focus.restore = Some(focus);
+        }
     }
 
     fn commit_recording(&mut self, cx: &mut Context<Self>) {
@@ -244,6 +253,7 @@ impl SettingsView {
         let Some(id) = self.recording.take() else {
             return;
         };
+        self.restore_recorder_focus();
         if steps.is_empty() {
             return;
         }
@@ -258,7 +268,7 @@ impl SettingsView {
     }
 }
 
-const SEQUENCE_PAUSE: std::time::Duration = std::time::Duration::from_millis(900);
+pub(super) const SEQUENCE_PAUSE: std::time::Duration = std::time::Duration::from_millis(900);
 
 #[derive(Default)]
 pub(super) struct Sequence {

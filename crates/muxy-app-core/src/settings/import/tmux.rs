@@ -280,10 +280,15 @@ impl State {
             })
             .collect();
         let index = key_index(&tokens);
-        let parsed = flags(&words[1..index], "TN");
-        let Some(key) = words.get(index) else {
+        let (Some(options), Some(key)) = (words.get(1..index), words.get(index)) else {
+            if user {
+                self.import
+                    .unsupported_syntax
+                    .push(Issue::new(origin, "the binding is incomplete"));
+            }
             return;
         };
+        let parsed = flags(options, "TN");
         let table = if let Some(table) = parsed.values.get(&'T') {
             table.clone()
         } else if parsed.set.contains('n') {
@@ -465,11 +470,20 @@ impl State {
                 .map(|index| ids[index])
         };
         let unsupported = || Err(format!("{name} has no Muxy equivalent"));
+        let launches = || Err(format!("{name} with a command has no Muxy equivalent"));
         match name {
-            "new-window" | "neww" => Ok("new_tab"),
+            "new-window" | "neww" => {
+                if flags(args, "ceFnt").positional.is_empty() {
+                    Ok("new_tab")
+                } else {
+                    launches()
+                }
+            }
             "split-window" | "splitw" => {
                 let parsed = flags(args, "cltefFp");
-                if parsed.set.contains('b') {
+                if !parsed.positional.is_empty() {
+                    launches()
+                } else if parsed.set.contains('b') {
                     Err("splitting before the current pane has no Muxy equivalent".into())
                 } else if parsed.set.contains('h') {
                     Ok("split_right")
@@ -845,6 +859,24 @@ mod tests {
         let resolution = parse("set -g prefix C-a\nbind C-a send-prefix\n", true).resolve();
         assert_eq!(resolution.conflicts, []);
         assert!(resolution.table.contains_key(SEND_KEY));
+    }
+
+    #[test]
+    fn a_new_window_or_split_that_runs_a_command_is_reported() {
+        let import = parse(
+            "bind g new-window -n git lazygit\nbind h split-window -h 'htop'\nbind j new-window -c '#{pane_current_path}' -n shell\n",
+            false,
+        );
+        assert_eq!(chord_of(&import, "new_tab"), ["ctrl-b j"]);
+        assert_eq!(import.bindings.len(), 1);
+        assert_eq!(import.unsupported_actions.len(), 2, "{import:?}");
+    }
+
+    #[test]
+    fn an_unfinished_bind_line_is_reported() {
+        let import = parse("bind -T\nbind -N\nbind\nbind -n C-t new-window\n", false);
+        assert_eq!(chord_of(&import, "new_tab"), ["ctrl-t"]);
+        assert_eq!(import.unsupported_syntax.len(), 3, "{import:?}");
     }
 
     #[test]
