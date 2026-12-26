@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::{collections::HashMap, ops::Range};
 
 use muxy_app_core::opener::Target;
 use muxy_protocol::{LinkSpan, Run};
@@ -15,18 +15,26 @@ pub(crate) struct Candidate {
     pub(crate) row: isize,
     pub(crate) columns: Range<u16>,
     pub(crate) text: String,
-    pub(crate) wider: Vec<(Vec<Span>, String)>,
+    pub(crate) around: Vec<Stretch>,
+    pub(crate) wider: Vec<Stretch>,
 }
 
 pub(crate) type Span = (isize, Range<u16>);
+pub(crate) type Stretch = (Vec<Span>, String);
 
 impl Candidate {
     pub(crate) fn resolve(
         &self,
         resolve: impl Fn(&str) -> Option<Target>,
+        confirmed: impl Fn(&Target) -> bool,
     ) -> Option<(Target, Vec<Span>)> {
         resolve(&self.text)
             .map(|target| (target, vec![(self.row, self.columns.clone())]))
+            .or_else(|| {
+                self.around.iter().find_map(|(spans, text)| {
+                    Some((resolve(text).filter(&confirmed)?, spans.clone()))
+                })
+            })
             .or_else(|| {
                 self.wider
                     .iter()
@@ -52,6 +60,7 @@ pub(crate) fn detect(runs: &[Run], point: Point, links: &[LinkSpan]) -> Option<C
             row: point.row,
             columns: span.start..span.end,
             text: span.uri.clone(),
+            around: Vec::new(),
             wider: Vec::new(),
         });
     }
@@ -111,6 +120,7 @@ pub(crate) fn detect(runs: &[Run], point: Point, links: &[LinkSpan]) -> Option<C
                 row: point.row,
                 columns: first..last,
                 text: text[link].into(),
+                around: Vec::new(),
                 wider: Vec::new(),
             });
         }
@@ -164,12 +174,14 @@ const WIDER_ROWS: isize = 3;
 const WIDER_WORDS: usize = 10;
 const WIDER_LIMIT: usize = 128;
 const WIDER_PAIRS: usize = 8;
+const WIDER_AROUND: usize = 16;
+const WIDER_TAIL: usize = 32;
 
 pub(crate) fn widen<'a>(
     row: impl Fn(isize) -> Option<&'a [Run]>,
     width: u16,
     point: Point,
-) -> Vec<(Vec<Span>, String)> {
+) -> (Vec<Stretch>, Vec<Stretch>) {
     let line = |index: isize| {
         let cells = selection::cells(row(index)?);
         let blank = |cell: &(Range<u16>, &str)| cell.1.trim().is_empty();
@@ -179,7 +191,7 @@ pub(crate) fn widen<'a>(
         Some((index, cells[first..=last].to_vec(), full))
     };
     let Some(pointed) = line(point.row) else {
-        return Vec::new();
+        return Default::default();
     };
     let mut lines = std::collections::VecDeque::from([pointed]);
     for distance in 1..=WIDER_ROWS {
@@ -211,39 +223,48 @@ pub(crate) fn widen<'a>(
             broken_in_word = *full;
         }
         if text.len() > 65536 {
-            return Vec::new();
+            return Default::default();
         }
         let Some(byte) = mapping
             .iter()
             .find(|(_, index, columns)| *index == point.row && columns.contains(&point.column))
             .map(|(bytes, ..)| bytes.start)
         else {
-            return Vec::new();
+            return Default::default();
         };
-        wider(&text, byte)
-            .into_iter()
-            .map(|bytes| {
-                let mut spans: Vec<Span> = Vec::new();
-                for (cell, index, columns) in &mapping {
-                    if cell.start >= bytes.end || cell.end <= bytes.start {
-                        continue;
-                    }
-                    match spans.last_mut() {
-                        Some((last, covered)) if last == index => covered.end = columns.end,
-                        _ => spans.push((*index, columns.clone())),
-                    }
+        let locate = |bytes: Range<usize>| {
+            let mut spans: Vec<Span> = Vec::new();
+            for (cell, index, columns) in &mapping {
+                if cell.start >= bytes.end || cell.end <= bytes.start {
+                    continue;
                 }
-                (spans, text[bytes].to_owned())
-            })
-            .collect::<Vec<_>>()
+                match spans.last_mut() {
+                    Some((last, covered)) if last == index => covered.end = columns.end,
+                    _ => spans.push((*index, columns.clone())),
+                }
+            }
+            (spans, text[bytes].to_owned())
+        };
+        let (around, all) = wider(&text, byte);
+        (
+            around.into_iter().map(locate).collect::<Vec<_>>(),
+            all.into_iter().map(locate).collect::<Vec<_>>(),
+        )
     };
     let spaced = stretches(false);
     let tight = if lines.len() > 1 {
         stretches(true)
     } else {
-        Vec::new()
+        Default::default()
     };
-    let mut merged: Vec<(Vec<Span>, String)> = Vec::new();
+    (
+        merge(spaced.0, tight.0, WIDER_AROUND),
+        merge(spaced.1, tight.1, WIDER_LIMIT),
+    )
+}
+
+fn merge(spaced: Vec<Stretch>, tight: Vec<Stretch>, limit: usize) -> Vec<Stretch> {
+    let mut merged = Vec::new();
     let (mut spaced, mut tight) = (spaced.into_iter(), tight.into_iter());
     loop {
         let (first, second) = (spaced.next(), tight.next());
@@ -251,7 +272,7 @@ pub(crate) fn widen<'a>(
             break;
         }
         for stretch in [first, second].into_iter().flatten() {
-            if merged.len() < WIDER_LIMIT && !merged.contains(&stretch) {
+            if merged.len() < limit && !merged.contains(&stretch) {
                 merged.push(stretch);
             }
         }
@@ -259,7 +280,7 @@ pub(crate) fn widen<'a>(
     merged
 }
 
-fn wider(text: &str, byte: usize) -> Vec<Range<usize>> {
+fn wider(text: &str, byte: usize) -> (Vec<Range<usize>>, Vec<Range<usize>>) {
     let mut words: Vec<Range<usize>> = Vec::new();
     let mut open = None;
     for (index, character) in text.char_indices() {
@@ -276,7 +297,7 @@ fn wider(text: &str, byte: usize) -> Vec<Range<usize>> {
         words.push(start..text.len());
     }
     let Some(pointed) = words.iter().position(|word| word.contains(&byte)) else {
-        return Vec::new();
+        return Default::default();
     };
     let after = (words.len() - 1 - pointed).min(WIDER_WORDS);
     let path = |range: &Range<usize>| {
@@ -284,11 +305,16 @@ fn wider(text: &str, byte: usize) -> Vec<Range<usize>> {
             && range.len() <= muxy_protocol::MAX_LINK_URI
             && !text[range.clone()].contains("://")
     };
-    let mut stretches: Vec<_> = enclosed(text, byte).into_iter().filter(path).collect();
-    for before in 0..=pointed {
+    let pairs = enclosed(text, byte);
+    let mut stretches: Vec<_> = pairs
+        .iter()
+        .map(|(_, inner)| inner.clone())
+        .filter(path)
+        .collect();
+    'words: for before in 0..=pointed {
         for after in 0..=after {
             if stretches.len() == WIDER_LIMIT {
-                return stretches;
+                break 'words;
             }
             let start = words[pointed - before].start;
             let value = trim(&text[start..words[pointed + after].end]);
@@ -298,16 +324,26 @@ fn wider(text: &str, byte: usize) -> Vec<Range<usize>> {
             }
         }
     }
-    stretches
+    let holds_brackets = |stretch: &&Range<usize>| {
+        pairs
+            .iter()
+            .any(|(pair, _)| stretch.start < pair.start && stretch.end > pair.end)
+    };
+    let mut around: Vec<_> = stretches.iter().filter(holds_brackets).cloned().collect();
+    around.sort_by_key(Range::len);
+    around.truncate(WIDER_AROUND);
+    (around, stretches)
 }
 
-fn enclosed(text: &str, byte: usize) -> Vec<Range<usize>> {
+fn enclosed(text: &str, byte: usize) -> Vec<(Range<usize>, Range<usize>)> {
     let mut open: Vec<(usize, char)> = Vec::new();
+    let mut waiting = HashMap::<char, usize>::new();
     let mut pairs = Vec::new();
     for (index, character) in text.char_indices() {
         let opener = match character {
             '(' | '[' | '{' => {
                 open.push((index, character));
+                *waiting.entry(character).or_default() += 1;
                 continue;
             }
             ')' => '(',
@@ -316,13 +352,19 @@ fn enclosed(text: &str, byte: usize) -> Vec<Range<usize>> {
             '`' => '`',
             _ => continue,
         };
-        match open.iter().rposition(|&(_, found)| found == opener) {
-            Some(depth) => {
-                pairs.push(open[depth].0 + 1..index);
-                open.truncate(depth);
+        if waiting.get(&opener).is_none_or(|&count| count == 0) {
+            if character == '`' {
+                open.push((index, character));
+                *waiting.entry(character).or_default() += 1;
             }
-            None if character == '`' => open.push((index, character)),
-            None => {}
+            continue;
+        }
+        while let Some((start, found)) = open.pop() {
+            *waiting.entry(found).or_default() -= 1;
+            if found == opener {
+                pairs.push(start + 1..index);
+                break;
+            }
         }
     }
     pairs
@@ -332,32 +374,38 @@ fn enclosed(text: &str, byte: usize) -> Vec<Range<usize>> {
         .take(WIDER_PAIRS)
         .map(|pair| {
             let inner = trim(&text[pair.clone()]);
-            pair.start + inner.start..pair.start + inner.end
+            let inner = pair.start + inner.start..pair.start + inner.end;
+            (pair, inner)
         })
-        .filter(|inner| inner.contains(&byte))
+        .filter(|(_, inner)| inner.contains(&byte))
         .collect()
 }
 
 fn ends_word(rest: &str) -> bool {
     rest.chars()
         .take_while(|character| !character.is_whitespace())
-        .all(|character| ".,;:!?\u{2026})]}>\"'`".contains(character))
+        .enumerate()
+        .all(|(count, character)| {
+            count < WIDER_TAIL && ".,;:!?\u{2026})]}>\"'`".contains(character)
+        })
 }
 
 fn trim(text: &str) -> Range<usize> {
     let mut body = text.trim_start_matches(['(', '[', '<', '"', '\'', '`']);
     let start = text.len() - body.len();
+    let mut unopened = [('(', ')'), ('[', ']'), ('{', '}')].map(|(open, close)| {
+        let closers = body.matches(close).count();
+        (close, closers.saturating_sub(body.matches(open).count()))
+    });
     loop {
         body = body.trim_end_matches(['.', ',', ';', '!', '"', '\'', '>', '`']);
-        let pair = match body.chars().last() {
-            Some(')') => ('(', ')'),
-            Some(']') => ('[', ']'),
-            Some('}') => ('{', '}'),
-            _ => break,
-        };
-        if body.matches(pair.1).count() <= body.matches(pair.0).count() {
+        let Some((_, count)) = unopened
+            .iter_mut()
+            .find(|(close, count)| *count > 0 && body.ends_with(*close))
+        else {
             break;
-        }
+        };
+        *count -= 1;
         body = &body[..body.len() - 1];
     }
     start..start + body.len()
@@ -374,7 +422,7 @@ impl TerminalPane {
             .any(|span| (span.start..span.end).contains(&point.column));
         if !explicit && !candidate.text.contains("://") {
             let history = grid.history.len();
-            candidate.wider = widen(
+            (candidate.around, candidate.wider) = widen(
                 |row| grid.content_row(history.checked_add_signed(row)?),
                 grid.size.cols,
                 point,
@@ -408,7 +456,7 @@ impl TerminalPane {
         }
         let wanted = candidate.clone();
         let Ok(result) = crate::opener::submit(move || {
-            wanted.resolve(|text| crate::opener::resolve(text, &context))
+            wanted.resolve(|text| crate::opener::resolve(text, &context), |_| true)
         }) else {
             return;
         };
@@ -525,22 +573,53 @@ mod tests {
     }
 
     fn found(rows: &[&str], width: u16, point: Point, file: &str) -> Option<(u32, Vec<Span>)> {
+        opened(rows, width, point, &[file]).map(|(_, line, spans)| (line, spans))
+    }
+
+    fn opened(
+        rows: &[&str],
+        width: u16,
+        point: Point,
+        files: &[&str],
+    ) -> Option<(String, u32, Vec<Span>)> {
         let rows: Vec<_> = rows
             .iter()
             .map(|text| [run(text, u16::try_from(text.len()).unwrap())])
             .collect();
         let row = |index: isize| Some(rows.get(usize::try_from(index).ok()?)?.as_slice());
         let mut candidate = detect(row(point.row)?, point, &[])?;
-        candidate.wider = widen(row, width, point);
-        let (target, spans) = candidate.resolve(|text| {
-            Target::file(text, std::path::Path::new("/"), None, |path| {
-                path == std::path::Path::new(file)
-            })
-        })?;
+        (candidate.around, candidate.wider) = widen(row, width, point);
+        let (target, spans) = candidate.resolve(
+            |text| {
+                Target::file(text, std::path::Path::new("/"), None, |path| {
+                    files.iter().any(|file| path == std::path::Path::new(file))
+                })
+            },
+            |_| true,
+        )?;
         let Target::File(location) = target else {
             return None;
         };
-        Some((location.line.unwrap_or(0), spans))
+        let path = location.path.to_string_lossy().into_owned();
+        Some((path, location.line.unwrap_or(0), spans))
+    }
+
+    #[test]
+    fn a_path_wins_over_the_bracketed_part_of_it_that_is_also_a_file() {
+        let path = "/tmp/report(draft copy)";
+        let text = "see /tmp/report(draft copy) now";
+        for column in [4, 14, 16, 20, 22, 25] {
+            assert_eq!(
+                opened(
+                    &[text],
+                    80,
+                    Point { row: 0, column },
+                    &[path, "/draft copy"]
+                ),
+                Some((path.into(), 0, vec![(0, 4..27)])),
+                "column {column}"
+            );
+        }
     }
 
     #[test]
@@ -611,6 +690,9 @@ mod tests {
             ("app/(shop)/page.tsx", "app/(shop)/page.tsx"),
             ("Update(app/(shop)/page.tsx)", "app/(shop)/page.tsx"),
             ("Read(app/[id]/page.tsx)", "app/[id]/page.tsx"),
+            ("a] b} Read(src/main.rs)", "src/main.rs"),
+            ("([{ Read(src/main.rs)", "src/main.rs"),
+            ("{[(x} Read(src/main.rs)", "src/main.rs"),
         ] {
             let start = u16::try_from(text.find(path).unwrap()).unwrap();
             let end = start + u16::try_from(path.len()).unwrap();
@@ -652,6 +734,74 @@ mod tests {
                 "{text} column {column}"
             );
         }
+    }
+
+    #[test]
+    fn the_longer_path_is_found_around_its_bracketed_part_wherever_it_runs() {
+        for (rows, width, point, path, spans) in [
+            (
+                &["at /tmp/my big dir/report[draft copy].txt, then"][..],
+                80,
+                Point { row: 0, column: 34 },
+                "/tmp/my big dir/report[draft copy].txt",
+                vec![(0, 3..41)],
+            ),
+            (
+                &["Read(/tmp/report{draft copy})"],
+                80,
+                Point { row: 0, column: 19 },
+                "/tmp/report{draft copy}",
+                vec![(0, 5..28)],
+            ),
+            (
+                &["ls:", "/tmp/a b c/report(draft copy)"],
+                80,
+                Point { row: 1, column: 19 },
+                "/tmp/a b c/report(draft copy)",
+                vec![(1, 0..29)],
+            ),
+            (
+                &["  /tmp/report(draft", "  copy) end"],
+                80,
+                Point { row: 0, column: 15 },
+                "/tmp/report(draft copy)",
+                vec![(0, 2..19), (1, 2..7)],
+            ),
+            (
+                &["see /tmp/report(dr", "aft copy)"],
+                18,
+                Point { row: 1, column: 1 },
+                "/tmp/report(draft copy)",
+                vec![(0, 4..18), (1, 0..9)],
+            ),
+        ] {
+            let files = [path, "/draft copy", "/aft copy)", "/aft copy"];
+            assert_eq!(
+                opened(rows, width, point, &files),
+                Some((path.into(), 0, spans)),
+                "{rows:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unconfirmed_longer_path_does_not_replace_the_bracketed_part() {
+        let rows = [run("/tmp/log Read(my file.rs)", 25)];
+        let point = Point { row: 0, column: 15 };
+        let mut candidate = detect(&rows, point, &[]).unwrap();
+        (candidate.around, candidate.wider) = widen(|row| (row == 0).then_some(&rows), 80, point);
+        let guess = |text: &str| {
+            Target::file(text, std::path::Path::new("/"), None, |path| {
+                path.starts_with("/tmp") || path == std::path::Path::new("/my file.rs")
+            })
+        };
+        let spans = |confirmed: bool| {
+            candidate
+                .resolve(guess, |_| confirmed)
+                .map(|(_, spans)| spans)
+        };
+        assert_eq!(spans(false), Some(vec![(0, 14..24)]));
+        assert_eq!(spans(true), Some(vec![(0, 0..25)]));
     }
 
     #[test]
