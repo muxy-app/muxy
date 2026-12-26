@@ -1,5 +1,6 @@
 use super::active::hovering_shows;
 use super::*;
+use muxy_app_core::Direction;
 use muxy_app_core::settings::SidebarView;
 use muxy_protocol::MetadataEvent;
 use muxy_ui::runtime;
@@ -126,4 +127,23 @@ fn a_name_cut_off_only_by_the_hover_buttons_still_shows_in_a_tooltip(cx: &mut Te
         }
     }
     panic!("no title was cut off");
+}
+
+#[muxy_ui::test]
+fn the_icon_of_a_split_tab_still_tells_its_given_name(cx: &mut TestAppContext) {
+    let (mut state, _, _) = titled_tabs(&[LONG]);
+    let first = first_project(&state).tabs[0].panes[0].id;
+    let second = state.split_pane(first, Direction::Right).expect("split");
+    for (pane, title) in [(first, "one"), (second, "two")] {
+        state.set_pane_title(pane, title.to_owned()).expect("title");
+    }
+    let (boot, _requests) = stub_boot(state);
+    let (_view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1200.0), px(600.0)));
+    redraw(cx);
+    assert!(hovering_shows(
+        cx,
+        "tab-terminal".into(),
+        &format!("{LONG}\n2 Panes: one, two")
+    ));
 }

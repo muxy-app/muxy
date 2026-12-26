@@ -167,5 +167,9 @@ fn pane_names(tab: &Tab, model: &AppModel, cx: &App) -> SharedString {
             }
         })
         .collect();
-    tr!("%lld Panes: %@", tab.panes.len(), names.join(", "))
+    let panes = tr!("%lld Panes: %@", tab.panes.len(), names.join(", "));
+    match &tab.custom_title {
+        Some(title) => format!("{title}\n{panes}").into(),
+        None => panes,
+    }
 }
