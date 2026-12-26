@@ -83,7 +83,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     );
     let note = remote
         .as_ref()
-        .and_then(|remote| super::remote_servers::install_note(remote, model));
+        .and_then(super::remote_servers::install_note);
     let width = m
         .scaled(360.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
@@ -100,7 +100,7 @@ fn render(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 )
                 .child(
                     Stack::block(&model.style())
-                        .text_paint(status_color(status, model))
+                        .text_paint(model.theme.readable(status_color(status, model)))
                         .child(accessibility::label(
                             "server-popover-status",
                             translate(status.label()),

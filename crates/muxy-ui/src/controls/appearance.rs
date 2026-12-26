@@ -70,7 +70,6 @@ impl ControlSize {
             input.font_size = metrics.font_headline();
             input.line_height = metrics.scaled(20.0);
         }
-        input.selection = theme.accent.opacity(0.23);
         input
     }
 }
@@ -109,7 +108,7 @@ pub(super) fn button_fill(theme: &Theme) -> Hsla {
     if theme.bg.l >= 0.5 {
         theme.bg
     } else {
-        theme.raised().blend(theme.surface)
+        theme.popover().blend(theme.surface)
     }
 }
 
@@ -187,7 +186,7 @@ impl ButtonColors {
             }
             ButtonKind::Danger => {
                 let pressed = theme.danger.opacity(0.26);
-                let label = emphasis(theme, theme.danger, theme.raised().blend(pressed));
+                let label = theme.readable_over(theme.danger, theme.raised().blend(pressed));
                 Self {
                     fill: theme.danger.opacity(0.13),
                     edge: clear,
@@ -241,5 +240,27 @@ impl ButtonColors {
                 raised: false,
             },
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::assets::Assets;
+
+    #[test]
+    fn a_plain_button_stands_apart_from_a_popover_in_every_dark_bundled_theme() -> gpui::Result<()>
+    {
+        let vanishing: Vec<_> = Assets::default()
+            .themes()?
+            .into_iter()
+            .filter_map(|(name, scheme)| {
+                let theme = Theme::from_scheme(&scheme);
+                let ratio = contrast_ratio(button_fill(&theme), theme.popover());
+                (theme.bg.l < 0.5 && ratio < 1.1).then_some((name, ratio))
+            })
+            .collect();
+        assert!(vanishing.is_empty(), "{vanishing:?}");
+        Ok(())
     }
 }

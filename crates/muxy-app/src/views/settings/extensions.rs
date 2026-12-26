@@ -1274,11 +1274,7 @@ impl ExtensionsView {
             .min_width(Length::ZERO)
             .truncate()
             .text_style(TextStyle::FOOTNOTE)
-            .text_paint(if error {
-                self.theme.danger
-            } else {
-                self.theme.fg_muted
-            })
+            .text_paint(if error { Paint::Danger } else { Paint::FgMuted })
             .child(message.clone())
             .tooltip(message.clone());
         Some(
@@ -1509,9 +1505,9 @@ impl ExtensionsView {
 
     fn rule_row(&self, owner: &str, index: usize, rule: &Rule, cx: &Context<Self>) -> Stack {
         let (decision, color) = match rule.consent {
-            Consent::Allow => (tr!("allow"), self.theme.diff_add),
-            Consent::Blocked => (tr!("blocked"), self.theme.danger),
-            Consent::Deny | Consent::Ask => (tr!("deny"), self.theme.danger),
+            Consent::Allow => (tr!("allow"), Paint::DiffAdd),
+            Consent::Blocked => (tr!("blocked"), Paint::Danger),
+            Consent::Deny | Consent::Ask => (tr!("deny"), Paint::Danger),
         };
         let scope = if rule.consent == Consent::Blocked {
             tr!("blocks all %@", rule.gate.kind())

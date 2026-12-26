@@ -1,5 +1,5 @@
 use crate::components::{IconGlyph, h_flex};
-use crate::controls::{ControlSize, DISABLED, emphasis, focus_ring, state_surface};
+use crate::controls::{ControlSize, DISABLED, focus_ring, state_surface};
 use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::popover::PopoverAnchor;
@@ -393,7 +393,7 @@ impl RenderOnce for StatusItem {
         });
         let focused = window.last_input_was_keyboard()
             && focus.as_ref().is_some_and(|focus| focus.is_focused(window));
-        let tone = tone.map(|tone| emphasis(theme, style.paint(tone), theme.bg));
+        let tone = tone.map(|tone| theme.readable(style.paint(tone)));
         let lifts = interactive.then(|| id.clone());
         let icon = leading.map(|leading| leading.paint(&style, tone, raised, lifts.clone()));
         let compact = ControlSize::ExtraSmall;
@@ -551,11 +551,7 @@ pub fn fact(
     value: impl IntoElement,
     tone: impl Into<Paint>,
 ) -> Stack {
-    let tone = emphasis(
-        &style.theme,
-        style.paint(tone),
-        crate::popover::surface_color(&style.theme),
-    );
+    let tone = style.theme.readable(style.paint(tone));
     Stack::new(style)
         .align(Align::Baseline)
         .gap(Space::S3)

@@ -187,7 +187,7 @@ pub fn badge(style: &Style, active: bool) -> Stack {
             appearance::tint(theme, theme.accent, surface, 4.5),
         )
     } else {
-        (theme.surface, theme.border, theme.fg_alpha(0.85))
+        (theme.surface, theme.border, theme.fg_at_least(0.85))
     };
     Stack::new(style)
         .fixed()
@@ -213,7 +213,7 @@ pub fn count_on_accent(style: &Style, count: usize) -> Stack {
         .padding_on(crate::Sides::HORIZONTAL, Space::scaled(5.0))
         .radius(Radius::SM)
         .background(Paint::AccentForeground)
-        .text_paint(Paint::Accent)
+        .text_paint(style.theme.accent)
         .text_style(TextStyle::COMPACT.weight(FontWeight::SEMIBOLD))
         .child(count.to_string())
 }

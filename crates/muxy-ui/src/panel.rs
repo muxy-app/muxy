@@ -595,12 +595,18 @@ pub struct PaneHeader {
 
 impl PaneHeader {
     fn theme(self, theme: &Theme) -> Theme {
-        Theme {
+        let mut header = Theme {
             bg: self.background,
             fg: self.foreground,
-            fg_muted: self.foreground.opacity(theme.fg_muted.a),
             ..theme.clone()
-        }
+        };
+        let hovered = header.bg.blend(Fills::new(&header).hover);
+        header.fg_muted = header.muted_over(&[header.bg, hovered]);
+        header
+    }
+
+    pub fn muted(self, theme: &Theme) -> Hsla {
+        self.theme(theme).fg_muted
     }
 
     pub fn action(

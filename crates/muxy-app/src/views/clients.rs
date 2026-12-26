@@ -239,9 +239,9 @@ fn status(state: &RemoteAccessState, model: &AppModel) -> AnyElement {
         .accessibility_id("clients-status")
         .test_selector(|| "clients-status".into())
         .text_paint(if failed {
-            model.theme.danger
+            Paint::Danger
         } else {
-            model.theme.fg_muted
+            Paint::FgMuted
         })
         .label(text.clone())
         .live_region(if failed {

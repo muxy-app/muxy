@@ -940,7 +940,7 @@ macro_rules! typography {
         }
 
         pub fn text_paint(mut self, paint: impl Into<Paint>) -> Self {
-            self.element = self.element.text_color(self.style.paint(paint));
+            self.element = self.element.text_color(self.style.ink(paint));
             self
         }
     };
