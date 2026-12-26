@@ -940,7 +940,7 @@ macro_rules! typography {
         }
 
         pub fn text_paint(mut self, paint: impl Into<Paint>) -> Self {
-            self.element = self.element.text_color(self.style.paint(paint));
+            self.element = self.element.text_color(self.style.ink(paint));
             self
         }
     };
@@ -1347,7 +1347,7 @@ impl Measure {
         Self::during_layout(style, move |bounds, _, cx| {
             if (width.get() - bounds.size.width).abs() > tolerance {
                 width.set(bounds.size.width);
-                cx.notify(owner);
+                cx.defer(move |cx| cx.notify(owner));
             }
         })
     }

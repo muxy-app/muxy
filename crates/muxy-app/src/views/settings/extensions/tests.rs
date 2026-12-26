@@ -697,6 +697,55 @@ fn an_installed_page_links_to_every_section(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_link_opens_off_the_ui_thread_and_reports_its_error(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    let view = open_view(&model, cx);
+    let (opened_on, opener_thread) = channel();
+    view.update(cx, |view, cx| {
+        view.open_in_background(
+            move || {
+                opened_on.send(std::thread::current().id()).unwrap();
+                Err(std::io::Error::other("no browser"))
+            },
+            |error| format!("Could not open link: {error}"),
+            cx,
+        );
+    });
+    pump_until(cx, |cx| view.read_with(cx, |view, _| view.error.is_some()));
+    assert_ne!(opener_thread.recv().unwrap(), std::thread::current().id());
+    assert_eq!(
+        view.read_with(cx, |view, _| view.error.clone()).as_deref(),
+        Some("Could not open link: no browser")
+    );
+}
+
+#[muxy_ui::test]
+fn a_late_open_error_stays_on_the_page_it_came_from(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    let view = open_view(&model, cx);
+    view.update(cx, |view, cx| {
+        let model = view.model.upgrade().unwrap();
+        let reader = model.read(cx).extensions.registry.extensions["reader"].clone();
+        view.open_details(ExtensionDetails::from(&reader), cx);
+        let page = view.current_page();
+
+        view.open_details(ExtensionDetails::from(&reader), cx);
+        view.show_open_error(&page, "no browser".into(), cx);
+        assert_eq!(view.error.as_deref(), Some("no browser"));
+
+        let mut other = ExtensionDetails::from(&reader);
+        other.name = "other".into();
+        view.open_details(other, cx);
+        view.show_open_error(&page, "no browser".into(), cx);
+        assert_eq!(view.error, None);
+
+        view.close_details(cx);
+        view.show_open_error(&page, "no browser".into(), cx);
+        assert_eq!(view.error, None);
+    });
+}
+
+#[muxy_ui::test]
 fn opening_another_extension_starts_at_its_first_screenshot(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let view = open_view(&model, cx);

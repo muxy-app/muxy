@@ -396,7 +396,10 @@ fn opaque_descendants_inherit_the_surface_text_across_identification(cx: &mut Te
     cx.simulate_mouse_move(point(px(10.0), px(20.0)), None, Modifiers::none());
     assert_eq!(
         inherited.get(),
-        Some((style.metrics.font_headline(), style.theme.accent))
+        Some((
+            style.metrics.font_headline(),
+            style.theme.readable(style.theme.accent)
+        ))
     );
     cx.simulate_mouse_move(point(px(150.0), px(20.0)), None, Modifiers::none());
     assert_eq!(

@@ -116,7 +116,8 @@ fn spans_override_inherited_paint_only_for_their_own_utf8_bytes(cx: &mut TestApp
             .collect::<Vec<_>>()
     });
     let theme = style().theme;
-    assert_eq!(colors, [theme.fg_muted, tint, theme.fg_muted, theme.accent]);
+    let accent = theme.readable(theme.accent);
+    assert_eq!(colors, [theme.fg_muted, tint, theme.fg_muted, accent]);
 }
 
 #[gpui::test]

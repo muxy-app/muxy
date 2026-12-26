@@ -1258,7 +1258,7 @@ impl Picker {
                 HighlightStyle {
                     font_weight: Some(FontWeight::SEMIBOLD),
                     underline: Some(UnderlineStyle {
-                        color: Some(self.theme.fg_dim),
+                        color: Some(self.theme.fg_muted),
                         thickness: px(1.0),
                         wavy: false,
                     }),
@@ -1307,7 +1307,9 @@ impl Picker {
                     fill = fill.blend(self.theme.fg_alpha(if layout.dense { 0.09 } else { 0.12 }));
                 }
                 let accent = emphasis(&self.theme, self.theme.accent, fill);
-                let secondary = self.theme.fg_alpha(0.75);
+                let secondary = self
+                    .theme
+                    .fg_alpha(self.theme.muted_over(&[fill]).a.max(0.75));
                 let style = Style::new(self.theme.clone(), metrics);
                 let id = row.id.clone();
                 let hover_id = row.id.clone();
@@ -1552,7 +1554,7 @@ impl Picker {
                             ));
                         }
                         let color = if action.destructive {
-                            emphasis(&self.theme, self.theme.danger, fill)
+                            self.theme.readable_over(self.theme.danger, fill)
                         } else {
                             secondary
                         };
@@ -1781,13 +1783,9 @@ impl Picker {
             PickerStatus::Error(message) => (message.clone(), Some(Icon::AlertCircle)),
         };
         let color = if matches!(status, PickerStatus::Error(_)) {
-            emphasis(
-                &self.theme,
-                self.theme.danger,
-                popover::surface_color(&self.theme),
-            )
+            self.theme.readable(self.theme.danger)
         } else {
-            self.theme.fg_alpha(0.75)
+            self.theme.fg_at_least(0.75)
         };
         h_flex()
             .flex_grow(1.)
@@ -1928,7 +1926,7 @@ impl Picker {
                     .px(self.metrics.spacing2())
                     .line_height(self.metrics.line_height_compact())
                     .text_size(self.metrics.font_footnote())
-                    .text_color(self.theme.fg_alpha(0.75))
+                    .text_color(self.theme.fg_at_least(0.75))
                     .child(shortcut.clone()),
             )
             .into_any_element()

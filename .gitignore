@@ -6,8 +6,6 @@
 /.plans
 /.agents
 /.claude
-/AGENTS.md
-/CLAUDE.md
 /skills-lock.json
 __pycache__/
 .env

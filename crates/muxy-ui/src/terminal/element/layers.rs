@@ -58,15 +58,25 @@ impl Paths {
         });
     }
 
+    pub(super) fn movable(&self) -> bool {
+        self.groups
+            .iter()
+            .all(|group| matches!(group.shapes, Shapes::Dots(_)))
+    }
+
     pub(super) fn paint<P: TerminalProfiler>(
         &self,
+        offset: Pixels,
         color: Option<Color>,
         layered: bool,
         window: &mut Window,
     ) {
         let clip = window.content_mask().bounds;
         for group in &self.groups {
-            if group.bounds.is_some_and(|bounds| !bounds.intersects(&clip)) {
+            if group
+                .bounds
+                .is_some_and(|bounds| !lowered(bounds, offset).intersects(&clip))
+            {
                 continue;
             }
             let paint = |window: &mut Window| match &group.shapes {
@@ -77,6 +87,7 @@ impl Paths {
                 Shapes::Dots(dots) => {
                     let mut painted = 0;
                     for &(bounds, original) in &self.dots[dots.clone()] {
+                        let bounds = lowered(bounds, offset);
                         if !bounds.intersects(&clip) {
                             continue;
                         }
@@ -99,8 +110,14 @@ impl Paths {
     }
 }
 
+pub(super) fn lowered(mut bounds: Bounds<Pixels>, offset: Pixels) -> Bounds<Pixels> {
+    bounds.origin.y += offset;
+    bounds
+}
+
 pub(super) fn quads<P: TerminalProfiler>(
     mut quads: &[(Bounds<Pixels>, Color)],
+    offset: Pixels,
     opacity: f32,
     layered: bool,
     window: &mut Window,
@@ -116,7 +133,7 @@ pub(super) fn quads<P: TerminalProfiler>(
         let paint = |window: &mut Window| {
             for &(bounds, mut color) in group {
                 color.a *= opacity;
-                window.paint_quad(fill(bounds, color));
+                window.paint_quad(fill(lowered(bounds, offset), color));
             }
         };
         if layered {
@@ -189,6 +206,7 @@ impl QuadLayers {
     pub(super) fn paint<P: TerminalProfiler>(
         &self,
         quads: &[(Bounds<Pixels>, Color)],
+        offset: Pixels,
         color: Option<Color>,
         layered: bool,
         window: &mut Window,
@@ -196,20 +214,20 @@ impl QuadLayers {
         P::count(Counter::PaintQuads, quads.len());
         if !layered {
             for &(bounds, original) in quads {
-                window.paint_quad(fill(bounds, color.unwrap_or(original)));
+                window.paint_quad(fill(lowered(bounds, offset), color.unwrap_or(original)));
             }
             return;
         }
         let clip = window.content_mask().bounds;
         for layer in &self.layers {
-            if !layer.bounds.intersects(&clip) {
+            if !lowered(layer.bounds, offset).intersects(&clip) {
                 continue;
             }
             P::count(Counter::PaintLayers, 1);
             window.paint_layer(|window| {
                 for &index in &layer.indices {
                     let (bounds, original) = quads[index];
-                    window.paint_quad(fill(bounds, color.unwrap_or(original)));
+                    window.paint_quad(fill(lowered(bounds, offset), color.unwrap_or(original)));
                 }
             });
         }

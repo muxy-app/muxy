@@ -190,9 +190,11 @@ command first if it's missing.
 
 Muxy ships 82 themes, 58 dark and 24 light. Their colors are tuned for
 contrast against their background: text at least 7:1, accent colors at least
-4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Pick the
-app's light and dark themes in **Settings → Appearance**, or press
-`Cmd+Shift+K`. Muxy follows the macOS appearance.
+4.5:1 on dark themes and 3:1 on light ones, and dim text at least 3:1. Outside
+the terminals, muted text and status words are strengthened to at least 4.5:1,
+also in custom themes, as far as the background allows. Pick the app's light and
+dark themes in **Settings → Appearance**, or press `Cmd+Shift+K`. Muxy follows
+the macOS appearance.
 
 Earlier versions shipped about 490. If your selected theme is no longer
 included, Muxy saves it to the profile's `themes/` folder unchanged, so it

@@ -4,7 +4,7 @@ use crate::{
     Align, BorderWidth, Direction, FontWeight, Identified, Justify, Length, Paint, Radius, Sides,
     Space, Stack, Style, TextStyle,
     components::{IconGlyph, h_flex},
-    controls::{choice_surface, emphasis},
+    controls::choice_surface,
     icon::Icon,
     popover::surface_color,
 };
@@ -131,9 +131,5 @@ pub fn step_marker(
 
 fn accent(style: &Style) -> gpui::Hsla {
     let theme = &style.theme;
-    emphasis(
-        theme,
-        theme.accent,
-        surface_color(theme).blend(theme.accent_soft),
-    )
+    theme.readable_over(theme.accent, surface_color(theme).blend(theme.accent_soft))
 }

@@ -75,7 +75,7 @@ fn rgb(color: u32) -> [f64; 3] {
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn pack(color: [f64; 3]) -> u32 {
+pub(crate) fn pack(color: [f64; 3]) -> u32 {
     let [red, green, blue] = color.map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u32);
     (red << 16) | (green << 8) | blue
 }

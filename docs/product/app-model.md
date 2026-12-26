@@ -113,6 +113,9 @@ flowchart LR
   worktree or pane title, to read all of it.
 - One project order applies under every filter.
 - Picking a project shows its tabs.
+- A tab too narrow to show its name has no close button, so clicking anywhere on
+  it selects it. Unless it is pinned, middle-click it or use its menu to close
+  it.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a
   tab moves focus to the next tab, or the previous one. Closing something in the
   background never steals focus.

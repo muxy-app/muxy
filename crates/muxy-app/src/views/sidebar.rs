@@ -33,12 +33,13 @@ use super::{
 use crate::l10n::{tr, translate};
 use muxy_core::capability::Feature;
 use muxy_desktop_core::picker::path_service::natural_compare;
-use muxy_ui::color::{Rgb, contrasting_foreground};
+use muxy_ui::color::Rgb;
 use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::Checkmark;
 use muxy_ui::navigation::{self, State};
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
+use muxy_ui::theme::contrast_ratio;
 use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
 use crate::model::{AppModel, ServerStatus, project_icons};
@@ -1690,7 +1691,14 @@ fn tile_colors(color: Rgb, theme: &muxy_ui::theme::Theme) -> (Color, Color) {
     const TINT: f32 = 0.2;
     const MARK_LIGHTNESS: f32 = 0.75;
     if theme.bg.l >= 0.5 {
-        return (color.into(), contrasting_foreground(color).into());
+        let tile = Color::from(color);
+        let white = muxy_ui::color::white();
+        let mark = if contrast_ratio(white, tile) >= 4.5 {
+            white
+        } else {
+            muxy_ui::color::black()
+        };
+        return (tile, mark);
     }
     let color = Color::from(color);
     let mark = Color {
@@ -1719,7 +1727,21 @@ mod tests {
 
         let (background, mark) = tile_colors(red, &theme("#ffffff"));
         assert_eq!(background, Color::from(red));
-        assert_eq!(mark, Color::from(contrasting_foreground(red)));
+        assert_eq!(mark, muxy_ui::color::black());
+    }
+
+    #[test]
+    fn project_initials_are_readable_on_every_tile_color_in_light_themes() {
+        let failures: Vec<_> = muxy_protocol::PROJECT_COLORS
+            .into_iter()
+            .chain(["#808080"])
+            .filter_map(|color| {
+                let (tile, mark) = tile_colors(Rgb::parse(color)?, &theme("#ffffff"));
+                let reached = contrast_ratio(mark, tile);
+                (reached < 4.5).then(|| format!("{color}: {reached:.2}"))
+            })
+            .collect();
+        assert!(failures.is_empty(), "{failures:#?}");
     }
 
     #[test]
