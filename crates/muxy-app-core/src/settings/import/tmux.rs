@@ -197,11 +197,17 @@ fn flags(args: &[String], with_value: &str) -> Flags {
             let letters: Vec<char> = arg[1..].chars().collect();
             for (index, letter) in letters.iter().enumerate() {
                 parsed.set.push(*letter);
-                if with_value.contains(*letter)
-                    && index + 1 == letters.len()
-                    && let Some(value) = iter.next()
-                {
-                    parsed.values.insert(*letter, value.clone());
+                if with_value.contains(*letter) {
+                    let attached: String = letters[index + 1..].iter().collect();
+                    let value = if attached.is_empty() {
+                        iter.next().cloned()
+                    } else {
+                        Some(attached)
+                    };
+                    if let Some(value) = value {
+                        parsed.values.insert(*letter, value);
+                    }
+                    break;
                 }
             }
         } else {
@@ -435,6 +441,12 @@ impl State {
             }
             match self.translate(&entry.commands, &chords) {
                 Ok(action) => {
+                    if entry.user && full_size(&entry.commands) {
+                        self.import.notes.push(Issue::new(
+                            entry.origin.clone(),
+                            "a full-size split (-f) splits only the current pane in Muxy",
+                        ));
+                    }
                     for chord in &chords {
                         self.import.bind(action, chord, &entry.origin);
                     }
@@ -472,6 +484,14 @@ impl State {
         let unsupported = || Err(format!("{name} has no Muxy equivalent"));
         let launches = || Err(format!("{name} with a command has no Muxy equivalent"));
         match name {
+            "kill-pane" | "killp" | "kill-window" | "killw" | "split-window" | "splitw"
+            | "resize-pane" | "resizep" | "rename-window" | "renamew"
+                if flags(args, "ceFlptxy").values.contains_key(&'t') =>
+            {
+                Err(format!(
+                    "{name} -t aims at a given pane or window; Muxy acts on the current one"
+                ))
+            }
             "new-window" | "neww" => {
                 if flags(args, "ceFnt").positional.is_empty() {
                     Ok("new_tab")
@@ -480,7 +500,7 @@ impl State {
                 }
             }
             "split-window" | "splitw" => {
-                let parsed = flags(args, "cltefFp");
+                let parsed = flags(args, SPLIT_VALUES);
                 if !parsed.positional.is_empty() {
                     launches()
                 } else if parsed.set.contains('b') {
@@ -517,9 +537,16 @@ impl State {
                 }
                 let target = parsed.values.get(&'t').map_or("", String::as_str);
                 let target = target.trim_start_matches(':').trim_start_matches('=');
+                match target {
+                    "+" | "+1" => return Ok("next_tab"),
+                    "-" | "-1" => return Ok("previous_tab"),
+                    _ => {}
+                }
                 let number: i64 = target
                     .parse()
-                    .map_err(|_| format!("select-window -t {target} has no Muxy equivalent"))?;
+                    .ok()
+                    .filter(|_| !target.starts_with(['+', '-']))
+                    .ok_or_else(|| format!("select-window -t {target} has no Muxy equivalent"))?;
                 usize::try_from(number - self.base_index)
                     .ok()
                     .and_then(|index| TABS.get(index))
@@ -627,6 +654,16 @@ impl State {
             _ => unsupported(),
         }
     }
+}
+
+const SPLIT_VALUES: &str = "ceFlpt";
+
+fn full_size(commands: &[Vec<String>]) -> bool {
+    matches!(
+        commands,
+        [command] if matches!(command[0].as_str(), "split-window" | "splitw")
+            && flags(&command[1..], SPLIT_VALUES).set.contains('f')
+    )
 }
 
 const TABS: [&str; 9] = [
@@ -870,6 +907,39 @@ mod tests {
         assert_eq!(chord_of(&import, "new_tab"), ["ctrl-b j"]);
         assert_eq!(import.bindings.len(), 1);
         assert_eq!(import.unsupported_actions.len(), 2, "{import:?}");
+    }
+
+    #[test]
+    fn a_full_size_split_keeps_its_direction_and_is_noted() {
+        let import = parse(
+            "bind a split-window -f -h\nbind b split-window -hf -c '#{pane_current_path}'\n",
+            false,
+        );
+        assert_eq!(chord_of(&import, "split_right"), ["ctrl-b a", "ctrl-b b"]);
+        assert_eq!(import.bindings.len(), 2);
+        assert_eq!(import.notes.len(), 2, "{import:?}");
+    }
+
+    #[test]
+    fn a_command_aimed_at_another_pane_or_window_is_reported() {
+        let import = parse(
+            "bind a kill-pane -t 2\nbind b kill-window -t:2\nbind c split-window -h -t 1\nbind d resize-pane -t 2 -L\nbind e rename-window -t 2 logs\n",
+            false,
+        );
+        assert_eq!(import.bindings, []);
+        assert_eq!(import.unsupported_actions.len(), 5, "{import:?}");
+    }
+
+    #[test]
+    fn relative_window_targets_move_between_tabs() {
+        let import = parse(
+            "bind g select-window -t +1\nbind h select-window -t :-1\nbind i select-window -t:+\nbind j select-window -t +2\n",
+            false,
+        );
+        assert_eq!(chord_of(&import, "next_tab"), ["ctrl-b g", "ctrl-b i"]);
+        assert_eq!(chord_of(&import, "previous_tab"), ["ctrl-b h"]);
+        assert_eq!(import.bindings.len(), 3);
+        assert_eq!(import.unsupported_actions.len(), 1, "{import:?}");
     }
 
     #[test]

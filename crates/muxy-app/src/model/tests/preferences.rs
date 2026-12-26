@@ -1804,3 +1804,51 @@ fn command_shortcuts_follow_the_active_profile_and_leave_none_behind(cx: &mut Te
         assert_eq!(saved.keymap.binding("command.build"), None, "{name}");
     }
 }
+
+#[muxy_ui::test]
+fn a_profile_is_not_deleted_when_the_muxy_profile_would_stop_the_app(cx: &mut TestAppContext) {
+    use crate::model::preferences::ProfileChange;
+    use muxy_app_core::settings::{
+        CustomCommand, KeyChord, RunIn, Settings, TerminalEdit, TerminalSettings,
+    };
+    let root = tempfile::tempdir().expect("directory");
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.state_path = root.path().join("state.json");
+    let path = root.path().join("settings.toml");
+    let terminal_path = root.path().join("terminal.toml");
+    let (model, cx) = settings_tab(boot, cx);
+    let chord: KeyChord = "ctrl-alt-y".parse().expect("chord");
+    let command = CustomCommand {
+        id: "build".into(),
+        name: "Build".into(),
+        command: "make".into(),
+        run_in: RunIn::default(),
+        press_enter: true,
+    };
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::Command(command, Some(chord.clone())), cx);
+        model.change_preference(
+            Change::Profile(ProfileChange::Duplicate {
+                source: "tmux".into(),
+                name: "Mine".into(),
+            }),
+            cx,
+        );
+        model.change_preference(
+            Change::TerminalEdit(TerminalEdit::Binding {
+                previous: None,
+                binding: Some((chord.clone(), "text:x".into())),
+            }),
+            cx,
+        );
+        model.change_preference(Change::Profile(ProfileChange::Delete("Mine".into())), cx);
+        assert_eq!(model.settings.active_profile(), "Mine");
+    });
+    let saved = Settings::load(&path).expect("settings");
+    assert_eq!(saved.active_profile(), "Mine");
+    let terminal = TerminalSettings::load_native(&terminal_path).expect("terminal");
+    assert!(terminal.keybindings.bindings.contains_key(&chord));
+    saved
+        .validate_command_shortcuts(&terminal)
+        .expect("the app can still start");
+}

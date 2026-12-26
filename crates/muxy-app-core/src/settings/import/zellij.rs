@@ -49,6 +49,9 @@ keybinds {
         bind "8" { GoToTab 8; SwitchToMode "Normal"; }
         bind "9" { GoToTab 9; SwitchToMode "Normal"; }
     }
+    locked {
+        bind "Ctrl g" { SwitchToMode "normal"; }
+    }
     resize {
         bind "h" "Left" { Resize "Left"; }
         bind "j" "Down" { Resize "Down"; }
@@ -316,6 +319,7 @@ struct Bind {
 #[derive(Default)]
 struct State {
     modes: BTreeMap<String, BTreeMap<String, Bind>>,
+    unlock_first: bool,
     import: Import,
 }
 
@@ -341,6 +345,7 @@ pub(super) fn parse(text: &str, defaults: bool) -> Import {
                         .is_some_and(|value| value == "true")
             });
             state.apply(&nodes, true, !clear);
+            state.default_mode(&nodes);
         }
         Err(error) => state
             .import
@@ -419,6 +424,25 @@ impl State {
         }
     }
 
+    fn default_mode(&mut self, nodes: &[Node]) {
+        let Some((line, mode)) = nodes
+            .iter()
+            .rev()
+            .filter(|node| node.name == "default_mode")
+            .find_map(|node| Some((node.line, node.args.first()?)))
+        else {
+            return;
+        };
+        match mode.to_ascii_lowercase().as_str() {
+            "locked" => self.unlock_first = true,
+            "normal" => {}
+            _ => self.import.unsupported_syntax.push(Issue::new(
+                format!("line {line}: default_mode {mode}"),
+                "only the normal and locked default modes are followed",
+            )),
+        }
+    }
+
     fn unbind(&mut self, modes: &[String], keys: &[String]) {
         for mode in modes {
             if let Some(binds) = self.modes.get_mut(mode) {
@@ -477,9 +501,14 @@ impl State {
     }
 
     fn finish(&mut self) {
+        let root = if self.unlock_first {
+            "locked"
+        } else {
+            "normal"
+        };
         let mut leads: BTreeMap<String, Vec<Vec<String>>> = BTreeMap::new();
-        leads.insert("normal".into(), vec![Vec::new()]);
-        let mut queue = VecDeque::from([("normal".to_owned(), 0usize)]);
+        leads.insert(root.into(), vec![Vec::new()]);
+        let mut queue = VecDeque::from([(root.to_owned(), 0usize)]);
         let mut sticky: BTreeMap<String, usize> = BTreeMap::new();
         let mut done: Vec<String> = Vec::new();
         while let Some((mode, depth)) = queue.pop_front() {
@@ -510,7 +539,7 @@ impl State {
                     .collect();
                 if others.is_empty() {
                     match switch {
-                        Some(target) if target != "normal" && target != mode => {
+                        Some(target) if target != root && target != mode => {
                             let entries = leads.entry(target.clone()).or_default();
                             let shortest = entries.first().map(Vec::len);
                             entries.extend(chords.into_iter().filter(|chord| {
@@ -522,12 +551,12 @@ impl State {
                     }
                     continue;
                 }
-                if mode == "locked" {
+                if mode == "locked" && root != "locked" {
                     continue;
                 }
-                match translate(&others, switch.as_deref()) {
+                match translate(&others, switch.as_deref(), root) {
                     Ok(action) => {
-                        if mode != "normal" && switch.as_deref() != Some("normal") {
+                        if mode != root && switch.as_deref() != Some(root) {
                             *sticky.entry(mode.clone()).or_default() += 1;
                         }
                         for chord in &chords {
@@ -544,7 +573,9 @@ impl State {
                 }
             }
         }
-        self.report_locked();
+        if !self.unlock_first {
+            self.report_locked();
+        }
         for (mode, count) in sticky {
             self.import.notes.push(Issue::new(
                 format!("{mode} mode"),
@@ -553,6 +584,10 @@ impl State {
                 ),
             ));
         }
+        self.report_unreachable(&done);
+    }
+
+    fn report_unreachable(&mut self, done: &[String]) {
         let unreachable: Vec<(String, usize)> = self
             .modes
             .iter()
@@ -606,14 +641,18 @@ impl State {
     }
 }
 
-fn translate(actions: &[&Action], switch: Option<&str>) -> Result<&'static str, String> {
+fn translate(
+    actions: &[&Action],
+    switch: Option<&str>,
+    root: &str,
+) -> Result<&'static str, String> {
     if let [action] = actions
         && action.name == "TabNameInput"
         && switch == Some("renametab")
     {
         return Ok("rename_tab");
     }
-    if matches!(switch, Some(target) if target != "normal") {
+    if matches!(switch, Some(target) if target != "normal" && target != root) {
         return Err("the shortcut also enters another mode".into());
     }
     let [action] = actions else {
@@ -921,6 +960,48 @@ keybinds clear-defaults=true {
                 "line 8: bind \"Alt t\""
             ]
         );
+    }
+
+    #[test]
+    fn a_locked_default_mode_keeps_plain_letters_behind_the_unlock_key() {
+        let user = r#"
+default_mode "locked"
+keybinds clear-defaults=true {
+    locked {
+        bind "Ctrl g" { SwitchToMode "normal"; }
+    }
+    pane {
+        bind "n" { NewPane; SwitchToMode "locked"; }
+    }
+    session {
+        bind "d" { Detach; }
+    }
+    shared_except "locked" {
+        bind "Ctrl g" { SwitchToMode "locked"; }
+        bind "Alt f" { ToggleFloatingPanes; }
+    }
+    shared_except "pane" "locked" {
+        bind "p" { SwitchToMode "pane"; }
+    }
+    shared_except "session" "locked" {
+        bind "o" { SwitchToMode "session"; }
+    }
+}
+"#;
+        let import = parse(user, true);
+        assert_eq!(chords(&import, "split_right"), ["ctrl-g p n"]);
+        assert_eq!(chords(&import, "detach_terminal"), ["ctrl-g o d"]);
+        assert!(
+            import
+                .bindings
+                .iter()
+                .all(|binding| binding.chord.to_string().starts_with("ctrl-g ")),
+            "{import:?}"
+        );
+
+        let stock = parse("default_mode \"locked\"", true);
+        assert_eq!(chords(&stock, "new_tab"), ["ctrl-g ctrl-t n"]);
+        assert_eq!(chords(&stock, "quit"), ["ctrl-g ctrl-q"]);
     }
 
     #[test]

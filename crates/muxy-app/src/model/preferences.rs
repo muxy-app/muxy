@@ -990,15 +990,21 @@ impl AppModel {
         change: ProfileChange,
         path: &std::path::Path,
     ) -> Result<()> {
+        let check = |profile: &str,
+                     settings: &muxy_app_core::settings::Settings,
+                     this: &Self|
+         -> Result<()> {
+            let mut trial = settings.clone();
+            trial.keymap = settings.profile_keymap(profile)?;
+            trial.validate_command_shortcuts(&this.terminal)?;
+            Self::quick_keymap_conflict(&trial.keymap, &trial.quick_terminal)?;
+            Ok(())
+        };
         let activate = |profile: &str,
                         settings: &mut muxy_app_core::settings::Settings,
                         this: &Self|
          -> Result<()> {
-            let keymap = settings.profile_keymap(profile)?;
-            let mut trial = settings.clone();
-            trial.keymap = keymap;
-            trial.validate_command_shortcuts(&this.terminal)?;
-            Self::quick_keymap_conflict(&trial.keymap, &trial.quick_terminal)?;
+            check(profile, settings, this)?;
             settings.switch_profile(profile, path)?;
             Ok(())
         };
@@ -1009,7 +1015,12 @@ impl AppModel {
                 activate(name.trim(), settings, self)?;
             }
             ProfileChange::Rename { from, to } => settings.rename_profile(&from, &to, path)?,
-            ProfileChange::Delete(name) => settings.delete_profile(&name, path)?,
+            ProfileChange::Delete(name) => {
+                if settings.active_profile() == name {
+                    check(muxy_app_core::settings::MUXY_PROFILE, settings, self)?;
+                }
+                settings.delete_profile(&name, path)?;
+            }
             ProfileChange::Import { name, table } => {
                 settings.create_profile(&name, table, path)?;
                 activate(name.trim(), settings, self)?;
