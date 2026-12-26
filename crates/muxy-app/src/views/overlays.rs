@@ -102,15 +102,6 @@ pub(crate) enum Placement {
     OwnBackdrop,
 }
 
-impl Placement {
-    pub(crate) fn above_while(shown: bool, anchor: PopoverAnchor) -> Self {
-        if !shown {
-            anchor.set(None);
-        }
-        Self::Above(anchor)
-    }
-}
-
 pub(crate) enum Dismissal {
     Close,
     Reopen(Box<Overlay>),
@@ -333,7 +324,9 @@ pub(crate) fn place(
     let dismiss = move |_: &mut Window, cx: &mut App| {
         let _ = owner.update(cx, AppModel::dismiss_overlay);
     };
-    if above {
+    if above && !model.appearance.status_bar_visible {
+        muxy_ui::popover::centered_popover(content)
+    } else if above {
         muxy_ui::popover::anchored_popover_above(anchor, content, dismiss)
     } else {
         muxy_ui::popover::anchored_popover(anchor, content, dismiss)

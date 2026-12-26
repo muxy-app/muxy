@@ -10,7 +10,7 @@ use gpui::{
 use crate::components::{IconGlyph, h_flex};
 use crate::controls::{ControlSize, Style, emphasis};
 use crate::icon::Icon;
-use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Sides, Stack, TextStyle};
+use crate::{ClickInfo, Identified, Length, Paint, Radius, Stack, TextStyle};
 pub use list::{RowColors, list_label, list_row, row_button, row_end, row_slot};
 use surface::{Fill, interactive};
 
@@ -275,10 +275,12 @@ pub fn tree_tile(
             tile.child(
                 Stack::block(style)
                     .absolute()
-                    .inset(Sides::ALL, Length::ZERO)
-                    .radius(radius)
-                    .border_width(Sides::ALL, BorderWidth::Thin)
-                    .border_paint(Paint::Accent),
+                    .left(Length::scaled(-4.0))
+                    .top(Length::scaled(9.0))
+                    .bottom(Length::scaled(9.0))
+                    .width(Length::scaled(3.0))
+                    .radius(Radius::FULL)
+                    .background(Paint::Accent),
             )
         },
     )

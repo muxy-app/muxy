@@ -116,6 +116,7 @@ impl AppModel {
     pub(crate) fn extension_status_items(
         &self,
         side: Side,
+        labelled: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let style = &self.style();
@@ -135,7 +136,7 @@ impl AppModel {
                     .tooltip(item_tooltip(&item, cx))
                     .anchor(self.extensions.items.anchor(&item.key))
                     .template(icon)
-                    .when_some(item.text.clone(), StatusItem::label)
+                    .when_some(item.text.clone().filter(|_| labelled), StatusItem::label)
                     .when(open, |status| status.open(true))
                     .on_activate(cx.listener(move |model, _, window, cx| {
                         model.click_extension_item(&item, window, cx);

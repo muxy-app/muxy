@@ -156,6 +156,10 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.save_worktree_preference(creation.parent, creation.location, cx);
+        self.git.unchecked_worktrees.remove(&creation.parent);
+        if self.appearance.worktrees_off.remove(&creation.parent) {
+            self.save_appearance(cx);
+        }
         if self.state.current_project_id() == Some(creation.from) {
             let server = self.project_server_or_local(creation.parent);
             self.git.select_after_catalog = Some((server, project, self.git.interaction));

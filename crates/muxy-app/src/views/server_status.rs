@@ -1,7 +1,8 @@
 use muxy_ui::bars::StatusItem;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    AnyElement, Color, Context, IntoElement, MouseButton, Role, SharedString, Window, px,
+    AnyElement, Color, Context, FluentBuilder, IntoElement, MouseButton, Role, SharedString,
+    Window, px,
 };
 use muxy_ui::{Justify, Paint, Space, Stack, accessibility, controls};
 
@@ -23,7 +24,7 @@ impl OverlayView for ServerPopover {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::above_while(model.appearance.status_bar_visible, model.server_anchor())
+        Placement::Above(model.server_anchor())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {
@@ -48,11 +49,38 @@ fn control_text(remote: Option<&str>, status: ServerStatus) -> SharedString {
     .into()
 }
 
-pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
+#[derive(Clone, Copy)]
+pub(crate) enum Detail {
+    Full,
+    Name,
+    Dot,
+}
+
+fn control_label(
+    remote: Option<&str>,
+    status: ServerStatus,
+    detail: Detail,
+) -> Option<SharedString> {
+    match detail {
+        Detail::Dot => None,
+        Detail::Name if status == ServerStatus::Connected => {
+            Some(remote.map_or_else(|| tr!("Server"), |name| name.to_owned().into()))
+        }
+        Detail::Full | Detail::Name => Some(control_text(remote, status)),
+    }
+}
+
+pub(crate) fn control(
+    model: &AppModel,
+    detail: Detail,
+    cx: &mut Context<AppModel>,
+) -> impl IntoElement {
     let status = model.server_status();
     let server = model.status_server();
     let remote = (!server.is_local()).then(|| model.server_label(server));
     let text = control_text(remote.as_deref(), status);
+    let label = control_label(remote.as_deref(), status, detail);
+    let shortened = label.as_ref() != Some(&text);
     StatusItem::new(&model.style(), "project-server-status", text.clone())
         .accessibility_id("project-connection-status")
         .test_selector("project-connection-status")
@@ -61,7 +89,8 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
             status_color(status, model),
             model,
         ))
-        .label(text)
+        .when_some(label, StatusItem::label)
+        .when(shortened, |item| item.tooltip(text))
         .gap(Space::S3)
         .open(matches!(model.overlay, Some(Overlay::Server)))
         .on_activate(cx.listener(|model, _, window, cx| model.toggle_server_popover(window, cx)))

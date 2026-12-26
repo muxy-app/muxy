@@ -384,6 +384,31 @@ pub fn anchored_popover_above(
     positioned_popover(anchor, content, above_origin, on_anchor_lost)
 }
 
+pub fn centered_popover(mut content: AnyElement) -> AnyElement {
+    canvas(
+        move |_, window, cx| {
+            let size = content.layout_as_root(
+                size(AvailableSpace::MinContent, AvailableSpace::MinContent),
+                window,
+                cx,
+            );
+            let viewport = window.viewport_size();
+            let origin = point(
+                ((viewport.width - size.width) * 0.5).max(px(0.0)),
+                ((viewport.height - size.height) * 0.5).max(px(0.0)),
+            );
+            content.prepaint_at(origin, window, cx);
+            content
+        },
+        |_, mut content, window, cx| content.paint(window, cx),
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
+}
+
 pub fn anchored_popover_left(
     anchor: PopoverAnchor,
     content: AnyElement,

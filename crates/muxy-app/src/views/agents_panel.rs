@@ -527,7 +527,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
                 Icon::Sidebar
             }
         } else {
-            Icon::Maximize
+            Icon::External
         },
         if detached {
             if right {

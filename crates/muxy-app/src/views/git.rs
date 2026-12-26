@@ -29,7 +29,7 @@ fn end_git_interaction(model: &mut AppModel) -> Dismissal {
     Dismissal::Close
 }
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Kind {
     Branches,
     Changes,
@@ -129,6 +129,40 @@ impl OverlayView for Form {
 }
 
 impl AppModel {
+    pub(crate) fn show_git_picker(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if let Some(project) = self.state.current_project_id() {
+            self.open_git_picker(project, kind, cx);
+        }
+    }
+
+    fn toggle_git_stage(&mut self, row: &str, cx: &mut Context<Self>) {
+        let Some(Overlay::Git(picker)) = &self.overlay else {
+            return;
+        };
+        if picker.kind != Kind::Changes || !self.session_listing_ready() {
+            return;
+        }
+        let Some(file) = self
+            .git
+            .projects
+            .get(&picker.project)
+            .and_then(|repository| {
+                repository
+                    .files
+                    .iter()
+                    .find(|file| path_key(&file.path) == row)
+            })
+        else {
+            return;
+        };
+        let action = if file.unstaged() || file.untracked() {
+            "stage"
+        } else {
+            "unstage"
+        };
+        self.git_selection(row, Some(action), cx);
+    }
+
     pub(crate) fn open_git_picker(
         &mut self,
         project: ProjectId,
@@ -158,6 +192,9 @@ impl AppModel {
                 PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
                 PickerEvent::Confirmed(selection) => {
                     model.git_selection(selection.id.as_ref(), None, cx);
+                }
+                PickerEvent::SecondaryConfirmed(selection) => {
+                    model.toggle_git_stage(selection.id.as_ref(), cx);
                 }
                 PickerEvent::RowAction { row, action } => {
                     model.git_selection(row.as_ref(), Some(action.as_ref()), cx);

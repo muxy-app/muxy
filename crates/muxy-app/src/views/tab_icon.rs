@@ -142,7 +142,7 @@ fn pane_icon(pane: &Pane, place: Place, foreground: Color, model: &AppModel, cx:
     }
     match pane.content {
         PaneContent::Settings => PaneIcon::tinted(Icon::Settings, foreground),
-        PaneContent::Servers => PaneIcon::tinted(Icon::Network, foreground),
+        PaneContent::Servers => PaneIcon::tinted(Icon::Servers, foreground),
         PaneContent::Terminal { .. } if pane.proxy => {
             PaneIcon::tinted(Icon::Network, model.theme.accent)
         }

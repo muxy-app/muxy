@@ -29,6 +29,8 @@ pub mod empty_state;
 pub mod field;
 mod fills;
 pub mod find;
+mod fit;
+pub use fit::fit;
 pub mod floating;
 pub mod font;
 pub mod form;

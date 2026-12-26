@@ -491,14 +491,13 @@ pub fn split_button(
         .radius(ControlSize::Small.radius())
         .border_width(Sides::ALL, BorderWidth::Hairline)
         .border_paint(Paint::Border)
-        .background(Paint::Surface)
         .child(measure(style, anchor))
         .child(half(primary, Sides::LEFT).padding_on(Sides::HORIZONTAL, Space::S4))
         .child(
             Stack::block(style)
                 .fixed()
                 .width(Length::px(1.0))
-                .height(ControlSize::Small.icon())
+                .height(Length::FULL)
                 .background(Paint::Border),
         )
         .child(half(menu, Sides::RIGHT).width(ControlSize::Small.height()))

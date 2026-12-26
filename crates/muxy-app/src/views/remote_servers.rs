@@ -217,7 +217,7 @@ pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
         }))
         .child(super::sidebar::footer_icon(
             ID,
-            Icon::Network,
+            Icon::Servers,
             state,
             dot,
             model,

@@ -48,6 +48,15 @@ muxy_ui::actions!(
         SplitLeft,
         SplitUp,
         CopySessionId,
+        SwitchBranch,
+        NewBranch,
+        ShowGitChanges,
+        CommitChanges,
+        CreatePullRequest,
+        ShowPullRequest,
+        ShowProxySettings,
+        ShowServerStatus,
+        RestartServer,
         FocusPaneLeft,
         FocusPaneRight,
         FocusPaneUp,
@@ -634,7 +643,7 @@ fn sidebar_divider(model: &AppModel, sidebar_width: f32) -> Stack {
     let top = if sidebar_width >= titlebar::navigation_width(model) {
         0.0
     } else {
-        f32::from(model.metrics.title_bar_height()) + 1.0
+        f32::from(model.metrics.title_bar_height())
     };
     Stack::block(&model.style())
         .absolute()
@@ -676,10 +685,10 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
     let (title, detail, actions) = match model.state.current_project() {
         Some(project) if project.status() == muxy_app_core::ProjectStatus::Missing => (
             tr!("Project folder is missing"),
-            tr!(
-                "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs."
-            ),
-            Vec::new(),
+            tr!("This project’s folder could not be found. Remove the project to clear its tabs."),
+            remove_project_button(project.id, model, cx)
+                .into_iter()
+                .collect(),
         ),
         None => (
             tr!("No projects"),
@@ -743,6 +752,23 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> runtime::AnyElement {
             actions,
         ))
         .into_any_element()
+}
+
+fn remove_project_button(
+    id: muxy_app_core::ProjectId,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Option<runtime::AnyElement> {
+    (!model.state.server_requires_project(id)).then(|| {
+        empty_button(
+            "empty-remove-project",
+            &tr!("Remove Project"),
+            ShortcutId::RemoveProject,
+            ButtonKind::Secondary,
+            model,
+            cx.listener(move |model, _, _, cx| model.confirm_remove_project(id, cx)),
+        )
+    })
 }
 
 fn empty_button(

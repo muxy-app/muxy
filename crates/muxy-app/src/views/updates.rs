@@ -22,7 +22,7 @@ impl OverlayView for UpdatesPopover {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::above_while(model.appearance.status_bar_visible, model.update_anchor())
+        Placement::Above(model.update_anchor())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {

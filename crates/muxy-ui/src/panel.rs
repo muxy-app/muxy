@@ -310,7 +310,7 @@ impl PanelControl {
             Self::Move(PanelPosition::Bottom) => (tr!("Move to Right"), Icon::PanelRight),
             Self::Mode(PanelMode::Pinned) => (tr!("Float Panel"), Icon::PinOff),
             Self::Mode(PanelMode::Floating) => (tr!("Dock Panel"), Icon::Pin),
-            Self::Detach(false) => (tr!("Pop Out Panel"), Icon::Maximize),
+            Self::Detach(false) => (tr!("Pop Out Panel"), Icon::External),
             Self::Detach(true) => (tr!("Dock Panel"), Icon::PanelRight),
             Self::Close => (tr!("Close"), Icon::X),
         }

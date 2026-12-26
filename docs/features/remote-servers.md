@@ -61,7 +61,8 @@ On Linux hosts that end your processes when you log out, run
 - **Forget** a server to remove it and its projects from this app. Nothing on
   the server changes.
 - The status bar shows the current project's server, with connect, restart,
-  and stop.
+  and stop. **Server Status…** and **Restart Server…** in the command palette
+  do the same without it.
 
 ### In the sidebar
 
@@ -71,6 +72,11 @@ heading shows how its server is doing and has the server's menu. A shown
 server's projects are followed by its **Add Project** row. With only this
 computer shown, there are no headings. The Tabs view has the same headings, but
 only for servers with open tabs, and no **Add Project** rows.
+
+A server that isn't connected shows its state beside its name, and
+**Reconnect** once it's disconnected. The collapsed sidebar separates servers
+with their own icons, which show the same state and the server's name on
+hover.
 
 The view button at the bottom left of the sidebar picks the view, the workspace,
 the servers shown and the project order. Its **Workspaces** section lists **All
