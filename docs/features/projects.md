@@ -6,8 +6,11 @@ workspaces, and project order are kept by each app.
 
 ## Projects
 
-- Add one with **Add Project** below the project list or in the sidebar's filter
-  menu when focused on one project, **File → Open Project…**, or `Cmd+O`. Type to search folders, type a
+- Projects are never removed on their own: closing a project's last tab keeps
+  the project.
+- Add one with **Add Project** below the project list or in the sidebar's
+  filter menu when focused on one project, **File → Open
+  Project…**, or `Cmd+O`. Type to search folders, type a
   path, or choose **Finder…** (**Browse…** on Linux) to pick a folder in the
   system dialog. Each server's **Add Project** adds to that server, and
   `Cmd+O` to the current project's. On another computer's server, browse its
@@ -23,7 +26,7 @@ workspaces, and project order are kept by each app.
   SVG, ICO, PNG, JPEG, WebP, GIF, and ICNS up to 5 MiB each, including projects on
   remote servers.
   Icons refresh when you return to Muxy, and a remote project's when its server
-  connects again; unreadable images fall back to the usual project tile. Home keeps its built-in icon.
+  connects again; unreadable images fall back to the usual project tile.
 - **Remove Project…** removes it from every app and ends its terminals. Files
   stay on disk.
 - **Add Project → Recently Removed** brings back one of the last 10 removed
@@ -31,41 +34,63 @@ workspaces, and project order are kept by each app.
 - If a project's folder disappears, it shows as missing and can only be
   removed.
 
-**Home** is the built-in project for your home folder. It is always first and
-can't be removed. `Cmd+N` opens a tab in Home.
+**Home** is an ordinary project for your home folder. It can be renamed,
+reordered, added to workspaces, or removed like any other project. `Cmd+N`
+opens a tab in Home, recreating it if it was removed.
 
 ## Sidebar
 
 - `Cmd+B` shows or hides the sidebar.
-- Pick a layout from the sidebar header:
-  - **Project Focused** (default): projects, with worktrees under them.
-  - **Tab Focused**: projects with their tabs listed in the sidebar.
-  - **Agents Focused**: only tabs running an [AI agent](ai-agents.md).
-- In Tab Focused and Agents Focused, projects without tabs hide behind **N more
-  projects** at the bottom. Turn on **Settings → Appearance → Remember shown
-  projects without tabs** to keep them shown after a restart.
-- Sort by **Manual Order** and drag to reorder, or by **Name**.
+- The sidebar lists each server's projects, with worktrees under their
+  project.
+- The view button at the bottom left picks the view, the workspace, the servers
+  and the project order. In **Manual Order**, drag projects to reorder them.
+- The filter field beside it (`Cmd+Shift+L`) narrows the list to what you type.
 - Drop a dragged tab or pane on a project to move it there as a new tab. See
   [Moving tabs and panes](../product/app-model.md#moving-tabs-and-panes).
 - `Ctrl+1`–`Ctrl+9` jumps to a project. Hold a modifier to see the numbers.
 
+### Tabs in the sidebar
+
+**Tabs** in the view button's menu, or **Settings → Appearance → Sidebar view**,
+lists the open tabs of all projects instead. The tabs then leave the top of the
+window, except in projects with tab groups.
+
+- Each project and worktree with open tabs has a label with its name. Click it
+  to fold its tabs. A folded label shows the number of tabs and the most urgent
+  status of its tabs.
+- A split tab is one row with its panes' icons stacked, the active one in front.
+- The plus on a label opens a tab there. The plus at the top of the sidebar
+  lists all projects and worktrees to open one in.
+- `Cmd+1`–`Cmd+9` and `Cmd+]` / `Cmd+[` go through all listed tabs from top to
+  bottom, `Ctrl+1`–`Ctrl+9` through the listed projects. Folded and filtered-out
+  tabs are skipped.
+- Drag a tab within the list, onto another project's label or into a split.
+  Middle-click closes it. In **Manual Order**, drag labels to reorder projects;
+  their worktrees move along. Nothing can be reordered while the filter has
+  text.
+
 ## Workspaces
 
 A workspace is a named filter for the sidebar. Create one from the workspace
-menu in the sidebar header. Add projects from a project's **Workspaces** menu.
-A project can be in any number of workspaces. Deleting a workspace never
-removes its projects.
+view button's menu at the bottom left of the sidebar, or switch between them
+with **Switch Workspace** in the command palette. Add projects from a project's
+**Workspaces** menu. A project can be in any number of workspaces. Deleting a
+workspace never removes its projects.
 
 ## Worktrees
 
 For Git projects, worktrees appear under their project and have their own
 tabs. Turn them on with **Worktrees → Show Worktrees** in the project menu.
-Worktrees created outside Muxy show up on their own.
+Worktrees created outside Muxy show up on their own within a few seconds, and
+ones removed outside Muxy go away. A worktree with open tabs or terminals
+stays until you close them. Right after an update, this starts once the new
+[server](server.md) replaces the old one, which waits for your terminals to end.
 
 **Switch Worktree…** (`Cmd+Opt+W`) lists the current project and its
 worktrees: the current one first, then the most recently used, so `Down` and
 Return goes back to the previous one. Type to filter, then press Return to
-switch. Each worktree can be renamed or removed from its row, and **New
+switch. Each worktree can be renamed, hidden or removed from its row, and **New
 Worktree…** sits at the bottom. Turn off **Settings → Appearance → Order the
 worktree switcher by recent use** to list them in sidebar order.
 
@@ -80,6 +105,29 @@ for:
 
 **Remove Worktree and Files…** deletes the worktree folder and its project, and
 ends its terminals. Muxy warns about uncommitted changes.
+
+### Hiding a worktree
+
+**Hide Worktree**, in a worktree's right-click menu and the command palette,
+takes it out of the sidebar, **Switch Worktree…** and **Switch Project…** in
+every app connected to that server. Nothing else changes: its files, tabs and
+history stay, and its terminals keep running. If you hide the worktree you are
+in, Muxy goes to the main checkout.
+
+- While terminals run in hidden worktrees, the project's row shows a small
+  terminal icon. Point at it to see how many, or click it to open the list.
+- **Hidden Worktrees…**, in the project's **Worktrees** menu, **Switch
+  Worktree…** and the command palette, lists them with their running terminals.
+  Return unhides the selected one, and `Cmd+Return` removes it after asking.
+- Its agents still notify you and stay in the agents panel, and the project's
+  row shows their state. Opening one shows the worktree in the sidebar until
+  you leave it.
+- A worktree restored from a [backup](../user-guide/settings.md) stays hidden if
+  it was hidden when you made the backup. One that is still in Muxy keeps its
+  current state.
+
+The server and the apps need a version that can hide worktrees: older apps
+still list hidden ones, and with an older server Muxy doesn't offer to hide.
 
 ### Setup and teardown commands
 

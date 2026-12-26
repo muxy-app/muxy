@@ -14,22 +14,23 @@ pub fn decode<const N: usize>(text: &str) -> Option<[u8; N]> {
         return None;
     }
     let mut bytes = [0; N];
-    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
+    let (pairs, _) = text.as_bytes().as_chunks::<2>();
+    for (byte, &pair) in bytes.iter_mut().zip(pairs) {
         *byte = pair_value(pair)?;
     }
     Some(bytes)
 }
 
 pub fn decode_vec(text: &str) -> Option<Vec<u8>> {
-    if !text.len().is_multiple_of(2) {
+    let (pairs, []) = text.as_bytes().as_chunks::<2>() else {
         return None;
-    }
-    text.as_bytes().chunks_exact(2).map(pair_value).collect()
+    };
+    pairs.iter().copied().map(pair_value).collect()
 }
 
-fn pair_value(pair: &[u8]) -> Option<u8> {
-    let high = digit_value(pair[0])?;
-    let low = digit_value(pair[1])?;
+fn pair_value([high, low]: [u8; 2]) -> Option<u8> {
+    let high = digit_value(high)?;
+    let low = digit_value(low)?;
     Some(high << 4 | low)
 }
 

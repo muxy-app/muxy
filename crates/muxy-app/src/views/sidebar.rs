@@ -1,6 +1,11 @@
+use muxy_ui::{
+    Align, ClickInfo, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space,
+    Stack, TextStyle,
+};
+mod background;
+pub(crate) mod filter;
 mod island;
 mod resize;
-mod vibrancy;
 pub(super) mod worktrees;
 
 pub(super) use island::layer as island;
@@ -10,31 +15,34 @@ pub(super) use resize::handle as resize_handle;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, App, AppContext, Bounds, Context, Div, DragMoveEvent, Empty,
-    FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels, Point, Role,
-    SharedString, Stateful, StatefulInteractiveElement, Styled, StyledImage, Window, canvas, div,
-    px,
-};
 use muxy_app_core::{
     Project, ProjectId, ProjectStatus, ServerId,
-    settings::{AppLayout, ProjectOrder, SidebarCollapsedStyle},
+    settings::{HostFilter, ProjectOrder, SidebarCollapsedStyle, SidebarView},
+};
+use muxy_ui::runtime::{
+    self, AccessibleAction, AnyElement, Bounds, Color, Context, DragMoveEvent, FluentBuilder,
+    FontWeight, IntoElement, KeyDownEvent, Pixels, Point, Role, SharedString, Window, px,
 };
 
 use super::{
+    hidden_worktrees::HiddenTerminals,
     menu::{Command, Item},
     overlays::Overlay,
-    tab_activity, tab_sidebar,
+    tab_activity,
 };
+use crate::l10n::{tr, translate};
 use muxy_core::capability::Feature;
-use muxy_ui::accessibility::hidden_button;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph};
+use muxy_desktop_core::picker::path_service::natural_compare;
+use muxy_ui::color::{Rgb, contrasting_foreground};
+use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
-use muxy_ui::theme::{contrasting_foreground, parse_hex};
-use muxy_ui::tr;
+use muxy_ui::menu::Checkmark;
+use muxy_ui::navigation::{self, State};
+use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
+use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
-use crate::model::AppModel;
+use crate::model::{AppModel, ServerStatus, project_icons};
+use filter::{ListFocus, ListRow};
 
 pub(crate) fn register_commands(
     registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
@@ -50,6 +58,7 @@ pub(crate) fn register_commands(
 
     register_placed(registry, model, ShortcutId::AddProject, cx);
     register_placed(registry, model, ShortcutId::NewTabInProject, cx);
+    register_menu_commands(registry, model);
     let has_workspaces = !model.state.workspaces().is_empty();
     let app = model;
     let model = cx.weak_entity();
@@ -62,11 +71,10 @@ pub(crate) fn register_commands(
                 return projects;
             };
             let model = model.read(cx);
-            for project in model
-                .state
-                .projects()
-                .iter()
-                .filter(|project| model.project_listed(project))
+            for project in
+                model.state.projects().iter().filter(|project| {
+                    model.project_shown(project) && !model.unlisted_worktree(project)
+                })
             {
                 let id = project.id;
                 let handler: Handler = Rc::new(move |model, _, cx| model.select_project(id, cx));
@@ -80,7 +88,7 @@ pub(crate) fn register_commands(
                             .find(|project| project.id == parent)
                     })
                     .map_or_else(
-                        || model.project_title(project),
+                        || project.name.clone(),
                         |parent| format!("{} / {}", parent.name, project.name),
                     );
                 let command = Command::new(id.to_string(), title, handler)
@@ -141,6 +149,61 @@ pub(crate) fn register_commands(
     ));
 }
 
+fn register_menu_commands(
+    registry: &mut muxy_ui::command_palette::Registry<super::command_palette::Handler>,
+    model: &AppModel,
+) {
+    use super::command_palette::Handler;
+    use muxy_ui::command_palette::{Command as Entry, Registry};
+
+    registry.register(
+        Entry::list("sort-projects", tr!("Sort Projects…"), |_| {
+            let mut orders = Registry::default();
+            for (index, (title, order)) in sort_choices().into_iter().enumerate() {
+                let handler: Handler =
+                    Rc::new(move |model, _, cx| model.set_project_order(order, cx));
+                orders.register(Entry::new(index.to_string(), title, handler));
+            }
+            orders
+        })
+        .keywords("Sort Projects Order Sidebar"),
+    );
+    if !model.extension_sidebar_active() {
+        for (key, title, view) in [
+            (
+                "sidebar-projects",
+                tr!("Show Projects in Sidebar"),
+                SidebarView::Projects,
+            ),
+            (
+                "sidebar-tabs",
+                tr!("Show Tabs in Sidebar"),
+                SidebarView::Tabs,
+            ),
+        ] {
+            let show: Handler =
+                Rc::new(move |model, window, cx| model.show_sidebar_view(view, window, cx));
+            registry.register(Entry::new(key, title, show).keywords("Sidebar View Projects Tabs"));
+        }
+    }
+    if let Some(workspace) = model.state.active_workspace() {
+        let id = workspace.id;
+        let rename: Handler = Rc::new(move |model, window, cx| {
+            let position = model.editor_position(window);
+            model.open_workspace_editor(id, position, window, cx);
+        });
+        let delete: Handler = Rc::new(move |model, _, cx| model.delete_workspace(id, cx));
+        registry.register(
+            Entry::new("rename-workspace", tr!("Rename Workspace…"), rename)
+                .keywords("Rename Workspace"),
+        );
+        registry.register(
+            Entry::new("delete-workspace", tr!("Delete Workspace"), delete)
+                .keywords("Delete Workspace"),
+        );
+    }
+}
+
 pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let m = model.metrics;
     model.move_drag.zones.clear(
@@ -148,61 +211,85 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
         super::move_drag::Owner::Sidebar,
     );
     if model.extension_sidebar_active() {
-        return div()
-            .debug_selector(|| "workspace-sidebar".into())
-            .flex()
-            .flex_col()
-            .flex_none()
-            .w(px(model.sidebar_panel_width()))
-            .h_full()
-            .min_h(px(0.0))
-            .bg(model.sidebar_background())
+        return Stack::new(&model.style())
+            .direction(Direction::Column)
+            .test_selector(|| "workspace-sidebar".into())
+            .fixed()
+            .width(px(model.sidebar_panel_width()))
+            .height(Length::FULL)
+            .min_height(Length::ZERO)
+            .background(model.sidebar_background())
             .map(|sidebar| super::titlebar::top_corners(sidebar, window, true, false))
-            .child(div().h(top_inset(model)).flex_none())
+            .child(
+                Stack::block(&model.style())
+                    .height(top_inset(model))
+                    .fixed(),
+            )
             .children(model.webviews.sidebar.as_ref().map(|sidebar| {
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h(px(0.0))
+                Stack::new(&model.style())
+                    .flexible()
+                    .min_height(Length::ZERO)
                     .when(model.sidebar_peeking(), |surface| {
-                        surface.pt(m.spacing3()).pb(m.radius_xl())
+                        surface
+                            .padding_on(Sides::TOP, Space::S3)
+                            .padding_on(Sides::BOTTOM, Space::px(f32::from(m.radius_xl())))
                     })
                     .child(sidebar.surface.view.clone())
             }))
             .into_any_element();
     }
-    let header = header(model, cx);
-    let contents = match model.appearance.layout {
-        AppLayout::ProjectFocused => project_list(model, cx),
-        AppLayout::TabFocused | AppLayout::AgentsFocused => {
-            tab_sidebar::contents(model, window, cx)
-        }
+    let contents = if model.tab_view() {
+        super::tab_sidebar::list(model, window, cx)
+    } else {
+        project_list(model, window, cx)
     };
-    div()
-        .debug_selector(|| "workspace-sidebar".into())
-        .flex()
-        .flex_col()
-        .flex_none()
-        .w(px(model.sidebar_panel_width()))
-        .h_full()
-        .min_h(px(0.0))
+    Stack::new(&model.style())
+        .direction(Direction::Column)
+        .id("workspace-sidebar")
+        .test_selector(|| "workspace-sidebar".into())
+        .key_context(muxy_ui::picker::KEY_CONTEXT)
+        .on_action(cx.listener(|model, _: &SelectNext, window, cx| {
+            model.move_list_selection(true, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &SelectPrevious, window, cx| {
+            model.move_list_selection(false, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &Confirm, window, cx| {
+            model.open_list_selection(window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &Dismiss, window, cx| {
+            model.leave_list(window, cx);
+        }))
+        .on_key_down(cx.listener(|model, event: &KeyDownEvent, window, cx| {
+            let key = &event.keystroke;
+            if model.press_list_key(&key.key, key.modifiers.shift, window, cx) {
+                cx.stop_propagation();
+            }
+        }))
+        .fixed()
+        .width(px(model.sidebar_panel_width()))
+        .height(Length::FULL)
+        .min_height(Length::ZERO)
         .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_1()
-                .min_h(px(0.0))
-                .bg(model.sidebar_background())
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .flexible()
+                .min_height(Length::ZERO)
+                .background(model.sidebar_background())
                 .map(|sidebar| super::titlebar::top_corners(sidebar, window, true, false))
-                .child(div().h(top_inset(model)).flex_none())
-                .child(header)
+                .child(
+                    Stack::block(&model.style())
+                        .height(top_inset(model))
+                        .fixed(),
+                )
                 .child(contents)
                 .children(super::agents_panel::collapsed_button(model, cx)),
         )
         .children(super::agents_panel::docked(model, window, cx))
-        .when(model.appearance.sidebar_footer_visible, |sidebar| {
-            sidebar.child(footer(model, cx))
-        })
+        .when(
+            model.appearance.sidebar_footer_visible || model.sidebar_filter.is_open(),
+            |sidebar| sidebar.child(footer(model, window, cx)),
+        )
         .into_any_element()
 }
 
@@ -214,30 +301,112 @@ fn top_inset(model: &AppModel) -> Pixels {
     }
 }
 
-fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .pb(m.spacing3())
-        .when(model.appearance.sidebar_expanded, |footer| {
-            footer.gap(m.spacing1()).px(m.spacing3())
-        })
-        .when(!model.appearance.sidebar_expanded, |footer| {
-            footer.flex_col().gap(m.spacing3())
-        })
-        .bg(model.sidebar_background())
-        .child(extensions_button(model, cx))
-        .when(model.supports(Feature::SshRemotes), |footer| {
-            footer.child(super::remote_servers::section(model, cx))
-        })
-        .child(settings_button(model, cx))
+const FOOTER_INSET: f32 = 6.0;
+const FOOTER_STEP: f32 = 34.0;
+
+fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
+    let wide = model.sidebar_wide();
+    let shown = model.appearance.sidebar_footer_visible;
+    let servers = model.supports(Feature::SshRemotes);
+    let buttons = if servers { 3.0 } else { 2.0 };
+    let width = model.sidebar_panel_width() / model.metrics.multiplier();
+    let room = width - FOOTER_INSET * 2.0 - FOOTER_STEP * (buttons + 1.0);
+    let grown = if shown {
+        filter::progress(model, window)
+    } else {
+        1.0
+    };
+    let field = wide && grown > 0.0;
+    let between = |start: f32, end: f32| start + (end - start) * grown;
+    Stack::block(&model.style())
+        .fixed()
+        .padding_on(Sides::BOTTOM, Space::S3)
+        .background(model.sidebar_background())
+        .child(
+            Stack::new(&model.style())
+                .relative()
+                .align(Align::Center)
+                .when(wide, |footer| {
+                    footer
+                        .height(footer_button_size(model))
+                        .gap(Space::S1)
+                        .padding_on(Sides::HORIZONTAL, Space::S3)
+                })
+                .when(!wide, |footer| {
+                    footer.direction(Direction::Column).gap(Space::S3)
+                })
+                .when(!field || grown < 1.0, |footer| {
+                    footer
+                        .child(faded(grown, host_filter_button(model, cx), model))
+                        .child(
+                            Stack::new(&model.style())
+                                .min_width(Length::ZERO)
+                                .when(wide, Stack::flexible)
+                                .opacity(1.0 - grown)
+                                .child(filter::button(room, model, cx)),
+                        )
+                        .child(faded(grown, extensions_button(model, cx), model))
+                        .when(servers, |footer| {
+                            let section = super::remote_servers::section(model, cx);
+                            footer.child(faded(grown, section.into_any_element(), model))
+                        })
+                        .child(faded(grown, settings_button(model, cx), model))
+                })
+                .when(field, |footer| {
+                    footer.child(filter::field(
+                        between(FOOTER_INSET + FOOTER_STEP, FOOTER_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP * buttons, FOOTER_INSET),
+                        model,
+                        cx,
+                    ))
+                }),
+        )
+        .into_any_element()
+}
+
+fn faded(grown: f32, button: AnyElement, model: &AppModel) -> AnyElement {
+    if grown <= 0.0 {
+        return button;
+    }
+    Stack::block(&model.style())
+        .fixed()
+        .opacity(1.0 - grown)
+        .child(button)
+        .into_any_element()
+}
+
+fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+    const ID: &str = "sidebar-host-filter";
+    let view = if model.tab_view() {
+        tr!("Tabs")
+    } else {
+        tr!("Projects")
+    };
+    let label = tr!(
+        "View: %@, Workspace: %@, Servers: %@",
+        view.as_ref(),
+        model.sidebar_filter_label().as_ref(),
+        model.host_filter_label().as_ref()
+    );
+    let anchor = model.host_filter_anchor.clone();
+    let state = State::open(model.menu_rises_from(&anchor));
+    footer_control(ID, label, state, model)
+        .expanded(state.open)
+        .on_activate(cx.listener(|model, _, window, cx| {
+            model.open_host_filter(window, cx);
+        }))
+        .child(
+            Measure::new(&model.style(), move |bounds| anchor.set(Some(bounds)))
+                .into_element()
+                .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
+                .fill(),
+        )
+        .child(footer_icon(ID, Icon::ListFilter, state, None, model))
         .into_any_element()
 }
 
 pub(super) fn footer_button_size(model: &AppModel) -> Pixels {
-    if model.appearance.sidebar_expanded {
+    if model.sidebar_wide() {
         model.metrics.control_large()
     } else {
         collapsed_item_size(model)
@@ -248,52 +417,40 @@ pub(super) fn collapsed_item_size(model: &AppModel) -> Pixels {
     model.metrics.scaled(34.0)
 }
 
-pub(super) fn footer_button(
+pub(super) fn footer_control(
     id: &'static str,
     label: impl Into<SharedString>,
+    state: State,
     model: &AppModel,
-) -> Stateful<Div> {
+) -> Stack<Identified> {
     let label = label.into();
-    let tooltip = muxy_ui::components::tooltip(label.to_string(), &model.theme);
-    footer_control(id, &label, model).tooltip(tooltip)
-}
-
-fn footer_control(id: &'static str, label: &SharedString, model: &AppModel) -> Stateful<Div> {
-    let theme = &model.theme;
-    div()
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .aria_label(label.clone())
-        .debug_selector(move || id.into())
-        .group(id)
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(footer_button_size(model))
-        .rounded(model.metrics.radius_md())
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.hover))
-        .focus(|style| style.bg(theme.hover))
+    let tooltip = muxy_ui::components::tooltip(label.clone(), &model.theme);
+    navigation::tile(&model.style(), id, label, footer_button_size(model), state)
+        .when(!state.open, |button| button.tooltip_view(tooltip))
 }
 
 pub(super) fn footer_icon(
     group: &'static str,
     icon: Icon,
-    color: Hsla,
-    dot: Option<(&'static str, Hsla)>,
+    state: State,
+    dot: Option<(&'static str, Color)>,
     model: &AppModel,
-) -> Div {
+) -> Stack {
     let m = model.metrics;
-    div()
+    let style = &model.style();
+    Stack::block(style)
         .relative()
-        .flex_none()
-        .child(IconGlyph::new(icon, m.icon_md(), color).hover_in_group(group, model.theme.fg))
+        .fixed()
+        .child(navigation::tile_glyph(
+            style,
+            group,
+            icon,
+            Length::ICON_MD,
+            state,
+        ))
         .children(dot.map(|(selector, color)| {
             super::remote_servers::dot(color, model)
-                .debug_selector(move || selector.into())
+                .test_selector(move || selector.into())
                 .absolute()
                 .top(-m.spacing1())
                 .right(-m.spacing1())
@@ -302,7 +459,6 @@ pub(super) fn footer_icon(
 
 fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "sidebar-extensions";
-    let m = model.metrics;
     let theme = &model.theme;
     let name = tr!("Extensions");
     let label = match model.extension_update_count() {
@@ -312,160 +468,90 @@ fn extensions_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement
     };
     let dot =
         (model.extension_update_count() > 0).then_some(("sidebar-extensions-dot", theme.accent));
-    let wide = model.appearance.sidebar_expanded;
     let anchor = model.extensions_anchor.clone();
-    let open = matches!(
-        &model.overlay,
-        Some(Overlay::Menu(menu)) if menu.rises_from.is_some() && menu.rises_from == anchor.get()
-    );
-    let tooltip = muxy_ui::components::tooltip(label.clone(), theme);
-    footer_control(ID, &label.into(), model)
-        .when(!open, |button| button.tooltip(tooltip))
-        .when(wide, |button| {
-            button
-                .flex_1()
-                .min_w(px(0.0))
-                .w_auto()
-                .justify_start()
-                .gap(m.spacing3())
-                .px(m.spacing4())
-        })
-        .aria_expanded(open)
-        .when(open, |button| button.bg(theme.hover))
-        .button_interaction(cx.listener(|model, _, window, cx| {
+    let state = State::open(model.menu_rises_from(&anchor));
+    footer_control(ID, label, state, model)
+        .expanded(state.open)
+        .on_activate(cx.listener(|model, _, window, cx| {
             model.open_extensions_menu(window, cx);
         }))
         .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
+            Measure::new(&model.style(), move |bounds| anchor.set(Some(bounds)))
+                .into_element()
+                .inset(Sides::BOTTOM | Sides::RIGHT, Length::auto())
+                .fill(),
         )
-        .child(footer_icon(ID, Icon::Puzzle, theme.fg_muted, dot, model))
-        .when(wide, |button| {
-            button.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg_muted)
-                    .group_hover(ID, |style| style.text_color(theme.fg))
-                    .child(name),
-            )
-        })
+        .child(footer_icon(ID, Icon::Puzzle, state, dot, model))
         .into_any_element()
 }
 
 fn settings_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     const ID: &str = "settings-button";
-    footer_button(ID, super::tab_strip::settings_tooltip(model), model)
-        .aria_label(tr!("Settings"))
-        .button_interaction(cx.listener(|model, _, window, cx| model.open_settings(window, cx)))
-        .child(footer_icon(
-            ID,
-            Icon::Settings,
-            model.theme.fg_muted,
-            None,
-            model,
-        ))
+    let state = State::default();
+    footer_control(ID, super::tab_strip::settings_tooltip(model), state, model)
+        .label(tr!("Settings"))
+        .on_activate(cx.listener(|model, _, window, cx| model.open_settings(window, cx)))
+        .child(footer_icon(ID, Icon::Settings, state, None, model))
         .into_any_element()
 }
 
 fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let wide = model.appearance.sidebar_expanded;
+    let style = &model.style();
+    let wide = model.sidebar_wide();
     let id = add_project_id(server);
-    div()
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id.clone())
-        .aria_label(tr!("Add Project"))
-        .debug_selector(move || id.to_string())
-        .flex()
-        .flex_none()
-        .items_center()
-        .rounded(m.radius_md())
-        .cursor_pointer()
-        .hover(|style| style.bg(theme.hover))
-        .focus(|style| style.bg(theme.hover))
-        .when(wide, |row| {
-            row.p(m.spacing2())
-                .h(tab_sidebar::row_height(model))
-                .gap(m.spacing3())
-        })
-        .when(!wide, |row| {
-            row.justify_center()
-                .size(collapsed_item_size(model))
-                .tooltip(muxy_ui::components::tooltip(
-                    if server == model.state.current_project().server_id {
-                        model.tooltip(
-                            tr!("Add Project"),
-                            muxy_core::shortcuts::ShortcutId::AddProject,
-                        )
-                    } else {
-                        tr!("Add Project")
-                    },
-                    &model.theme,
-                ))
-        })
-        .button_interaction(
-            cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
-                model.choose_project_source(server, event.position(), window, cx);
-            }),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_center()
-                .size(tile_size(model))
-                .rounded(m.radius_md())
-                .bg(theme.surface)
-                .child(IconGlyph::new(Icon::Plus, m.font_body(), theme.fg_muted)),
-        )
-        .when(wide, |row| {
-            row.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg_muted)
-                    .child(tr!("Add Project")),
+    let state = State::open(model.menu_opened_from(&id));
+    let size = tile_size(model);
+    let row = if wide {
+        let selector = id.clone();
+        navigation::action_row(style, id.clone(), tr!("Add Project"), state)
+            .accessibility_id(id.clone())
+            .test_selector(move || selector.to_string())
+            .group(id.clone())
+    } else {
+        let tooltip = if model.status_server() == server {
+            model.tooltip(
+                tr!("Add Project"),
+                muxy_core::shortcuts::ShortcutId::AddProject,
             )
-        })
-        .into_any_element()
-}
-
-pub(super) fn client_press(
-    cx: &Context<AppModel>,
-    action: impl Fn(&mut AppModel, &mut Window, &mut Context<AppModel>) + 'static,
-) -> impl FnMut(Option<&gpui::accesskit::ActionData>, &mut Window, &mut App) + 'static {
-    let press = cx.listener(move |model, (): &(), window, cx| action(model, window, cx));
-    move |_, window, cx| press(&(), window, cx)
-}
-
-pub(super) fn client_button(
-    id: impl Into<SharedString>,
-    name: impl Into<SharedString>,
-    cx: &Context<AppModel>,
-    action: impl Fn(&mut AppModel, Point<Pixels>, &mut Window, &mut Context<AppModel>) + 'static,
-) -> Stateful<Div> {
-    let press = cx.listener(move |model, position: &Point<Pixels>, window, cx| {
-        action(model, *position, window, cx);
-    });
-    hidden_button(id, name, move |position, window, cx| {
-        press(&position, window, cx);
+        } else {
+            tr!("Add Project")
+        };
+        navigation::tile(
+            style,
+            id.clone(),
+            tr!("Add Project"),
+            collapsed_item_size(model),
+            state,
+        )
+        .when(!state.open, |row| row.tooltip(tooltip))
+    };
+    let source = id.clone();
+    row.on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
+        model.choose_project_source(server, event.position, window, cx);
+        model.mark_menu_source(&source);
+    }))
+    .child(
+        navigation::mark(style, size)
+            .background(Paint::Surface)
+            .child(navigation::tile_glyph(
+                style,
+                id,
+                Icon::Plus,
+                Length::ICON_SM,
+                state,
+            )),
+    )
+    .when(wide, |row| {
+        row.child(
+            Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .truncate()
+                .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                .child(tr!("Add Project")),
+        )
     })
+    .into_any_element()
 }
 
 pub(super) fn describe(
@@ -489,12 +575,102 @@ impl AppModel {
         ];
         let anchor = self.extensions_anchor.get();
         let position = anchor.map_or_else(
-            || gpui::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
             |anchor| anchor.bottom_left(),
         );
         self.open_menu(items, position, window, cx);
         if let Some(Overlay::Menu(menu)) = &mut self.overlay {
-            menu.rises_from = anchor;
+            menu.popup.rises_from = anchor;
+        }
+    }
+
+    pub(crate) fn menu_rises_from(&self, anchor: &muxy_ui::popover::PopoverAnchor) -> bool {
+        matches!(
+            &self.overlay,
+            Some(Overlay::Menu(menu)) if menu.popup.rises_from.is_some() && menu.popup.rises_from == anchor.get()
+        )
+    }
+
+    pub(super) fn mark_menu_source(&mut self, source: &SharedString) {
+        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
+            menu.source = Some(source.clone());
+        }
+    }
+
+    pub(crate) fn open_menu_from(
+        &mut self,
+        source: &SharedString,
+        items: Vec<Item>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_menu(items, position, window, cx);
+        self.mark_menu_source(source);
+    }
+
+    pub(crate) fn menu_opened_from(&self, source: &SharedString) -> bool {
+        matches!(
+            &self.overlay,
+            Some(Overlay::Menu(menu)) if menu.source.as_ref() == Some(source)
+        )
+    }
+
+    pub(crate) fn host_filter_label(&self) -> SharedString {
+        if !self.host_filter_offered() {
+            return self.server_label(ServerId::local()).into();
+        }
+        match self.appearance.sidebar_hosts {
+            HostFilter::All => tr!("All Servers"),
+            HostFilter::Online => tr!("Online Servers"),
+            HostFilter::Chosen => match self.shown_servers().as_slice() {
+                [] => tr!("No Servers"),
+                [server] => self.server_label(*server).into(),
+                shown => tr!("%lld Servers", shown.len()),
+            },
+        }
+    }
+
+    pub(crate) fn open_host_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let filter = self.appearance.sidebar_hosts;
+        let offered = self.host_filter_offered();
+        let mut items = view_items(self);
+        items.push(Item::heading(tr!("Workspaces")).separated_if(true));
+        items.extend(workspace_items(self));
+        items.extend(focus_items(self));
+        items.push(
+            Item::submenu(tr!("Sort Projects"), sort_items(self))
+                .separated_if(!self.appearance.sidebar_focus && current_parent(self).is_none()),
+        );
+        items.push(Item::heading(tr!("Servers")).separated_if(true));
+        if offered {
+            items.extend([
+                Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
+                    .checkmark(Checkmark::Trailing)
+                    .checked_if(filter == HostFilter::All),
+                Item::action(
+                    tr!("Online Servers"),
+                    Command::HostFilter(HostFilter::Online),
+                )
+                .checkmark(Checkmark::Trailing)
+                .checked_if(filter == HostFilter::Online),
+            ]);
+        }
+        for (index, server) in self.known_servers().into_iter().enumerate() {
+            let item = Item::action(self.server_label(server), Command::ToggleHost(server))
+                .checkmark(Checkmark::Checkbox)
+                .checked_if(self.server_shown(server))
+                .enabled(offered);
+            items.push(item.separated_if(offered && index == 0));
+        }
+        let anchor = self.host_filter_anchor.get();
+        let position = anchor.map_or_else(
+            || runtime::point(self.metrics.scaled(8.0), self.metrics.scaled(40.0)),
+            |anchor| anchor.bottom_left(),
+        );
+        self.open_menu(items, position, window, cx);
+        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
+            menu.popup.rises_from = anchor;
         }
     }
 
@@ -523,7 +699,7 @@ impl AppModel {
         let mut items = vec![Item::action(tr!("Folder…"), Command::AddProject(server))];
         let removed = self.restorable_projects(server);
         if !removed.is_empty() {
-            items.push(Item::submenu(tr!("Recently Removed"), removed).separated());
+            items.push(Item::submenu(tr!("Recently Removed"), removed).separated_if(true));
         }
         items
     }
@@ -535,7 +711,8 @@ impl AppModel {
             .enumerate()
             .filter(|(_, removed)| {
                 removed.server_id == server
-                    && self.state.server_home(removed.server_id).is_some()
+                    && (removed.server_id.is_local()
+                        || self.state.server_identity(removed.server_id).is_some())
                     && !self.state.projects().iter().any(|project| {
                         project.server_id == removed.server_id
                             && project.directory == removed.directory
@@ -547,13 +724,6 @@ impl AppModel {
             .collect()
     }
 
-    pub(crate) fn project_title(&self, project: &Project) -> String {
-        match self.server_name(project.server_id) {
-            Some(name) if project.home => name.to_owned(),
-            _ => project.name.clone(),
-        }
-    }
-
     pub(crate) fn project_path_label(&self, project: &Project) -> String {
         if project.server_id.is_local() {
             return super::project_picker::display_path(&project.directory);
@@ -561,7 +731,7 @@ impl AppModel {
         let directory = project.directory.to_string_lossy();
         match self.remote_home(project.server_id) {
             Some(home) if project.directory == home => "~".to_owned(),
-            Some(home) => project.directory.strip_prefix(home).map_or_else(
+            Some(home) => project.directory.strip_prefix(&home).map_or_else(
                 |_| directory.into_owned(),
                 |relative| format!("~/{}", relative.display()),
             ),
@@ -569,16 +739,12 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn cached_sidebar(&self) -> gpui::AnyView {
-        gpui::AnyView::from(self.sidebar_view.clone()).cached(
-            div()
-                .w(px(self.sidebar_panel_width()))
-                .h_full()
-                .min_h(px(0.0))
-                .flex_none()
-                .style()
-                .clone(),
-        )
+    pub(crate) fn cached_sidebar(&self) -> impl IntoElement + use<> {
+        CachedRegion::new(&self.style(), self.sidebar_view.clone())
+            .width(px(self.sidebar_panel_width()))
+            .height(Length::FULL)
+            .min_height(Length::ZERO)
+            .fixed()
     }
 
     pub(crate) fn sidebar_width(&self) -> f32 {
@@ -590,11 +756,10 @@ impl AppModel {
     }
 
     pub(crate) fn sidebar_natural_width(&self) -> f32 {
-        if self.appearance.sidebar_expanded {
+        if self.sidebar_wide() {
             f32::from(self.expanded_sidebar_width())
-        } else if (self.appearance.layout == AppLayout::ProjectFocused
-            || self.extension_sidebar_active())
-            && self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons
+        } else if self.appearance.sidebar_collapsed_style == SidebarCollapsedStyle::Icons
+            && !self.tab_view()
         {
             f32::from(self.metrics.sidebar_collapsed_width())
         } else {
@@ -623,8 +788,13 @@ impl AppModel {
     }
 
     fn clamp_expanded_sidebar_width(&self, width: Pixels) -> Pixels {
+        let least = self.metrics.sidebar_expanded_min_width();
         let width = width.clamp(
-            self.metrics.sidebar_expanded_min_width(),
+            if self.more_actions_shown() {
+                least.max(self.metrics.scaled(200.0))
+            } else {
+                least
+            },
             self.metrics.sidebar_expanded_max_width(),
         );
         #[cfg(not(target_os = "macos"))]
@@ -662,9 +832,8 @@ impl AppModel {
     }
 
     pub(crate) fn listed_parents(&self) -> Vec<&Project> {
-        self.sidebar_servers()
+        self.shown_servers()
             .into_iter()
-            .filter(|server| self.server_expanded(*server))
             .flat_map(|server| self.listed_parents_on(server))
             .collect()
     }
@@ -678,15 +847,17 @@ impl AppModel {
                 project.server_id == server
                     && project.parent_id.is_none()
                     && self.state.is_listed(project)
-                    && self.project_listed(project)
+                    && self.project_shown(project)
             })
             .collect();
-        self.sort_parents(&mut parents);
+        self.sort_projects(&mut parents);
         parents
     }
 
-    pub(crate) fn sort_parents(&self, parents: &mut [&Project]) {
-        self.sort_projects(parents);
+    pub(crate) fn set_project_order(&mut self, order: ProjectOrder, cx: &mut Context<Self>) {
+        self.appearance.sidebar_project_order = order;
+        self.save_appearance(cx);
+        cx.notify();
     }
 
     pub(crate) fn sort_projects(&self, projects: &mut [&Project]) {
@@ -694,15 +865,12 @@ impl AppModel {
             ProjectOrder::Manual => {}
             ProjectOrder::Name | ProjectOrder::NameDescending => {
                 projects.sort_by(|left, right| {
-                    right.home.cmp(&left.home).then_with(|| {
-                        let order =
-                            crate::picker::path_service::natural_compare(&left.name, &right.name);
-                        if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
-                            order.reverse()
-                        } else {
-                            order
-                        }
-                    })
+                    let order = natural_compare(&left.name, &right.name);
+                    if self.appearance.sidebar_project_order == ProjectOrder::NameDescending {
+                        order.reverse()
+                    } else {
+                        order
+                    }
                 });
             }
             ProjectOrder::RecentlyActive => {
@@ -713,15 +881,11 @@ impl AppModel {
                     .enumerate()
                     .map(|(index, id)| (*id, index))
                     .collect();
-                projects.sort_by_key(|project| {
-                    (
-                        !project.home,
-                        recent.get(&project.id).copied().unwrap_or(usize::MAX),
-                    )
-                });
+                projects
+                    .sort_by_key(|project| recent.get(&project.id).copied().unwrap_or(usize::MAX));
             }
             ProjectOrder::DateAdded => {
-                projects.sort_by_key(|project| (!project.home, project.created_at));
+                projects.sort_by_key(|project| project.created_at);
             }
         }
     }
@@ -734,14 +898,14 @@ impl AppModel {
     }
 
     pub(crate) fn sidebar_groups(&self) -> Vec<ServerGroup<'_>> {
-        let active = self.state.current_project();
-        if self.appearance.sidebar_focus {
-            let focused = active.parent_id.unwrap_or(active.id);
+        if self.appearance.sidebar_focus
+            && let Some(active) = self.state.current_project()
+        {
+            let focused = active.root_id();
             let projects = self
                 .listed_parents_on(active.server_id)
                 .into_iter()
                 .filter(|project| project.id == focused)
-                .flat_map(|parent| self.with_worktrees(parent))
                 .collect();
             return vec![ServerGroup {
                 server: active.server_id,
@@ -749,32 +913,15 @@ impl AppModel {
                 projects,
             }];
         }
-        self.sidebar_servers()
+        let heading = self.sidebar_server_headings();
+        self.shown_servers()
             .into_iter()
             .map(|server| ServerGroup {
                 server,
-                heading: true,
-                projects: if self.server_expanded(server) {
-                    self.listed_parents_on(server)
-                        .into_iter()
-                        .flat_map(|parent| self.with_worktrees(parent))
-                        .collect()
-                } else {
-                    Vec::new()
-                },
+                heading,
+                projects: self.listed_parents_on(server),
             })
             .collect()
-    }
-
-    fn with_worktrees<'a>(&'a self, parent: &'a Project) -> Vec<&'a Project> {
-        let children = if self.appearance.layout != AppLayout::ProjectFocused
-            && self.worktrees_visible(parent.id)
-        {
-            self.worktree_children(parent.id)
-        } else {
-            Vec::new()
-        };
-        std::iter::once(parent).chain(children).collect()
     }
 }
 
@@ -792,21 +939,13 @@ fn add_project_id(server: ServerId) -> SharedString {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum HeadingRows {
-    Projects,
-    Tabs,
-}
-
 pub(super) fn server_heading(
     server: ServerId,
-    rows: HeadingRows,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let expanded = model.server_expanded(server);
     let name = SharedString::from(model.server_label(server));
     let status = server_status_label(server, model);
     let id = SharedString::from(format!("sidebar-server-{server}"));
@@ -816,104 +955,90 @@ pub(super) fn server_heading(
         id.clone()
     };
     let group = id.clone();
-    div()
+    let source = server_menu_id(server);
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(id.clone())
-        .role(Role::Button)
+        .role(Role::Heading)
         .accessibility_id(id)
-        .aria_label(name.clone())
-        .aria_description(status.clone())
-        .aria_expanded(expanded)
-        .debug_selector(move || selector.to_string())
+        .label(name.clone())
+        .description(status.clone())
+        .test_selector(move || selector.to_string())
         .group(group.clone())
-        .flex()
-        .flex_none()
-        .items_center()
-        .cursor_pointer()
-        .h(m.control_small())
-        .gap(m.spacing2())
-        .map(|row| match rows {
-            HeadingRows::Projects => row.pl(m.spacing2()),
-            HeadingRows::Tabs => row.pl(m.spacing4()),
-        })
-        .button_interaction(cx.listener(move |model, _, _, cx| {
-            model.toggle_server_group(server, cx);
-        }))
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+        .fixed()
+        .height(m.control_small())
+        .padding_on(Sides::LEFT, Space::S2)
+        .gap(Space::S2)
+        .child(IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted))
+        .on_press(
+            runtime::MouseButton::Right,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 cx.stop_propagation();
                 model.open_sidebar_server_menu(server, event.position, window, cx);
+                model.mark_menu_source(&source);
             }),
         )
         .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
                 .truncate()
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .group_hover(group, |style| style.text_color(theme.fg))
+                .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
+                .text_paint(Paint::FgMuted)
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, &name, model, cx))
+        .child(server_menu_button(server, &name, group, model, cx))
+        .children(server_state(server, status, model))
         .into_any_element()
+}
+
+fn server_menu_id(server: ServerId) -> SharedString {
+    format!("sidebar-server-menu-{server}").into()
 }
 
 fn server_menu_button(
     server: ServerId,
     name: &SharedString,
+    row: SharedString,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let theme = &model.theme;
-    let m = model.metrics;
-    let id = SharedString::from(format!("sidebar-server-menu-{server}"));
-    let group = id.clone();
+    let id = server_menu_id(server);
+    let open = model.menu_opened_from(&id);
+    let source = id.clone();
     let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
     let anchor = bounds.clone();
-    div()
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id.clone())
-        .aria_label(tr!("Server Actions for %@", name.as_ref()))
-        .debug_selector(move || id.to_string())
-        .group(group.clone())
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(m.control_small())
-        .rounded(m.radius_sm())
-        .cursor_pointer()
-        .focus(|style| style.bg(theme.hover))
-        .tooltip(muxy_ui::components::tooltip(tr!("Server Actions"), theme))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .button_interaction(
-            cx.listener(move |model, event: &gpui::ClickEvent, window, cx| {
-                cx.stop_propagation();
-                let position = match event {
-                    gpui::ClickEvent::Mouse(_) => None,
-                    gpui::ClickEvent::Keyboard(_) => anchor.get().map(|b| b.bottom_left()),
-                }
+    navigation::row_action(
+        &model.style(),
+        id,
+        tr!("Server Actions for %@", name.as_ref()),
+        Icon::More,
+        row,
+        open,
+    )
+    .when(!open, |button| button.tooltip(tr!("Server Actions")))
+    .on_activate_at(
+        cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
+            cx.stop_propagation();
+            let position = position
+                .is_none()
+                .then(|| anchor.get().map(|b| b.bottom_left()))
+                .flatten()
                 .unwrap_or_else(|| window.mouse_position());
-                model.open_sidebar_server_menu(server, position, window, cx);
-            }),
-        )
-        .child(
-            canvas(move |b, _, _| bounds.set(Some(b)), |_, (), _, _| {})
-                .absolute()
-                .size_full(),
-        )
-        .child(
-            IconGlyph::new(Icon::Ellipsis, m.icon_xs(), theme.fg_dim)
-                .hover_in_group(group, theme.fg),
-        )
-        .into_any_element()
+            model.open_sidebar_server_menu(server, position, window, cx);
+            model.mark_menu_source(&source);
+        }),
+    )
+    .child(
+        Measure::new(&model.style(), move |b| bounds.set(Some(b)))
+            .into_element()
+            .inset(Sides::ALL, Length::auto())
+            .fill(),
+    )
+    .into_any_element()
 }
 
-fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
+pub(super) fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     if let Some(remote) = model
         .remote_servers()
         .into_iter()
@@ -921,243 +1046,151 @@ fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
     {
         return super::remote_servers::status_label(&remote);
     }
-    muxy_ui::l10n::translate(model.status_of(server).label())
+    translate(model.status_of(server).label())
 }
 
-fn server_note(server: ServerId, model: &AppModel) -> Option<AnyElement> {
-    if server.is_local()
-        || !model.appearance.sidebar_expanded
-        || model.state.server_home(server).is_some()
-    {
+fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Option<Stack> {
+    let state = model.status_of(server);
+    if state == ServerStatus::Connected {
         return None;
     }
-    let m = model.metrics;
-    let status = server_status_label(server, model);
-    let id = format!("sidebar-server-note-{server}");
+    let failed = model
+        .remote_servers()
+        .into_iter()
+        .find(|remote| remote.entry.id == server)
+        .is_some_and(|remote| remote.error.is_some());
+    let style = &model.style();
     Some(
-        div()
-            .debug_selector(move || id.clone())
-            .px(m.spacing2())
-            .text_size(m.font_footnote())
-            .text_color(model.theme.fg_dim)
-            .truncate()
-            .child(status)
-            .into_any_element(),
+        Stack::new(style)
+            .test_selector(move || format!("sidebar-server-state-{server}"))
+            .align(Align::Center)
+            .fixed()
+            .gap(Space::S3)
+            .padding_on(Sides::RIGHT, Space::S4)
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(Paint::FgMuted)
+            .child(muxy_ui::activity::lamp(
+                style,
+                muxy_ui::activity::LampSize::Small,
+                super::remote_servers::status_tone(state, failed, model),
+            ))
+            .child(status),
     )
 }
 
-fn header(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    if !model.appearance.sidebar_expanded {
-        return div().into_any_element();
-    }
-    let m = model.metrics;
-    let theme = &model.theme;
-    div()
-        .flex()
-        .items_center()
-        .gap(m.spacing2())
-        .px(m.spacing3())
-        .pt(m.spacing2())
-        .child(
-            div()
-                .id("sidebar-project-filter")
-                .role(Role::Button)
-                .accessibility_id("sidebar-project-filter")
-                .aria_label(tr!(
-                    "Workspace Filter: %@",
-                    model.sidebar_filter_label().as_ref()
-                ))
-                .debug_selector(|| "sidebar-project-filter".into())
-                .flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .items_center()
-                .justify_between()
-                .px(m.spacing4())
-                .h(m.control_medium())
-                .rounded(m.radius_md())
-                .bg(theme.surface)
-                .cursor_pointer()
-                .hover(|style| style.bg(theme.hover))
-                .text_size(m.font_caption())
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(theme.fg_muted)
-                .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
-                    model.open_menu(filter_items(model), event.position(), window, cx);
-                }))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .truncate()
-                        .child(model.sidebar_filter_label()),
-                )
-                .child(IconGlyph::new(
-                    Icon::ChevronDown,
-                    m.font_caption(),
-                    theme.fg_muted,
-                )),
-        )
-        .child(
-            div()
-                .id("sidebar-project-sort")
-                .role(Role::Button)
-                .accessibility_id("sidebar-project-sort")
-                .aria_label(tr!("Sort Projects"))
-                .debug_selector(|| "sidebar-project-sort".into())
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(m.control_medium())
-                .rounded(m.radius_md())
-                .bg(theme.surface)
-                .cursor_pointer()
-                .hover(|style| style.bg(theme.hover))
-                .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
-                    model.open_menu(
-                        [
-                            (tr!("Manual Order"), ProjectOrder::Manual),
-                            (tr!("Name (A–Z)"), ProjectOrder::Name),
-                            (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
-                            (tr!("Recently Active"), ProjectOrder::RecentlyActive),
-                            (tr!("Date Added"), ProjectOrder::DateAdded),
-                        ]
-                        .into_iter()
-                        .map(|(title, order)| {
-                            Item::action(title, Command::SortProjects(order))
-                                .checked_if(model.appearance.sidebar_project_order == order)
-                        })
-                        .collect(),
-                        event.position(),
-                        window,
-                        cx,
-                    );
-                }))
-                .child(IconGlyph::new(
-                    Icon::ArrowUpDown,
-                    m.font_body(),
-                    theme.fg_muted,
-                )),
-        )
-        .child(layout_selector(model, cx))
-        .into_any_element()
+fn current_parent(model: &AppModel) -> Option<ProjectId> {
+    let project = model.state.current_project()?;
+    Some(project.root_id())
 }
 
-fn current_parent(model: &AppModel) -> ProjectId {
-    let project = model.state.current_project();
-    project.parent_id.unwrap_or(project.id)
+fn view_items(model: &AppModel) -> Vec<Item> {
+    let mut items = vec![Item::heading(tr!("View"))];
+    items.extend(
+        [
+            (tr!("Projects"), SidebarView::Projects),
+            (tr!("Tabs"), SidebarView::Tabs),
+        ]
+        .map(|(name, view)| {
+            Item::action(name, Command::SidebarView(view))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(model.appearance.sidebar_view == view)
+        }),
+    );
+    items
 }
 
-fn filter_items(model: &AppModel) -> Vec<Item> {
+fn workspace_items(model: &AppModel) -> Vec<Item> {
     let focused = model.appearance.sidebar_focus;
     let active = model.state.active_workspace().map(|workspace| workspace.id);
-    let mut items = vec![
-        Item::action(tr!("All Projects"), Command::SelectWorkspace(None))
-            .checked_if(!focused && active.is_none()),
-    ];
-    items.extend(model.state.workspaces().iter().map(|workspace| {
-        Item::action(
-            workspace.name.clone(),
-            Command::SelectWorkspace(Some(workspace.id)),
-        )
-        .checked_if(!focused && active == Some(workspace.id))
-    }));
-    items.push(
-        Item::action(
-            tr!("Focus Current Project"),
-            Command::FocusProject(Some(current_parent(model))),
-        )
-        .checked_if(focused)
-        .separated(),
+    let choices = std::iter::once((tr!("All Projects"), None)).chain(
+        model
+            .state
+            .workspaces()
+            .iter()
+            .map(|workspace| (workspace.name.clone().into(), Some(workspace.id))),
     );
-    if focused {
-        items.push(
-            Item::submenu(
-                tr!("Add Project"),
-                model.project_source_items(model.state.current_project().server_id),
-            )
-            .separated(),
-        );
-    }
-    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated());
+    let mut items: Vec<_> = choices
+        .map(|(name, id)| {
+            Item::action(name, Command::SelectWorkspace(id))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(!focused && active == id)
+        })
+        .collect();
+    items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
     if let Some(id) = active {
-        items.push(Item::action(
-            tr!("Rename Workspace…"),
-            Command::RenameWorkspace(id),
-        ));
-        items.push(Item::action(
-            tr!("Delete Workspace…"),
-            Command::DeleteWorkspace(id),
-        ));
+        items.extend([
+            Item::action(tr!("Rename Workspace…"), Command::RenameWorkspace(id)),
+            Item::action(tr!("Delete Workspace"), Command::DeleteWorkspace(id)),
+        ]);
     }
     items
 }
 
-fn layout_selector(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    div()
-        .id("layout-menu")
-        .role(Role::Button)
-        .accessibility_id("layout-menu")
-        .aria_label(tr!("Layout"))
-        .debug_selector(|| "layout-menu".into())
-        .group("layout-menu")
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(m.control_medium())
-        .rounded(m.radius_md())
-        .bg(theme.surface)
-        .hover(|style| style.bg(theme.hover))
-        .cursor_pointer()
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(cx.listener(|model, event: &gpui::ClickEvent, window, cx| {
-            cx.stop_propagation();
-            model.open_menu(
-                vec![
-                    Item::action(
-                        tr!("Project Focused"),
-                        Command::Layout(AppLayout::ProjectFocused),
-                    )
-                    .checked_if(model.appearance.layout == AppLayout::ProjectFocused),
-                    Item::action(tr!("Tab Focused"), Command::Layout(AppLayout::TabFocused))
-                        .checked_if(model.appearance.layout == AppLayout::TabFocused),
-                    Item::action(
-                        tr!("Agents Focused"),
-                        Command::Layout(AppLayout::AgentsFocused),
-                    )
-                    .checked_if(model.appearance.layout == AppLayout::AgentsFocused),
-                    Item::action(
-                        if model.appearance.agents_panel_visible {
-                            tr!("Hide agents panel")
-                        } else {
-                            tr!("Show agents panel")
-                        },
-                        Command::AgentsPanel(!model.appearance.agents_panel_visible),
-                    )
-                    .separated(),
-                ],
-                event.position(),
-                window,
-                cx,
-            );
-        }))
-        .child(
-            IconGlyph::new(Icon::Grid, m.font_body(), theme.fg_muted)
-                .hover_in_group("layout-menu", theme.fg),
-        )
-        .into_any_element()
+fn focus_items(model: &AppModel) -> Vec<Item> {
+    let focused = model.appearance.sidebar_focus;
+    let mut items = Vec::new();
+    if let Some(parent) = current_parent(model) {
+        items.push(
+            Item::action(
+                tr!("Focus Current Project"),
+                Command::FocusProject(Some(parent)),
+            )
+            .checkmark(Checkmark::Trailing)
+            .checked_if(focused)
+            .separated_if(true),
+        );
+    }
+    if focused {
+        let server = model.status_server();
+        items.push(
+            Item::submenu(tr!("Add Project"), model.project_source_items(server))
+                .separated_if(items.is_empty()),
+        );
+    }
+    items
 }
 
-struct DraggedProject {
-    id: ProjectId,
-    last_target: Cell<Option<ProjectId>>,
+fn sort_choices() -> [(SharedString, ProjectOrder); 5] {
+    [
+        (tr!("Manual Order"), ProjectOrder::Manual),
+        (tr!("Name (A–Z)"), ProjectOrder::Name),
+        (tr!("Name (Z–A)"), ProjectOrder::NameDescending),
+        (tr!("Recently Active"), ProjectOrder::RecentlyActive),
+        (tr!("Date Added"), ProjectOrder::DateAdded),
+    ]
+}
+
+fn sort_items(model: &AppModel) -> Vec<Item> {
+    sort_choices()
+        .into_iter()
+        .map(|(title, order)| {
+            Item::action(title, Command::SortProjects(order))
+                .checkmark(Checkmark::Trailing)
+                .checked_if(model.appearance.sidebar_project_order == order)
+        })
+        .collect()
+}
+
+#[derive(Clone)]
+pub(super) struct DraggedProject {
+    pub(super) id: ProjectId,
+    last_target: Rc<Cell<Option<ProjectId>>>,
 }
 
 impl DraggedProject {
-    fn move_to(&self, target: Option<ProjectId>, model: &mut AppModel, cx: &mut Context<AppModel>) {
+    pub(super) fn new(id: ProjectId) -> Self {
+        Self {
+            id,
+            last_target: Rc::default(),
+        }
+    }
+
+    pub(super) fn move_to(
+        &self,
+        target: Option<ProjectId>,
+        model: &mut AppModel,
+        cx: &mut Context<AppModel>,
+    ) {
         if model.coverage().modal()
             || model.appearance.sidebar_project_order != ProjectOrder::Manual
         {
@@ -1185,115 +1218,116 @@ impl ProjectRows {
     }
 }
 
-fn project_list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
-    let wide = model.appearance.sidebar_expanded;
+fn project_list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
+    let wide = model.sidebar_wide();
     let targets = Rc::new(RefCell::new(ProjectRows::default()));
     let measured = targets.clone();
     let moving = targets.clone();
-    let (rows, ids) = grouped_rows(model, cx);
-    div()
-        .id("projects-scroll")
-        .role(Role::Tree)
-        .accessibility_id("projects-scroll")
-        .aria_label(tr!("Projects"))
-        .debug_selector(|| "projects-scroll".into())
-        .flex_1()
-        .min_h(px(0.0))
-        .overflow_y_scroll()
-        .on_drag_move(cx.listener(
-            move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
-                if event.event.pressed_button != Some(gpui::MouseButton::Left) {
-                    cx.stop_active_drag(window);
-                    return;
-                }
-                let target = event
-                    .bounds
-                    .contains(&event.event.position)
-                    .then(|| moving.borrow().at(event.event.position))
-                    .flatten();
-                let drag = event.dragged_item().downcast_ref::<DraggedProject>();
-                if let Some(drag) = drag {
-                    drag.move_to(target, model, cx);
-                }
-            },
-        ))
-        .on_drop(
-            cx.listener(move |model, drag: &DraggedProject, window, cx| {
-                drag.move_to(targets.borrow().at(window.mouse_position()), model, cx);
+    let (rows, ids) = grouped_rows(model, window, cx);
+    Scroll::with_state(
+        &model.style(),
+        "projects-scroll",
+        &model.sidebar_filter.scroll,
+    )
+    .block()
+    .role(Role::Tree)
+    .accessibility_id("projects-scroll")
+    .label(tr!("Projects"))
+    .test_selector(|| "projects-scroll".into())
+    .flexible()
+    .min_height(Length::ZERO)
+    .on_drag_move(cx.listener(
+        move |model, event: &DragMoveEvent<DraggedProject>, window, cx| {
+            if event.event.pressed_button != Some(runtime::MouseButton::Left) {
+                cx.stop_active_drag(window);
+                return;
+            }
+            let target = event
+                .bounds
+                .contains(&event.event.position)
+                .then(|| moving.borrow().at(event.event.position))
+                .flatten();
+            let drag = event.dragged_item().downcast_ref::<DraggedProject>();
+            if let Some(drag) = drag {
+                drag.move_to(target, model, cx);
+            }
+        },
+    ))
+    .on_drop(
+        cx.listener(move |model, drag: &DraggedProject, window, cx| {
+            drag.move_to(targets.borrow().at(window.mouse_position()), model, cx);
+        }),
+    )
+    .child(
+        Stack::new(&model.style())
+            .direction(Direction::Column)
+            .padding_on(Sides::HORIZONTAL, if wide { Space::S3 } else { Space::S4 })
+            .gap(if wide { Space::S2 } else { Space::S3 })
+            .padding_on(Sides::TOP, Space::S2)
+            .padding_on(Sides::BOTTOM, Space::S3)
+            .when(!wide, |row| row.align(Align::Center))
+            .children(rows)
+            .measure_children(move |bounds| {
+                measured.borrow_mut().0 = ids
+                    .iter()
+                    .zip(bounds.iter().copied())
+                    .filter_map(|(id, bounds)| id.map(|id| (id, bounds)))
+                    .collect();
             }),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .px(if wide { m.spacing3() } else { m.spacing4() })
-                .gap(if wide { m.spacing2() } else { m.spacing3() })
-                .pt(if wide { m.spacing5() } else { m.spacing2() })
-                .pb(m.spacing3())
-                .when(!wide, Styled::items_center)
-                .children(rows)
-                .on_children_prepainted(move |bounds, _, _| {
-                    measured.borrow_mut().0 = ids
-                        .iter()
-                        .zip(bounds)
-                        .filter_map(|(id, bounds)| id.map(|id| (id, bounds)))
-                        .collect();
-                }),
-        )
-        .into_any_element()
+    )
+    .into_any_element()
 }
 
 fn grouped_rows(
     model: &AppModel,
+    window: &Window,
     cx: &mut Context<AppModel>,
 ) -> (Vec<AnyElement>, Vec<Option<ProjectId>>) {
-    let m = model.metrics;
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let shortcuts = model.navigation_projects();
     let mut rows = Vec::new();
     let mut ids = Vec::new();
     let mut index = 0;
-    for (position, group) in model.sidebar_groups().into_iter().enumerate() {
-        let expanded = !group.heading || model.server_expanded(group.server);
+    let filtering = model.sidebar_filter.active();
+    let focus = model.list_focus(window, cx);
+    let groups = model.sidebar_groups().into_iter().filter_map(|mut group| {
+        group
+            .projects
+            .retain(|project| model.project_listed(project));
+        (!filtering || !group.projects.is_empty()).then_some(group)
+    });
+    for (position, group) in groups.enumerate() {
         if group.heading && wide {
             rows.push(
-                div()
-                    .when(position > 0, |heading| heading.pt(m.spacing3()))
-                    .child(server_heading(
-                        group.server,
-                        HeadingRows::Projects,
-                        model,
-                        cx,
-                    ))
+                Stack::block(&model.style())
+                    .when(position > 0, |heading| {
+                        heading.padding_on(Sides::TOP, Space::S3)
+                    })
+                    .child(server_heading(group.server, model, cx))
                     .into_any_element(),
             );
             ids.push(None);
         }
         for project in group.projects {
             let shortcut = shortcuts.iter().take(9).position(|id| *id == project.id);
-            rows.push(worktrees::group(project, index, shortcut, model, cx));
+            rows.push(worktrees::group(project, index, shortcut, focus, model, cx));
             ids.push(
-                (!project.home
-                    && project.parent_id.is_none()
-                    && project.status() == ProjectStatus::Available)
+                (project.parent_id.is_none() && project.status() == ProjectStatus::Available)
                     .then_some(project.id),
             );
             index += 1;
         }
-        if !expanded {
+        if filtering {
             continue;
-        }
-        if group.heading
-            && let Some(note) = server_note(group.server, model)
-        {
-            rows.push(note);
-            ids.push(None);
         }
         if !model.appearance.sidebar_focus || !wide {
             rows.push(add_project_row(group.server, model, cx));
             ids.push(None);
         }
+    }
+    if filtering && rows.is_empty() {
+        rows.push(filter::no_projects_match(model, cx));
+        ids.push(None);
     }
     (rows, ids)
 }
@@ -1306,16 +1340,19 @@ fn project_row(
     project: &Project,
     index: usize,
     shortcut: Option<usize>,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let m = model.metrics;
     let theme = &model.theme;
-    let wide = model.appearance.sidebar_expanded;
+    let wide = model.sidebar_wide();
     let id = project.id;
     let missing = project.status() == ProjectStatus::Missing;
-    let active = model.state.current_project().id == id
-        || model.state.current_project().parent_id == Some(id);
+    let active = model
+        .state
+        .current_project()
+        .is_some_and(|current| current.id == id || current.parent_id == Some(id));
     let has_worktrees = model.has_worktrees(project) && !missing;
     let group = SharedString::from(format!("project-{id}"));
     let hint = shortcut.and_then(|index| {
@@ -1326,11 +1363,15 @@ fn project_row(
     });
     let hinted = hint.is_some();
     let tile = hint.map_or_else(
-        || project_tile(project, model, tile_size(model), Some(group.clone())),
+        || project_tile(project, model, tile_size(model)),
         |label| {
-            div()
-                .debug_selector(move || format!("project-shortcut-{id}"))
-                .child(super::shortcut_hints::badge(label, tile_size(model), model))
+            Stack::block(&model.style())
+                .test_selector(move || format!("project-shortcut-{id}"))
+                .child(muxy_ui::shortcuts::KeyHint::new(
+                    &model.style(),
+                    label,
+                    tile_size(model),
+                ))
                 .into_any_element()
         },
     );
@@ -1341,111 +1382,103 @@ fn project_row(
             activity,
             tab_activity::Status::Busy(_) | tab_activity::Status::Progress(_)
         );
-    let name = SharedString::from(model.project_title(project));
-    let description = project_description(missing, remote_description(project, model), activity);
-    let expanded = has_worktrees.then(|| wide && model.expanded_worktrees.contains(&id));
-    let drag = DraggedProject {
-        id,
-        last_target: Cell::new(None),
+    let name = SharedString::from(project.name.clone());
+    let hidden = model.hidden_terminals(id);
+    let description = project_description(
+        missing,
+        remote_description(project, model),
+        activity,
+        hidden.map(HiddenTerminals::description),
+    );
+    let expanded = has_worktrees.then(|| wide && model.worktree_list_open(project));
+    let drag = DraggedProject::new(id);
+    let state = State {
+        current: active,
+        open: model.menu_opened_from(&group),
+        highlighted: focus.highlights(ListRow::Project(id)),
+        disabled: missing,
+        ..State::default()
     };
-    div()
-        .id(group.clone())
-        .role(Role::TreeItem)
-        .accessibility_id(format!("project-row-{}", project.name))
-        .aria_label(name.clone())
-        .aria_selected(active)
-        .aria_level(project_level(project))
-        .aria_disabled(missing)
-        .when_some(expanded, StatefulInteractiveElement::aria_expanded)
-        .when_some(description, StatefulInteractiveElement::aria_description)
-        .debug_selector(|| format!("project-row-{index}"))
+    let source = group.clone();
+    let row = if wide {
+        navigation::tree_row(&model.style(), group.clone(), state)
+    } else {
+        navigation::tree_tile(
+            &model.style(),
+            group.clone(),
+            collapsed_item_size(model),
+            state,
+        )
+        .when(!state.open, |row| row.tooltip(name.clone()))
+    };
+    row.accessibility_id(format!("project-row-{}", project.name))
+        .map(|row| filter::held(row, focus.holds(ListRow::Project(id)), model))
+        .label(name.clone())
+        .level(project_level(project))
+        .when_some(expanded, Stack::expanded)
+        .when_some(description, Stack::description)
+        .test_selector(|| format!("project-row-{index}"))
         .group(group)
-        .relative()
         .when(!missing, |row| {
             row.child(super::move_drag::zone(
+                &model.style(),
                 &model.move_drag.zones,
                 super::move_drag::Owner::Sidebar,
                 super::move_drag::ZoneKind::Project(id),
             ))
         })
-        .flex()
-        .flex_none()
-        .items_center()
         .when(wide && project.parent_id.is_some(), |row| {
-            row.ml(m.spacing5())
+            row.margin(Sides::LEFT, Space::S5)
         })
-        .when(wide, |row| {
-            row.p(m.spacing2())
-                .h(tab_sidebar::row_height(model))
-                .gap(m.spacing3())
-                .rounded(m.radius_md())
-                .when(active, |row| row.bg(theme.surface))
-                .hover(|style| style.bg(if active { theme.surface } else { theme.hover }))
-        })
-        .when(!wide, |row| {
-            row.justify_center()
-                .size(collapsed_item_size(model))
-                .tooltip(muxy_ui::components::tooltip(name.clone(), theme))
-        })
-        .when(missing, |row| row.opacity(0.5))
         .when(!missing, |row| {
             let opens_worktrees = active && has_worktrees;
-            row.cursor_pointer()
-                .on_click(cx.listener(move |model, _, window, cx| {
+            row.on_click(cx.listener(move |model, _, window, cx| {
+                press_project(model, id, opens_worktrees, wide, window, cx);
+            }))
+            .on_accessible_action(
+                AccessibleAction::Click,
+                muxy_ui::accessibility::press(cx, move |model, window, cx| {
                     press_project(model, id, opens_worktrees, wide, window, cx);
-                }))
-                .on_a11y_action(
-                    AccessibleAction::Click,
-                    client_press(cx, move |model, window, cx| {
-                        press_project(model, id, opens_worktrees, wide, window, cx);
-                    }),
-                )
+                }),
+            )
         })
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+        .on_press(
+            runtime::MouseButton::Right,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 if let Some(project) = model.state.project(id) {
-                    model.open_menu(model.project_menu(project), event.position, window, cx);
+                    let items = model.project_menu(project);
+                    model.open_menu_from(&source, items, event.position, window, cx);
                 }
             }),
         )
-        .child(project_actions(project, &name, cx))
+        .child(project_actions(model, project, &name, cx))
         .when(
-            !project.home
-                && project.parent_id.is_none()
+            project.parent_id.is_none()
                 && !missing
                 && model.appearance.sidebar_project_order == ProjectOrder::Manual,
-            |row| row.on_drag(drag, |_, _, _, cx| cx.new(|_| Empty)),
+            |row| row.draggable_without_preview(drag),
         )
         .child(tile)
         .when(wide, |row| {
             row.child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
+                Stack::block(&model.style())
+                    .flexible()
+                    .min_width(Length::ZERO)
                     .truncate()
-                    .text_size(m.font_body())
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(theme.fg)
-                    .child(name),
+                    .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                    .child(filter::matched_text(&name, model)),
             )
         })
         .when(dimmed, |row| {
             row.child(
-                div()
+                Stack::new(&model.style())
+                    .align(Align::Center)
                     .absolute()
-                    .inset_0()
-                    .flex()
-                    .items_center()
-                    .justify_center()
+                    .inset(Sides::ALL, Length::ZERO)
+                    .justify(Justify::Center)
                     .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(tile_size(model))
-                            .rounded(m.radius_md())
-                            .bg(theme.bg.opacity(0.6))
+                        navigation::mark(&model.style(), tile_size(model))
+                            .background(theme.bg.opacity(0.6))
                             .child(tab_activity::status_glyph(
                                 format!("project-activity-{id}"),
                                 activity,
@@ -1455,47 +1488,54 @@ fn project_row(
                     ),
             )
         })
+        .when_some(hidden, |row, hidden| {
+            row.child(worktrees::hidden_terminals_mark(project, hidden, model, cx))
+        })
         .when(activity != tab_activity::Status::None && !dimmed, |row| {
-            row.child(
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .justify_center()
-                    .min_w(m.scaled(18.0))
-                    .h(m.scaled(18.0))
-                    .when(!wide, |badge| {
-                        badge.absolute().right(m.scaled(-3.0)).top(m.scaled(-3.0))
-                    })
-                    .child(tab_activity::status_glyph(
-                        format!("project-activity-{id}"),
-                        activity,
-                        m.icon_sm(),
-                        model,
-                    )),
-            )
+            let badge = if wide {
+                Stack::new(&model.style())
+                    .align(Align::Center)
+                    .fixed()
+                    .justify(Justify::Center)
+                    .min_width(Length::scaled(18.0))
+                    .height(Length::scaled(18.0))
+            } else {
+                let inset = (collapsed_item_size(model) - tile_size(model)) * 0.5;
+                muxy_ui::activity::corner_badge(
+                    &model.style(),
+                    inset,
+                    m.icon_sm(),
+                    sidebar_surface(model),
+                )
+            };
+            row.child(badge.child(tab_activity::status_glyph(
+                format!("project-activity-{id}"),
+                activity,
+                m.icon_sm(),
+                model,
+            )))
         })
         .when(wide && has_worktrees, |row| {
             row.child(worktrees::disclosure(project, model, cx))
         })
-        .when(!wide && active, |row| {
+        .when(missing, |row| {
             row.child(
-                div()
+                Stack::block(&model.style())
                     .absolute()
-                    .inset_0()
-                    .rounded(m.scaled(9.0))
-                    .border(m.scaled(1.5))
-                    .border_color(theme.accent),
+                    .top(Length::ZERO)
+                    .right(Length::ZERO)
+                    .child(IconGlyph::new(Icon::Alert, m.font_caption(), theme.warning)),
             )
         })
-        .when(missing, |row| {
-            row.child(div().absolute().top_0().right_0().child(SymbolGlyph::new(
-                "exclamationmark.triangle.fill",
-                m.font_caption(),
-                theme.warning,
-            )))
-        })
         .into_any_element()
+}
+
+fn sidebar_surface(model: &AppModel) -> Paint {
+    if model.sidebar_peeking() {
+        Paint::Raised
+    } else {
+        Paint::Bg
+    }
 }
 
 fn press_project(
@@ -1517,42 +1557,47 @@ fn press_project(
     }
 }
 
-pub(super) fn project_actions(
+fn project_actions(
+    model: &AppModel,
     project: &Project,
     title: &str,
     cx: &Context<AppModel>,
-) -> Stateful<Div> {
+) -> Stack<Identified> {
     let id = project.id;
-    client_button(
-        format!("project-actions-{}", project.name),
+    let source = SharedString::from(format!("project-{id}"));
+    muxy_ui::accessibility::action(
+        &model.style(),
+        SharedString::from(format!("project-actions-{}", project.name)),
         tr!("Actions for %@", title),
-        cx,
-        move |model, position, window, cx| {
+        cx.listener(move |model, position, window, cx| {
             if let Some(project) = model.state.project(id) {
-                model.open_menu(model.project_menu(project), position, window, cx);
+                let items = model.project_menu(project);
+                model.open_menu_from(&source, items, *position, window, cx);
             }
-        },
+        }),
     )
 }
 
-pub(super) fn project_level(project: &Project) -> usize {
+fn project_level(project: &Project) -> usize {
     if project.parent_id.is_some() { 2 } else { 1 }
 }
 
-pub(super) fn project_description(
+fn project_description(
     missing: bool,
     remote: Option<SharedString>,
     activity: tab_activity::Status,
+    hidden: Option<SharedString>,
 ) -> Option<SharedString> {
     describe([
         missing.then(|| tr!("Project folder is missing")),
         remote,
-        tab_sidebar::activity_description(activity),
+        tab_activity::activity_description(activity),
+        hidden,
     ])
 }
 
-pub(super) fn remote_description(project: &Project, model: &AppModel) -> Option<SharedString> {
-    if project.home || project.server_id.is_local() {
+fn remote_description(project: &Project, model: &AppModel) -> Option<SharedString> {
+    if project.server_id.is_local() {
         return None;
     }
     model
@@ -1561,94 +1606,86 @@ pub(super) fn remote_description(project: &Project, model: &AppModel) -> Option<
 }
 
 pub(super) fn tile_size(model: &AppModel) -> Pixels {
-    if model.appearance.sidebar_expanded {
+    if model.sidebar_wide() {
         model.metrics.control_small()
     } else {
         model.metrics.icon_xxl()
     }
 }
 
-pub(crate) fn project_color(project: &Project, model: &AppModel) -> gpui::Rgba {
-    if project.home && project.server_id.is_local() {
-        model.theme.accent.to_rgb()
+pub(crate) fn project_color(project: &Project) -> Rgb {
+    Rgb::parse(project.color.as_str()).unwrap_or(Rgb(0x80_80_80))
+}
+
+fn draws_project_icon(icon: &str) -> bool {
+    if let Some(name) = muxy_core::project_icon::orbit_name(icon) {
+        Icon::named(&name).is_some()
+    } else if let Some(symbol) = icon.strip_prefix("sf:") {
+        muxy_ui::components::draws_symbol(symbol)
     } else {
-        parse_hex(project.color.as_str()).unwrap_or(gpui::rgb(0x80_80_80))
+        true
     }
 }
 
-pub(crate) fn project_tile(
-    project: &Project,
-    model: &AppModel,
-    size: Pixels,
-    group: Option<SharedString>,
-) -> AnyElement {
+pub(crate) fn project_tile(project: &Project, model: &AppModel, size: Pixels) -> AnyElement {
     let m = model.metrics;
     let id = project.id;
-    let scale = f32::from(size) / f32::from(m.icon_xxl());
-    let (background, foreground) = tile_colors(project_color(project, model), &model.theme);
+    let scale = size / m.icon_xxl();
+    let radius = navigation::mark_radius(&model.style(), size);
+    let (background, foreground) = tile_colors(project_color(project), &model.theme);
     let glyph = if let Some((_, logo)) = model.project_logos.get(&project.id) {
-        gpui::img(logo.clone())
+        Image::encoded(&model.style(), logo.clone())
             .size(size)
-            .rounded(m.radius_md() * scale)
-            .object_fit(gpui::ObjectFit::Cover)
+            .radius(radius)
+            .fit(ImageFit::Cover)
             .into_any_element()
     } else if let Some(icon) = project
         .icon
         .as_ref()
-        .filter(|icon| muxy_ui::symbols::PROJECT_ICONS || !icon.starts_with("sf:"))
+        .filter(|icon| draws_project_icon(icon))
     {
-        if let Some(symbol) = icon.strip_prefix("sf:") {
+        if let Some(glyph) = project_icons::from_value(icon) {
+            IconGlyph::new(glyph, m.font_title_large() * scale, foreground).into_any_element()
+        } else if let Some(symbol) = icon.strip_prefix("sf:") {
             SymbolGlyph::new(symbol.to_owned(), m.font_title_large() * scale, foreground)
                 .into_any_element()
         } else {
-            div()
-                .text_size(m.font_title_large() * scale)
+            Stack::block(&model.style())
+                .text_style(TextStyle::default().size((m.font_title_large() * scale).into()))
                 .child(icon.clone())
                 .into_any_element()
         }
     } else if let Some(image) = model.project_icons.image(project) {
-        gpui::img(image)
+        Image::bitmap(&model.style(), image)
             .size(size)
-            .rounded(m.radius_md() * scale)
-            .object_fit(gpui::ObjectFit::Contain)
+            .radius(radius)
+            .fit(ImageFit::Contain)
             .into_any_element()
-    } else if project.home && project.server_id.is_local() {
-        SymbolGlyph::new("house.fill", m.font_title_large() * scale, foreground).into_any_element()
     } else {
-        div()
-            .text_size(m.font_emphasis() * scale)
-            .font_weight(FontWeight::BOLD)
-            .text_color(foreground)
-            .child(muxy_app_core::initial(&model.project_title(project)).to_uppercase())
+        Stack::block(&model.style())
+            .text_style(TextStyle::default().size((m.font_emphasis() * scale).into()))
+            .text_style(TextStyle::default().weight(FontWeight::BOLD))
+            .text_paint(foreground)
+            .child(muxy_app_core::initial(&project.name).to_uppercase())
             .into_any_element()
     };
-    div()
-        .debug_selector(move || format!("project-tile-{id}"))
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .size(size)
-        .rounded(m.radius_md() * scale)
+    navigation::mark(&model.style(), size)
+        .test_selector(move || format!("project-tile-{id}"))
         .when(!model.project_logos.contains_key(&project.id), |tile| {
-            tile.bg(background)
-        })
-        .overflow_hidden()
-        .when_some(group, |tile, group| {
-            tile.group_hover(group, |style| style.opacity(0.85))
+            tile.background(background)
         })
         .child(glyph)
         .into_any_element()
 }
 
-fn tile_colors(color: gpui::Rgba, theme: &muxy_ui::theme::Theme) -> (Hsla, Hsla) {
+fn tile_colors(color: Rgb, theme: &muxy_ui::theme::Theme) -> (Color, Color) {
     const TINT: f32 = 0.2;
     const MARK_LIGHTNESS: f32 = 0.75;
     if theme.bg.l >= 0.5 {
         return (color.into(), contrasting_foreground(color).into());
     }
-    let color = Hsla::from(color);
-    let mark = Hsla {
+    let color = Color::from(color);
+    let mark = Color {
         l: color.l.max(MARK_LIGHTNESS),
         ..color
     };
@@ -1666,21 +1703,21 @@ mod tests {
 
     #[test]
     fn dark_themes_tint_tiles_and_lighten_their_marks() {
-        let red = gpui::rgb(0xe5_48_4d);
+        let red = Rgb(0xe5_48_4d);
         let (background, mark) = tile_colors(red, &theme("#19171f"));
         assert!((background.a - 0.2).abs() < f32::EPSILON);
-        assert!((background.h - Hsla::from(red).h).abs() < 0.001);
+        assert!((background.h - Color::from(red).h).abs() < 0.001);
         assert!(mark.l >= 0.75 && (mark.a - 1.0).abs() < f32::EPSILON);
 
         let (background, mark) = tile_colors(red, &theme("#ffffff"));
-        assert_eq!(background, Hsla::from(red));
-        assert_eq!(mark, Hsla::from(contrasting_foreground(red)));
+        assert_eq!(background, Color::from(red));
+        assert_eq!(mark, Color::from(contrasting_foreground(red)));
     }
 
     #[test]
     fn a_project_row_names_a_missing_folder_and_a_remote_computer() {
         assert_eq!(
-            project_description(false, None, tab_activity::Status::None),
+            project_description(false, None, tab_activity::Status::None, None),
             None,
         );
         assert_eq!(
@@ -1688,6 +1725,7 @@ mod tests {
                 true,
                 Some("Remote project on nas".into()),
                 tab_activity::Status::Blocked,
+                None,
             ),
             Some(
                 "Project folder is missing, Remote project on nas, \
@@ -1704,7 +1742,7 @@ mod tests {
             percent: None,
         };
         assert_eq!(
-            project_description(false, None, tab_activity::Status::Progress(failed)),
+            project_description(false, None, tab_activity::Status::Progress(failed), None),
             Some("Work reported an error.".into()),
         );
     }

@@ -33,12 +33,12 @@ fn credential(model: &AppModel, server: ServerId) -> Option<DeviceCredential> {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let form = PairingForm {
@@ -130,7 +130,7 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
         model
             .forget_remote_servers(&[studio], cx)
             .expect("forgotten");
-        assert!(listed(&path).is_empty());
+        assert_eq!(listed(&path), []);
         assert_eq!(
             PairingTokens::load(&tokens).expect("tokens").token(studio),
             None
@@ -138,11 +138,11 @@ fn a_paired_computer_is_listed_and_pairing_again_updates_it(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let studio = model
@@ -170,20 +170,32 @@ fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
-fn a_revoked_pairing_waits_for_the_user(cx: &mut TestAppContext) {
-    let (boot, _, remotes) = boot_with(Vec::new());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    let studio = view.update(cx, |model, cx| {
-        connect_local(model, cx);
-        model
-            .save_paired_server(None, &PairingForm::default(), &invite(1), &paired(3), cx)
-            .expect("paired")
-    });
+#[muxy_ui::test]
+fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut TestAppContext) {
+    let invite = invite(1);
+    let paired = paired(3);
+    let entry = ServerEntry::paired(
+        paired.name,
+        muxy_app_core::settings::PairedServer {
+            hosts: invite.hosts,
+            port: invite.port,
+            fingerprint: muxy_core::hex::encode(&invite.fingerprint),
+            device: paired.credential.device,
+        },
+    );
+    let studio = entry.id;
+    let (boot, _, remotes) = boot_with(vec![entry]);
+    PairingTokens::set(
+        &boot.state_path.with_file_name("paired-servers.toml"),
+        studio,
+        &paired.credential.token,
+    )
+    .expect("token");
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&studio).expect("worker");
-    work(&worker);
+    let (generation, request) = worker.try_recv().expect("connect at launch");
+    assert!(matches!(request, Work::Connect));
     view.update(cx, |model, cx| {
-        let generation = model.generation(studio);
         let unpaired = Some(muxy_client::RemoteReason::Unpaired);
         model.receive(
             (
@@ -209,7 +221,7 @@ fn a_revoked_pairing_waits_for_the_user(cx: &mut TestAppContext) {
     cx.executor().advance_clock(Duration::from_secs(600));
     cx.run_until_parked();
     assert!(
-        !work(&worker)
+        !drain_work(&worker)
             .iter()
             .any(|work| matches!(work, Work::Connect)),
         "a revoked computer is not tried again"
@@ -232,12 +244,12 @@ fn link(fingerprint: u8) -> PairingForm {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
     cx: &mut TestAppContext,
 ) {
     let (boot, _, _remotes) = boot_with(Vec::new());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         for form in [
@@ -256,11 +268,11 @@ fn a_name_or_group_that_cannot_be_saved_is_refused_before_the_link_is_spent(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let named = |name: &str| PairingForm {
@@ -302,7 +314,7 @@ fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppContext) {
     let studio = ServerEntry::paired(
         "Studio".into(),
@@ -315,7 +327,7 @@ fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppConte
     );
     let (boot, _, _remotes) = boot_with(vec![studio.clone()]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let again = model
@@ -326,14 +338,14 @@ fn a_fingerprint_spelled_in_uppercase_is_the_same_computer(cx: &mut TestAppConte
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_accepted_pairing_that_could_not_be_saved_is_saved_again_without_the_link(
     cx: &mut TestAppContext,
 ) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let settings = std::fs::read_to_string(&path).expect("settings");
@@ -357,12 +369,12 @@ fn an_accepted_pairing_that_could_not_be_saved_is_saved_again_without_the_link(
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn forgetting_keeps_a_server_and_its_token_together(cx: &mut TestAppContext) {
     let (boot, _, _remotes) = boot_with(Vec::new());
     let path = boot.state_path.with_file_name("settings.toml");
     let tokens = boot.state_path.with_file_name("paired-servers.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         let studio = model
@@ -388,7 +400,7 @@ fn forgetting_keeps_a_server_and_its_token_together(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn closing_the_form_leaves_pairing_running_to_the_end(cx: &mut TestAppContext) {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .and_then(|listener| listener.local_addr())
@@ -400,7 +412,7 @@ fn closing_the_form_leaves_pairing_running_to_the_end(cx: &mut TestAppContext) {
         ..invite(1)
     };
     let (boot, _, _remotes) = boot_with(Vec::new());
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         connect_local(model, cx);
         model.open_pair_form(None, cx);

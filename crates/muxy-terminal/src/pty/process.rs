@@ -219,6 +219,29 @@ impl Pty {
         ChildKiller::kill(child).map_err(|error| PtyError::new(PtyStep::Kill, error))
     }
 
+    pub fn discard(self) -> Result<ExitStatus, PtyError> {
+        let Self {
+            master,
+            writer,
+            mut child,
+            ..
+        } = self;
+        drop(writer);
+        #[cfg(unix)]
+        drop(master);
+        #[cfg(windows)]
+        master.drain_until_exit(&*child);
+        #[cfg(unix)]
+        let killer = &mut child;
+        #[cfg(windows)]
+        let killer = &mut *child;
+        let _ = ChildKiller::kill(killer);
+        child
+            .wait()
+            .map(ExitStatus::from)
+            .map_err(|error| PtyError::new(PtyStep::Wait, error))
+    }
+
     #[cfg(unix)]
     #[allow(unsafe_code)]
     pub fn hang_up(&mut self, grace: std::time::Duration) -> Result<(), PtyError> {

@@ -66,11 +66,7 @@ impl ColorScheme {
 }
 
 pub fn parse_hex(value: &str) -> Option<Rgba> {
-    let value = value.trim().trim_start_matches('#');
-    if value.len() != 6 {
-        return None;
-    }
-    u32::from_str_radix(value, 16).ok().map(rgb)
+    crate::color::Rgb::parse(value).map(|color| rgb(color.0))
 }
 
 pub(super) fn luminance(color: Rgba) -> f32 {

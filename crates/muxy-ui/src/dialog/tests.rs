@@ -2,16 +2,12 @@ use super::*;
 use gpui::{
     Context, Entity, FocusHandle, InteractiveElement, IntoElement, Render, TestAppContext, div, rgb,
 };
-use std::sync::LazyLock;
 
-static THEME: LazyLock<Theme> = LazyLock::new(|| Theme::from_scheme(&ColorScheme::default()));
-static METRICS: Metrics = Metrics::new(1.0);
-
-fn style() -> Style<'static> {
-    Style {
-        theme: &THEME,
-        metrics: &METRICS,
-    }
+fn style() -> Style {
+    Style::new(
+        Rc::new(Theme::from_scheme(&ColorScheme::default())),
+        Metrics::new(1.0),
+    )
 }
 
 struct Host {
@@ -51,14 +47,15 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete data?",
             "Delete",
             None,
-            style(),
+            ConfirmRole::Normal,
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("first prompt")
     });
     drop(first);
     cx.update(|window, cx| {
-        active(window, cx).update(cx, |view, cx| view.finish(Some(0), cx));
+        active(window, cx).update(cx, |view, cx| view.finish(Some(ACCEPT), cx));
     });
     cx.run_until_parked();
     assert_eq!(*answers.borrow(), [ConfirmationResponse::Cancelled]);
@@ -71,13 +68,14 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Delete other data?",
             "Delete",
             None,
-            style(),
+            ConfirmRole::Normal,
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("second prompt")
     });
     cx.update(|window, cx| {
-        active(window, cx).update(cx, |view, cx| view.finish(Some(0), cx));
+        active(window, cx).update(cx, |view, cx| view.finish(Some(ACCEPT), cx));
     });
     let third = cx.update(|window, cx| {
         confirm(
@@ -87,7 +85,8 @@ fn cancelling_a_confirmation_cannot_confirm_or_dismiss_its_successor(cx: &mut Te
             "Leave session?",
             "Leave",
             None,
-            style(),
+            ConfirmRole::Normal,
+            &style(),
             |_| {},
         )
         .expect("third prompt")
@@ -121,7 +120,7 @@ fn cancellation_releases_the_prompt_before_delivering_its_answer(cx: &mut TestAp
             "Permission",
             "Execute a command?",
             "Block extension",
-            style(),
+            &style(),
             move |answer| {
                 assert_eq!(answer, ConsentResponse::Cancel);
                 let next = window_handle
@@ -132,7 +131,7 @@ fn cancellation_releases_the_prompt_before_delivering_its_answer(cx: &mut TestAp
                             "Permission",
                             "Read files?",
                             "Block extension",
-                            style(),
+                            &style(),
                             |_| {},
                         )
                         .expect("next pending request")
@@ -165,7 +164,7 @@ fn consent_dismissal_never_grants_permission_and_rejects_overlapping_prompts(
             "Permission",
             "Execute a command?",
             "Block extension",
-            style(),
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("consent prompt")
@@ -179,7 +178,8 @@ fn consent_dismissal_never_grants_permission_and_rejects_overlapping_prompts(
                 "Other request",
                 "Allow",
                 None,
-                style(),
+                ConfirmRole::Normal,
+                &style(),
                 |_| {}
             )
             .is_err()
@@ -204,7 +204,7 @@ fn the_trust_button_asks_for_trust_unless_blocking_is_ticked(cx: &mut TestAppCon
                 "Permission",
                 "Execute a command?",
                 "Block extension",
-                style(),
+                &style(),
                 move |answer| answers.borrow_mut().push(answer),
             )
             .expect("consent prompt")
@@ -242,14 +242,15 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
             "A process is still running.",
             "Close",
             None,
-            style(),
+            ConfirmRole::Normal,
+            &style(),
             move |answer| answers.borrow_mut().push(answer),
         )
         .expect("prompt")
     });
     cx.update(|window, cx| {
         let content = host.read(cx).focus.clone();
-        window.focus(&content);
+        window.focus(&content, cx);
     });
     cx.simulate_keystrokes("escape");
     assert_eq!(*answers.borrow(), [ConfirmationResponse::Cancelled]);
@@ -257,34 +258,60 @@ fn a_confirmation_keeps_the_keyboard_when_the_window_refocuses_its_content(
 }
 
 #[gpui::test]
+fn a_focused_cancel_button_overrides_the_default_without_leaving_the_dialog(
+    cx: &mut TestAppContext,
+) {
+    cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
+    let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
+    let answers = Rc::new(RefCell::new(Vec::new()));
+    let prompt = cx.update(|window, cx| {
+        let answers = answers.clone();
+        confirm(
+            window,
+            cx,
+            "Close Pane?",
+            "A process is still running.",
+            "Close",
+            None,
+            ConfirmRole::Normal,
+            &style(),
+            move |answer| answers.borrow_mut().push(answer),
+        )
+        .expect("prompt")
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab tab tab enter enter");
+    cx.run_until_parked();
+    assert_eq!(*answers.borrow(), [ConfirmationResponse::Cancelled]);
+    drop(prompt);
+}
+
+#[gpui::test]
 fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
-    let light = Theme::from_scheme(&ColorScheme {
+    let light = Rc::new(Theme::from_scheme(&ColorScheme {
         background: Some(rgb(0xff_ff_ff)),
         foreground: Some(rgb(0x1c_1c_1c)),
         ..ColorScheme::default()
-    });
+    }));
     let metrics = Metrics::new(1.5);
-    let look = Style {
-        theme: &light,
-        metrics: &metrics,
-    };
+    let look = Style::new(light, metrics);
     let prompt = cx.update(|window, cx| {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             "Install?",
             ["Update", "Not Now"],
             "Also restart the server",
-            look,
+            &look,
             |_| {},
         )
         .expect("prompt")
     });
     cx.update(|window, cx| {
         let (background, unit) = active(window, cx).read(cx).look();
-        assert_eq!(background, light.bg);
+        assert_eq!(background, look.theme.bg);
         assert_eq!(unit, metrics.scaled(1.0));
     });
     drop(prompt);
@@ -293,19 +320,16 @@ fn a_confirmation_takes_the_callers_theme_and_metrics(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_choice_takes_the_parents_theme_and_reports_the_button_chosen(cx: &mut TestAppContext) {
     let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
-    let light = Theme::from_scheme(&ColorScheme {
+    let light = Rc::new(Theme::from_scheme(&ColorScheme {
         background: Some(rgb(0xff_ff_ff)),
         foreground: Some(rgb(0x1c_1c_1c)),
         ..ColorScheme::default()
-    });
+    }));
     let answer = Rc::new(RefCell::new(None));
     cx.update(|window, cx| {
         let parent = Parent::new(
             window.window_handle(),
-            Style {
-                theme: &light,
-                metrics: &METRICS,
-            },
+            Style::new(light.clone(), Metrics::new(1.0)),
         );
         let answer = answer.clone();
         cx.spawn(async move |cx| {
@@ -315,7 +339,7 @@ fn a_choice_takes_the_parents_theme_and_reports_the_button_chosen(cx: &mut TestA
                 "Not Now",
             ];
             *answer.borrow_mut() =
-                Some(choose(&parent, "Muxy Update", "Restart?", &buttons, cx).await);
+                Some(choose(&parent, "Software Update", "Restart?", &buttons, cx).await);
         })
         .detach();
     });
@@ -342,11 +366,11 @@ fn a_long_dialog_keeps_its_buttons_in_a_short_window(cx: &mut TestAppContext) {
         confirm_with_checkbox(
             window,
             cx,
-            "Muxy Update",
+            "Software Update",
             &message,
             ["Update", "Not Now"],
             "Also restart the server",
-            style(),
+            &style(),
             |_| {},
         )
         .expect("prompt")
@@ -358,5 +382,61 @@ fn a_long_dialog_keeps_its_buttons_in_a_short_window(cx: &mut TestAppContext) {
         "the buttons end at {:?}, below the window's {window_height:?}",
         buttons.bottom(),
     );
+    drop(prompt);
+}
+
+#[gpui::test]
+fn return_ends_a_running_program_but_cancels_a_deletion_and_an_extension_request(
+    cx: &mut TestAppContext,
+) {
+    let (_, cx) = cx.add_window_view(|_, cx| Host::new(cx));
+    let answers = Rc::new(RefCell::new(Vec::new()));
+    let confirmed = ConfirmationResponse::Confirmed {
+        dont_ask_again: false,
+    };
+    for (role, expected) in [
+        (ConfirmRole::Destructive, ConfirmationResponse::Cancelled),
+        (ConfirmRole::DestructiveDefault, confirmed),
+        (ConfirmRole::Normal, confirmed),
+    ] {
+        let prompt = cx.update(|window, cx| {
+            let answers = answers.clone();
+            confirm(
+                window,
+                cx,
+                "Delete Branch?",
+                "Unmerged commits may become unreachable.",
+                "Delete Branch",
+                None,
+                role,
+                &style(),
+                move |answer| answers.borrow_mut().push(answer),
+            )
+            .expect("prompt")
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(answers.take(), [expected]);
+        drop(prompt);
+    }
+    let consents = Rc::new(RefCell::new(Vec::new()));
+    let prompt = cx.update(|window, cx| {
+        let consents = consents.clone();
+        consent(
+            window,
+            cx,
+            "Permission",
+            "Execute a command?",
+            "Block extension",
+            &style(),
+            move |answer| consents.borrow_mut().push(answer),
+        )
+        .expect("consent prompt")
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(*consents.borrow(), [ConsentResponse::Cancel]);
     drop(prompt);
 }

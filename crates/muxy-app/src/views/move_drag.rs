@@ -1,21 +1,24 @@
+use muxy_ui::{
+    BorderWidth, Drawing, DrawingContext, Measure, Style,
+    motion::{Animate, Easing},
+};
 mod ghost;
 
+use muxy_ui::{Align, Direction, Length, Sides, Stack};
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnimationExt as _, AnyElement, AnyWindowHandle, App, Bounds, Context, CursorStyle,
-    DispatchPhase, Hsla, IntoElement, MouseButton, MouseMoveEvent, MouseUpEvent, ParentElement,
-    Pixels, Point, SharedString, Size, Styled, Window, WindowHandle, WindowId, canvas, div, point,
-    px, size,
-};
-use muxy_app_core::{Axis, PaneDrop, PaneId, ProjectId, TabId, TabPlace, TabWindowId};
+use muxy_app_core::{Axis, PaneDrop, PaneId, ProjectId, TabId, TabPlace};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, AnyWindowHandle, App, Bounds, Color, Context, CursorStyle, FluentBuilder,
+    IntoElement, Pixels, Point, SharedString, Size, Window, WindowHandle, WindowId, point, px,
+    size,
+};
 
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::dropped_bounds;
 use crate::views::splits::drag::{DropTarget, Placement};
@@ -42,6 +45,7 @@ struct Zone {
     owner: Owner,
     window: WindowId,
     bounds: Bounds<Pixels>,
+    reach: Pixels,
     kind: ZoneKind,
 }
 
@@ -113,6 +117,20 @@ impl Zones {
             .find(|zone| matches!(zone.kind, ZoneKind::Tab { .. }))
             .or_else(|| hits().find(|zone| matches!(zone.kind, ZoneKind::Project(_))))
             .or_else(|| hits().find(|zone| matches!(zone.kind, ZoneKind::Strip(_))))
+            .or_else(|| {
+                let distance = |zone: &Zone| {
+                    let bounds = zone.bounds;
+                    f32::from((bounds.top() - position.y).max(position.y - bounds.bottom()))
+                };
+                map.zones
+                    .iter()
+                    .filter(|zone| {
+                        zone.window == window
+                            && zone.reach > px(0.0)
+                            && zone.bounds.dilate(zone.reach).contains(&position)
+                    })
+                    .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            })
             .copied()
     }
 
@@ -130,30 +148,33 @@ impl Zones {
     }
 }
 
-pub(crate) fn zone(zones: &Zones, owner: Owner, kind: ZoneKind) -> AnyElement {
+pub(crate) fn zone(style: &Style, zones: &Zones, owner: Owner, kind: ZoneKind) -> Measure {
+    zone_reaching(px(0.0), style, zones, owner, kind)
+}
+
+pub(crate) fn zone_reaching(
+    reach: Pixels,
+    style: &Style,
+    zones: &Zones,
+    owner: Owner,
+    kind: ZoneKind,
+) -> Measure {
     let zones = zones.clone();
-    canvas(
-        move |bounds, window, _| {
-            let clip = window.content_mask().bounds;
-            zones.add(Zone {
-                owner,
-                window: window.window_handle().window_id(),
-                bounds: bounds.intersect(&clip),
-                kind,
-            });
-        },
-        |_, (), _, _| {},
-    )
-    .absolute()
-    .inset_0()
-    .into_any_element()
+    Measure::drop_zone(style, move |window, bounds| {
+        zones.add(Zone {
+            owner,
+            window,
+            bounds,
+            reach,
+            kind,
+        });
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Moving {
     Tab(TabId),
     Pane(PaneId),
-    Window(TabWindowId),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -182,7 +203,6 @@ struct Indicator {
 const GLIDE: Duration = Duration::from_millis(140);
 const FADE: Duration = Duration::from_millis(120);
 const CHIP_OFFSET: f32 = 14.0;
-const CARRY_LANDING_ALPHA: f32 = 0.45;
 
 struct Gesture {
     moving: Moving,
@@ -194,6 +214,7 @@ struct Gesture {
     glide: Option<(Bounds<Pixels>, Instant)>,
     appeared: Instant,
     pointer: Option<(WindowId, Point<Pixels>)>,
+    outside: bool,
 }
 
 #[derive(Default)]
@@ -202,22 +223,9 @@ pub(crate) struct MoveDragState {
     gesture: Option<Gesture>,
     ghost: Option<WindowHandle<ghost::Ghost>>,
     ghost_opening: bool,
-    carry: Option<Carry>,
-}
-
-#[derive(Clone, Copy)]
-struct Carry {
-    window: TabWindowId,
-    grab: Point<Pixels>,
-    origin: Point<Pixels>,
-    moved: bool,
 }
 
 impl MoveDragState {
-    pub(crate) fn carrying(&self) -> bool {
-        self.carry.is_some()
-    }
-
     pub(crate) fn target(&self) -> Option<Target> {
         self.gesture.as_ref().and_then(|gesture| gesture.target)
     }
@@ -248,11 +256,11 @@ impl AppModel {
         window: &mut Window,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
-    ) -> bool {
+    ) {
         if !self.lift(moving, window) {
-            return false;
+            return;
         }
-        let (over, local, outside) = self.locate(moving, window, position, cx);
+        let (over, local, outside) = self.locate(window, position, cx);
         let found = match over {
             Some(over) => self.target_in(moving, over, local),
             None if outside && self.can_open_window(moving) => Some((Target::NewWindow, None)),
@@ -260,7 +268,7 @@ impl AppModel {
         };
         let pointer = match over {
             Some(over) => Some((over, local)),
-            None if !can_place_windows() && !matches!(moving, Moving::Window(_)) => {
+            None if !can_place_windows() => {
                 let viewport = window.viewport_size();
                 Some((
                     window.window_handle().window_id(),
@@ -279,10 +287,8 @@ impl AppModel {
             (None, Some(over)) => self.home_marker(moving, over),
             _ => indicator,
         };
-        self.show_gesture(target, indicator, pointer, cx);
-        let ghost = outside && target == Some(Target::NewWindow);
-        self.place_ghost(ghost, cx);
-        target.is_some_and(|target| target != Target::Refused)
+        self.show_gesture(target, indicator, pointer, outside, cx);
+        self.place_ghost(outside, cx);
     }
 
     pub(crate) fn hold_move(
@@ -304,7 +310,7 @@ impl AppModel {
                 mark: Mark::Area,
             })
             .or_else(|| self.home_marker(moving, here));
-        self.show_gesture(None, indicator, Some((here, position)), cx);
+        self.show_gesture(None, indicator, Some((here, position)), false, cx);
         self.place_ghost(false, cx);
     }
 
@@ -321,13 +327,9 @@ impl AppModel {
             }
             Moving::Tab(tab) if window == self.window.window_id() => self
                 .tab_drag
-                .cells
-                .borrow()
-                .iter()
-                .find(|(id, _)| *id == tab)
-                .map(|(_, bounds)| *bounds)
+                .home(tab)
                 .filter(|bounds| bounds.size.width > px(0.0))?,
-            Moving::Tab(_) | Moving::Window(_) => return None,
+            Moving::Tab(_) => return None,
         };
         Some(Indicator {
             window,
@@ -357,6 +359,7 @@ impl AppModel {
         target: Option<Target>,
         indicator: Option<Indicator>,
         pointer: Option<(WindowId, Point<Pixels>)>,
+        outside: bool,
         cx: &mut Context<Self>,
     ) {
         let Some(gesture) = &mut self.move_drag.gesture else {
@@ -364,7 +367,8 @@ impl AppModel {
         };
         let changed = gesture.target != target
             || gesture.indicator != indicator
-            || gesture.pointer != pointer;
+            || gesture.pointer != pointer
+            || gesture.outside != outside;
         if gesture.indicator != indicator {
             let from = gesture
                 .indicator
@@ -379,6 +383,7 @@ impl AppModel {
         }
         gesture.target = target;
         gesture.pointer = pointer;
+        gesture.outside = outside;
         if changed {
             cx.notify();
         }
@@ -388,7 +393,6 @@ impl AppModel {
         if self.move_drag.gesture.is_some()
             && !self.tab_drag.is_active()
             && !self.layout_drag.active()
-            && !self.move_drag.carrying()
         {
             self.cancel_move(cx);
         }
@@ -410,16 +414,7 @@ impl AppModel {
             (Some(Target::Place(place)), Moving::Pane(pane)) => {
                 self.move_pane_to_new_tab(pane, place, cx);
             }
-            (Some(Target::Place(place)), Moving::Window(window)) => {
-                self.return_tab_window(window, Some(place), cx);
-            }
             (Some(Target::Pane(drop)), Moving::Pane(pane)) => self.move_pane_into(pane, drop, cx),
-            (Some(Target::Pane(drop)), Moving::Window(window)) => {
-                let Some(pane) = self.window_pane(window) else {
-                    return false;
-                };
-                self.move_pane_into(pane, drop, cx);
-            }
             (Some(Target::NewWindow), Moving::Tab(tab)) => {
                 self.move_tab_to_window(tab, grab, bounds, cx);
             }
@@ -444,22 +439,12 @@ impl AppModel {
             cx.notify();
         }
         self.place_ghost(false, cx);
-        if let Some(carry) = self.move_drag.carry.take()
-            && let Some(handle) = self.tab_windows.handle(carry.window)
-        {
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| {
-                    muxy_ui::screen::set_window_alpha(window, 1.0);
-                });
-            });
-        }
     }
 
     fn start_gesture(&self, moving: Moving, window: &Window) -> Option<Gesture> {
         let tab = match moving {
             Moving::Tab(tab) => tab,
             Moving::Pane(pane) => self.state.pane_tab(pane)?,
-            Moving::Window(id) => self.window_tab(id)?,
         };
         let source = self
             .state
@@ -502,20 +487,12 @@ impl AppModel {
             glide: None,
             appeared: Instant::now(),
             pointer: None,
+            outside: false,
         })
-    }
-
-    fn window_pane(&self, id: TabWindowId) -> Option<PaneId> {
-        let tab = self.tab(self.window_tab(id)?)?;
-        match tab.panes.as_slice() {
-            [pane] => Some(pane.id),
-            _ => None,
-        }
     }
 
     fn locate(
         &self,
-        moving: Moving,
         window: &mut Window,
         position: Point<Pixels>,
         cx: &mut Context<Self>,
@@ -526,18 +503,11 @@ impl AppModel {
             let inside = Bounds::new(Point::default(), viewport).contains(&position);
             return (inside.then_some(here), position, !inside);
         };
-        let below = match moving {
-            Moving::Window(id) => self
-                .tab_windows
-                .handle(id)
-                .and_then(|handle| self.move_drag.zones.number(handle.window_id())),
-            Moving::Tab(_) | Moving::Pane(_) => None,
-        };
         let ghost = self
             .move_drag
             .ghost
             .and_then(|ghost| self.move_drag.zones.number(ghost.window_id()));
-        let mut number = muxy_ui::screen::window_at(cursor, below);
+        let mut number = muxy_ui::screen::window_at(cursor, None);
         if number.is_some() && number == ghost {
             number = muxy_ui::screen::window_at(cursor, ghost);
         }
@@ -574,7 +544,6 @@ impl AppModel {
                 .pane_tab(pane)
                 .and_then(|tab| self.tab(tab))
                 .is_some_and(|tab| !tab.detached() || tab.floating() || tab.panes.len() > 1),
-            Moving::Window(_) => false,
         }
     }
 
@@ -617,10 +586,8 @@ impl AppModel {
                 }),
             ));
         }
-        let pane = match moving {
-            Moving::Pane(pane) => pane,
-            Moving::Window(id) => self.window_pane(id)?,
-            Moving::Tab(_) => return None,
+        let Moving::Pane(pane) = moving else {
+            return None;
         };
         let placement = self.layout_drag.geometry.at(window, position)?;
         if self.state.pane_tab(pane) == Some(placement.tab) {
@@ -673,7 +640,6 @@ impl AppModel {
     ) -> Option<(TabPlace, Bounds<Pixels>, Mark)> {
         let moving_tab = match moving {
             Moving::Tab(tab) => Some(tab),
-            Moving::Window(id) => self.window_tab(id),
             Moving::Pane(pane) => self
                 .state
                 .pane_tab(pane)
@@ -726,11 +692,7 @@ impl AppModel {
 
     fn place_ghost(&mut self, shown: bool, cx: &mut Context<Self>) {
         let cursor = cursor().filter(|_| can_place_windows());
-        let gesture = self
-            .move_drag
-            .gesture
-            .as_ref()
-            .filter(|gesture| !matches!(gesture.moving, Moving::Window(_)));
+        let gesture = self.move_drag.gesture.as_ref();
         match (cursor, gesture, self.move_drag.ghost) {
             (Some(cursor), Some(_), Some(handle)) => {
                 cx.defer(move |cx| {
@@ -748,22 +710,32 @@ impl AppModel {
                     theme: self.theme.clone(),
                     metrics: self.metrics,
                 };
-                let model = cx.weak_entity();
-                cx.defer(move |cx| {
-                    let opened = ghost::open(chip, cx);
-                    let _ = model.update(cx, |model, cx| {
-                        model.move_drag.ghost_opening = false;
-                        match opened {
-                            Some(handle) if model.move_drag.gesture.is_some() => {
+                let moving = gesture.moving;
+                cx.spawn(async move |model, cx| {
+                    let opened = ghost::open(chip, cx).await;
+                    let adopted = model
+                        .update(cx, |model, cx| {
+                            model.move_drag.ghost_opening = false;
+                            let Some(handle) = opened else {
+                                return false;
+                            };
+                            let Some(gesture) = &model.move_drag.gesture else {
+                                return false;
+                            };
+                            let shown = gesture.outside;
+                            let matches = gesture.moving == moving;
+                            if matches {
                                 model.move_drag.ghost = Some(handle);
-                                let shown = model.move_drag.target() == Some(Target::NewWindow);
-                                model.place_ghost(shown, cx);
                             }
-                            Some(handle) => ghost::close(handle, cx),
-                            None => {}
-                        }
-                    });
-                });
+                            model.place_ghost(shown, cx);
+                            matches
+                        })
+                        .unwrap_or(false);
+                    if !adopted && let Some(handle) = opened {
+                        cx.update(|cx| ghost::close(handle, cx));
+                    }
+                })
+                .detach();
             }
             (None, ..) | (_, None, _) => {
                 if let Some(handle) = self.move_drag.ghost.take() {
@@ -771,64 +743,6 @@ impl AppModel {
                 }
             }
             _ => {}
-        }
-    }
-
-    pub(crate) fn begin_carry(
-        &mut self,
-        id: TabWindowId,
-        grab: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if !can_place_windows() {
-            if !cfg!(test) {
-                window.start_window_move();
-            }
-            return;
-        }
-        self.cancel_move(cx);
-        self.move_drag.carry = Some(Carry {
-            window: id,
-            grab,
-            origin: grab,
-            moved: false,
-        });
-    }
-
-    fn move_carry(
-        &mut self,
-        id: TabWindowId,
-        position: Point<Pixels>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(carry) = &mut self.move_drag.carry else {
-            return;
-        };
-        if carry.window != id {
-            return;
-        }
-        if !carry.moved && (position - carry.origin).magnitude() < 3.0 {
-            return;
-        }
-        carry.moved = true;
-        let grab = carry.grab;
-        if let Some(cursor) = cursor() {
-            muxy_ui::screen::move_window_to(window, cursor, grab);
-        }
-        let landing = self.track_move(Moving::Window(id), window, position, cx);
-        muxy_ui::screen::set_window_alpha(window, if landing { CARRY_LANDING_ALPHA } else { 1.0 });
-    }
-
-    fn end_carry(&mut self, id: TabWindowId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.move_drag.carry.is_none_or(|carry| carry.window != id) {
-            return;
-        }
-        self.move_drag.carry = None;
-        muxy_ui::screen::set_window_alpha(window, 1.0);
-        if !self.finish_move(cx) {
-            self.tab_window_moved(id, window, cx);
         }
     }
 }
@@ -878,47 +792,48 @@ fn pane_drop(
 
 fn line(bounds: Bounds<Pixels>, axis: Axis, end: bool) -> Bounds<Pixels> {
     const WIDTH: f32 = 3.0;
-    match axis {
-        Axis::Horizontal => {
-            let x = if end { bounds.right() } else { bounds.left() };
-            Bounds::new(
-                point(x - px(WIDTH / 2.0), bounds.top() + px(4.0)),
-                size(px(WIDTH), (bounds.size.height - px(8.0)).max(px(WIDTH))),
-            )
-        }
-        Axis::Vertical => {
-            let y = if end { bounds.bottom() } else { bounds.top() };
-            Bounds::new(
-                point(bounds.left() + px(6.0), y - px(WIDTH / 2.0)),
-                size((bounds.size.width - px(12.0)).max(px(WIDTH)), px(WIDTH)),
-            )
-        }
+    if axis == Axis::Vertical {
+        let y = if end { bounds.bottom() } else { bounds.top() };
+        return Bounds::new(
+            point(bounds.left() + px(4.0), y - px(WIDTH / 2.0)),
+            size((bounds.size.width - px(8.0)).max(px(WIDTH)), px(WIDTH)),
+        );
     }
+    let x = if end { bounds.right() } else { bounds.left() };
+    Bounds::new(
+        point(x - px(WIDTH / 2.0), bounds.top() + px(4.0)),
+        size(px(WIDTH), (bounds.size.height - px(8.0)).max(px(WIDTH))),
+    )
 }
 
 pub(super) fn label(moving: Moving, model: &AppModel, cx: &App) -> SharedString {
-    let tab = match moving {
+    match moving {
         Moving::Pane(id) => {
             let Some(pane) = model.state.pane(id) else {
                 return SharedString::default();
             };
-            return model
+            model
                 .terminal(&id)
                 .and_then(|terminal| terminal.view.read(cx).header_title())
                 .unwrap_or_else(|| model.pane_title(pane, cx).to_owned())
-                .into();
+                .into()
         }
-        Moving::Tab(tab) => Some(tab),
-        Moving::Window(id) => model.window_tab(id),
+        Moving::Tab(tab) => model
+            .tab(tab)
+            .map_or_default(|tab| SharedString::from(model.webview_title(tab, cx).to_owned())),
+    }
+}
+
+pub(super) fn tint(moving: Moving, model: &AppModel) -> Option<Color> {
+    let Moving::Tab(tab) = moving else {
+        return None;
     };
-    tab.and_then(|tab| model.tab(tab))
-        .map(|tab| SharedString::from(model.webview_title(tab, cx).to_owned()))
-        .unwrap_or_default()
+    super::tab_strip::tint(model.tab(tab)?)
 }
 
 pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
     let size = model.metrics.icon_md();
-    let color = model.theme.fg_muted;
+    let color = model.theme.fg;
     let fallback = |pane: Option<&muxy_app_core::Pane>| {
         IconGlyph::new(
             pane.map_or(Icon::Terminal, |pane| pane_icon(&pane.content)),
@@ -936,20 +851,11 @@ pub(super) fn glyph(moving: Moving, model: &AppModel, cx: &App) -> AnyElement {
                 super::tab_activity::pane_glyph(pane, model, size, fallback(Some(pane)))
             })
         }
-        Moving::Tab(_) | Moving::Window(_) => {
-            let tab = match moving {
-                Moving::Window(id) => model.window_tab(id),
-                Moving::Tab(tab) => Some(tab),
-                Moving::Pane(_) => None,
-            };
-            let Some(tab) = tab.and_then(|tab| model.tab(tab)) else {
+        Moving::Tab(tab) => {
+            let Some(tab) = model.tab(tab) else {
                 return fallback(None);
             };
-            let shown = tab.displayed_pane(model.state.shown_pane(tab));
-            let base = model
-                .webview_glyph(tab, size, color, cx)
-                .unwrap_or_else(|| fallback(shown));
-            super::tab_activity::glyph(tab, model, size, base)
+            super::tab_icon::tab_icon(tab, super::tab_icon::Place::Strip, color, model, cx)
         }
     }
 }
@@ -1012,11 +918,25 @@ fn lifted_pane(model: &AppModel, gesture: &Gesture, here: WindowId) -> Option<Bo
     crate::views::splits::drag::pane_bounds(layout, placement, pane)
 }
 
-pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement {
+pub(crate) fn pane_input(model: &AppModel, cx: &Context<AppModel>) -> Stack {
+    let owner = cx.weak_entity();
+    Stack::block(&model.style())
+        .absolute()
+        .inset(Sides::ALL, Length::ZERO)
+        .on_window_press(cx.listener(AppModel::begin_pane_drag))
+        .move_drag(
+            move |source, cx| {
+                owner
+                    .upgrade()
+                    .is_some_and(|entity| entity.read(cx).layout_drag.source() == Some(source))
+            },
+            cx.processor(AppModel::pane_pointer),
+        )
+}
+
+pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &Context<AppModel>) -> Option<Stack> {
+    let gesture = model.move_drag.gesture.as_ref()?;
     let here = window.window_handle().window_id();
-    let Some(gesture) = &model.move_drag.gesture else {
-        return div().into_any_element();
-    };
     let indicator = gesture
         .indicator
         .filter(|indicator| indicator.window == here);
@@ -1032,21 +952,24 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
         .and_then(|_| lifted_pane(model, gesture, here));
     let occlusions = model.webviews.occlusions.clone();
     let main = here == model.window.window_id();
-    let painted = canvas(
-        move |_, _, _| {
+    let painted = Drawing::measured(
+        &model.style(),
+        move |_| {
             if main && let Some(indicator) = indicator {
                 occlusions
                     .borrow_mut()
                     .push((None, indicator.bounds.dilate(px(2.0)).into()));
             }
         },
-        move |_, (), window, _| {
+        move |_, drawing| {
             if let Some(bounds) = lifted {
-                window.paint_quad(gpui::fill(bounds, scrim));
-                window.paint_quad(
-                    gpui::outline(bounds.inset(px(3.0)), outline, gpui::BorderStyle::Dashed)
-                        .border_widths(px(1.5))
-                        .corner_radii(px(6.0)),
+                drawing.rect(bounds, px(0.0), scrim);
+                drawing.outline(
+                    bounds.inset(px(3.0)),
+                    px(6.0),
+                    BorderWidth::px(1.5),
+                    true,
+                    outline,
                 );
             }
             let Some(indicator) = indicator else {
@@ -1055,7 +978,7 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
             let bounds = current_bounds(indicator.bounds, glide, Some(indicator));
             let fading = appeared.elapsed() < FADE;
             if fading || glide.is_some_and(|(_, since)| since.elapsed() < GLIDE) {
-                window.request_animation_frame();
+                drawing.request_animation_frame();
             }
             let strength = eased(appeared, FADE);
             paint_indicator(
@@ -1063,45 +986,39 @@ pub(crate) fn overlay(model: &AppModel, window: &Window, cx: &App) -> AnyElement
                 indicator.mark,
                 accent.opacity(strength),
                 refused.opacity(strength),
-                window,
+                drawing,
             );
         },
     )
-    .absolute()
-    .size_full();
+    .fill()
+    .into_element()
+    .absolute();
     let viewport = window.viewport_size();
     let chip = gesture
         .pointer
         .filter(|(window, _)| *window == here)
-        .filter(|_| !matches!(gesture.moving, Moving::Window(_)))
         .map(|(_, position)| chip(gesture, position, viewport, main, model, cx));
     let cursor = if gesture.target == Some(Target::Refused) {
         CursorStyle::OperationNotAllowed
     } else {
         CursorStyle::ClosedHand
     };
-    div()
-        .absolute()
-        .inset_0()
-        .child(painted)
-        .children(chip)
-        .child(
-            canvas(
-                |_, _, _| (),
-                move |_, (), window, _| window.set_window_cursor_style(cursor),
-            )
+    Some(
+        Stack::block(&model.style())
             .absolute()
-            .size_full(),
-        )
-        .into_any_element()
+            .inset(Sides::ALL, Length::ZERO)
+            .child(painted)
+            .children(chip)
+            .window_cursor(cursor),
+    )
 }
 
 fn paint_indicator(
     bounds: Bounds<Pixels>,
     mark: Mark,
-    accent: Hsla,
-    refused: Hsla,
-    window: &mut Window,
+    accent: Color,
+    refused: Color,
+    drawing: &mut DrawingContext<'_>,
 ) {
     match mark {
         Mark::Area | Mark::Project => {
@@ -1110,15 +1027,17 @@ fn paint_indicator(
             } else {
                 (inset(bounds, px(4.0)), px(8.0))
             };
-            window.paint_quad(gpui::fill(bounds, accent.opacity(0.16)).corner_radii(radius));
-            window.paint_quad(
-                gpui::outline(bounds, accent.opacity(0.9), gpui::BorderStyle::Solid)
-                    .border_widths(px(1.5))
-                    .corner_radii(radius),
+            drawing.rect(bounds, radius, accent.opacity(0.16));
+            drawing.outline(
+                bounds,
+                radius,
+                BorderWidth::px(1.5),
+                false,
+                accent.opacity(0.9),
             );
         }
         Mark::Insert => {
-            window.paint_quad(gpui::fill(bounds, accent).corner_radii(px(2.0)));
+            drawing.rect(bounds, px(2.0), accent);
             let cap = px(7.0);
             for center in [bounds.origin, bounds.bottom_right()] {
                 let dot = Bounds::new(center - point(cap / 2.0, cap / 2.0), size(cap, cap));
@@ -1127,16 +1046,18 @@ fn paint_indicator(
                 } else {
                     Bounds::new(point(dot.left(), bounds.center().y - cap / 2.0), dot.size)
                 };
-                window.paint_quad(gpui::fill(dot, accent).corner_radii(cap / 2.0));
+                drawing.rect(dot, cap / 2.0, accent);
             }
         }
         Mark::Refused => {
             let bounds = inset(bounds, px(2.0));
-            window.paint_quad(gpui::fill(bounds, refused.opacity(0.10)).corner_radii(px(6.0)));
-            window.paint_quad(
-                gpui::outline(bounds, refused.opacity(0.7), gpui::BorderStyle::Dashed)
-                    .border_widths(px(1.5))
-                    .corner_radii(px(6.0)),
+            drawing.rect(bounds, px(6.0), refused.opacity(0.10));
+            drawing.outline(
+                bounds,
+                px(6.0),
+                BorderWidth::px(1.5),
+                true,
+                refused.opacity(0.7),
             );
         }
     }
@@ -1178,76 +1099,26 @@ fn chip(
     let across = side(position.x, reach.width, viewport.width);
     let down = side(position.y, reach.height, viewport.height);
     let occlusions = model.webviews.occlusions.clone();
-    let body = div()
+    let body = Stack::block(&model.style())
         .relative()
-        .child(ghost::chip_body(
-            label(gesture.moving, model, cx),
-            glyph(gesture.moving, model, cx),
-            &model.theme,
-            model.metrics,
-        ))
+        .child(ghost::chip_body(gesture.moving, &model.style(), model, cx))
         .when(main, |body| {
-            body.child(
-                canvas(
-                    move |bounds, _, _| {
-                        occlusions.borrow_mut().push((None, bounds.into()));
-                    },
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            body.child(Measure::new(&model.style(), move |bounds| {
+                occlusions.borrow_mut().push((None, bounds.into()));
+            }))
         });
-    let placed = div().absolute().flex().flex_col();
+    let placed = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .absolute();
     let placed = match across {
         Side::Start(left) => placed.left(left),
-        Side::End(right) => placed.items_end().right(right),
+        Side::End(right) => placed.align(Align::End).right(right),
     };
     let placed = match down {
         Side::Start(top) => placed.top(top),
         Side::End(bottom) => placed.bottom(bottom),
     };
     placed
-        .child(body.with_animation(
-            "move-drag-chip",
-            gpui::Animation::new(FADE),
-            Styled::opacity,
-        ))
+        .child(body.animate("move-drag-chip", FADE, Easing::Linear, Stack::opacity))
         .into_any_element()
-}
-
-pub(crate) fn track_carry(id: TabWindowId, cx: &Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if model.move_drag.carry.is_none_or(|carry| carry.window != id) {
-                        return;
-                    }
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        model.move_carry(id, event.position, window, cx);
-                        cx.stop_propagation();
-                    } else {
-                        model.end_carry(id, window, cx);
-                    }
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| model.end_carry(id, window, cx));
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
 }

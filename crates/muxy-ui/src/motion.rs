@@ -1,4 +1,3 @@
-use gpui::{Animation, AnimationExt as _, ElementId, Hsla, IntoElement, Pixels, Styled, div};
 use std::time::Duration;
 
 pub struct VisibilityMotion {
@@ -7,7 +6,11 @@ pub struct VisibilityMotion {
     duration: Duration,
     from: f32,
     target: f32,
+    curve: [f32; 4],
 }
+
+const EASE_IN_OUT: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
+const EMPHASIZED: [f32; 4] = [0.2, 0.0, 0.0, 1.0];
 
 impl std::fmt::Debug for VisibilityMotion {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -28,7 +31,14 @@ impl VisibilityMotion {
             duration,
             from: 0.0,
             target: 1.0,
+            curve: EASE_IN_OUT,
         }
+    }
+
+    #[must_use]
+    pub fn emphasized(mut self) -> Self {
+        self.curve = EMPHASIZED;
+        self
     }
 
     pub fn hide(&mut self) {
@@ -47,7 +57,7 @@ impl VisibilityMotion {
         let progress = (self.clock.now().duration_since(self.started).as_secs_f32()
             / self.duration.as_secs_f32())
         .min(1.0);
-        self.from + (self.target - self.from) * ease_in_out(progress)
+        self.from + (self.target - self.from) * eased(self.curve, progress)
     }
 
     pub fn sample(&self, window: &gpui::Window) -> f32 {
@@ -58,39 +68,49 @@ impl VisibilityMotion {
     }
 }
 
-fn ease_in_out(progress: f32) -> f32 {
+fn eased([x1, y1, x2, y2]: [f32; 4], progress: f32) -> f32 {
     let mut low = 0.0;
     let mut high = 1.0;
     for _ in 0..16 {
-        let time = (low + high) * 0.5;
-        let inverse = 1.0 - time;
-        let x = 3.0 * inverse * inverse * time * 0.42
-            + 3.0 * inverse * time * time * 0.58
-            + time * time * time;
-        if x < progress {
+        let time = f32::midpoint(low, high);
+        if bezier(x1, x2, time) < progress {
             low = time;
         } else {
             high = time;
         }
     }
-    let time = (low + high) * 0.5;
-    3.0 * (1.0 - time) * time * time + time * time * time
+    bezier(y1, y2, f32::midpoint(low, high))
 }
 
-pub fn timed_progress_fill(
-    id: impl Into<ElementId>,
-    duration: Duration,
-    color: Hsla,
-    radius: Pixels,
-) -> impl IntoElement {
-    div()
-        .absolute()
-        .left(gpui::px(0.0))
-        .top(gpui::px(0.0))
-        .bottom(gpui::px(0.0))
-        .rounded(radius)
-        .bg(color)
-        .with_animation(id, Animation::new(duration), |fill, delta| {
-            fill.w(gpui::relative(delta))
-        })
+fn bezier(first: f32, second: f32, time: f32) -> f32 {
+    let inverse = 1.0 - time;
+    3.0 * inverse * inverse * time * first
+        + 3.0 * inverse * time * time * second
+        + time * time * time
 }
+
+#[derive(Clone, Copy, Debug)]
+pub enum Easing {
+    Linear,
+    EaseOutQuint,
+}
+
+pub trait Animate: gpui::IntoElement + Sized + 'static {
+    fn animate(
+        self,
+        id: impl Into<gpui::ElementId>,
+        duration: Duration,
+        easing: Easing,
+        frame: impl Fn(Self, f32) -> Self + 'static,
+    ) -> gpui::AnyElement {
+        use gpui::{AnimationExt as _, IntoElement as _};
+        let animation = gpui::Animation::new(duration);
+        let animation = match easing {
+            Easing::Linear => animation,
+            Easing::EaseOutQuint => animation.with_easing(gpui::ease_out_quint()),
+        };
+        self.with_animation(id, animation, frame).into_any_element()
+    }
+}
+
+impl<T: gpui::IntoElement + 'static> Animate for T {}

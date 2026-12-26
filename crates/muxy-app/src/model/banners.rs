@@ -1,8 +1,13 @@
 use super::AppModel;
+use muxy_ui::runtime;
+use muxy_ui::task::after;
 use muxy_ui::toast::ToastKind;
 
 pub(crate) const TOAST_TRANSITION: std::time::Duration = std::time::Duration::from_millis(200);
 const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(3);
+
+pub(crate) type Covers =
+    std::rc::Rc<std::cell::RefCell<Vec<(runtime::WindowId, runtime::Bounds<runtime::Pixels>)>>>;
 
 pub(crate) struct Toast {
     pub(crate) kind: ToastKind,
@@ -30,12 +35,13 @@ pub(crate) enum BannerKind {
 }
 
 impl AppModel {
-    pub(crate) fn sync_toast(&mut self, cx: &mut gpui::Context<Self>) {
+    pub(crate) fn sync_toast(&mut self, cx: &mut runtime::Context<Self>) {
+        self.toast_covers.borrow_mut().clear();
         self.sync_problem_toast(cx);
         self.sync_notice_toast(cx);
     }
 
-    fn sync_problem_toast(&mut self, cx: &mut gpui::Context<Self>) {
+    fn sync_problem_toast(&mut self, cx: &mut runtime::Context<Self>) {
         let Some((kind, message)) = self
             .visible_banner()
             .map(|(kind, message)| (kind, message.to_owned()))
@@ -72,7 +78,7 @@ impl AppModel {
         });
     }
 
-    fn sync_notice_toast(&mut self, cx: &mut gpui::Context<Self>) {
+    fn sync_notice_toast(&mut self, cx: &mut runtime::Context<Self>) {
         let Some(message) = self.notice.clone() else {
             if self
                 .notice_toast
@@ -108,35 +114,48 @@ impl AppModel {
         });
         self.notice_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(NOTICE_DURATION).await;
-            let started_hiding = this.update(cx, |model, cx| {
-                if model.notice_serial != serial {
-                    return false;
-                }
-                model.notice = None;
-                model.notice_body = None;
-                if let Some(toast) = &mut model.notice_toast {
-                    toast.closing = true;
-                    toast.motion.hide();
-                }
-                cx.notify();
-                true
-            });
-            if !matches!(started_hiding, Ok(true)) {
-                return;
-            }
-            cx.background_executor().timer(TOAST_TRANSITION).await;
             let _ = this.update(cx, |model, cx| {
-                if model
-                    .notice_toast
-                    .as_ref()
-                    .is_some_and(|toast| toast.closing && toast.serial == serial)
-                {
-                    model.notice_toast = None;
-                    model.notice_task = None;
+                if model.notice_serial == serial {
+                    model.dismiss_notice(cx);
                 }
-                cx.notify();
             });
         }));
+    }
+
+    pub(crate) fn dismiss_notice(&mut self, cx: &mut runtime::Context<Self>) {
+        let Some(toast) = self.notice_toast.as_mut().filter(|toast| !toast.closing) else {
+            return;
+        };
+        let serial = toast.serial;
+        toast.closing = true;
+        toast.motion.hide();
+        if self.notice_serial == serial {
+            self.notice = None;
+            self.notice_body = None;
+        }
+        self.notice_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
+            if model
+                .notice_toast
+                .as_ref()
+                .is_some_and(|toast| toast.closing && toast.serial == serial)
+            {
+                model.notice_toast = None;
+            }
+            cx.notify();
+        }));
+        cx.notify();
+    }
+
+    pub(crate) fn covered_by_toast(
+        &self,
+        window: &runtime::Window,
+        position: runtime::Point<runtime::Pixels>,
+    ) -> bool {
+        let id = window.window_handle().window_id();
+        self.toast_covers
+            .borrow()
+            .iter()
+            .any(|(window, bounds)| *window == id && bounds.contains(&position))
     }
 
     pub(crate) fn visible_banner(&self) -> Option<(BannerKind, &str)> {
@@ -171,7 +190,14 @@ impl AppModel {
         });
     }
 
-    pub(crate) fn dismiss_problem(&mut self, cx: &mut gpui::Context<Self>) {
+    pub(crate) fn dismiss_problem(&mut self, cx: &mut runtime::Context<Self>) {
+        if self
+            .problem_toast
+            .as_ref()
+            .is_some_and(|toast| toast.closing)
+        {
+            return;
+        }
         let Some((kind, _)) = self.visible_banner() else {
             return;
         };
@@ -180,18 +206,15 @@ impl AppModel {
             toast.closing = true;
             toast.motion.hide();
         }
-        self.problem_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(TOAST_TRANSITION).await;
-            let _ = this.update(cx, |model, cx| {
-                if model
-                    .problem_toast
-                    .as_ref()
-                    .is_some_and(|toast| toast.closing)
-                {
-                    model.problem_toast = None;
-                }
-                cx.notify();
-            });
+        self.problem_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
+            if model
+                .problem_toast
+                .as_ref()
+                .is_some_and(|toast| toast.closing)
+            {
+                model.problem_toast = None;
+            }
+            cx.notify();
         }));
         cx.notify();
     }
@@ -208,7 +231,7 @@ impl AppModel {
         &mut self,
         title: String,
         detail: &str,
-        cx: &mut gpui::Context<Self>,
+        cx: &mut runtime::Context<Self>,
     ) {
         self.set_banner_error(Some(title));
         self.error_detail = Some(detail.trim().to_owned()).filter(|detail| !detail.is_empty());
@@ -217,7 +240,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn show_notice(&mut self, notice: String, cx: &mut gpui::Context<Self>) {
+    pub(crate) fn show_notice(&mut self, notice: String, cx: &mut runtime::Context<Self>) {
         self.show_toast(notice, None, cx);
     }
 
@@ -225,7 +248,7 @@ impl AppModel {
         &mut self,
         title: String,
         body: Option<String>,
-        cx: &mut gpui::Context<Self>,
+        cx: &mut runtime::Context<Self>,
     ) {
         self.notice_body = body
             .map(|body| body.trim().to_owned())

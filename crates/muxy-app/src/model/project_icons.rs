@@ -3,11 +3,24 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use gpui::{Context, RenderImage, Task};
 use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId};
+use muxy_desktop_core::project_icon::{self, Source};
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Context, RenderImage, Task};
+use muxy_ui::task::then;
 
 use super::AppModel;
-use crate::project_icon::Source;
+
+pub(crate) fn from_value(value: &str) -> Option<Icon> {
+    match muxy_core::project_icon::orbit_name(value) {
+        Some(name) => Icon::named(&name),
+        None => value.strip_prefix("sf:").and_then(Icon::from_sf_symbol),
+    }
+}
+
+pub(crate) fn value(icon: Icon) -> String {
+    muxy_core::project_icon::orbit(icon.name())
+}
 
 #[derive(Default)]
 pub(crate) struct ProjectIcons {
@@ -34,10 +47,7 @@ struct Entry {
 }
 
 fn eligible(project: &Project) -> bool {
-    !project.home
-        && project.icon.is_none()
-        && project.logo.is_none()
-        && project.status() == ProjectStatus::Available
+    project.icon.is_none() && project.logo.is_none() && project.status() == ProjectStatus::Available
 }
 
 impl ProjectIcons {
@@ -53,7 +63,7 @@ impl ProjectIcons {
             .and_then(|entry| entry.image.clone())
     }
 
-    pub(super) fn release(&mut self, cx: &mut gpui::App) {
+    pub(super) fn release(&mut self, cx: &mut runtime::App) {
         for (_, entry) in self.entries.drain() {
             if let Some(image) = entry.image {
                 cx.defer(move |cx| cx.drop_image(image, None));
@@ -135,12 +145,13 @@ impl AppModel {
             };
             self.project_icons.next_request = self.project_icons.next_request.wrapping_add(1);
             let request = self.project_icons.next_request;
-            let scan = cx
-                .background_executor()
-                .spawn(async move { crate::project_icon::discover(&source) });
-            let task = cx.spawn(async move |model, cx| {
-                let image = scan.await.map(Arc::new);
-                let _ = model.update(cx, |model, cx| {
+            let scan = cx.background_executor().spawn(async move {
+                project_icon::discover(&source).map(crate::views::render_image)
+            });
+            let task = then(
+                cx,
+                async move { scan.await.map(Arc::new) },
+                move |model, image, cx| {
                     let Some(entry) = model
                         .project_icons
                         .entries
@@ -153,8 +164,8 @@ impl AppModel {
                         cx.drop_image(previous, None);
                     }
                     cx.notify();
-                });
-            });
+                },
+            );
             let previous = self.project_icons.entries.remove(&id);
             let image = previous.and_then(|entry| {
                 if entry.key.directory == key.directory && entry.key.server == key.server {
@@ -210,8 +221,20 @@ impl AppModel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui::TestAppContext;
     use muxy_app_core::AppState;
+    use muxy_ui::runtime::TestAppContext;
+
+    #[test]
+    fn project_icons_distinguish_orbit_values_from_legacy_sf_symbols() {
+        assert_eq!(
+            from_value("sf:orbit.layout.split.2x2"),
+            Some(Icon::LayoutSplit2x2)
+        );
+        assert_eq!(from_value("sf:folder.fill"), Some(Icon::Folder));
+        assert_eq!(from_value("sf:orbit.no.such.icon"), None);
+        assert_eq!(from_value("sf:rocket"), None);
+        assert_eq!(from_value("rocket"), None);
+    }
 
     #[test]
     fn project_icon_connection_attempts_back_off_per_server_and_reset_on_reconnect() {
@@ -227,7 +250,7 @@ mod tests {
         assert!(icons.begin_connection_attempt(server, 2, now + Duration::from_secs(31)));
     }
 
-    #[gpui::test]
+    #[muxy_ui::test]
     fn project_icons_refresh_cache_and_respect_manual_appearance(cx: &mut TestAppContext) {
         let root = tempfile::tempdir().expect("project directory");
         let path = root.path().join("favicon.png");
@@ -236,7 +259,7 @@ mod tests {
             .add_project(ServerId::local(), root.path().into())
             .expect("project");
         let (boot, _requests) = crate::model::tests::stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = crate::model::tests::launch(boot, cx);
         view.update(cx, AppModel::sync_project_icons);
         cx.run_until_parked();
         view.update(cx, |model, cx| {
@@ -261,9 +284,6 @@ mod tests {
             let mut moved = project.clone();
             moved.directory = root.path().join("moved");
             assert!(model.project_icons.image(&moved).is_none());
-            let mut home = project.clone();
-            home.home = true;
-            assert!(model.project_icons.image(&home).is_none());
             model
                 .state
                 .set_project_icon(id, Some("sf:star".into()))

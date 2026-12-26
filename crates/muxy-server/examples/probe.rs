@@ -79,18 +79,7 @@ fn probe(path: &Path) -> Result {
         }
         other => return Err(format!("expected sessions, got {other:?}").into()),
     }
-    let project = match request(
-        &mut decoder,
-        &mut encoder,
-        99,
-        RequestBody::ReadCatalog {
-            after: None,
-            revision: None,
-        },
-    )? {
-        ReplyBody::Catalog(page) => page.home,
-        other => return Err(format!("expected catalog, got {other:?}").into()),
-    };
+    let project = probe_project(&mut decoder, &mut encoder)?;
     let info = match request(
         &mut decoder,
         &mut encoder,
@@ -151,6 +140,38 @@ fn probe(path: &Path) -> Result {
         }
     });
     frames(&mut decoder, &output, channel, info.id)
+}
+
+fn probe_project(
+    decoder: &mut Decoder<impl Read>,
+    encoder: &mut Encoder<impl Write>,
+) -> Result<muxy_protocol::ProjectId> {
+    let ReplyBody::Catalog(page) = request(
+        decoder,
+        encoder,
+        99,
+        RequestBody::ReadCatalog {
+            after: None,
+            revision: None,
+        },
+    )?
+    else {
+        return Err("expected catalog".into());
+    };
+    if let Some(project) = page.projects.first() {
+        return Ok(project.id);
+    }
+    let project = muxy_protocol::ProjectDescriptor::new(ServerPath::from(env::current_dir()?), []);
+    let _ = request(
+        decoder,
+        encoder,
+        100,
+        RequestBody::MutateProject(muxy_protocol::ProjectIntent {
+            operation: muxy_protocol::OperationId::new(),
+            mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+        }),
+    )?;
+    Ok(project.id)
 }
 
 fn frames(

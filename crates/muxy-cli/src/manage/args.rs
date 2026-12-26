@@ -144,7 +144,12 @@ pub(crate) enum Until {
 
 #[derive(Debug, Eq, PartialEq)]
 pub(crate) enum Worktree {
-    List(String),
+    List {
+        project: String,
+        hidden: bool,
+    },
+    Hide(String),
+    Unhide(String),
     Create {
         project: String,
         name: String,
@@ -269,7 +274,8 @@ fn options(group: &str, verb: &str) -> (&'static [&'static str], &'static [&'sta
         ("project", "delete") | ("session", "end" | "discard") => (&[], &["--yes"]),
         ("worktree", "remove") => (&[], &["--yes", "--force", "--hooks"]),
         ("server", "stop") => (&[], &["--force"]),
-        ("project" | "worktree", "list") => (&[], &["--quiet", "-q"]),
+        ("project", "list") => (&[], &["--quiet", "-q"]),
+        ("worktree", "list") => (&[], &["--hidden", "--quiet", "-q"]),
         ("session", "list") => (&["--project"], &["--all", "--quiet", "-q"]),
         ("session", "send") => (&[], &["--stdin"]),
         ("session", "show") => (&[], &["--background"]),
@@ -339,7 +345,7 @@ fn project(verb: &str, o: &mut Options<'_>) -> io::Result<Project> {
             icon: o
                 .words
                 .get(1)
-                .map(|s| text(s).map(str::to_owned))
+                .map(|s| text(s).map(muxy_core::project_icon::from_input))
                 .transpose()?,
         }),
         "delete" => {
@@ -495,7 +501,18 @@ fn worktree(verb: &str, o: &mut Options<'_>) -> io::Result<Worktree> {
     match verb {
         "list" => {
             o.count(1)?;
-            Ok(Worktree::List(o.word(0)?.into()))
+            Ok(Worktree::List {
+                project: o.word(0)?.into(),
+                hidden: o.flag("--hidden"),
+            })
+        }
+        "hide" => {
+            o.count(1)?;
+            Ok(Worktree::Hide(o.word(0)?.into()))
+        }
+        "unhide" => {
+            o.count(1)?;
+            Ok(Worktree::Unhide(o.word(0)?.into()))
         }
         "register" => {
             o.count(2)?;
@@ -889,6 +906,30 @@ mod tests {
     }
 
     #[test]
+    fn an_orbit_icon_is_sent_in_a_form_older_servers_accept() -> io::Result<()> {
+        let icon = "sf:orbit.layout.split.2x2";
+        assert_eq!(
+            action(&["project", "set-icon", "App", "orbit:layout-split-2x2"])?,
+            Action::Project(Project::Icon {
+                project: "App".into(),
+                icon: Some(icon.into()),
+            })
+        );
+        assert_eq!(
+            muxy_protocol::ProjectPatch::Icon(Some(icon.into())).validate(),
+            Ok(())
+        );
+        assert_eq!(
+            action(&["project", "set-icon", "App", "sf:star"])?,
+            Action::Project(Project::Icon {
+                project: "App".into(),
+                icon: Some("sf:star".into()),
+            })
+        );
+        Ok(())
+    }
+
+    #[test]
     fn inspection_renaming_stdin_and_multiple_keys_parse() -> io::Result<()> {
         assert_eq!(
             action(&["project", "inspect", "App"])?,
@@ -946,6 +987,36 @@ mod tests {
         ] {
             assert!(words(&arguments).is_err(), "{arguments:?}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn hiding_names_one_worktree_and_the_list_can_show_only_hidden_ones() -> io::Result<()> {
+        for (arguments, expected) in [
+            (vec!["worktree", "hide", "w"], Worktree::Hide("w".into())),
+            (
+                vec!["worktree", "unhide", "w"],
+                Worktree::Unhide("w".into()),
+            ),
+            (
+                vec!["worktree", "list", "App"],
+                Worktree::List {
+                    project: "App".into(),
+                    hidden: false,
+                },
+            ),
+            (
+                vec!["worktree", "list", "App", "--hidden"],
+                Worktree::List {
+                    project: "App".into(),
+                    hidden: true,
+                },
+            ),
+        ] {
+            assert_eq!(action(&arguments)?, Action::Worktree(expected));
+        }
+        assert!(words(&["worktree", "hide"]).is_err());
+        assert!(words(&["project", "list", "--hidden"]).is_err());
         Ok(())
     }
 

@@ -18,8 +18,8 @@ mod validate;
 mod version;
 
 pub use control::{
-    ErrorCode, ErrorReply, MAX_RESUME_ALLOWLIST, ReplyBody, RequestBody, ServerSettingsDoc,
-    TerminalColors, valid_program_name,
+    DEFAULT_HISTORY_BUDGET_BYTES, ErrorCode, ErrorReply, MAX_RESUME_ALLOWLIST, ReplyBody,
+    RequestBody, ServerSettingsDoc, ServerSettingsFile, TerminalColors, valid_program_name,
 };
 pub use ids::{CONTROL, ChannelId, RequestId, SessionId};
 pub use message::{ChannelKind, CoalesceKey, Message, Topic};
@@ -53,7 +53,7 @@ pub use project::{
     CATALOG_PAGE_SIZE, CatalogPage, ClientId, DeviceId, MAX_PROJECT_LOGO_BYTES, MAX_PROJECTS,
     MAX_SESSION_NAME, OperationId, PROJECT_COLORS, ProjectDescriptor, ProjectId, ProjectIntent,
     ProjectKind, ProjectMutation, ProjectPatch, ProjectSession, ProjectSessions, ServerIdentity,
-    SessionStatus, is_project_symbol, validate_session_name,
+    SessionStatus, WireCatalogPage, is_project_symbol, validate_session_name,
 };
 
 mod remote;

@@ -31,32 +31,33 @@ On Linux hosts that end your processes when you log out, run
    optionally the user, port, and identity file.
 3. Choose **Test Connection**. If Muxy isn't installed there, the app offers to
    install the same version into `~/.local/bin`.
-4. Expand it in the sidebar, then add projects with its **Add Project →
-   Folder…**, which browses its folders.
+4. Add projects with its **Add Project → Folder…** in the sidebar, which
+   browses its folders.
 
-- Servers start disconnected each time Muxy opens, and their projects show
-  what was last known. Opening one of a server's projects or tabs, expanding it
-  in the sidebar before its projects are known, or **Connect** in its menu
-  connects it. So does renaming or removing one of its projects, which waits
-  for it. A server you add or pair connects right away. Its terminals that
-  have nothing to show yet say it is disconnected, with **Connect**.
-- Passwords are asked when connecting and kept only in memory until you quit.
-- A connected server that drops reconnects on its own, waiting longer each time. It stops
-  retrying when it needs you, for example for a password or a new host key.
+- Muxy connects to saved paired and SSH servers in the background when it opens,
+  without opening new tabs. Until a server connects, the sidebar shows its last
+  known projects. A server you add or pair connects right away.
+- Servers that need a password or use a [custom command](#custom-ssh-commands)
+  other than plain `ssh <host>` wait for you to connect. Open one of their
+  projects or choose **Connect**. Muxy keeps passwords in memory only until you
+  quit. Renaming or removing a remote project waits for its server to connect.
+- If a server is unreachable or its connection drops, Muxy retries with longer
+  waits. It stops retrying when it needs you, for example for a password or a
+  new host key.
 - Right-click a server in the **Servers** popover for its actions, or hover it
   and use its pencil to edit it.
 - Put servers in a **Group** from **Add Server…** or **Edit…**, or with
-  **Move to Group** in their menu. The popover and **Settings → Servers** list
+  **Move to Group** in their menu. The popover and **Settings → Remote Servers** list
   them by group. In `settings.toml`, it is `group = "…"`.
-- **Manage Servers…** opens **Settings → Servers**. Under **Other Servers** it
-  has every server by group:
+- **Manage Servers…** opens **Settings → Remote Servers**, which has every
+  server by group:
   - Tick servers' boxes, or **Select all**, to act on several; `Shift`-click a
     box to tick a range. The bar above the list connects, disconnects,
     regroups, or forgets the ticked servers, and so does right-clicking one.
   - Each group heading connects its servers, and renames or deletes the group.
     Deleting a group keeps its servers.
-- **Disconnect** hangs up without ending terminals there. The server stays
-  disconnected until you connect it or open one of its projects.
+- **Disconnect** hangs up without ending terminals there. It stays disconnected
+  for the rest of this app run unless you use it again.
 - **Forget** a server to remove it and its projects from this app. Nothing on
   the server changes.
 - The status bar shows the current project's server, with connect, restart,
@@ -64,18 +65,46 @@ On Linux hosts that end your processes when you log out, run
 
 ### In the sidebar
 
-The sidebar lists every server under its own heading: **This Mac** (**This
-Computer** on Linux) first, then the others in the Servers popover's order.
-Each heading shows how its server is doing, and clicking it expands or
-collapses that server's Home, projects, and **Add Project** row. This computer
-starts expanded and the others collapsed, and the app remembers each choice,
-also after a restart. Opening something on a collapsed server, such as from
-**New Tab in Project…**, expands it, and expanding a server that hasn't listed
-its projects yet connects to it. Workspaces filter the projects under every
-heading, and **Focus Current Project** shows only the current project, without
-headings. To list only this computer's projects, turn off **Settings →
-Appearance → Show other servers in the sidebar**; the Servers button still
-manages the others, and **New Tab in Project…** still offers their projects.
+In the Projects view, the sidebar lists every server under its own heading:
+**Local Server** first, then the others in the Servers popover's order. Each
+heading shows how its server is doing and has the server's menu. A shown
+server's projects are followed by its **Add Project** row. With only this
+computer shown, there are no headings. The Tabs view has the same headings, but
+only for servers with open tabs, and no **Add Project** rows.
+
+The view button at the bottom left of the sidebar picks the view, the workspace,
+the servers shown and the project order. Its **Workspaces** section lists **All
+Projects**, each workspace and **Focus Current Project**. Its **Servers**
+section lists only this computer, which stays shown, until there is another
+server. Then it offers:
+
+- **All Servers**, the default, shows every server.
+- **Online Servers** shows servers that are connected or connecting.
+- Ticking or unticking a server shows only the ticked ones. The list starts
+  from the servers shown at that moment and stays open, so you can tick
+  several.
+
+The current project is always on a shown server, or there is none:
+
+- Hiding its server, or its server going offline under **Online Servers**,
+  moves to a project on a shown server, or to none.
+- When a project goes away, such as after removing it, the app goes back to
+  the last project and tab you were on that is still shown, or else the first
+  one on a shown server.
+- Opening something on a hidden server yourself, such as from
+  **New Tab in Project…** or the command palette, shows that server again.
+- With no project selected, ⌘T opens a Home tab on the first shown server,
+  this computer first.
+
+Hiding a server doesn't disconnect it or close its tabs. The Servers popover
+still manages hidden servers, and **New Tab in Project…** still offers their
+projects. The app remembers the filter after a restart, and ticking a server
+that hasn't listed its projects yet connects to it. Workspaces filter the
+projects under every heading, and **Focus Current Project** shows only the
+current project, without headings.
+
+From a server's menu, choose **New Tab** to open a terminal in its home folder
+(creating a Home project if needed) or **Add Project…** to add another folder.
 
 Nothing switches the app between servers. **Add Project** adds to its own
 server; ⌘O and **New Tab in Project…** browse the current project's server, and
@@ -94,15 +123,14 @@ again.
 Pairing needs no SSH setup, only Muxy on both computers, macOS or Linux, which
 can reach each other on the network or through a VPN.
 
-1. On the other computer, open **Settings → Servers** (**Manage Servers…** in the
-   sidebar's **Servers** popover). Under **Clients**, turn on **Allow
+1. On the other computer, open **Settings → Clients**, turn on **Allow
    clients**, choose **Show Pairing Code**, then **Copy Link**.
-2. Here, in the **Servers** popover or **Settings → Servers**, choose **Pair with
-   Link…** and paste it.
+2. Here, in the **Servers** popover or **Settings → Remote Servers**, choose
+   **Pair with Link…** and paste it.
 
 The paired computer works like any remote server, except that it can't be
-restarted from here. This computer is listed under **Clients** in the other
-computer's **Settings → Servers**, where **Revoke** disconnects it. If it was revoked or reset, paste a
+restarted from here. This computer is listed in the other computer's
+**Settings → Clients**, where **Revoke** disconnects it. If it was revoked or reset, paste a
 new link in its **Edit…** form to pair again.
 
 ### Custom SSH commands
@@ -116,9 +144,12 @@ swiftvm ssh my-vm
 
 Muxy runs that local program directly and appends its remote command as **one
 argument**. The prefix must include the target machine and any flags or `--`
-separator your tool needs. Muxy does not add SSH flags, a host, or a port in this
-mode. The same prefix is used for Test Connection, installation, normal
-connections, and reconnects.
+separator your tool needs. Muxy uses it as written for **Connect**, **Test
+Connection**, and installation.
+
+A command with only `ssh <host>` or `/usr/bin/ssh <host>` also connects at launch.
+Muxy uses non-interactive SSH options for that connection and automatic retries.
+Other custom commands do not connect at launch.
 
 - The tool must accept a remote shell command as its last argument and relay
   stdin/stdout unchanged **without allocating a TTY**. Interactive-shell-only
@@ -211,7 +242,24 @@ arguments must be absolute paths on that computer.
 
 ## Updating
 
-Muxy never updates a remote computer by itself. When versions can't talk, the
-app shows the command to run there. To update by hand, follow
-the [installation instructions](../user-guide/getting-started.md#cli-and-server-only)
-on that computer with `--replace`, choosing the same channel and a compatible version.
+Muxy never updates another computer on its own. When a connected server is
+older than this app, its row in the **Servers** popover and **Settings →
+Servers**, and the status bar's server popover, say so. A beta app compares
+only with beta servers, and a stable app only with stable ones.
+
+- **Update Muxy…** in the server's menu installs this app's version there over
+  SSH. It is offered only when Muxy there came from the
+  [install script](../user-guide/getting-started.md#install-script). Update
+  Homebrew, Debian and desktop app installs with the tool that installed them.
+- Updating leaves the running server and its terminals alone. While its
+  server is older than this app and a newer Muxy is installed there, the app
+  switches the server to it as soon as no terminals are running there.
+  **Restart Server…** switches now and ends them.
+- The app checks what is installed there when it connects and after
+  **Update Muxy…**. It notices a Muxy installed there by hand the next time it
+  connects.
+- Update a paired computer on that computer.
+
+When versions can't talk at all, the app shows the command to run there. To
+update by hand, run the install script there again with the new version and
+`--replace`.

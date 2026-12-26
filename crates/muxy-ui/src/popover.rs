@@ -1,9 +1,12 @@
+use crate::components::{h_flex, v_flex};
+use crate::controls::{DISABLED, focus_ring, pressed};
 use crate::theme::{Metrics, Theme};
+use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AvailableSpace, Bounds, ElementId, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Point, RenderOnce, Size, StatefulInteractiveElement,
-    Styled, Window, canvas, div, point, px, size,
+    IntoElement, ParentElement, Pixels, Point, Size, StatefulInteractiveElement, Styled, Window,
+    canvas, div, point, px, size,
 };
 use std::{cell::Cell, rc::Rc};
 
@@ -14,15 +17,210 @@ pub const ROW_HEIGHT: f32 = 24.0;
 pub const ROW_GAP: f32 = 1.0;
 pub const ROW_PADDING: f32 = 6.0;
 
-pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
+#[must_use]
+pub struct Popover<'a> {
+    style: &'a Style,
+    state: Option<ScrollState>,
+}
+
+impl std::fmt::Debug for Popover<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Popover")
+            .field("metrics", &self.style.metrics)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Popover<'a> {
+    pub fn new(style: &'a Style) -> Self {
+        Self { style, state: None }
+    }
+
+    pub fn scroll_state(mut self, state: &ScrollState) -> Self {
+        self.state = Some(state.clone());
+        self
+    }
+
+    pub fn surface(&self) -> Stack {
+        Stack::from_element(self.style, surface(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn scroll(&self, id: impl Into<ElementId>) -> Scroll {
+        let panel = surface(&self.style.theme, self.style.metrics);
+        Scroll::region(self.style, id.into(), panel, self.state.clone())
+    }
+
+    pub fn scroll_body(&self, id: impl Into<ElementId>) -> Scroll {
+        let body = v_flex().flex_shrink(1.0).min_h(px(0.0));
+        Scroll::region(self.style, id.into(), body, self.state.clone()).indicator()
+    }
+
+    pub fn modal(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Scroll {
+        let width = self.modal_width(viewport, width);
+        let panel = modal_surface(&self.style.theme, self.style.metrics, viewport, width);
+        Scroll::region(self.style, id.into(), panel, self.state.clone())
+            .role(gpui::Role::Dialog)
+            .label(label)
+    }
+
+    pub fn modal_frame(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Stack<crate::Identified> {
+        let width = self.modal_width(viewport, width);
+        Stack::from_element(
+            self.style,
+            frame_surface(&self.style.theme, self.style.metrics, viewport, width),
+        )
+        .id(id)
+        .role(gpui::Role::Dialog)
+        .label(label)
+        .clip(true)
+    }
+
+    pub fn modal_body(&self, id: impl Into<ElementId>) -> Scroll {
+        let metrics = self.style.metrics;
+        let body = v_flex()
+            .flex_shrink(1.0)
+            .min_h(px(0.0))
+            .px(metrics.spacing8())
+            .pt(metrics.scaled(15.0))
+            .pb(metrics.scaled(14.0))
+            .gap(metrics.scaled(14.0));
+        Scroll::region(self.style, id.into(), body, self.state.clone()).indicator()
+    }
+
+    pub fn pinned_footer(&self) -> Stack {
+        Stack::from_element(self.style, dialog_footer(self.style))
+    }
+
+    fn modal_width(&self, viewport: Size<Pixels>, width: impl Into<Length>) -> Pixels {
+        match self.style.length(width) {
+            gpui::Length::Definite(value) => {
+                value.to_pixels(viewport.width.into(), self.style.metrics.rem_size())
+            }
+            gpui::Length::Auto => viewport.width,
+        }
+    }
+
+    pub fn modal_title(&self, title: impl Into<gpui::SharedString>) -> Stack {
+        Stack::from_element(self.style, dialog_title(self.style, title.into()))
+    }
+
+    pub fn modal_footer(&self) -> Stack {
+        let footer = dialog_footer(self.style).mx(-self.style.metrics.spacing8());
+        Stack::from_element(self.style, footer)
+    }
+
+    pub fn dialog(
+        &self,
+        viewport: Size<Pixels>,
+        id: impl Into<ElementId>,
+        label: impl Into<gpui::SharedString>,
+        width: impl Into<Length>,
+    ) -> Stack<crate::Identified> {
+        self.modal(viewport, id, label, width)
+            .into_element()
+            .clip(true)
+    }
+
+    pub fn row(
+        &self,
+        id: impl Into<ElementId>,
+        enabled: bool,
+        highlighted: bool,
+    ) -> Stack<crate::Identified> {
+        Stack::from_element(
+            self.style,
+            row(
+                &self.style.theme,
+                self.style.metrics,
+                id,
+                enabled,
+                highlighted,
+            )
+            .when(enabled, |row| {
+                row.focus_visible(|focus| focus.shadow(focus_ring(self.style, true)))
+            }),
+        )
+    }
+
+    pub fn backdrop(&self, content: impl IntoElement) -> Stack {
+        Stack::new(self.style)
+            .direction(crate::Direction::Column)
+            .absolute()
+            .inset(crate::Sides::ALL, Length::ZERO)
+            .align(crate::Align::Center)
+            .background(modal_backdrop(&self.style.theme))
+            .padding_on(crate::Sides::TOP, crate::Space::scaled(MODAL_TOP))
+            .child(content)
+    }
+
+    pub fn header(&self) -> Stack {
+        Stack::from_element(self.style, header(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn title(&self) -> Stack {
+        let Style { theme, metrics } = self.style;
+        let title = h_flex()
+            .flex_none()
+            .justify_between()
+            .min_h(metrics.control_small())
+            .px(metrics.scaled(ROW_PADDING))
+            .pb(metrics.spacing2())
+            .gap(metrics.spacing3())
+            .text_size(metrics.font_emphasis())
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(theme.fg);
+        Stack::from_element(self.style, title)
+    }
+
+    pub fn body(&self) -> Stack {
+        Stack::new(self.style)
+            .direction(crate::Direction::Column)
+            .fixed()
+            .padding_on(crate::Sides::HORIZONTAL, crate::Space::scaled(ROW_PADDING))
+            .padding_on(crate::Sides::VERTICAL, crate::Space::S2)
+            .gap(crate::Space::S4)
+    }
+
+    pub fn footer(&self) -> Stack {
+        Stack::from_element(self.style, footer(&self.style.theme, self.style.metrics))
+    }
+
+    pub fn divider(&self) -> Stack {
+        Stack::from_element(self.style, divider(&self.style.theme, self.style.metrics))
+    }
+}
+
+pub fn surface_color(theme: &Theme) -> gpui::Hsla {
+    if theme.bg.l >= 0.5 {
+        theme.bg.blend(theme.fg_alpha(0.04))
+    } else {
+        theme.raised()
+    }
+}
+
+pub fn edge_color(theme: &Theme) -> gpui::Hsla {
+    theme.border_solid().blend(theme.fg_alpha(0.1))
+}
+
+pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
+    v_flex()
         .occlude()
-        .flex()
-        .flex_col()
         .rounded(metrics.radius_lg())
         .border_1()
-        .border_color(theme.border)
-        .bg(theme.bg)
+        .border_color(edge_color(theme))
+        .bg(surface_color(theme))
         .p(metrics.scaled(PADDING))
         .gap(metrics.scaled(ROW_GAP))
         .shadow(crate::theme::Elevation::Elevated.shadow(theme.bg))
@@ -31,116 +229,143 @@ pub fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
 }
 
 pub const MODAL_TOP: f32 = 48.0;
+const DIALOG_RADIUS: f32 = 12.0;
 
-pub fn modal(theme: &Theme, metrics: Metrics, content: impl IntoElement) -> AnyElement {
-    div()
-        .absolute()
-        .inset_0()
-        .flex()
-        .flex_col()
-        .items_center()
-        .bg(theme.backdrop)
-        .pt(metrics.scaled(MODAL_TOP))
-        .child(content)
-        .into_any_element()
+pub fn modal_backdrop(theme: &Theme) -> gpui::Hsla {
+    gpui::Hsla {
+        a: if theme.bg.l >= 0.5 { 0.3 } else { 0.5 },
+        ..theme.backdrop
+    }
 }
 
-pub fn modal_card(
+pub(crate) fn dialog_frame(theme: &Theme, metrics: Metrics) -> gpui::Div {
+    surface(theme, metrics)
+        .p_0()
+        .gap_0()
+        .rounded(metrics.scaled(DIALOG_RADIUS))
+        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
+}
+
+pub(crate) fn dialog_title(style: &Style, title: gpui::SharedString) -> gpui::Div {
+    div()
+        .flex_none()
+        .text_size(style.metrics.font_title_large())
+        .line_height(style.metrics.scaled(22.0))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(style.theme.fg)
+        .child(title)
+}
+
+pub(crate) fn dialog_footer(style: &Style) -> gpui::Div {
+    let Style { theme, metrics } = style;
+    h_flex()
+        .flex_none()
+        .flex_wrap()
+        .justify_end()
+        .gap(metrics.spacing4())
+        .px(metrics.spacing8())
+        .py(metrics.spacing5())
+        .border_t_1()
+        .border_color(divider_color(theme))
+        .rounded_b(metrics.scaled(DIALOG_RADIUS))
+        .bg(surface_color(theme).blend(theme.backdrop.opacity(0.14)))
+}
+
+fn frame_surface(
     theme: &Theme,
     metrics: Metrics,
     window: Size<Pixels>,
-    id: impl Into<ElementId>,
-    title: impl Into<gpui::SharedString>,
     width: Pixels,
-) -> gpui::Stateful<gpui::Div> {
-    surface(theme, metrics)
-        .shadow(crate::theme::Elevation::Modal.shadow(theme.bg))
-        .id(id)
-        .role(gpui::Role::Dialog)
-        .aria_label(title)
+) -> gpui::Div {
+    dialog_frame(theme, metrics)
         .w(width.min((window.width - px(16.0)).max(px(0.0))))
         .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
-        .overflow_y_scroll()
-        .p(metrics.spacing8())
+        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+}
+
+fn modal_surface(
+    theme: &Theme,
+    metrics: Metrics,
+    window: Size<Pixels>,
+    width: Pixels,
+) -> gpui::Div {
+    dialog_frame(theme, metrics)
+        .w(width.min((window.width - px(16.0)).max(px(0.0))))
+        .max_h((window.height - metrics.scaled(80.0)).max(px(0.0)))
+        .px(metrics.spacing8())
+        .pt(metrics.scaled(15.0))
         .gap(metrics.scaled(14.0))
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
 }
 
-pub fn row(
+pub(crate) fn row(
     theme: &Theme,
     metrics: Metrics,
     id: impl Into<ElementId>,
     enabled: bool,
     highlighted: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    menu_row(theme, metrics, id, enabled, highlighted)
-        .when(enabled, |row| row.hover(|style| style.bg(theme.hover)))
+    menu_row(theme, metrics, id, enabled, highlighted).when(enabled && !highlighted, |row| {
+        row.hover(|style| style.bg(theme.hover))
+    })
 }
 
-pub fn menu_row(
+pub(crate) fn menu_row(
     theme: &Theme,
     metrics: Metrics,
     id: impl Into<ElementId>,
     enabled: bool,
     highlighted: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
+    h_flex()
         .id(id)
-        .flex()
         .flex_none()
-        .items_center()
         .gap(metrics.scaled(ROW_PADDING))
         .px(metrics.scaled(ROW_PADDING))
         .h(metrics.scaled(ROW_HEIGHT))
         .rounded(metrics.radius_sm())
         .text_size(metrics.font_body())
-        .text_color(if enabled { theme.fg } else { theme.fg_dim })
-        .when(enabled, Styled::cursor_pointer)
-        .when(enabled && highlighted, |row| row.bg(theme.hover))
+        .text_color(theme.fg)
+        .when(!enabled, |row| row.opacity(DISABLED))
+        .when(enabled, |row| {
+            row.cursor_pointer()
+                .when(highlighted, |row| row.bg(theme.surface))
+                .active(|active| active.bg(pressed(theme)))
+        })
 }
 
-pub fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
+pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
+    h_flex()
         .flex_none()
-        .items_center()
         .px(metrics.scaled(ROW_PADDING))
         .pb(metrics.spacing2())
         .gap(metrics.spacing3())
         .text_size(metrics.font_footnote())
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(theme.fg_muted)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(theme.fg_alpha(0.75))
 }
 
-pub fn body(metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
-        .flex_none()
-        .flex_col()
-        .px(metrics.scaled(ROW_PADDING))
-        .py(metrics.spacing2())
-        .gap(metrics.spacing4())
+pub fn divider_color(theme: &Theme) -> gpui::Hsla {
+    theme.border_solid().blend(theme.hover)
 }
 
-pub fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
-    div()
-        .flex()
+pub(crate) fn footer(theme: &Theme, metrics: Metrics) -> gpui::Div {
+    h_flex()
         .flex_none()
-        .items_center()
         .justify_end()
         .px(metrics.scaled(ROW_PADDING))
         .pt(metrics.spacing2())
         .gap(metrics.spacing3())
         .border_t_1()
-        .border_color(theme.border)
+        .border_color(divider_color(theme))
 }
 
-pub fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
+pub(crate) fn divider(theme: &Theme, metrics: Metrics) -> gpui::Div {
     div()
         .flex_none()
         .h(px(1.0))
         .my(metrics.spacing2())
-        .bg(theme.border)
+        .bg(divider_color(theme))
 }
 
 pub fn anchored_popover(
@@ -201,19 +426,54 @@ fn positioned_popover(
     .into_any_element()
 }
 
+pub fn below_field(
+    style: &Style,
+    anchor: Rc<Cell<Bounds<Pixels>>>,
+    gap: crate::Space,
+    menu: Stack<crate::Identified>,
+    cover: impl FnOnce(Bounds<Pixels>) + 'static,
+) -> AnyElement {
+    let gap = style.space(gap);
+    canvas(
+        move |pane, window, cx| {
+            let field = anchor.get();
+            let origin = field.bottom_left() + point(px(0.0), gap);
+            let mut menu = menu
+                .width(field.size.width)
+                .max_height((pane.bottom() - origin.y).max(px(0.0)))
+                .into_any_element();
+            let size = menu.layout_as_root(
+                size(field.size.width.into(), AvailableSpace::MinContent),
+                window,
+                cx,
+            );
+            menu.prepaint_at(origin, window, cx);
+            let bounds = Bounds::new(origin, size).intersect(&window.content_mask().bounds);
+            (menu, bounds)
+        },
+        move |_, (mut menu, bounds), window, cx| {
+            cover(bounds);
+            menu.paint(window, cx);
+        },
+    )
+    .absolute()
+    .inset_0()
+    .into_any_element()
+}
+
 pub fn contained_dropdown(
     anchor: Bounds<Pixels>,
     max_height: Pixels,
-    content: gpui::Stateful<gpui::Div>,
+    content: Stack<crate::Identified>,
 ) -> AnyElement {
     canvas(
         move |bounds, window, cx| {
             let width = (bounds.size.width - px(16.0)).max(px(0.0));
             let height = (bounds.size.height - px(16.0)).max(px(0.0));
             let mut content = content
-                .min_w(anchor.size.width.min(width))
-                .max_w(width)
-                .max_h(max_height.min(height))
+                .min_width(anchor.size.width.min(width))
+                .max_width(width)
+                .max_height(max_height.min(height))
                 .into_any_element();
             let panel = content.layout_as_root(
                 size(AvailableSpace::MinContent, AvailableSpace::MinContent),
@@ -257,23 +517,40 @@ pub fn left_origin(
     )
 }
 
+const DROPDOWN_GAP: Pixels = px(4.0);
+const VIEWPORT_MARGIN: Pixels = px(8.0);
+
+pub(crate) fn dropdown_max_height(
+    anchor: Bounds<Pixels>,
+    viewport: Size<Pixels>,
+    minimum: Pixels,
+) -> Pixels {
+    let below = viewport.height - VIEWPORT_MARGIN - anchor.bottom() - DROPDOWN_GAP;
+    if below >= minimum {
+        return below;
+    }
+    let above = anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN;
+    above.max(below).max(px(0.0))
+}
+
 pub fn dropdown_origin(
     anchor: Bounds<Pixels>,
     panel: Size<Pixels>,
     viewport: Size<Pixels>,
 ) -> Point<Pixels> {
-    let left = if anchor.left() + panel.width > viewport.width - px(8.0) {
+    let left = if anchor.left() + panel.width > viewport.width - VIEWPORT_MARGIN {
         anchor.right() - panel.width
     } else {
         anchor.left()
     };
-    let below = anchor.bottom() + px(4.0);
-    let above = anchor.top() - panel.height - px(4.0);
-    let top = if below + panel.height > viewport.height - px(8.0) && above >= px(8.0) {
-        above
-    } else {
-        below
-    };
+    let below = anchor.bottom() + DROPDOWN_GAP;
+    let above = anchor.top() - panel.height - DROPDOWN_GAP;
+    let top =
+        if below + panel.height > viewport.height - VIEWPORT_MARGIN && above >= VIEWPORT_MARGIN {
+            above
+        } else {
+            below
+        };
     clamp_to_viewport(point(left, top), panel, viewport)
 }
 
@@ -285,61 +562,19 @@ pub fn clamp_to_viewport(
     point(
         origin
             .x
-            .max(px(8.0))
-            .min((viewport.width - panel.width - px(8.0)).max(px(8.0))),
+            .max(VIEWPORT_MARGIN)
+            .min((viewport.width - panel.width - VIEWPORT_MARGIN).max(VIEWPORT_MARGIN)),
         origin
             .y
-            .max(px(8.0))
-            .min((viewport.height - panel.height - px(8.0)).max(px(8.0))),
+            .max(VIEWPORT_MARGIN)
+            .min((viewport.height - panel.height - VIEWPORT_MARGIN).max(VIEWPORT_MARGIN)),
     )
 }
 
-#[derive(IntoElement)]
-pub struct PopoverSurface {
-    theme: Theme,
-    metrics: Metrics,
-    width: f32,
-    height: f32,
-    content: AnyElement,
-}
-
-impl PopoverSurface {
-    pub fn new(
-        theme: Theme,
-        metrics: Metrics,
-        width: f32,
-        height: f32,
-        content: impl IntoElement,
-    ) -> Self {
-        Self {
-            theme,
-            metrics,
-            width,
-            height,
-            content: content.into_any_element(),
-        }
-    }
-}
-
-impl RenderOnce for PopoverSurface {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        surface(&self.theme, self.metrics)
-            .p_0()
-            .gap_0()
-            .w(self.metrics.scaled(self.width))
-            .h(self.metrics.scaled(self.height))
-            .overflow_hidden()
-            .child(self.content)
-    }
-}
-
-impl std::fmt::Debug for PopoverSurface {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PopoverSurface")
-            .field("width", &self.width)
-            .field("height", &self.height)
-            .finish_non_exhaustive()
-    }
+pub fn defer(popover: AnyElement, priority: usize) -> AnyElement {
+    gpui::deferred(popover)
+        .with_priority(priority)
+        .into_any_element()
 }
 
 #[cfg(test)]

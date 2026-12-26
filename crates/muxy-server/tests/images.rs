@@ -50,7 +50,20 @@ fn a_session_lists_an_animation_and_hands_out_its_frames() -> Result {
         },
         events,
     );
-    let info = registry.create(&directory, Size { cols: 20, rows: 5 })?;
+    let project = muxy_protocol::ProjectDescriptor::new(
+        muxy_protocol::ServerPath::from(directory.as_path()),
+        [],
+    );
+    registry.mutate_project(&muxy_protocol::ProjectIntent {
+        operation: muxy_protocol::OperationId::new(),
+        mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+    })?;
+    let info = registry.create_project_session(
+        project.id,
+        muxy_protocol::OperationId::new(),
+        &directory,
+        Size { cols: 20, rows: 5 },
+    )?;
     let handle = registry.handle(info.id).ok_or("session disappeared")?;
 
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -81,7 +94,7 @@ fn a_session_lists_an_animation_and_hands_out_its_frames() -> Result {
 
     thread::sleep(Duration::from_millis(200));
     assert_eq!(graphics(&handle)?.images[0], image);
-    assert!(frames(&handle, image.id + 1, keys)?.is_empty());
+    assert_eq!(frames(&handle, image.id + 1, keys)?, []);
 
     registry.shutdown();
     let _ = fs::remove_dir_all(directory);
@@ -111,7 +124,20 @@ fn a_history_page_places_the_images_on_its_rows() -> Result {
         },
         events,
     );
-    let info = registry.create(&directory, Size { cols: 20, rows: 5 })?;
+    let project = muxy_protocol::ProjectDescriptor::new(
+        muxy_protocol::ServerPath::from(directory.as_path()),
+        [],
+    );
+    registry.mutate_project(&muxy_protocol::ProjectIntent {
+        operation: muxy_protocol::OperationId::new(),
+        mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+    })?;
+    let info = registry.create_project_session(
+        project.id,
+        muxy_protocol::OperationId::new(),
+        &directory,
+        Size { cols: 20, rows: 5 },
+    )?;
     let handle = registry.handle(info.id).ok_or("session disappeared")?;
 
     let deadline = Instant::now() + Duration::from_secs(10);

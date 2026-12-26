@@ -544,6 +544,17 @@ impl Manifest {
         self.popovers.iter().find(|popover| popover.id == id)
     }
 
+    pub fn has_pages(&self) -> bool {
+        !self.tab_types.is_empty()
+            || !self.panels.is_empty()
+            || !self.popovers.is_empty()
+            || self.sidebar.is_some()
+            || self
+                .commands
+                .iter()
+                .any(|command| matches!(command.action, Action::OpenModal { .. }))
+    }
+
     pub fn setting(&self, key: &str) -> Option<&Setting> {
         self.settings.iter().find(|setting| setting.key == key)
     }

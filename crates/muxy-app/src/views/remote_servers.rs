@@ -1,24 +1,30 @@
 use std::rc::Rc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, FontWeight, Hsla, InteractiveElement,
-    IntoElement, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled,
-    Subscription, Window, canvas, div, px,
-};
 use muxy_app_core::ServerId;
-use muxy_ui::accessibility;
+use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::components::{ButtonInteraction, IconButton, IconGlyph};
-use muxy_ui::controls::{self, Style};
-use muxy_ui::form::{NextControl, PreviousControl};
+use muxy_ui::components::IconGlyph;
+use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
+use muxy_ui::navigation::State;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    self, AnyElement, Color, Context, Entity, FluentBuilder, Focusable, IntoElement, Role,
+    SharedString, Subscription, Window, px,
+};
+use muxy_ui::task::then;
+use muxy_ui::text_input::TextInput;
+use muxy_ui::{
+    Align, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo, Sides, Space,
+    Spacer, Stack, TextStyle, accessibility, controls,
+};
 
 use super::command_palette::Handler;
+use super::form;
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use super::server_menu::{Servers, server_actions};
+
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
 
 pub(crate) struct ServerForm {
@@ -32,7 +38,7 @@ pub(crate) struct ServerForm {
     port: Entity<TextInput>,
     identity: Entity<TextInput>,
     automatic_identity: bool,
-    identity_task: Option<gpui::Task<()>>,
+    identity_task: Option<runtime::Task<()>>,
     password: Entity<TextInput>,
     password_login: bool,
     error: Option<String>,
@@ -40,35 +46,7 @@ pub(crate) struct ServerForm {
 }
 
 impl ServerForm {
-    fn advance_focus(&self, backwards: bool, window: &mut Window, cx: &gpui::App) {
-        let inputs = [
-            &self.name,
-            &self.group,
-            if self.custom_command {
-                &self.command
-            } else {
-                &self.host
-            },
-            &self.user,
-            &self.port,
-            &self.identity,
-            &self.password,
-        ];
-        let count = if self.custom_command {
-            3
-        } else if self.password_login {
-            7
-        } else {
-            6
-        };
-        let fields: Vec<_> = inputs[..count]
-            .iter()
-            .map(|input| input.focus_handle(cx))
-            .collect();
-        muxy_ui::form::advance_focus(&fields, backwards, window);
-    }
-
-    fn submitted(&self, cx: &gpui::App) -> ServerFields {
+    fn submitted(&self, cx: &runtime::App) -> ServerFields {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         ServerFields {
             name: text(&self.name),
@@ -94,34 +72,96 @@ pub(crate) struct PasswordPrompt {
     _subscription: Subscription,
 }
 
-pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Hsla {
+pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Color {
+    status_tone(server.status, server.error.is_some(), model)
+}
+
+pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) -> Color {
     let theme = &model.theme;
-    match server.status {
+    match status {
         ServerStatus::Connected => theme.accent,
         ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
             theme.warning
         }
-        ServerStatus::Disconnected if server.error.is_some() => theme.danger,
-        ServerStatus::Disconnected => theme.fg_dim,
+        ServerStatus::Disconnected if failed => theme.danger,
+        ServerStatus::Disconnected => theme.fg,
     }
 }
 
 pub(crate) fn status_label(server: &RemoteServer) -> SharedString {
     if server.needs_password && server.status == ServerStatus::Disconnected {
         tr!("Password needed")
-    } else if server.install == Some(crate::model::Install::Running) {
+    } else if matches!(server.install, Some(crate::model::Install::Running(_))) {
         tr!("Installing…")
+    } else if server.install == Some(crate::model::Install::Updating) {
+        tr!("Updating…")
     } else {
-        muxy_ui::l10n::translate(server.status.label())
+        translate(server.status.label())
     }
 }
 
-pub(crate) fn dot(color: Hsla, model: &AppModel) -> gpui::Div {
-    div()
-        .size(model.metrics.scaled(6.0))
-        .flex_none()
-        .rounded_full()
-        .bg(color)
+pub(crate) fn install_error(server: &RemoteServer) -> Option<String> {
+    match &server.install {
+        Some(crate::model::Install::Failed(error)) => {
+            Some(tr!("Install failed: %@", error).to_string())
+        }
+        Some(crate::model::Install::UpdateFailed(error)) => {
+            Some(tr!("Update failed: %@", error).to_string())
+        }
+        _ => server.error.clone(),
+    }
+}
+
+pub(crate) fn install_note(
+    server: &RemoteServer,
+    model: &AppModel,
+) -> Option<(SharedString, Color)> {
+    if server.missing && crate::model::released_version().is_none() {
+        return Some((
+            tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."),
+            model.theme.fg_muted,
+        ));
+    }
+    let outdated = server.outdated.as_ref()?;
+    let running = outdated.running.as_str();
+    let note = if server.entry.paired.is_some() {
+        tr!(
+            "Muxy %@ there is older than this app. Update Muxy on that computer.",
+            running
+        )
+    } else if let Some(installed) = outdated.waiting() {
+        tr!(
+            "Muxy %@ is installed there. Its server switches to it once no terminals are running there.",
+            installed
+        )
+    } else if let Some(installed) = &outdated.installed
+        && !installed.managed
+    {
+        tr!(
+            "Muxy %@ there is older than this app. Update %@ with the tool that installed it.",
+            running,
+            installed.path.as_str()
+        )
+    } else {
+        tr!("Muxy %@ there is older than this app.", running)
+    };
+    Some((note, model.theme.warning))
+}
+
+pub(crate) fn can_update(server: &RemoteServer) -> bool {
+    server.entry.paired.is_none()
+        && server
+            .outdated
+            .as_ref()
+            .is_some_and(crate::model::Outdated::updatable)
+        && !server
+            .install
+            .as_ref()
+            .is_some_and(crate::model::Install::active)
+}
+
+pub(crate) fn dot(color: Color, model: &AppModel) -> Stack {
+    lamp(&model.style(), LampSize::ExtraSmall, color)
 }
 
 fn attention(server: &RemoteServer) -> usize {
@@ -158,132 +198,139 @@ fn section_label(servers: &[RemoteServer]) -> String {
 }
 
 pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let theme = &model.theme;
+    const ID: &str = "remote-servers-section";
     let anchor = model.remote_anchor.clone();
-    let open = matches!(model.overlay, Some(Overlay::RemoteServers));
+    let state = State::open(matches!(model.overlay, Some(Overlay::RemoteServers)));
     let servers = model.remote_servers();
     let dot = servers
         .iter()
         .filter(|server| attention(server) > 0)
         .max_by_key(|server| attention(server))
         .map(|server| ("remote-servers-dot", status_color(server, model)));
-    super::sidebar::footer_button("remote-servers-section", section_label(&servers), model)
-        .aria_expanded(open)
-        .when(open, |button| button.bg(theme.hover))
-        .button_interaction(cx.listener(|model, _, window, cx| {
+    super::sidebar::footer_control(ID, section_label(&servers), state, model)
+        .expanded(state.open)
+        .on_activate(cx.listener(|model, _, window, cx| {
             model.toggle_remote_popover(window, cx);
         }))
-        .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .top_0()
-            .left_0()
-            .size_full(),
-        )
+        .child(muxy_ui::Measure::new(&model.style(), move |bounds| {
+            anchor.set(Some(bounds));
+        }))
         .child(super::sidebar::footer_icon(
-            "remote-servers-section",
+            ID,
             Icon::Network,
-            if open { theme.fg } else { theme.fg_muted },
+            state,
             dot,
             model,
         ))
         .into_any_element()
 }
 
-fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
+fn row_menu_action(
+    id: ServerId,
+    name: &str,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Stack<Identified> {
+    let source = SharedString::from(format!("remote-server-{id}"));
+    accessibility::action(
+        &model.style(),
+        format!("remote-server-actions-{id}"),
+        tr!("Actions for %@", name),
+        cx.listener(
+            move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                model.open_server_menu(id, false, *position, window, cx);
+                model.mark_menu_source(&source);
+            },
+        ),
+    )
+}
+
+fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let m = model.metrics;
-    let theme = &model.theme;
     let id = server.entry.id;
     let group = SharedString::from(format!("remote-server-{id}"));
-    let error = match &server.install {
-        Some(crate::model::Install::Failed(error)) => {
-            Some(tr!("Install failed: %@", error).to_string())
-        }
-        _ => server.error.clone(),
-    };
-    let hint = (server.missing && crate::model::released_version().is_none())
-        .then(|| tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."));
+    let error = install_error(server);
+    let hint = install_note(server, model);
     let name = server.entry.name.clone();
-    let owner = cx.weak_entity();
-    div()
-        .flex()
-        .flex_col()
+    let source = group.clone();
+    let open = model.menu_opened_from(&source);
+    Stack::new(&model.style())
+        .direction(Direction::Column)
         .child(
-            muxy_ui::popover::row(theme, m, group.clone(), true, false)
+            Popover::new(&model.style())
+                .row(group.clone(), true, false)
+                .when(open, |row| row.background(Paint::Hover))
                 .group(group.clone())
                 .role(Role::TreeItem)
-                .aria_label(name.clone())
-                .aria_description(status_label(server))
-                .debug_selector(move || format!("remote-server-{id}"))
+                .label(name.clone())
+                .description(status_label(server))
+                .test_selector(move || format!("remote-server-{id}"))
                 .on_click(cx.listener(move |model, _, window, cx| {
                     model.open_remote_servers(id, window, cx);
                 }))
-                .on_mouse_down(
-                    gpui::MouseButton::Right,
-                    cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+                .on_press(
+                    runtime::MouseButton::Right,
+                    cx.listener(move |model, event: &PressInfo, window, cx| {
                         model.open_server_menu(id, false, event.position, window, cx);
+                        model.mark_menu_source(&source);
                         cx.stop_propagation();
                     }),
                 )
                 .child(dot(status_color(server, model), model))
                 .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
+                    Stack::block(&model.style())
+                        .flexible()
+                        .min_width(Length::ZERO)
                         .truncate()
                         .child(server.entry.name.clone()),
                 )
                 .child(
-                    div()
+                    Stack::new(&model.style())
+                        .align(Align::Center)
                         .relative()
-                        .flex()
-                        .flex_none()
-                        .items_center()
-                        .justify_end()
-                        .min_w(m.control_small())
+                        .fixed()
+                        .justify(Justify::End)
+                        .min_width(m.control_small())
                         .child(
-                            div()
-                                .text_size(m.font_footnote())
-                                .text_color(theme.fg_muted)
+                            Stack::block(&model.style())
+                                .text_style(TextStyle::FOOTNOTE)
+                                .text_paint(Paint::FgMuted)
                                 .group_hover(group.clone(), |style| style.opacity(0.0))
                                 .child(status_label(server)),
                         )
                         .child(edit_button(id, &name, group, model, cx)),
                 )
-                .child(accessibility::hidden_button(
-                    format!("remote-server-actions-{id}"),
-                    tr!("Actions for %@", &name),
-                    move |position, window, cx| {
-                        let _ = owner.update(cx, |model, cx| {
-                            model.open_server_menu(id, false, position, window, cx);
-                        });
-                    },
-                )),
+                .child(row_menu_action(id, &name, model, cx)),
         )
         .children(error.map(|error| {
-            accessibility::announced(
-                div()
-                    .id(SharedString::from(format!("remote-server-error-{id}")))
-                    .debug_selector(move || format!("remote-server-error-{id}"))
-                    .px(m.scaled(muxy_ui::popover::ROW_PADDING) + m.scaled(12.0))
-                    .pb(m.spacing2())
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error)
+            Stack::block(&model.style())
+                .id(SharedString::from(format!("remote-server-error-{id}")))
+                .test_selector(move || format!("remote-server-error-{id}"))
+                .padding_on(
+                    Sides::HORIZONTAL,
+                    Space::px(f32::from(
+                        m.scaled(muxy_ui::popover::ROW_PADDING) + m.scaled(12.0),
+                    )),
+                )
+                .padding_on(Sides::BOTTOM, Space::S2)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::Danger)
+                .label(error.clone())
+                .live_region(LiveRegion::Assertive)
+                .child(error)
         }))
-        .children(hint.map(|hint| {
-            div()
-                .debug_selector(move || format!("remote-server-hint-{id}"))
-                .px(m.scaled(muxy_ui::popover::ROW_PADDING) + m.scaled(12.0))
-                .pb(m.spacing2())
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_muted)
+        .children(hint.map(|(hint, _)| {
+            Stack::block(&model.style())
+                .test_selector(move || format!("remote-server-hint-{id}"))
+                .padding_on(
+                    Sides::HORIZONTAL,
+                    Space::px(f32::from(
+                        m.scaled(muxy_ui::popover::ROW_PADDING) + m.scaled(12.0),
+                    )),
+                )
+                .padding_on(Sides::BOTTOM, Space::S2)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label(
                     SharedString::from(format!("remote-server-hint-{id}")),
                     hint,
@@ -299,30 +346,26 @@ fn edit_button(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let theme = &model.theme;
-    div()
-        .debug_selector(move || format!("remote-server-edit-{id}"))
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .test_selector(move || format!("remote-server-edit-{id}"))
         .absolute()
-        .top_0()
-        .right_0()
-        .h_full()
-        .flex()
-        .items_center()
+        .top(Length::ZERO)
+        .right(Length::ZERO)
+        .height(Length::FULL)
         .opacity(0.0)
         .group_hover(group, |style| style.opacity(1.0))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(
-            IconButton::new(
+            controls::IconButton::compact(
+                &model.style(),
                 SharedString::from(format!("remote-server-edit-{id}")),
                 tr!("Edit…"),
                 Icon::Pencil,
-                model.metrics.icon_sm(),
-                model.metrics.control_small(),
                 theme.fg_muted,
-                theme.fg,
             )
-            .named(tr!("Edit %@", name))
-            .tooltip(theme)
-            .on_click(cx.listener(move |model, _, _, cx| {
+            .label(tr!("Edit %@", name))
+            .on_accessible_click(cx.listener(move |model, _, _, cx| {
                 cx.stop_propagation();
                 model.open_server_form(Some(id), cx);
             })),
@@ -331,19 +374,18 @@ fn edit_button(
 }
 
 fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
     let name = group.map(str::to_owned);
     let hidden_name = name.clone();
     let key = group.unwrap_or_default();
     let selector = format!("remote-group-{key}");
     let title = group.map_or_else(|| tr!("Ungrouped"), |group| group.to_owned().into());
-    let owner = cx.weak_entity();
-    muxy_ui::popover::header(&model.theme, m)
-        .debug_selector(move || selector.clone())
-        .pt(m.spacing3())
-        .on_mouse_down(
-            gpui::MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+    Popover::new(&model.style())
+        .header()
+        .test_selector(move || selector.clone())
+        .padding_on(Sides::TOP, Space::S3)
+        .on_press(
+            runtime::MouseButton::Right,
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 model.open_group_menu(name.as_deref(), event.position, window, cx);
                 cx.stop_propagation();
             }),
@@ -352,14 +394,15 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
             SharedString::from(format!("remote-group-title-{key}")),
             title.clone(),
         ))
-        .child(accessibility::hidden_button(
+        .child(accessibility::action(
+            &model.style(),
             format!("remote-group-actions-{key}"),
             tr!("Actions for %@", &title),
-            move |position, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.open_group_menu(hidden_name.as_deref(), position, window, cx);
-                });
-            },
+            cx.listener(
+                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                    model.open_group_menu(hidden_name.as_deref(), *position, window, cx);
+                },
+            ),
         ))
         .into_any_element()
 }
@@ -388,24 +431,36 @@ impl OverlayView for RemotePopover {
 
 fn popover(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     list(model, window, cx)
-        .key_context("Menu")
-        .track_focus(&model.overlay_focus)
+        .key_context(muxy_ui::menu::KEY_CONTEXT)
+        .contain_focus(&model.overlay_focus)
         .on_action(cx.listener(|model, _: &super::menu::DismissMenu, _, cx| {
             model.dismiss_overlay(cx);
         }))
         .into_any_element()
 }
 
+fn list_title(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let style = &model.style();
+    Popover::new(style)
+        .title()
+        .child(tr!("Servers"))
+        .child(super::overlays::close_button(
+            style,
+            "close-remote-servers",
+            cx,
+        ))
+}
+
 pub(crate) fn list(
     model: &AppModel,
     window: &Window,
     cx: &mut Context<AppModel>,
-) -> gpui::Stateful<gpui::Div> {
+) -> Stack<Identified> {
     let m = model.metrics;
     let theme = &model.theme;
     let servers = model.remote_servers();
     let width = m
-        .scaled(300.0)
+        .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let groups = crate::model::by_group(&servers, |server| &server.entry);
     let headed = groups.iter().any(|(group, _)| group.is_some());
@@ -421,31 +476,35 @@ pub(crate) fn list(
         );
     }
     let action = |id: &'static str, icon: Icon, label: SharedString| {
-        muxy_ui::popover::row(theme, m, id, true, false)
+        Popover::new(&model.style())
+            .row(id, true, false)
             .role(Role::Button)
             .accessibility_id(id)
-            .aria_label(label.clone())
-            .debug_selector(move || id.into())
-            .child(IconGlyph::new(icon, m.font_body(), theme.fg_muted))
+            .label(label.clone())
+            .test_selector(move || id.into())
+            .child(IconGlyph::new(icon, m.icon_sm(), theme.fg_muted))
             .child(label)
     };
-    muxy_ui::popover::surface(theme, m)
-        .id("remote-servers-popover")
+    Popover::new(&model.style())
+        .scroll("remote-servers-popover")
         .role(Role::Group)
         .accessibility_id("remote-servers-popover")
-        .aria_label(tr!("Servers"))
-        .debug_selector(|| "remote-servers-popover".into())
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .w(width)
-        .max_h((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
-        .overflow_y_scroll()
-        .child(muxy_ui::popover::header(theme, m).child(tr!("Servers")))
+        .label(tr!("Servers"))
+        .test_selector(|| "remote-servers-popover".into())
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .width(width)
+        .max_height((window.viewport_size().height - m.status_bar_height() - px(16.0)).max(px(0.0)))
+        .into_element()
+        .child(list_title(model, cx))
         .when(servers.is_empty(), |list| {
             list.child(
-                div()
-                    .px(m.scaled(muxy_ui::popover::ROW_PADDING))
-                    .pb(m.spacing2())
-                    .text_color(theme.fg_muted)
+                Stack::block(&model.style())
+                    .padding_on(
+                        Sides::HORIZONTAL,
+                        Space::scaled(muxy_ui::popover::ROW_PADDING),
+                    )
+                    .padding_on(Sides::BOTTOM, Space::S2)
+                    .text_paint(Paint::FgMuted)
                     .child(accessibility::label(
                         "remote-servers-empty",
                         tr!("No remote servers yet."),
@@ -454,18 +513,17 @@ pub(crate) fn list(
         })
         .when(!rows.is_empty(), |list| {
             list.child(
-                div()
+                Stack::new(&model.style())
+                    .direction(Direction::Column)
                     .id("remote-servers-rows")
                     .role(Role::Tree)
-                    .aria_label(tr!("Servers"))
-                    .flex()
-                    .flex_none()
-                    .flex_col()
-                    .gap(m.scaled(muxy_ui::popover::ROW_GAP))
+                    .label(tr!("Servers"))
+                    .fixed()
+                    .gap(Space::scaled(muxy_ui::popover::ROW_GAP))
                     .children(rows),
             )
         })
-        .child(muxy_ui::popover::divider(theme, m))
+        .child(Popover::new(&model.style()).divider())
         .child(
             action("remote-add-server", Icon::Plus, tr!("Add Server…"))
                 .on_click(cx.listener(|model, _, _, cx| model.open_server_form(None, cx))),
@@ -477,7 +535,7 @@ pub(crate) fn list(
         .child(
             action(
                 "remote-copy-pair-link",
-                Icon::Overlap,
+                Icon::Copy,
                 tr!("Copy My Pair Link"),
             )
             .on_click(cx.listener(|model, _, _, cx| model.copy_pairing_link(cx))),
@@ -532,111 +590,32 @@ pub(crate) fn command(model: &AppModel, cx: &Context<AppModel>) -> Command<Handl
     ))
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "One palette page of a server's actions"
-)]
-fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> Command<Handler> {
+pub(crate) fn server_commands(model: &AppModel, server: &RemoteServer) -> Registry<Handler> {
+    let servers = Servers::One(server.entry.id);
+    let mut commands = Registry::default();
+    for (action, label) in server_actions(model, server) {
+        let handler: Handler = Rc::new(move |model, window, cx| {
+            model.perform_server_menu(servers, action, window.mouse_position(), window, cx);
+        });
+        let (command, keywords) = action.command();
+        commands.register(Command::new(command, label, handler).keywords(keywords));
+    }
+    commands
+}
+
+fn server_command(server: &RemoteServer, model: runtime::WeakEntity<AppModel>) -> Command<Handler> {
     let id = server.entry.id;
     let title = format!("{}  ·  {}", server.entry.name, status_label(server));
     Command::list(format!("remote-{id}"), title, move |cx| {
-        let mut actions = Registry::default();
-        let Some(server) = model.upgrade().and_then(|model| {
-            model
-                .read(cx)
-                .remote_servers()
-                .into_iter()
-                .find(|server| server.entry.id == id)
-        }) else {
-            return actions;
+        let Some(model) = model.upgrade() else {
+            return Registry::default();
         };
-        let handler =
-            |action: fn(&mut AppModel, ServerId, &mut Window, &mut Context<AppModel>)| -> Handler {
-                Rc::new(move |model, window, cx| action(model, id, window, cx))
-            };
-        actions.register(
-            Command::new(
-                "new-tab",
-                tr!("New Tab"),
-                handler(|model, id, _, cx| model.new_remote_home_tab(id, cx)),
-            )
-            .keywords("New Tab"),
-        );
-        actions.register(
-            Command::new(
-                "add-project",
-                tr!("Add Project…"),
-                handler(|model, id, _, cx| model.open_remote_project_picker(id, cx)),
-            )
-            .keywords("Add Project"),
-        );
-        let connected = matches!(
-            server.status,
-            ServerStatus::Connected | ServerStatus::Connecting
-        );
-        actions.register(
-            Command::new(
-                "connect",
-                if connected {
-                    tr!("Reconnect")
-                } else {
-                    tr!("Connect")
-                },
-                handler(|model, id, _, cx| model.reconnect_remote_server(id, cx)),
-            )
-            .keywords(if connected { "Reconnect" } else { "Connect" }),
-        );
-        if connected {
-            actions.register(
-                Command::new(
-                    "disconnect",
-                    tr!("Disconnect"),
-                    handler(|model, id, _, cx| model.disconnect_remote_servers(&[id], cx)),
-                )
-                .keywords("Disconnect"),
-            );
-        }
-        actions.register(
-            Command::new(
-                "edit",
-                tr!("Edit…"),
-                handler(|model, id, _, cx| model.open_server_form(Some(id), cx)),
-            )
-            .keywords("Edit"),
-        );
-        if server.missing && crate::model::released_version().is_some() {
-            actions.register(
-                Command::new(
-                    "install",
-                    tr!("Install Muxy…"),
-                    handler(|model, id, window, cx| {
-                        model.confirm_install_server(id, window.window_handle(), cx);
-                    }),
-                )
-                .keywords("Install Muxy"),
-            );
-        }
-        if server.incompatible && crate::model::released_version().is_some() {
-            actions.register(
-                Command::new(
-                    "copy-update-command",
-                    tr!("Copy Update Command"),
-                    handler(|model, _, _, cx| model.copy_update_command(cx)),
-                )
-                .keywords("Copy Update Command"),
-            );
-        }
-        actions.register(
-            Command::new(
-                "remove",
-                tr!("Remove…"),
-                handler(|model, id, window, cx| {
-                    model.confirm_forget_servers(vec![id], window.window_handle(), cx);
-                }),
-            )
-            .keywords("Remove"),
-        );
-        actions
+        let model = model.read(cx);
+        model
+            .remote_servers()
+            .iter()
+            .find(|server| server.entry.id == id)
+            .map_or_else(Registry::default, |server| server_commands(model, server))
     })
     .keywords(
         [
@@ -645,26 +624,6 @@ fn server_command(server: &RemoteServer, model: gpui::WeakEntity<AppModel>) -> C
         ]
         .join(" "),
     )
-}
-
-pub(super) fn input(
-    model: &AppModel,
-    cx: &mut Context<AppModel>,
-    label: &'static str,
-    id: &str,
-    placeholder: &'static str,
-    text: &str,
-) -> Entity<TextInput> {
-    let style = InputStyle::field(&model.theme, &model.metrics);
-    let text = text.to_owned();
-    let id = format!("settings-field-{id}");
-    cx.new(|cx| {
-        TextInput::new(style, cx)
-            .with_placeholder_key(placeholder)
-            .with_accessible_label(label)
-            .with_accessibility_id(id)
-            .with_text(text)
-    })
 }
 
 fn default_identity(home: &std::path::Path) -> Option<String> {
@@ -692,7 +651,7 @@ impl AppModel {
         }
         self.dismiss_overlay(cx);
         self.open_overlay(Overlay::RemoteServers, cx);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 
@@ -740,93 +699,83 @@ impl AppModel {
             .is_none_or(|entry| entry.identity_file.is_none());
         let (host, user, port) = entry
             .as_ref()
-            .map(|entry| crate::model::split_destination(&entry.ssh))
-            .unwrap_or_default();
-        let name = input(
+            .map_or_default(|entry| crate::model::split_destination(&entry.ssh));
+        let name = form::input(self, "server-name", tr_key!("Name"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("Shown in the sidebar"))
+                .with_text(entry.map_or_default(|entry| entry.name.clone()))
+        });
+        let group = form::input(self, "server-group", tr_key!("Group"), cx, |input| {
+            input.with_placeholder_key(tr_key!("optional")).with_text(
+                entry
+                    .and_then(|entry| entry.group.clone())
+                    .unwrap_or_default(),
+            )
+        });
+        let host = form::input(self, "server-host", tr_key!("SSH host"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("host, address, or ~/.ssh/config alias"))
+                .with_text(host)
+        });
+        let command = form::input(
             self,
-            cx,
-            tr_key!("Name"),
-            "server-name",
-            tr_key!("Shown in the sidebar"),
-            entry.as_ref().map_or("", |entry| &entry.name),
-        );
-        let group = input(
-            self,
-            cx,
-            tr_key!("Group"),
-            "server-group",
-            tr_key!("optional"),
-            entry
-                .as_ref()
-                .and_then(|entry| entry.group.as_deref())
-                .unwrap_or_default(),
-        );
-        let host = input(
-            self,
-            cx,
-            tr_key!("SSH host"),
-            "server-host",
-            tr_key!("host, address, or ~/.ssh/config alias"),
-            &host,
-        );
-        let command = input(
-            self,
-            cx,
-            tr_key!("SSH command"),
             "server-command",
-            "swiftvm ssh my-vm",
-            entry
-                .as_ref()
-                .and_then(|entry| entry.ssh_command.as_deref())
-                .unwrap_or_default(),
-        );
-        let user = input(
-            self,
+            tr_key!("SSH command"),
             cx,
-            tr_key!("User"),
-            "server-user",
-            tr_key!("optional"),
-            &user,
+            |input| {
+                input.with_placeholder_key("swiftvm ssh my-vm").with_text(
+                    entry
+                        .and_then(|entry| entry.ssh_command.clone())
+                        .unwrap_or_default(),
+                )
+            },
         );
-        let port = input(self, cx, tr_key!("Port"), "server-port", "22", &port);
+        let user = form::input(self, "server-user", tr_key!("User"), cx, |input| {
+            input
+                .with_placeholder_key(tr_key!("optional"))
+                .with_text(user)
+        });
+        let port = form::input(self, "server-port", tr_key!("Port"), cx, |input| {
+            input.with_placeholder_key("22").with_text(port)
+        });
         let default_identity = automatic_identity
             .then(|| std::env::home_dir().and_then(|home| default_identity(&home)))
             .flatten()
             .unwrap_or_default();
-        let identity = input(
+        let identity = form::input(
             self,
-            cx,
-            tr_key!("Identity file"),
             "server-identity",
-            tr_key!("Use SSH config or agent"),
-            entry
-                .as_ref()
-                .and_then(|entry| entry.identity_file.as_deref())
-                .unwrap_or(&default_identity),
+            tr_key!("Identity file"),
+            cx,
+            |input| {
+                input
+                    .with_placeholder_key(tr_key!("Use SSH config or agent"))
+                    .with_text(
+                        entry
+                            .and_then(|entry| entry.identity_file.clone())
+                            .unwrap_or(default_identity),
+                    )
+            },
         );
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        let password = cx.new(|cx| {
-            TextInput::new(style, cx)
+        let password = form::input(self, "server-password", tr_key!("Password"), cx, |input| {
+            input
                 .secure()
                 .with_placeholder_key(tr_key!("Asked when connecting if empty"))
-                .with_accessible_label(tr_key!("Password"))
-                .with_accessibility_id("settings-field-server-password")
         });
         let subscriptions = [
             &name, &group, &host, &command, &user, &port, &identity, &password,
         ]
-        .into_iter()
         .map(|input| {
-            cx.subscribe(input, |model, input, event, cx| match event {
-                InputEvent::Submitted => model.submit_server_form(cx),
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => model.server_form_changed(&input, cx),
-            })
+            form::bind(
+                input,
+                Self::submit_server_form,
+                Self::server_form_changed,
+                cx,
+            )
         })
-        .collect();
+        .into();
         let focus = if custom_command { &command } else { &host };
         self.focus_owner.request(&focus.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::ServerForm(Box::new(ServerForm {
                 server,
@@ -913,9 +862,7 @@ impl AppModel {
             return;
         }
         form.identity_task = None;
-        let text = path
-            .map(|path| path.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let text = path.map_or_default(|path| path.to_string_lossy().into_owned());
         if form.identity.read(cx).text() == text {
             cx.notify();
             return;
@@ -1001,7 +948,7 @@ impl AppModel {
     }
 
     fn server_form_installing(&self, form: &ServerFields) -> bool {
-        form.destination().ok().is_some_and(|destination| {
+        form.destination().is_ok_and(|destination| {
             self.server_probe(&destination) == Some(&ConnectionTest::Installing)
         })
     }
@@ -1051,6 +998,10 @@ impl AppModel {
     }
 
     fn choose_server_identity(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::ServerForm(form)) = &self.overlay else {
+            return;
+        };
+        let identity = form.identity.clone();
         let (sender, receiver) = async_channel::bounded(1);
         let directory = std::env::home_dir().unwrap_or_default().join(".ssh");
         let dialog = muxy_ui::dialog::choose_file(
@@ -1072,22 +1023,32 @@ impl AppModel {
                 return;
             }
         };
-        cx.spawn(async move |model, cx| {
-            let answer = receiver.recv().await.unwrap_or(Ok(None));
-            drop(dialog);
-            let _ = model.update(cx, |model, cx| match answer {
-                Ok(Some(path)) => model.set_server_identity(&path, cx),
-                Ok(None) => {}
-                Err(error) => {
-                    if let Some(Overlay::ServerForm(form)) = &mut model.overlay {
+        then(
+            cx,
+            async move {
+                let answer = receiver.recv().await.unwrap_or(Ok(None));
+                drop(dialog);
+                answer
+            },
+            move |model, answer, cx| {
+                let Some(Overlay::ServerForm(form)) = &mut model.overlay else {
+                    return;
+                };
+                if form.identity != identity {
+                    return;
+                }
+                match answer {
+                    Ok(Some(path)) => model.set_server_identity(&path, cx),
+                    Ok(None) => {}
+                    Err(error) => {
                         form.error = Some(
                             tr!("Could not choose a key file: %@", error.to_string()).to_string(),
                         );
+                        cx.notify();
                     }
-                    cx.notify();
                 }
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -1112,20 +1073,15 @@ impl AppModel {
         if matches!(&self.overlay, Some(Overlay::Password(prompt)) if prompt.server == server) {
             return;
         }
-        let style = InputStyle::field(&self.theme, &self.metrics);
-        let input = cx.new(|cx| {
-            TextInput::new(style, cx)
-                .secure()
-                .with_accessible_label(tr_key!("Password"))
-                .with_accessibility_id("settings-field-server-password-input")
-        });
-        let subscription = cx.subscribe(&input, |model, _, event, cx| match event {
-            InputEvent::Submitted => model.submit_password(cx),
-            InputEvent::Cancelled => model.dismiss_overlay(cx),
-            InputEvent::Changed => {}
-        });
+        let input = form::input(
+            self,
+            "server-password-input",
+            tr_key!("Password"),
+            cx,
+            TextInput::secure,
+        );
+        let subscription = form::bind(&input, Self::submit_password, |_, _, _| {}, cx);
         self.focus_owner.request(&input.focus_handle(cx));
-        self.overlay_subscription = None;
         self.open_overlay(
             Overlay::Password(Box::new(PasswordPrompt {
                 server,
@@ -1151,34 +1107,6 @@ impl AppModel {
     }
 }
 
-pub(super) fn field(label: &str, input: AnyElement, model: &AppModel) -> gpui::Div {
-    super::git::form_field(label, input, model)
-}
-
-pub(super) fn modal(
-    model: &AppModel,
-    window: &Window,
-    id: &'static str,
-    title: SharedString,
-) -> gpui::Stateful<gpui::Div> {
-    muxy_ui::popover::modal_card(
-        &model.theme,
-        model.metrics,
-        window.viewport_size(),
-        id,
-        title,
-        model.metrics.scaled(460.0),
-    )
-    .debug_selector(move || id.into())
-}
-
-pub(super) fn title(text: &str, model: &AppModel) -> gpui::Div {
-    div()
-        .text_size(model.metrics.font_headline())
-        .font_weight(FontWeight::SEMIBOLD)
-        .child(text.to_owned())
-}
-
 fn is_problem(probe: Option<&ConnectionTest>) -> bool {
     matches!(
         probe,
@@ -1195,7 +1123,7 @@ fn connection_status(
     finding_identity: bool,
     custom_command: bool,
     theme: &muxy_ui::theme::Theme,
-) -> (SharedString, Hsla) {
+) -> (SharedString, Color) {
     match probe {
         None if finding_identity => (tr!("Finding SSH key…"), theme.fg_muted),
         None if custom_command => (
@@ -1259,6 +1187,22 @@ impl OverlayView for ServerForm {
         model.clear_server_probe();
         Dismissal::Close
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(
+            &[
+                &self.name,
+                &self.group,
+                &self.host,
+                &self.command,
+                &self.user,
+                &self.port,
+                &self.identity,
+                &self.password,
+            ],
+            cx,
+        )
+    }
 }
 
 pub(crate) fn render_form(
@@ -1267,9 +1211,8 @@ pub(crate) fn render_form(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let submitted = form.submitted(cx);
     let destination = submitted.probe_key();
     let probe = model.server_probe(&destination);
@@ -1297,215 +1240,141 @@ pub(crate) fn render_form(
     } else {
         tr!("Add Remote Server")
     };
-    modal(model, window, "server-form", heading.clone())
-        .key_context("Form")
-        .on_action(cx.listener(|model, _: &NextControl, window, cx| {
-            if let Some(Overlay::ServerForm(form)) = &model.overlay {
-                form.advance_focus(false, window, cx);
-            }
-        }))
-        .on_action(cx.listener(|model, _: &PreviousControl, window, cx| {
-            if let Some(Overlay::ServerForm(form)) = &model.overlay {
-                form.advance_focus(true, window, cx);
-            }
-        }))
-        .child(title(&heading, model))
-        .child(field(&tr!("Name"), text("server-name", &form.name), model))
-        .child(field(
-            &tr!("Group"),
-            text("server-group", &form.group),
-            model,
-        ))
-        .child(connection_fields(form, model, cx))
-        .child(
-            accessibility::announced(
-                div()
-                    .id("server-form-probe")
-                    .accessibility_id("server-form-probe")
-                    .debug_selector(|| "server-form-probe".into())
-                    .text_size(m.font_footnote())
-                    .text_color(color),
-                status.clone(),
-                is_problem(probe),
-            )
-            .child(status),
-        )
-        .children(form.error.clone().map(|error| {
-            accessibility::announced(
-                div()
-                    .id("server-form-error")
-                    .accessibility_id("server-form-error")
-                    .debug_selector(|| "server-form-error".into())
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error)
-        }))
-        .when(installable, |form| form.child(install_offer(model, cx)))
-        .when(
-            matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
-            |form| {
-                form.child(
-                    controls::button(
-                        style,
-                        "server-trust",
-                        controls::Button::secondary(&tr!("Trust & Test")),
-                        cx.listener(|model, _, _, cx| model.trust_server_form(cx)),
+    let body =
+        form::body(model, "server-form", heading.clone())
+            .child(Form::new(style).labeled(&tr!("Name"), text("server-name", &form.name)))
+            .child(Form::new(style).labeled(&tr!("Group"), text("server-group", &form.group)))
+            .child(connection_fields(form, model, cx))
+            .child(Form::new(style).message("server-form-probe", status, color, is_problem(probe)))
+            .children(form.error.clone().map(|error| {
+                Form::new(style).message("server-form-error", error, theme.danger, true)
+            }))
+            .when(installable, |form| form.child(install_offer(model, cx)))
+            .when(
+                matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
+                |form| {
+                    form.child(
+                        controls::Button::new(
+                            style,
+                            "settings-button-server-trust",
+                            &tr!("Trust & Test"),
+                        )
+                        .on_activate(cx.listener(|model, _, _, cx| model.trust_server_form(cx)))
+                        .test_selector(|| "server-trust".into()),
                     )
-                    .debug_selector(|| "server-trust".into()),
-                )
-            },
-        )
-        .child(form_actions(
-            has_destination && !testing && form.identity_task.is_none(),
-            has_destination && !installing && form.identity_task.is_none(),
-            model,
-            cx,
-        ))
-        .into_any_element()
-}
-
-fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    controls::button(
-        Style {
-            theme: &model.theme,
-            metrics: &model.metrics,
-        },
-        "server-install",
-        controls::Button::secondary(&tr!("Install muxy-server & Test Connection")),
-        cx.listener(|model, _, window, cx| model.confirm_install_server_form(window, cx)),
+                },
+            );
+    form::traversal(
+        form::frame(model, window, "server-form", heading),
+        model,
+        cx,
     )
-    .debug_selector(|| "server-install".into())
+    .child(body)
+    .child(form_actions(
+        has_destination && !testing && form.identity_task.is_none(),
+        has_destination && !installing && form.identity_task.is_none(),
+        model,
+        cx,
+    ))
     .into_any_element()
 }
 
-fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
-    let m = model.metrics;
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
+fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+    controls::Button::new(
+        &model.style(),
+        "settings-button-server-install",
+        &tr!("Install muxy-server & Test Connection"),
+    )
+    .on_activate(cx.listener(|model, _, window, cx| model.confirm_install_server_form(window, cx)))
+    .test_selector(|| "server-install".into())
+    .into_any_element()
+}
+
+fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
-    div()
-        .flex()
-        .flex_col()
-        .gap(m.scaled(14.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .child(controls::toggle(
-                    style,
-                    "server-custom-command",
-                    &tr!("Custom command"),
-                    form.custom_command,
-                    cx.listener(|model, _, _, cx| model.toggle_custom_command(cx)),
-                ))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Custom command")),
-                ),
-        )
+    Stack::new(style)
+        .direction(Direction::Column)
+        .gap(Space::scaled(14.0))
+        .child(Form::new(style).labeled_toggle(
+            "settings-toggle-server-custom-command",
+            &tr!("Custom command"),
+            form.custom_command,
+            cx.listener(|model, _, _, cx| model.toggle_custom_command(cx)),
+        ))
         .when(form.custom_command, |view| {
-            view.child(field(
-                &tr!("SSH command"),
-                text("server-command", &form.command),
-                model,
-            ))
+            view.child(
+                Form::new(style)
+                    .labeled(&tr!("SSH command"), text("server-command", &form.command)),
+            )
         })
         .when(!form.custom_command, |view| {
-            view.child(field(
-                &tr!("SSH host"),
-                text("server-host", &form.host),
-                model,
-            ))
-            .child(login(form, model, cx))
+            view.child(Form::new(style).labeled(&tr!("SSH host"), text("server-host", &form.host)))
+                .child(login(form, model, cx))
         })
 }
 
-fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> gpui::Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let style = &model.style();
     let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
-    div()
-        .flex()
-        .flex_col()
-        .gap(m.scaled(14.0))
+    let fields = Form::new(style);
+    let identity_label = if form.automatic_identity {
+        tr!("Identity file (automatic)")
+    } else {
+        tr!("Identity file")
+    };
+    let identity = Stack::new(style)
+        .gap(Space::S3)
         .child(
-            div()
-                .flex()
-                .gap(m.spacing4())
-                .child(field(&tr!("User"), text("server-user", &form.user), model).flex_1())
+            Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .child(text("server-identity", &form.identity)),
+        )
+        .child(
+            controls::Button::new(
+                style,
+                "settings-button-server-identity-browse",
+                &tr!("Browse…"),
+            )
+            .on_activate(cx.listener(|model, _, _, cx| model.choose_server_identity(cx))),
+        );
+    Stack::new(style)
+        .direction(Direction::Column)
+        .gap(Space::scaled(14.0))
+        .child(
+            Stack::new(style)
+                .gap(Space::S4)
                 .child(
-                    field(&tr!("Port"), text("server-port", &form.port), model).w(m.scaled(96.0)),
+                    fields
+                        .labeled(&tr!("User"), text("server-user", &form.user))
+                        .flexible(),
+                )
+                .child(
+                    fields
+                        .labeled(&tr!("Port"), text("server-port", &form.port))
+                        .width(Length::scaled(96.0)),
                 ),
         )
-        .child(field(
-            &if form.automatic_identity {
-                tr!("Identity file (automatic)")
-            } else {
-                tr!("Identity file")
-            },
-            div()
-                .flex()
-                .gap(m.spacing3())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(text("server-identity", &form.identity)),
-                )
-                .child(controls::button(
-                    style,
-                    "server-identity-browse",
-                    controls::Button::secondary(&tr!("Browse…")),
-                    cx.listener(|model, _, _, cx| model.choose_server_identity(cx)),
-                ))
-                .into_any_element(),
-            model,
-        ))
+        .child(fields.labeled(&identity_label, identity.into_any_element()))
         .when(form.automatic_identity, |fields| {
             fields.child(
-                div()
-                    .text_size(m.font_footnote())
-                    .text_color(theme.fg_muted)
-                    .child(accessibility::label(
-                        "server-identity-hint",
-                        tr!(
-                            "SSH can also try your other keys. Edit or browse to use a specific key."
-                        ),
-                    )),
+                Stack::block(style)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .text_paint(Paint::FgMuted)
+                    .child(accessibility::label("server-identity-hint", tr!("SSH can also try your other keys. Edit or browse to use a specific key."))),
             )
         })
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .gap(m.spacing3())
-                .child(controls::toggle(
-                    style,
-                    "server-password-login",
-                    &tr!("Log in with a password"),
-                    form.password_login,
-                    cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
-                ))
-                .child(
-                    div()
-                        .text_size(m.font_footnote())
-                        .child(tr!("Log in with a password")),
-                ),
-        )
+        .child(fields.labeled_toggle(
+            "settings-toggle-server-password-login",
+            &tr!("Log in with a password"),
+            form.password_login,
+            cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
+        ))
         .when(form.password_login, |view| {
-            view.child(field(
-                &tr!("Password"),
-                text("server-password", &form.password),
-                model,
-            ))
+            view.child(
+                Form::new(style).labeled(&tr!("Password"), text("server-password", &form.password)),
+            )
         })
 }
 
@@ -1515,40 +1384,31 @@ fn form_actions(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let style = Style {
-        theme: &model.theme,
-        metrics: &m,
-    };
-    div()
-        .flex()
-        .items_center()
-        .gap(m.spacing3())
-        .pt(m.spacing3())
+    let style = &model.style();
+    Popover::new(style)
+        .pinned_footer()
         .child(
-            controls::button(
+            controls::Button::new(
                 style,
-                "server-test",
-                controls::Button::secondary(&tr!("Test Connection")).enabled(testable),
-                cx.listener(|model, _, _, cx| model.test_server_form(cx)),
+                "settings-button-server-test",
+                &tr!("Test Connection"),
             )
-            .debug_selector(|| "server-test".into()),
+            .enabled(testable)
+            .on_activate(cx.listener(|model, _, _, cx| model.test_server_form(cx)))
+            .test_selector(|| "server-test".into()),
         )
-        .child(div().flex_1())
-        .child(controls::button(
-            style,
-            "server-cancel",
-            controls::Button::secondary(&tr!("Cancel")),
-            cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-        ))
+        .child(Spacer::new(style))
         .child(
-            controls::button(
-                style,
-                "server-save",
-                controls::Button::primary(&tr!("Save")).enabled(savable),
-                cx.listener(|model, _, _, cx| model.submit_server_form(cx)),
-            )
-            .debug_selector(|| "server-save".into()),
+            controls::Button::new(style, "settings-button-server-cancel", &tr!("Cancel"))
+                .kind(controls::ButtonKind::Ghost)
+                .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+        )
+        .child(
+            controls::Button::new(style, "settings-button-server-save", &tr!("Save"))
+                .kind(controls::ButtonKind::Primary)
+                .enabled(savable)
+                .on_activate(cx.listener(|model, _, _, cx| model.submit_server_form(cx)))
+                .test_selector(|| "server-save".into()),
         )
         .into_any_element()
 }
@@ -1572,6 +1432,10 @@ impl OverlayView for PasswordPrompt {
         model.pending_remote = None;
         Dismissal::Close
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        form::typed(&[&self.input], cx)
+    }
 }
 
 pub(crate) fn render_password(
@@ -1580,9 +1444,8 @@ pub(crate) fn render_password(
     window: &Window,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
     let theme = &model.theme;
-    let style = Style { theme, metrics: &m };
+    let style = &model.style();
     let server = model
         .remote_servers()
         .into_iter()
@@ -1594,12 +1457,11 @@ pub(crate) fn render_password(
         .and_then(|server| server.error)
         .filter(|_| model.server_failed_login(prompt.server));
     let heading = tr!("Password for %@", &name);
-    modal(model, window, "server-password", heading.clone())
-        .child(title(&heading, model))
+    let body = form::body(model, "server-password", heading.clone())
         .child(
-            div()
-                .text_size(m.font_footnote())
-                .text_color(theme.fg_muted)
+            Stack::block(style)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
                 .child(accessibility::label(
                     "server-password-hint",
                     tr!("%@ · Muxy keeps it in memory until it quits.", &destination),
@@ -1612,37 +1474,36 @@ pub(crate) fn render_password(
             None,
         ))
         .children(error.map(|error| {
-            accessibility::announced(
-                div()
-                    .id("server-password-error")
-                    .text_size(m.font_footnote())
-                    .text_color(theme.danger),
-                error.clone(),
-                true,
-            )
-            .child(error)
-        }))
-        .child(
-            div()
-                .flex()
-                .justify_end()
-                .gap(m.spacing3())
-                .pt(m.spacing3())
-                .child(controls::button(
+            Form::new(style).message("server-password-error", error, theme.danger, true)
+        }));
+    form::traversal(
+        form::frame(model, window, "server-password", heading),
+        model,
+        cx,
+    )
+    .child(body)
+    .child(
+        Popover::new(style)
+            .pinned_footer()
+            .child(
+                controls::Button::new(
                     style,
-                    "server-password-cancel",
-                    controls::Button::secondary(&tr!("Cancel")),
-                    cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)),
-                ))
-                .child(
-                    controls::button(
-                        style,
-                        "server-password-connect",
-                        controls::Button::primary(&tr!("Connect")),
-                        cx.listener(|model, _, _, cx| model.submit_password(cx)),
-                    )
-                    .debug_selector(|| "server-password-connect".into()),
-                ),
-        )
-        .into_any_element()
+                    "settings-button-server-password-cancel",
+                    &tr!("Cancel"),
+                )
+                .kind(controls::ButtonKind::Ghost)
+                .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+            )
+            .child(
+                controls::Button::new(
+                    style,
+                    "settings-button-server-password-connect",
+                    &tr!("Connect"),
+                )
+                .kind(controls::ButtonKind::Primary)
+                .on_activate(cx.listener(|model, _, _, cx| model.submit_password(cx)))
+                .test_selector(|| "server-password-connect".into()),
+            ),
+    )
+    .into_any_element()
 }

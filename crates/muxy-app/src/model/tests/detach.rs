@@ -4,30 +4,14 @@ use muxy_protocol::ChannelId;
 mod close_behavior;
 
 fn terminal_state() -> (AppState, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
     let pane = state.window().active_pane.expect("pane");
     state.prepare_creation(pane, std::path::Path::new("/tmp"));
     state
         .set_pane_session(pane, SessionId::new(71))
         .expect("session");
     (state, pane)
-}
-
-fn attach_pane(model: &mut AppModel, pane: PaneId, channel: u32, cx: &mut Context<AppModel>) {
-    let mut attached = attachment_on(channel);
-    attached.process = Some(muxy_protocol::ForegroundProcess {
-        name: "sleep".into(),
-        is_shell: false,
-    });
-    model.receive_attached(
-        ServerId::local(),
-        pane,
-        model.state.pane_session(pane).expect("session").1,
-        attached,
-        false,
-        cx,
-    );
 }
 
 fn non_destructive(work: &Work) -> bool {
@@ -37,14 +21,14 @@ fn non_destructive(work: &Work) -> bool {
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn late_attachment_replies_after_detach_never_discard_the_existing_session(
     cx: &mut TestAppContext,
 ) {
     for succeeds in [false, true] {
         let (state, pane) = terminal_state();
         let (boot, requests) = stub_boot(state);
-        let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+        let (view, cx) = launch(boot, cx);
         view.update(cx, |model, cx| {
             model.servers.local.connection = ConnectionState::Ready;
             let (_, session) = model.state.pane_session(pane).expect("session");
@@ -63,15 +47,10 @@ fn late_attachment_replies_after_detach_never_discard_the_existing_session(
                     cx,
                 );
             }
-            assert!(model.state.home().tabs.is_empty());
-            assert!(model.state.pending_discards(ServerId::local()).is_empty());
-            assert!(
-                model
-                    .state
-                    .pending_cancellations(ServerId::local())
-                    .is_empty()
-            );
-            let work: Vec<_> = requests.try_iter().map(|(_, work)| work).collect();
+            assert_eq!(first_project(&model.state).tabs, []);
+            assert_eq!(model.state.pending_discards(ServerId::local()), []);
+            assert_eq!(model.state.pending_cancellations(ServerId::local()), []);
+            let work: Vec<_> = drain_work(&requests);
             assert!(work.iter().all(non_destructive));
             if succeeds {
                 assert!(work.iter().any(|work| matches!(work, Work::Detach(_))));

@@ -1,4 +1,4 @@
-use super::{Creation, GitReceipt, Membership, Receipt, State, expiry};
+use super::{Creation, GitReceipt, Membership, Receipt, State, expiry, worktrees::TabReport};
 use muxy_protocol::{
     ErrorCode, ErrorReply, GitReply, OperationId, ProjectDescriptor, ProjectId, ProjectIntent,
     ProjectKind, ProjectMutation, ProjectPatch, ServerIdentity, ServerPath, SessionId, SessionInfo,
@@ -87,8 +87,13 @@ pub(super) struct StoredState {
     git: BTreeMap<OperationId, StoredGitReceipt>,
     version: u32,
     server: ServerIdentity,
+    #[serde(default)]
     home: ProjectId,
     legacy_home: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    home_placeholder: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    home_parent: Option<ProjectId>,
     revision: u64,
     projects: BTreeMap<ProjectId, StoredProject>,
     deleting: BTreeSet<ProjectId>,
@@ -102,6 +107,8 @@ pub(super) struct StoredState {
     closes: BTreeMap<OperationId, (SessionId, bool)>,
     #[serde(default)]
     finished: expiry::Finished,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    worktree_tabs: BTreeMap<OperationId, TabReport>,
 }
 
 fn readable_records<'de, D, T>(deserializer: D) -> Result<BTreeMap<OperationId, T>, D::Error>
@@ -129,6 +136,7 @@ where
 #[derive(Serialize, Deserialize)]
 struct StoredProject {
     id: ProjectId,
+    #[serde(default)]
     home: bool,
     directory: ServerPath,
     name: String,
@@ -138,6 +146,8 @@ struct StoredProject {
     color: String,
     kind: Option<StoredKind>,
     parent_id: Option<ProjectId>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    hidden: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -191,6 +201,7 @@ enum StoredMutation {
     },
     Delete(ProjectId),
     PruneWorktree(ProjectId),
+    DeleteIfIdle(ProjectId),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -300,6 +311,8 @@ impl TryFrom<&State> for StoredState {
             server: state.server,
             home: state.home,
             legacy_home: state.legacy_home,
+            home_placeholder: state.home_placeholder,
+            home_parent: state.home_parent,
             revision: state.revision,
             projects: state
                 .projects
@@ -326,6 +339,7 @@ impl TryFrom<&State> for StoredState {
                 .collect(),
             closes: state.closes.clone(),
             finished: state.finished.clone(),
+            worktree_tabs: state.worktree_tabs.clone(),
         })
     }
 }
@@ -333,6 +347,7 @@ impl TryFrom<&State> for StoredState {
 impl From<StoredState> for State {
     fn from(stored: StoredState) -> Self {
         Self {
+            preparing_worktrees: BTreeSet::new(),
             git: stored
                 .git
                 .into_iter()
@@ -342,6 +357,11 @@ impl From<StoredState> for State {
             server: stored.server,
             home: stored.home,
             legacy_home: stored.legacy_home,
+            home_placeholder: stored.home_placeholder,
+            home_parent: stored.home_parent,
+            home_directory: ServerPath::from(
+                std::env::home_dir().unwrap_or_else(|| std::path::PathBuf::from("/")),
+            ),
             revision: stored.revision,
             projects: stored
                 .projects
@@ -368,6 +388,7 @@ impl From<StoredState> for State {
                 .collect(),
             closes: stored.closes,
             finished: stored.finished,
+            worktree_tabs: stored.worktree_tabs,
         }
     }
 }
@@ -384,6 +405,7 @@ impl From<&ProjectDescriptor> for StoredProject {
             color: project.color.clone(),
             kind: project.kind.map(StoredKind::from),
             parent_id: project.parent_id,
+            hidden: project.hidden,
         }
     }
 }
@@ -400,6 +422,7 @@ impl From<StoredProject> for ProjectDescriptor {
             color: project.color,
             kind: project.kind.map(ProjectKind::from),
             parent_id: project.parent_id,
+            hidden: project.hidden,
         }
     }
 }
@@ -524,6 +547,7 @@ impl From<&ProjectMutation> for StoredMutation {
                 },
             },
             ProjectMutation::Delete(project) => Self::Delete(*project),
+            ProjectMutation::DeleteIfIdle(project) => Self::DeleteIfIdle(*project),
             ProjectMutation::PruneWorktree(project) => Self::PruneWorktree(*project),
         }
     }
@@ -543,6 +567,7 @@ impl From<StoredMutation> for ProjectMutation {
                 },
             },
             StoredMutation::Delete(project) => Self::Delete(project),
+            StoredMutation::DeleteIfIdle(project) => Self::DeleteIfIdle(project),
             StoredMutation::PruneWorktree(project) => Self::PruneWorktree(project),
         }
     }

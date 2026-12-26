@@ -10,8 +10,6 @@ mod events;
 mod http;
 mod installs;
 mod items;
-mod local;
-mod logs;
 mod pages;
 mod scripts;
 mod surfaces;
@@ -23,27 +21,36 @@ mod worktrees;
 
 pub(crate) use checks::UpdateCheck;
 pub(crate) use commands::{ExtensionShortcut, RunCommand};
-pub(in crate::model) use events::root_of;
 pub(crate) use installs::{ActiveInstall, FinishedInstall};
-pub(crate) use items::Placement;
-pub(crate) use logs::log_file;
+pub(crate) use items::{Item, Placement};
 pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
 
-use gpui::{Context, Entity, Window};
-use muxy_app_core::ServerId;
 use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
 };
+use muxy_app_core::settings::{CustomCommand, RunIn};
+use muxy_app_core::{PaneContent, ServerId};
 use muxy_core::capability::Feature;
+use muxy_desktop_core::extensions::{local, logs};
 use muxy_protocol::ProjectId;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Entity, Window};
+use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::webview::{Request as PageRequest, Webview};
+
+fn approved_command(command: &CustomCommand) -> [(&'static str, Value); 3] {
+    [
+        ("command", json!(command.command)),
+        ("runIn", json!(command.run_in)),
+        ("pressEnter", json!(command.press_enter)),
+    ]
+}
 
 pub(crate) struct Runtime {
     pub registry: Registry,
@@ -147,12 +154,12 @@ struct Job {
 
 #[derive(Clone)]
 enum Reply {
-    Page(gpui::WeakEntity<Webview>, PageRequest),
+    Page(runtime::WeakEntity<Webview>, PageRequest),
     Script(u64, std::sync::mpsc::SyncSender<String>),
 }
 
 impl Reply {
-    fn send(&self, result: Result<Value, String>, cx: &mut gpui::App) {
+    fn send(&self, result: Result<Value, String>, cx: &mut runtime::App) {
         match self {
             Self::Page(view, request) => {
                 let _ = view.update(cx, |view, _| view.reply(request, result));
@@ -332,20 +339,23 @@ impl AppModel {
         self.extensions.runtimes_probed = true;
         let probe = cx.background_executor().spawn(async {
             [
-                (Feature::ExtensionScripts, muxy_ui::javascript::probe()),
-                (Feature::ExtensionWebviews, muxy_ui::webview::probe()),
+                (
+                    Feature::ExtensionScripts,
+                    muxy_desktop_core::javascript::probe(),
+                ),
+                (
+                    Feature::ExtensionWebviews,
+                    super::capabilities::from_ui(muxy_ui::webview::probe()),
+                ),
             ]
         });
-        cx.spawn(async move |model, cx| {
-            let found = probe.await;
-            let _ = model.update(cx, |model, cx| {
-                for (feature, capability) in found {
-                    if model.capabilities.has_backend(feature) && !capability.is_supported() {
-                        model.capabilities.set(feature, capability);
-                    }
+        then(cx, probe, move |model, found, cx| {
+            for (feature, capability) in found {
+                if model.capabilities.has_backend(feature) && !capability.is_supported() {
+                    model.capabilities.set(feature, capability);
                 }
-                cx.notify();
-            });
+            }
+            cx.notify();
         })
         .detach();
     }
@@ -372,6 +382,7 @@ impl AppModel {
             .retain_installed(&self.extensions.registry);
         if first_load {
             self.start_extension_update_checks(cx);
+            self.start_wanted_offers(cx);
         }
         self.probe_extension_runtimes(cx);
         self.extensions.grants = snapshot.grants;
@@ -394,6 +405,7 @@ impl AppModel {
         self.close_hidden_popover(cx);
         self.sync_language(cx);
         self.sync_preferences(cx);
+        self.sync_agents_panel(cx);
         cx.notify();
     }
 
@@ -409,14 +421,16 @@ impl AppModel {
             let Some(lines) = self.extensions.logs.read_earlier(&owner, &root) else {
                 continue;
             };
-            cx.spawn(async move |model, cx| {
-                if let Ok(lines) = lines.recv().await {
-                    let _ = model.update(cx, |model, cx| {
+            then(
+                cx,
+                async move { lines.recv().await },
+                move |model, result, cx| {
+                    if let Ok(lines) = result {
                         model.extensions.logs.prepend(&owner, lines);
                         cx.notify();
-                    });
-                }
-            })
+                    }
+                },
+            )
             .detach();
         }
     }
@@ -440,7 +454,7 @@ impl AppModel {
         owner: &str,
         trusted: bool,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -462,7 +476,7 @@ impl AppModel {
         owner: &str,
         rule: Rule,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -488,7 +502,7 @@ impl AppModel {
         &mut self,
         operation: impl FnOnce(&mut local::State) -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let task = self.extensions.local.submit(move |state| {
             let result = operation(state);
             Ok((state.snapshot(), result))
@@ -506,9 +520,9 @@ impl AppModel {
 
     pub(crate) fn refresh_installed_extensions(&mut self, cx: &mut Context<Self>) {
         let task = self.refresh_installed_extensions_task(cx);
-        cx.spawn(async move |model, cx| {
-            if let Err(error) = task.await {
-                let _ = model.update(cx, |model, cx| model.fail(error, cx));
+        then(cx, task, move |model, result, cx| {
+            if let Err(error) = result {
+                model.fail(error, cx);
             }
         })
         .detach();
@@ -517,7 +531,7 @@ impl AppModel {
     pub(crate) fn refresh_installed_extensions_task(
         &mut self,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             |state| {
                 state.registry.reload();
@@ -531,7 +545,7 @@ impl AppModel {
         &mut self,
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
                 let target = state.registry.unpacked_target(&path)?;
@@ -559,17 +573,12 @@ impl AppModel {
     pub(crate) fn reload_extensions(
         &mut self,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let checks = self.extension_close_checks(None, cx);
         let epoch = self.extensions.epoch;
         cx.spawn(async move |model, cx| {
             for view in checks {
-                let Ok(check) = view.update(cx, Webview::before_close) else {
-                    return Err(tr!(
-                        "The extension view could not be closed. Try reloading again."
-                    )
-                    .into());
-                };
+                let check = view.update(cx, Webview::before_close);
                 if check.recv().await.unwrap_or(true) {
                     return Err(tr!(
                         "The extension kept an open view. Save or close it before reloading."
@@ -662,7 +671,7 @@ impl AppModel {
         owner: &str,
         enabled: bool,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(move |state| state.registry.set_enabled(&owner, enabled), cx)
     }
@@ -673,7 +682,7 @@ impl AppModel {
         key: &str,
         value: Option<Value>,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let (owner, key) = (owner.to_owned(), key.to_owned());
         self.change_extensions(
             move |state| {
@@ -692,7 +701,7 @@ impl AppModel {
         &mut self,
         owner: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         self.change_extensions(
             move |state| {
@@ -710,7 +719,7 @@ impl AppModel {
         &mut self,
         owner: &str,
         cx: &mut Context<Self>,
-    ) -> gpui::Task<Result<(), String>> {
+    ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         let flushed = self.extensions.logs.flush();
         self.change_extensions(
@@ -879,7 +888,7 @@ impl AppModel {
         }
     }
 
-    fn page_project(&self, view: &Entity<Webview>, _cx: &gpui::App) -> ProjectId {
+    fn page_project(&self, view: &Entity<Webview>, _cx: &runtime::App) -> ProjectId {
         self.state
             .panes()
             .find(|placed| {
@@ -889,7 +898,14 @@ impl AppModel {
                     .is_some_and(|surface| surface.view == *view)
             })
             .and_then(|placed| placed.project)
-            .map_or_else(|| self.state.current_project().id, |project| project.id)
+            .map_or_else(
+                || {
+                    self.state
+                        .current_project_id()
+                        .unwrap_or_else(|| ProjectId::from_u128(0))
+                },
+                |project| project.id,
+            )
     }
 
     fn extension_project(&self, args: &Value, default: ProjectId) -> Result<ProjectId, String> {
@@ -906,7 +922,7 @@ impl AppModel {
         })
     }
 
-    fn call_live(&self, call: &Call, cx: &gpui::App) -> bool {
+    fn call_live(&self, call: &Call, cx: &runtime::App) -> bool {
         call.epoch == self.extensions.epoch_for(&call.owner)
             && call.generation == self.project_generation(call.project)
             && self.extensions.registry.enabled(&call.owner).is_some()
@@ -940,7 +956,15 @@ impl AppModel {
                         .find(|command| command.id == custom)
                         .ok_or_else(|| format!("command not found {id}"))?;
                     let approved = call.args["command"].as_str().unwrap_or(&command.command);
-                    return Ok(Some(Request::custom_command(&command.name, approved)));
+                    return Ok(Some(match command.run_in {
+                        RunIn::NewTab => Request::custom_command(&command.name, approved),
+                        RunIn::CurrentTerminal => Request::typed_command(
+                            &command.name,
+                            approved,
+                            command.press_enter,
+                            &self.typing_target(&call.args, id)?,
+                        ),
+                    }));
                 }
             }
             "projects.delete" => {
@@ -952,8 +976,8 @@ impl AppModel {
                             call.args["identifier"].as_str().unwrap_or("")
                         )
                     })?;
-                if project.home {
-                    return Err("the home project cannot be deleted".into());
+                if self.state.server_requires_project(project.id) {
+                    return Err("the server requires its Home project".into());
                 }
                 return Ok(Some(Request::project_delete(
                     &project.name,
@@ -979,8 +1003,7 @@ impl AppModel {
         let location = self
             .state
             .project(call.project)
-            .map(|project| project.directory.display().to_string())
-            .unwrap_or_default();
+            .map_or_default(|project| project.directory.display().to_string());
         Ok(Request::for_call(
             &call.owner,
             &call.verb,
@@ -989,11 +1012,27 @@ impl AppModel {
         ))
     }
 
+    fn typing_target(&self, args: &Value, id: &str) -> Result<String, String> {
+        let placed = self
+            .pane_arg(args)
+            .ok()
+            .and_then(|pane| self.state.placed_pane(pane))
+            .filter(|placed| matches!(placed.pane.content, PaneContent::Terminal { .. }))
+            .ok_or_else(|| format!("command {id} is not available now"))?;
+        let project = placed
+            .project
+            .map_or_default(|project| format!(" in {}", project.name));
+        Ok(format!(
+            "{}{project} (pane {})",
+            placed.pane.title, placed.pane.id
+        ))
+    }
+
     fn bind_custom_command(&self, mut call: Call) -> Call {
         if call.verb != "commands.run" {
             return call;
         }
-        let text = call.args["id"]
+        let approved = call.args["id"]
             .as_str()
             .and_then(|id| id.strip_prefix("command."))
             .and_then(|id| {
@@ -1002,11 +1041,15 @@ impl AppModel {
                     .iter()
                     .find(|command| command.id == id)
             })
-            .map(|command| command.command.clone());
+            .map(approved_command);
         if let Some(arguments) = call.args.as_object_mut() {
             arguments.remove("command");
-            if let Some(text) = text {
-                arguments.insert("command".into(), Value::String(text));
+            arguments.remove("paneID");
+            for (key, value) in approved.into_iter().flatten() {
+                arguments.insert(key.into(), value);
+            }
+            if let Some(pane) = self.active_pane() {
+                arguments.insert("paneID".into(), json!(pane.to_string()));
             }
         }
         call

@@ -1,6 +1,6 @@
-use gpui::{Context, Window};
 use muxy_app_core::settings::TerminalAction;
-use muxy_app_core::{Direction, ProjectId, ProjectStatus, TabCloseScope, TabId, TabSide};
+use muxy_app_core::{Direction, PaneId, ProjectId, ProjectStatus, TabCloseScope, TabId, TabSide};
+use muxy_ui::runtime::{self, Context, Window};
 
 use super::preferences::Change;
 use super::tab_windows::Surface;
@@ -56,7 +56,7 @@ impl AppModel {
             return None;
         }
         let active = self.active_tab()?;
-        let tabs = self.navigation_tabs();
+        let tabs = self.strip_tabs();
         let index = tabs.iter().position(|tab| *tab == active)?;
         let neighbor = if forward {
             index.checked_add(1)?
@@ -82,7 +82,7 @@ impl AppModel {
         let Some(project) = self.tab_project(tab).map(|project| project.id) else {
             return;
         };
-        let visible = self.navigation_tabs();
+        let visible = self.strip_tabs();
         if self.edit_tab(
             |state| state.move_visible_tab(project, tab, target, &visible),
             cx,
@@ -102,22 +102,26 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn current_parent_project(&self) -> ProjectId {
-        let project = self.state.current_project();
-        project.parent_id.unwrap_or(project.id)
+    pub(crate) fn current_parent_project(&self) -> Option<ProjectId> {
+        let project = self.state.current_project()?;
+        Some(project.root_id())
     }
 
     pub(crate) fn rename_current_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialogs.is_open() {
             return;
         }
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let position = self.editor_position(window);
         self.open_project_editor(project, Field::Name, position, window, cx);
     }
 
     pub(crate) fn remove_current_project(&mut self, cx: &mut Context<Self>) {
-        let project = self.state.current_project();
+        let Some(project) = self.state.current_project() else {
+            return;
+        };
         let id = project.id;
         if project.parent_id.is_some() && project.status() == ProjectStatus::Available {
             self.git_request(id, muxy_protocol::GitAction::InspectRemoval, cx);
@@ -130,8 +134,16 @@ impl AppModel {
         if let Some(project) = self.state.project(id)
             && project.status() == ProjectStatus::Available
         {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                 project.directory.to_string_lossy().into_owned(),
+            ));
+        }
+    }
+
+    pub(crate) fn copy_session_id(&self, pane: PaneId, cx: &mut Context<Self>) {
+        if let Some((_, session)) = self.state.pane_session(pane) {
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(
+                session.get().to_string(),
             ));
         }
     }
@@ -146,7 +158,9 @@ impl AppModel {
     }
 
     pub(crate) fn toggle_project_focus(&mut self, cx: &mut Context<Self>) {
-        let focused = (!self.appearance.sidebar_focus).then(|| self.current_parent_project());
+        let focused = (!self.appearance.sidebar_focus)
+            .then(|| self.current_parent_project())
+            .flatten();
         self.set_project_focus(focused, cx);
     }
 

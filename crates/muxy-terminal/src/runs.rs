@@ -23,6 +23,21 @@ impl RunBuilder {
         self.last_is_ascii = is_ascii;
     }
 
+    pub(crate) fn repeat(&mut self) {
+        let Some(last) = self.runs.last_mut() else {
+            return;
+        };
+        if self.last_is_ascii {
+            if let Some(character) = last.text.chars().next_back() {
+                last.text.push(character);
+                last.width = last.width.saturating_add(1);
+            }
+        } else {
+            let last = last.clone();
+            self.runs.push(last);
+        }
+    }
+
     pub(crate) fn finish(mut self) -> Vec<Run> {
         while let Some(run) = self.runs.last_mut() {
             if !run.style.is_default() {

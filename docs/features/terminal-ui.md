@@ -46,13 +46,19 @@ help.
 - With `--host`, the layout for that server is kept on this computer.
 - A tab holds up to 16 panes, and a project up to 64 tabs.
 - The sidebar shows AI agent activity.
+- [Hidden worktrees](projects.md#hiding-a-worktree) are left out of the sidebar,
+  the project switcher, and next / previous project, except the one that is
+  open. A project's folder line ends in `2 hidden` while two terminals run in
+  its hidden worktrees. Hide and unhide worktrees in the desktop app or with
+  `muxy worktree hide` and `unhide`.
 
 ## Mouse and scrollback
 
 Click to focus a pane or pick a project or tab, and drag a divider to resize.
 Drag across text to select it; it is copied on release. Double-click selects a
 word and triple-click a line. Right-click opens a menu. When a program uses the
-mouse, hold `Shift` to select.
+mouse, hold `Shift` to select. The menu of a pane or tab can also split left or
+up, and copy the terminal's session ID for `muxy session` commands.
 
 `Ctrl-B [` or `Ctrl-B PageUp` opens scrollback. Scroll with the arrows,
 `PageUp`, and `PageDown`; `q` or `Esc` returns to the live screen. The mouse

@@ -5,14 +5,15 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gpui::Context;
 use muxy_app_core::opener::{FileLocation, Target};
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{ErrorCode, MAX_UPLOAD_BYTES, ProjectId, ServerPath, SessionId};
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
+use muxy_ui::task::then;
 
 use super::AppModel;
+use crate::l10n::tr;
 use crate::views::menu::{Command, Item};
 
 #[derive(Clone, Debug)]
@@ -159,7 +160,7 @@ impl RemoteFiles {
     pub(crate) fn read(&self, path: &Path) -> Result<Vec<u8>, String> {
         let Some((project, relative)) = self.locate(path) else {
             return Err(tr!(
-                "Muxy can open copies only of files in %@'s projects and Home.",
+                "Muxy can open copies only of files in %@'s projects.",
                 &self.name
             )
             .to_string());
@@ -194,7 +195,7 @@ fn display_name(path: &Path) -> String {
     )
 }
 
-pub(crate) fn clipboard_upload(item: &gpui::ClipboardItem, cx: &gpui::App) -> Option<Upload> {
+pub(crate) fn clipboard_upload(item: &runtime::ClipboardItem, cx: &runtime::App) -> Option<Upload> {
     #[cfg(not(test))]
     let copied = muxy_ui::pasteboard::read_content(cx).ok();
     #[cfg(test)]
@@ -206,7 +207,7 @@ pub(crate) fn clipboard_upload(item: &gpui::ClipboardItem, cx: &gpui::App) -> Op
 
 fn upload_for(
     copied: Option<muxy_ui::pasteboard::Content>,
-    item: &gpui::ClipboardItem,
+    item: &runtime::ClipboardItem,
 ) -> Option<Upload> {
     if let Some(muxy_ui::pasteboard::Content::Files(paths)) = copied {
         return Some(Upload::Files(paths));
@@ -219,11 +220,11 @@ fn upload_for(
         return Some(Upload::Image(bytes, extension));
     }
     item.entries().iter().find_map(|entry| match entry {
-        gpui::ClipboardEntry::Image(image) => Some(Upload::Image(
+        runtime::ClipboardEntry::Image(image) => Some(Upload::Image(
             image.bytes.clone(),
             image_extension(&image.bytes),
         )),
-        gpui::ClipboardEntry::String(_) | gpui::ClipboardEntry::ExternalPaths(_) => None,
+        runtime::ClipboardEntry::String(_) | runtime::ClipboardEntry::ExternalPaths(_) => None,
     })
 }
 
@@ -371,8 +372,7 @@ impl AppModel {
         };
         let home = self
             .remote_home(server)
-            .ok_or_else(|| tr!("%@'s projects haven't loaded yet.", &name).to_string())?
-            .to_path_buf();
+            .ok_or_else(|| tr!("%@'s projects haven't loaded yet.", &name).to_string())?;
         let mut roots: Vec<_> = self
             .state
             .projects()
@@ -400,7 +400,7 @@ impl AppModel {
             .state
             .projects()
             .iter()
-            .filter(|project| project.server_id == server && !project.home)
+            .filter(|project| project.server_id == server)
             .map(|project| {
                 (
                     project.id,
@@ -425,39 +425,36 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>()
         });
-        cx.spawn(async move |model, cx| {
-            let checked = checked.await;
-            let _ = model.update(cx, |model, cx| {
-                let latest = model
-                    .servers
-                    .get(server)
-                    .is_some_and(|runtime| runtime.status_checks == check);
-                if model.generation(server) != generation || !model.ready(server) || !latest {
-                    return;
-                }
-                let mut changed = false;
-                for (project, available) in checked {
-                    let status = if available {
-                        muxy_app_core::ProjectStatus::Available
-                    } else {
-                        muxy_app_core::ProjectStatus::Missing
-                    };
-                    if model
+        then(cx, checked, move |model, checked, cx| {
+            let latest = model
+                .servers
+                .get(server)
+                .is_some_and(|runtime| runtime.status_checks == check);
+            if model.generation(server) != generation || !model.ready(server) || !latest {
+                return;
+            }
+            let mut changed = false;
+            for (project, available) in checked {
+                let status = if available {
+                    muxy_app_core::ProjectStatus::Available
+                } else {
+                    muxy_app_core::ProjectStatus::Missing
+                };
+                if model
+                    .state
+                    .project(project)
+                    .is_some_and(|project| project.status() != status)
+                {
+                    changed |= model
                         .state
-                        .project(project)
-                        .is_some_and(|project| project.status() != status)
-                    {
-                        changed |= model
-                            .state
-                            .set_remote_project_status(project, status)
-                            .is_ok();
-                    }
+                        .set_remote_project_status(project, status)
+                        .is_ok();
                 }
-                if changed {
-                    model.sync_visible(cx);
-                    cx.notify();
-                }
-            });
+            }
+            if changed {
+                model.sync_visible(cx);
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -480,20 +477,17 @@ impl AppModel {
         let sent = cx
             .background_executor()
             .spawn(async move { files.upload(session, upload) });
-        cx.spawn(async move |model, cx| {
-            let result = sent.await;
-            let _ = model.update(cx, |model, cx| match result {
-                Ok(paths) => {
-                    let current = model.generation(server) == generation
-                        && model.attachment(pane, cx) == Some(attachment);
-                    if let Some(view) = model.terminal(&pane).map(|pane| pane.view.clone())
-                        && current
-                    {
-                        view.update(cx, |pane, cx| pane.paste_paths(&paths, cx));
-                    }
+        then(cx, sent, move |model, result, cx| match result {
+            Ok(paths) => {
+                let current = model.generation(server) == generation
+                    && model.attachment(pane, cx) == Some(attachment);
+                if let Some(view) = model.terminal(&pane).map(|pane| pane.view.clone())
+                    && current
+                {
+                    view.update(cx, |pane, cx| pane.paste_paths(&paths, cx));
                 }
-                Err(error) => model.fail(error, cx),
-            });
+            }
+            Err(error) => model.fail(error, cx),
         })
         .detach();
     }
@@ -515,12 +509,15 @@ impl AppModel {
         };
         let mut wanted = candidate.clone();
         wanted.wider.truncate(REMOTE_LINK_TRIES);
-        let resolved = cx
-            .background_executor()
-            .spawn(async move { wanted.resolve(|text| files.resolve(text, &context.directory)) });
+        let resolved = cx.background_executor().spawn(async move {
+            wanted.resolve(
+                |text| files.resolve(text, &context.directory),
+                |target| matches!(target, Target::File(file) if files.reaches(&file.path)),
+            )
+        });
         cx.spawn(async move |_, cx| {
             let found = resolved.await;
-            let _ = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
+            let () = view.update(cx, |pane, cx| pane.link_resolved(&candidate, found, cx));
         })
         .detach();
     }
@@ -536,12 +533,8 @@ impl AppModel {
             .remote_files(server, cx)
             .is_ok_and(|files| files.reaches(&file.path));
         self.remote_links.menu = Some((pane, server, file.path.clone()));
-        let mut copy = Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy);
-        if !reachable {
-            copy = copy.disabled();
-        }
         let items = vec![
-            copy,
+            Item::action(tr!("Open a Copy"), Command::OpenRemoteCopy).enabled(reachable),
             Item::action(tr!("Copy Path"), Command::CopyRemotePath),
         ];
         let model = cx.entity().downgrade();
@@ -560,7 +553,7 @@ impl AppModel {
 
     pub(crate) fn copy_remote_path(&mut self, cx: &mut Context<Self>) {
         if let Some((_, _, path)) = self.remote_links.menu.take() {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(
+            cx.write_to_clipboard(runtime::ClipboardItem::new_string(
                 path.to_string_lossy().into_owned(),
             ));
             self.show_notice(tr!("Copied the path").to_string(), cx);
@@ -585,11 +578,9 @@ impl AppModel {
             let copy = save_copy(&bytes, &path, &name).map_err(|error| error.to_string())?;
             open(&copy).map_err(|error| error.to_string())
         });
-        cx.spawn(async move |model, cx| {
-            if let Err(error) = opened.await {
-                let _ = model.update(cx, |model, cx| {
-                    model.fail(tr!("Could not open a copy: %@", &error).to_string(), cx);
-                });
+        then(cx, opened, move |model, result, cx| {
+            if let Err(error) = result {
+                model.fail(tr!("Could not open a copy: %@", &error).to_string(), cx);
             }
         })
         .detach();
@@ -766,7 +757,7 @@ mod tests {
 
     #[test]
     fn copied_files_are_sent_though_their_names_are_also_on_the_clipboard_as_text() {
-        let names = gpui::ClipboardItem::new_string("/home/me/a b.txt\n/home/me/c.png".into());
+        let names = runtime::ClipboardItem::new_string("/home/me/a b.txt\n/home/me/c.png".into());
         let files = vec![
             PathBuf::from("/home/me/a b.txt"),
             PathBuf::from("/home/me/c.png"),
@@ -781,8 +772,8 @@ mod tests {
         );
         assert!(upload_for(None, &names).is_none());
 
-        let image = gpui::ClipboardItem::new_image(&gpui::Image::from_bytes(
-            gpui::ImageFormat::Png,
+        let image = runtime::ClipboardItem::new_image(&runtime::Image::from_bytes(
+            runtime::ImageFormat::Png,
             b"\x89PNG".to_vec(),
         ));
         assert!(matches!(

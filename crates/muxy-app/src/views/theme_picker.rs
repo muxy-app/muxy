@@ -1,11 +1,11 @@
 use std::rc::Rc;
 
-use gpui::Context;
 use muxy_ui::command_palette::{Command, Registry};
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::command_palette::Handler;
 use super::workspace::commands;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::preferences::Change;
 

@@ -1,17 +1,12 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement, ParentElement, Styled,
-    Subscription, Task, Window, div,
-};
 use muxy_app_core::{
     PaneId, ServerId,
     composer::{
-        ComposerDraft, ComposerStore, DraftId, SAVE_DEBOUNCE,
+        ComposerStore, DraftId, SAVE_DEBOUNCE,
         image_storage::prepare_image_source,
         submission::{
             ImageSubmissionStrategy, SubmissionPlan, SubmissionSegment, SubmissionSnapshot,
@@ -21,12 +16,16 @@ use muxy_app_core::{
 };
 use muxy_client::input::PathQuoting;
 use muxy_core::capability::Feature;
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ChannelId, Modes, ServerPath, validate_absolute_path};
 use muxy_ui::panel::PanelId;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, AppContext, Context, Entity, Focusable, Subscription, Task, Window};
+use muxy_ui::task::{after, then};
 
 use super::AppModel;
+use super::capabilities::service_error;
 use super::remote_files::Upload;
+use crate::l10n::tr;
 use crate::{
     boot::Work,
     views::composer::{Composer, ComposerEvent, PANEL},
@@ -50,12 +49,16 @@ pub(crate) struct ComposerRuntime {
     pub(crate) view: Option<Entity<Composer>>,
     pub(crate) closing: Option<Entity<Composer>>,
     exit: Option<Task<()>>,
+    native_menu: bool,
     key: Option<DraftId>,
     pane: Option<PaneId>,
     store: Arc<Mutex<ComposerStore>>,
     subscription: Option<Subscription>,
     save: Option<Task<()>>,
     submission: Option<Task<()>>,
+    sending: Option<DraftId>,
+    rewrite_error: Option<String>,
+    clear_after_submission: Option<(DraftId, u64)>,
     pub(super) enhancing: Option<ActiveEnhancement>,
     enhance_serial: u64,
     pub(super) enhancement_previews: BTreeMap<DraftId, EnhancementPreview>,
@@ -77,11 +80,15 @@ impl ComposerRuntime {
             view: None,
             closing: None,
             exit: None,
+            native_menu: false,
             key: None,
             pane: None,
             subscription: None,
             save: None,
             submission: None,
+            sending: None,
+            rewrite_error: None,
+            clear_after_submission: None,
             enhancing: None,
             enhance_serial: 0,
             enhancement_previews: BTreeMap::new(),
@@ -92,8 +99,10 @@ impl ComposerRuntime {
 
 impl AppModel {
     pub(super) fn composer_key(&self) -> DraftId {
-        let project = self.state.current_project();
-        DraftId::for_project(project.server_id, project.id)
+        match self.state.current_project() {
+            Some(project) => DraftId::for_project(project.server_id, project.id),
+            None => DraftId::for_project(ServerId::local(), muxy_app_core::ProjectId::from_u128(0)),
+        }
     }
 
     pub(crate) fn toggle_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -108,7 +117,7 @@ impl AppModel {
         self.open_composer(cx);
         self.blur_webviews(cx);
         if let Some(view) = &self.composer.view {
-            self.focus_owner.place(&view.focus_handle(cx), window);
+            self.focus_owner.place(&view.focus_handle(cx), window, cx);
         }
     }
 
@@ -127,11 +136,7 @@ impl AppModel {
         self.composer.exit = None;
         let key = self.composer_key();
         let (draft, error) = {
-            let store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let store = self.composer.store.lock().unpoison();
             (
                 store.draft(&key).cloned().unwrap_or_default(),
                 (!store.load_status().is_ready()).then(|| store.load_status().warnings.join("; ")),
@@ -180,6 +185,11 @@ impl AppModel {
             ComposerEvent::Image(bytes) => model.attach_composer_image(bytes.clone(), cx),
             ComposerEvent::Menu => model.composer_menu(cx),
             ComposerEvent::Enhance => model.enhance_prompt(cx),
+            ComposerEvent::CancelEnhancement => {
+                if let Some(key) = model.composer.key.clone() {
+                    model.cancel_prompt_enhancement(&key, cx);
+                }
+            }
             ComposerEvent::AcceptEnhancement { key, append } => {
                 model.apply_prompt_enhancement(key, *append, cx);
             }
@@ -214,7 +224,7 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn composer_text(&self, cx: &gpui::App) -> String {
+    pub(crate) fn composer_text(&self, cx: &runtime::App) -> String {
         if let Some(view) = &self.composer.view {
             return view.read(cx).draft.text.clone();
         }
@@ -222,10 +232,9 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(&key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     pub(crate) fn set_composer_text(
@@ -295,7 +304,7 @@ impl AppModel {
         let provider = match crate::ai::prompt_provider(&self.ai.installed, configured) {
             Ok(provider) => provider,
             Err(error) => {
-                self.fail_detail(error, "", cx);
+                self.enhancement_failed(&key, error, cx);
                 return;
             }
         };
@@ -307,7 +316,7 @@ impl AppModel {
             .cloned()
             .unwrap_or_default();
         if let Err(error) = provider.arguments_for("prompt", Some(&model_id)) {
-            self.fail_detail(error, "", cx);
+            self.enhancement_failed(&key, error, cx);
             return;
         }
         let instructions = self
@@ -318,25 +327,32 @@ impl AppModel {
             .cloned()
             .unwrap_or_default();
         let prompt = crate::prompt::enhancement_prompt(&original, &instructions);
-        let project = self.state.current_project();
-        let directory = if project.server_id.is_local() {
-            project.directory.clone()
-        } else {
-            self.path
+        let directory = match self.state.current_project() {
+            Some(project) if project.server_id.is_local() => project.directory.clone(),
+            _ => self
+                .path
                 .parent()
-                .map_or_else(std::env::temp_dir, std::path::Path::to_path_buf)
+                .map_or_else(std::env::temp_dir, std::path::Path::to_path_buf),
         };
         self.dismiss_prompt_enhancement_for(&key, cx);
         let (id, cancellation) = self.start_prompt_enhancement(&key, cx);
-        cx.spawn(async move |model, cx| {
-            let result = crate::ai::run(move || {
-                provider.generate_with_model(&prompt, Some(&model_id), &directory, &cancellation)
-            })
-            .await;
-            let _ = model.update(cx, |model, cx| {
+        then(
+            cx,
+            async move {
+                crate::ai::run(move || {
+                    provider.generate_with_model(
+                        &prompt,
+                        Some(&model_id),
+                        &directory,
+                        &cancellation,
+                    )
+                })
+                .await
+            },
+            move |model, result, cx| {
                 model.finish_prompt_enhancement(id, &key, &original, result, cx);
-            });
-        })
+            },
+        )
         .detach();
     }
 
@@ -353,8 +369,28 @@ impl AppModel {
             key: key.clone(),
             cancellation: cancellation.clone(),
         });
+        if let Some(error) = self.composer.rewrite_error.take()
+            && self.composer.key.as_ref() == Some(key)
+            && let Some(view) = &self.composer.view
+        {
+            view.update(cx, |view, cx| {
+                if view.error.as_ref() == Some(&error) {
+                    view.error = None;
+                    cx.notify();
+                }
+            });
+        }
         self.set_enhancing(key, true, cx);
         (id, cancellation)
+    }
+
+    fn enhancement_failed(&mut self, key: &DraftId, error: String, cx: &mut Context<Self>) {
+        if self.composer.view.is_some() && self.composer.key.as_ref() == Some(key) {
+            self.composer.rewrite_error = Some(error.clone());
+            self.composer_error(error, cx);
+        } else {
+            self.fail_detail(error, "", cx);
+        }
     }
 
     fn cancel_prompt_enhancement(&mut self, key: &DraftId, cx: &mut Context<Self>) {
@@ -370,7 +406,7 @@ impl AppModel {
         }
     }
 
-    fn draft_text(&self, key: &DraftId, cx: &gpui::App) -> String {
+    fn draft_text(&self, key: &DraftId, cx: &runtime::App) -> String {
         if self.composer.key.as_ref() == Some(key)
             && let Some(view) = &self.composer.view
         {
@@ -379,10 +415,9 @@ impl AppModel {
         self.composer
             .store
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .unpoison()
             .draft(key)
-            .map(|draft| draft.text.clone())
-            .unwrap_or_default()
+            .map_or_default(|draft| draft.text.clone())
     }
 
     fn set_enhancing(&mut self, key: &DraftId, enhancing: bool, cx: &mut Context<Self>) {
@@ -417,14 +452,18 @@ impl AppModel {
         let output = match result {
             Ok(output) => output,
             Err(error) => {
-                self.fail_detail(error, "", cx);
+                self.enhancement_failed(key, error, cx);
                 return;
             }
         };
         let current = self.draft_text(key, cx);
         let Some(rewritten) = crate::prompt::replacement(original, &current, &output) else {
             if current == original {
-                self.fail_detail(tr!("The CLI returned an empty prompt.").to_string(), "", cx);
+                self.enhancement_failed(
+                    key,
+                    tr!("The CLI returned an empty prompt.").to_string(),
+                    cx,
+                );
             } else {
                 self.show_toast(
                     tr!("The draft changed while it was being rewritten, so it was left as you wrote it.")
@@ -477,11 +516,7 @@ impl AppModel {
             })
             .flatten();
         let outcome = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             let existing = store.draft(key);
             let stored_text = existing.map_or("", |draft| draft.text.as_str());
             let view_diverged = open_draft
@@ -496,22 +531,16 @@ impl AppModel {
                     preview.rewritten.clone()
                 };
                 let attachments = open_draft.map_or_else(
-                    || {
-                        existing
-                            .map(|draft| draft.file_attachments.clone())
-                            .unwrap_or_default()
-                    },
+                    || existing.map_or_default(|draft| draft.file_attachments.clone()),
                     |draft| draft.file_attachments,
                 );
-                let image_numbers: Vec<u64> = existing
-                    .map(|draft| {
-                        draft
-                            .image_attachments
-                            .iter()
-                            .map(|attachment| attachment.number)
-                            .collect()
-                    })
-                    .unwrap_or_default();
+                let image_numbers: Vec<u64> = existing.map_or_default(|draft| {
+                    draft
+                        .image_attachments
+                        .iter()
+                        .map(|attachment| attachment.number)
+                        .collect()
+                });
                 let next_text =
                     crate::prompt::preserve_image_placeholders(base_text, &image_numbers);
                 store
@@ -588,14 +617,19 @@ impl AppModel {
 
     pub(super) fn dismiss_composer(&mut self, clear: bool, cx: &mut Context<Self>) {
         self.close_composer_menu(cx);
-        if clear && let Some(key) = &self.composer.key {
+        if clear
+            && let Some(key) = &self.composer.key
+            && self.composer.sending.as_ref() == Some(key)
+        {
+            let revision = self.composer.store.lock().unpoison().draft_revision(key);
+            self.composer.clear_after_submission = Some((key.clone(), revision));
+        } else if clear && let Some(key) = &self.composer.key {
             self.composer.enhancement_previews.remove(key);
-            let result = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .edit_content(key.clone(), String::new(), Vec::new());
+            let result = self.composer.store.lock().unpoison().edit_content(
+                key.clone(),
+                String::new(),
+                Vec::new(),
+            );
             if let Err(error) = result {
                 self.composer_error(error.to_string(), cx);
             }
@@ -611,15 +645,14 @@ impl AppModel {
                 cx.notify();
             });
             self.composer.closing = Some(view);
-            self.composer.exit = Some(cx.spawn(async move |model, cx| {
-                cx.background_executor()
-                    .timer(crate::views::composer::TRANSITION)
-                    .await;
-                let _ = model.update(cx, |model, cx| {
+            self.composer.exit = Some(after(
+                cx,
+                crate::views::composer::TRANSITION,
+                move |model, cx| {
                     model.composer.closing = None;
                     cx.notify();
-                });
-            }));
+                },
+            ));
         }
         self.composer.subscription = None;
         self.composer.key = None;
@@ -662,11 +695,7 @@ impl AppModel {
             .get(&key)
             .is_some_and(|preview| preview.original != draft.text);
         let result = {
-            let mut store = self
-                .composer
-                .store
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner);
+            let mut store = self.composer.store.lock().unpoison();
             store
                 .edit_content(key.clone(), draft.text, draft.file_attachments)
                 .map(|_| store.draft(&key).cloned().unwrap_or_default())
@@ -700,7 +729,7 @@ impl AppModel {
                 .spawn(async move {
                     store
                         .lock()
-                        .unwrap_or_else(PoisonError::into_inner)
+                        .unpoison()
                         .flush()
                         .map_err(|error| error.to_string())
                 })
@@ -731,7 +760,7 @@ impl AppModel {
         let path = self.path.with_file_name("settings.toml");
         let preferences = self.composer.preferences_dirty;
         cx.background_executor().spawn(async move {
-            if let Err(error) = store.lock().unwrap_or_else(PoisonError::into_inner).flush() {
+            if let Err(error) = store.lock().unpoison().flush() {
                 let _ = writeln!(
                     std::io::stderr(),
                     "Could not flush composer drafts: {error}"
@@ -759,25 +788,22 @@ impl AppModel {
 
     fn choose_composer_files(&mut self, cx: &mut Context<Self>) {
         let key = self.composer.key.clone();
-        let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let result = cx.prompt_for_paths(runtime::PathPromptOptions {
             files: true,
             directories: true,
             multiple: true,
             prompt: Some(tr!("Attach")),
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key != key {
-                    return;
-                }
-                match result {
-                    Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(error)) => model.composer_error(error.to_string(), cx),
-                    Err(error) => model.composer_error(error.to_string(), cx),
-                }
-            });
+        then(cx, result, move |model, result, cx| {
+            if model.composer.key != key {
+                return;
+            }
+            match result {
+                Ok(Ok(Some(paths))) => model.attach_composer_files(paths, cx),
+                Ok(Ok(None)) => {}
+                Ok(Err(error)) => model.composer_error(error.to_string(), cx),
+                Err(error) => model.composer_error(error.to_string(), cx),
+            }
         })
         .detach();
     }
@@ -812,20 +838,15 @@ impl AppModel {
             return;
         };
         let selection = view.read(cx).input.read(cx).selected_range();
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(&key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(&key);
         let store = self.composer.store.clone();
-        cx.spawn(async move |model, cx| {
-            let target = key.clone();
-            let result = cx
-                .background_executor()
+        let executor = cx.background_executor().clone();
+        let target = key.clone();
+        let attach = async move {
+            executor
                 .spawn(async move {
                     let source = prepare_image_source(bytes).map_err(|error| error.to_string())?;
-                    let mut store = store.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut store = store.lock().unpoison();
                     if store.draft_revision(&target) != revision {
                         return Err(tr!("Draft changed while preparing the image. Paste again.")
                             .to_string());
@@ -835,190 +856,90 @@ impl AppModel {
                         .map_err(|error| error.to_string())?;
                     Ok((revision, store.draft(&target).cloned().unwrap_or_default()))
                 })
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                if model.composer.key.as_ref() != Some(&key) {
-                    return;
-                }
-                match result {
-                    Ok((revision, draft)) => {
-                        if model
-                            .composer
-                            .store
-                            .lock()
-                            .unwrap_or_else(PoisonError::into_inner)
-                            .draft_revision(&key)
-                            == revision
-                        {
-                            model.composer.enhancement_previews.remove(&key);
-                            if let Some(view) = &model.composer.view {
-                                view.update(cx, |view, cx| view.set_draft(draft, cx));
-                            }
+                .await
+        };
+        then(cx, attach, move |model, result, cx| {
+            if model.composer.key.as_ref() != Some(&key) {
+                return;
+            }
+            match result {
+                Ok((revision, draft)) => {
+                    if model.composer.store.lock().unpoison().draft_revision(&key) == revision {
+                        model.composer.enhancement_previews.remove(&key);
+                        if let Some(view) = &model.composer.view {
+                            view.update(cx, |view, cx| view.set_draft(draft, cx));
                         }
                     }
-                    Err(error) => model.composer_error(error, cx),
                 }
-            });
+                Err(error) => model.composer_error(error, cx),
+            }
         })
         .detach();
     }
 
-    pub(crate) fn composer_content(
-        &self,
-        content: gpui::AnyElement,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let Some(view) = &self.composer.view else {
-            return content;
-        };
-        view.update(cx, |view, _| {
-            view.workspace_inset = self.sidebar_width();
-            let project = self.state.current_project();
-            let parent = project
-                .parent_id
-                .and_then(|id| self.state.project(id))
-                .unwrap_or(project);
-            view.context_label = format!(
-                "{} / {}",
-                self.project_title(parent),
-                self.project_title(project)
-            );
-        });
-        if self.settings.composer.presentation
-            == muxy_app_core::settings::ComposerPresentation::Floating
-        {
-            return content;
+    #[cfg(not(target_os = "macos"))]
+    fn composer_menu(&mut self, cx: &mut Context<Self>) {
+        if let Some(view) = &self.composer.view {
+            self.open_composer_menu(view.read(cx).menu_anchor.get(), cx);
         }
-        let dimension = gpui::px(view.read(cx).sizing(window).layout().dimension() + 1.0);
-        let Some(placement) = self.panels.placement(&PanelId::new(PANEL)) else {
-            return content;
-        };
-        let right = placement.position == muxy_ui::panel::PanelPosition::Right;
-        let pinned = placement.mode == muxy_ui::panel::PanelMode::Pinned;
-        let body = div()
-            .relative()
-            .flex()
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .when(!right, Styled::flex_col)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .child(content),
-            );
-        if pinned {
-            return body.child(view.clone()).into_any_element();
-        }
-        body.child(
-            div()
-                .id("floating-composer")
-                .absolute()
-                .right_0()
-                .bottom_0()
-                .when(right, |frame| frame.top_0().w(dimension))
-                .when(!right, |frame| frame.left_0().h(dimension))
-                .on_mouse_down_out(cx.listener(|model, _, _, cx| {
-                    if model.overlay.is_none() {
-                        model.close_composer(cx);
-                    }
-                }))
-                .child(view.clone())
-                .child(self.webview_occlusion()),
-        )
-        .into_any_element()
     }
 
-    pub(crate) fn floating_composer(
-        &self,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> gpui::AnyElement {
-        let Some(view) = self
-            .composer
-            .view
-            .as_ref()
-            .or(self.composer.closing.as_ref())
-        else {
-            return div().into_any_element();
-        };
-        if self.settings.composer.presentation
-            != muxy_app_core::settings::ComposerPresentation::Floating
-        {
-            return div().into_any_element();
-        }
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .opacity(view.read(cx).visibility.sample(window))
-            .bg(gpui::black().opacity(0.62))
-            .occlude()
-            .on_mouse_down(
-                gpui::MouseButton::Left,
-                cx.listener(|model, _, _, cx| model.close_composer(cx)),
-            )
-            .child(view.clone())
-            .into_any_element()
-    }
-
+    #[cfg(target_os = "macos")]
     fn composer_menu(&mut self, cx: &mut Context<Self>) {
         let Some(view) = &self.composer.view else {
             return;
         };
-        let choices = view.read(cx).menu_items();
+        let choices = view.read(cx).menu_items(view.entity_id());
         let button = view.read(cx).menu_anchor.get();
-        let Ok(shown) = self.window.update(cx, |_, window, cx| {
-            muxy_ui::native_menu::show(
-                choices.iter().map(|(item, _)| item.clone()).collect(),
-                gpui::point(button.left(), button.bottom() + gpui::px(1.0)),
-                window,
-                cx,
-            )
+        let anchor = runtime::point(button.left(), button.bottom() + runtime::px(1.0));
+        let Ok(receiver) = self.window.update(cx, |_, window, _| {
+            muxy_ui::menu::show_native(choices, anchor, window)
         }) else {
             return;
         };
-        let Some(receiver) = shown else {
-            self.open_composer_menu(&choices, button, cx);
-            return;
-        };
         let view = view.downgrade();
-        cx.spawn(async move |model, cx| {
-            let selected = receiver.recv().await.ok().flatten();
-            let _ = model.update(cx, |model, cx| {
+        self.composer.native_menu = true;
+        cx.notify();
+        then(
+            cx,
+            async move { receiver.recv().await.ok().flatten() },
+            move |model, selected, cx| {
+                model.composer.native_menu = false;
+                cx.notify();
                 let Some(active) = &model.composer.view else {
                     return;
                 };
                 if active.downgrade() != view {
                     return;
                 }
-                if let Some((_, command)) = selected.and_then(|index| choices.get(index)) {
-                    active.update(cx, |view, cx| view.menu_action(*command, cx));
+                if let Some(crate::views::menu::Command::Composer(_, command)) = selected {
+                    active.update(cx, |view, cx| view.menu_action(command, cx));
                 }
                 model.focus_owner.request(&active.focus_handle(cx));
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
     }
 }
 
 impl AppModel {
-    fn close_composer_menu(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn composer_menu_open(&self) -> bool {
+        self.composer.native_menu || self.composer_menu_overlay()
+    }
+
+    fn composer_menu_overlay(&self) -> bool {
         use crate::views::{menu::Command, overlays::Overlay};
 
-        if let Some(Overlay::Menu(menu)) = &self.overlay
-            && menu
-                .items
-                .iter()
-                .any(|item| matches!(item.command(), Some(Command::Composer(..))))
-        {
+        matches!(&self.overlay, Some(Overlay::Menu(menu)) if menu
+            .popup
+            .items
+            .iter()
+            .any(|item| matches!(item.command(), Some(Command::Composer(..)))))
+    }
+
+    fn close_composer_menu(&mut self, cx: &mut Context<Self>) {
+        if self.composer_menu_overlay() {
             self.dismiss_overlay(cx);
         }
         if let Some(view) = &self.composer.view {
@@ -1026,42 +947,20 @@ impl AppModel {
         }
     }
 
+    #[cfg(any(test, not(target_os = "macos")))]
     pub(super) fn open_composer_menu(
         &mut self,
-        choices: &[(
-            muxy_ui::native_menu::Item,
-            crate::views::composer::menu::Command,
-        )],
-        button: gpui::Bounds<gpui::Pixels>,
+        button: runtime::Bounds<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        use crate::views::menu::{Command, Item, Menu};
-
+        use crate::views::menu::Menu;
         let Some(view) = &self.composer.view else {
             return;
         };
-        let composer = view.entity_id();
-        let items = choices
-            .iter()
-            .map(|(choice, command)| {
-                let mut item =
-                    Item::action(choice.label.clone(), Command::Composer(composer, *command));
-                if choice.checked {
-                    item = item.checked_if(true);
-                }
-                if !choice.enabled {
-                    item = item.disabled();
-                }
-                if choice.separator {
-                    item = item.separated();
-                }
-                item
-            })
-            .collect();
+        let items = view.read(cx).menu_items(view.entity_id());
         let mut menu = Menu::new(items, button.bottom_left());
-        menu.drops_from = Some(button);
-        menu.returns_focus_to = Some(view.focus_handle(cx).downgrade());
-        self.overlay_subscription = None;
+        menu.popup.drops_from = Some(button);
+        menu.popup.returns_focus_to = Some(view.focus_handle(cx).downgrade());
         self.open_overlay(crate::views::overlays::Overlay::Menu(menu), cx);
         self.focus_owner.request(&self.overlay_focus);
         cx.notify();
@@ -1182,8 +1081,8 @@ fn quoted(
 }
 
 async fn send_remote(
-    model: &gpui::WeakEntity<AppModel>,
-    cx: &mut gpui::AsyncApp,
+    model: &runtime::WeakEntity<AppModel>,
+    cx: &mut runtime::AsyncApp,
     pane: PaneId,
     server: ServerId,
     quoting: Option<PathQuoting>,
@@ -1215,7 +1114,7 @@ impl AppModel {
         attachment: (ServerId, ChannelId),
         generation: u64,
         quoting: Option<PathQuoting>,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> bool {
         self.generation(attachment.0) == generation
             && &self.composer_key() == key
@@ -1238,7 +1137,7 @@ impl AppModel {
             .collect()
     }
 
-    fn composer_targets(&self, cx: &gpui::App) -> Result<Vec<Target>, String> {
+    fn composer_targets(&self, cx: &runtime::App) -> Result<Vec<Target>, String> {
         let requested = if self.settings.composer.broadcast {
             self.visible_panes()
         } else {
@@ -1258,9 +1157,11 @@ impl AppModel {
                     ))
                 })
             else {
-                return Err(
-                    tr!("Every target must have a live terminal before sending.").to_string(),
-                );
+                return Err(tr!(
+                    "No live terminal in %@, so nothing was sent.",
+                    self.composer_pane_name(id, cx).as_str()
+                )
+                .to_string());
             };
             if sessions.insert((attachment.0, session)) {
                 targets.push((id, attachment, modes, quoting));
@@ -1269,25 +1170,37 @@ impl AppModel {
         Ok(targets)
     }
 
+    pub(crate) fn composer_pane_title(&self, id: PaneId, cx: &runtime::App) -> Option<String> {
+        let pane = self.state.pane(id)?;
+        let title = self
+            .terminal(&id)
+            .and_then(|terminal| terminal.view.read(cx).header_title())
+            .unwrap_or_else(|| self.pane_title(pane, cx).to_owned());
+        let title = title.trim();
+        (!title.is_empty()).then(|| title.to_owned())
+    }
+
+    fn composer_pane_name(&self, id: PaneId, cx: &runtime::App) -> String {
+        self.composer_pane_title(id, cx).map_or_else(
+            || tr!("an untitled pane").to_string(),
+            |title| format!("“{title}”"),
+        )
+    }
+
     fn composer_plan(
         &self,
         key: &DraftId,
         view: &Entity<Composer>,
         targets: &[Target],
         enter: bool,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Option<(u64, SubmissionPlan)> {
         let composer = view.read(cx);
-        let revision = self
-            .composer
-            .store
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .draft_revision(key);
+        let revision = self.composer.store.lock().unpoison().draft_revision(key);
         let plan = plan_submission(SubmissionSnapshot {
             text: composer.draft.text.clone(),
             revision,
-            selected_text: Some(composer.input.read(cx).selected_text().to_owned()),
+            selection: Some(composer.input.read(cx).selected_range()),
             file_paths: composer.draft.file_attachments.clone(),
             image_attachments: composer.draft.image_attachments.clone(),
             append_return: enter,
@@ -1330,6 +1243,7 @@ impl AppModel {
         self.cancel_prompt_enhancement(&key, cx);
         self.dismiss_prompt_enhancement_for(&key, cx);
         let clear = self.settings.composer.clear_after_sending;
+        let selection = plan.selection.clone();
         view.update(cx, |view, cx| {
             view.sending = true;
             view.error = None;
@@ -1337,34 +1251,25 @@ impl AppModel {
         });
         let store = self.composer.store.clone();
         let workers = self.composer_workers(&targets);
+        self.composer.sending = Some(key.clone());
         self.composer.submission = Some(cx.spawn(async move |model, cx| {
             let prepared = cx
                 .background_executor()
-                .spawn(async move {
-                    prepare(
-                        &plan,
-                        &mut store.lock().unwrap_or_else(PoisonError::into_inner),
-                    )
-                })
+                .spawn(async move { prepare(&plan, &mut store.lock().unpoison()) })
                 .await;
             let mut completed = 0;
             let result = async {
-                let steps = prepared?;
-                let _ = model.update(cx, |model, cx| {
-                    if model.composer.key.as_ref() == Some(&key)
-                        && model.settings.composer.presentation
-                            == muxy_app_core::settings::ComposerPresentation::Floating
-                    {
-                        model.dismiss_composer(false, cx);
-                    }
-                });
+                let steps = prepared.map_err(|error| (None, error))?;
                 let pastes_images = steps.iter().any(|step| matches!(step, Step::Image(_)))
                     && targets.iter().any(|(_, (server, _), ..)| server.is_local());
-                let mut clipboard = if pastes_images {
-                    Some(muxy_ui::pasteboard::Lease::capture()?)
-                } else {
-                    None
-                };
+                let mut clipboard =
+                    if pastes_images {
+                        Some(muxy_ui::pasteboard::Lease::capture().map_err(|error| {
+                            (None, service_error(Feature::ClipboardImages, error))
+                        })?)
+                    } else {
+                        None
+                    };
                 for target in &targets {
                     deliver_composer_target(
                         &model,
@@ -1376,10 +1281,11 @@ impl AppModel {
                         &mut clipboard,
                         enter,
                     )
-                    .await?;
+                    .await
+                    .map_err(|error| (Some(target.0), error))?;
                     completed += 1;
                 }
-                Ok::<_, String>(())
+                Ok::<_, (Option<PaneId>, String)>(())
             }
             .await;
             let _ = model.update(cx, |model, cx| {
@@ -1387,7 +1293,11 @@ impl AppModel {
                     &key,
                     revision,
                     clear,
-                    completed,
+                    selection,
+                    &targets[..completed]
+                        .iter()
+                        .map(|target| target.0)
+                        .collect::<Vec<_>>(),
                     targets.len(),
                     result,
                     cx,
@@ -1405,12 +1315,20 @@ impl AppModel {
         key: &DraftId,
         revision: u64,
         clear: bool,
-        completed: usize,
+        selection: Option<std::ops::Range<usize>>,
+        reached: &[PaneId],
         total: usize,
-        result: Result<(), String>,
+        result: Result<(), (Option<PaneId>, String)>,
         cx: &mut Context<Self>,
     ) {
         self.composer.submission = None;
+        self.composer.sending = None;
+        let clear_on_close = self
+            .composer
+            .clear_after_submission
+            .take()
+            .filter(|(pending, _)| pending == key && self.composer.key.as_ref() != Some(key))
+            .map(|(_, revision)| revision);
         if let Some(view) = &self.composer.view {
             view.update(cx, |view, cx| {
                 view.sending = false;
@@ -1418,38 +1336,99 @@ impl AppModel {
             });
         }
         match result {
-            Ok(()) if clear => {
-                let cleared = self
-                    .composer
-                    .store
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clear_if_revision(key, revision);
-                match cleared {
-                    Ok(true) => {
-                        self.composer.enhancement_previews.remove(key);
-                        if self.composer.key.as_ref() == Some(key)
-                            && let Some(view) = &self.composer.view
-                        {
-                            view.update(cx, |view, cx| view.set_draft(ComposerDraft::default(), cx));
-                        }
-                        self.save_composer(cx);
-                    }
-                    Ok(false) => {}
-                    Err(error) => self.composer_error(error.to_string(), cx),
+            Ok(()) => {
+                if let Some(closed) = clear_on_close {
+                    self.clear_sent_composer_draft(key, closed, None, cx);
+                    return;
+                }
+                let unchanged =
+                    self.composer.store.lock().unpoison().draft_revision(key) == revision;
+                let cleared =
+                    !clear || self.clear_sent_composer_draft(key, revision, selection, cx);
+                if unchanged
+                    && cleared
+                    && self.composer.key.as_ref() == Some(key)
+                    && self.settings.composer.presentation
+                        == muxy_app_core::settings::ComposerPresentation::Floating
+                {
+                    self.dismiss_composer(false, cx);
                 }
             }
-            Ok(()) => {}
-            Err(error) => self.composer_error(
-                tr!(
-                    "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying.",
-                    completed,
-                    total,
-                    &error
-                )
-                .to_string(),
-                cx,
-            ),
+            Err((pane, error)) => {
+                let error = match pane {
+                    Some(pane) => tr!(
+                        "Failed at %@: %@",
+                        self.composer_pane_name(pane, cx).as_str(),
+                        error.as_str()
+                    )
+                    .to_string(),
+                    None => error,
+                };
+                let message = if reached.is_empty() {
+                    tr!(
+                        "%lld/%lld terminals sent. %@ Draft preserved; check the terminal before retrying.",
+                        0,
+                        total,
+                        &error
+                    )
+                } else {
+                    let names = reached
+                        .iter()
+                        .map(|pane| self.composer_pane_name(*pane, cx))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    tr!(
+                        "%lld/%lld terminals sent, to %@. %@ Draft preserved; check the terminals before retrying.",
+                        reached.len(),
+                        total,
+                        names.as_str(),
+                        &error
+                    )
+                };
+                self.composer_submission_error(key, message.to_string(), cx);
+            }
+        }
+    }
+}
+
+impl AppModel {
+    fn composer_submission_error(&mut self, key: &DraftId, error: String, cx: &mut Context<Self>) {
+        if self.composer.key.as_ref() == Some(key) {
+            self.composer_error(error, cx);
+        } else {
+            self.fail(error, cx);
+        }
+    }
+
+    fn clear_sent_composer_draft(
+        &mut self,
+        key: &DraftId,
+        revision: u64,
+        selection: Option<std::ops::Range<usize>>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let cleared = {
+            let mut store = self.composer.store.lock().unpoison();
+            store
+                .clear_sent_if_revision(key, revision, selection)
+                .map(|cleared| cleared.then(|| store.draft(key).cloned().unwrap_or_default()))
+        };
+        match cleared {
+            Ok(Some(draft)) => {
+                self.composer.enhancement_previews.remove(key);
+                if self.composer.key.as_ref() == Some(key)
+                    && let Some(view) = &self.composer.view
+                {
+                    view.update(cx, |view, cx| view.set_draft(draft, cx));
+                }
+                self.save_composer(cx);
+                true
+            }
+            Ok(None) => true,
+            Err(error) => {
+                self.composer_submission_error(key, error.to_string(), cx);
+                false
+            }
         }
     }
 }
@@ -1459,8 +1438,8 @@ impl AppModel {
     reason = "Async delivery helper receives submission state from submit_composer"
 )]
 async fn deliver_composer_target(
-    model: &gpui::WeakEntity<AppModel>,
-    cx: &mut gpui::AsyncApp,
+    model: &runtime::WeakEntity<AppModel>,
+    cx: &mut runtime::AsyncApp,
     key: &DraftId,
     target: Target,
     workers: &HashMap<ServerId, (crate::boot::Worker, u64)>,
@@ -1590,6 +1569,7 @@ mod tests {
     fn plan(filename: &str, mentions: usize) -> SubmissionPlan {
         SubmissionPlan {
             revision: 1,
+            selection: None,
             segments: (0..mentions)
                 .map(|_| SubmissionSegment::CopiedImage {
                     number: 1,

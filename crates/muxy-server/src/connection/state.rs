@@ -1,7 +1,8 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use muxy_protocol::{
-    ClientKind, DeviceId, DeviceKind, SessionClient, SessionId, TerminalColors, Topic,
+    ClientKind, DeviceId, DeviceKind, OperationId, ProjectId, SessionClient, SessionId,
+    TerminalColors, Topic,
 };
 
 #[allow(
@@ -44,6 +45,7 @@ pub(super) struct ConnectionState {
     pub(super) colors: Option<TerminalColors>,
     pub(super) images: ImageDelivery,
     pub(super) session_colors: HashMap<SessionId, TerminalColors>,
+    pub(super) worktree_tabs: Option<(OperationId, BTreeSet<ProjectId>)>,
 }
 
 impl ConnectionState {

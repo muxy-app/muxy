@@ -1,3 +1,4 @@
+use muxy_ui::runtime;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -182,7 +183,7 @@ impl AppModel {
     pub(super) fn shortcuts_call(
         &mut self,
         call: &Call,
-        cx: &mut gpui::Context<Self>,
+        cx: &mut runtime::Context<Self>,
     ) -> Result<Value, String> {
         let id = call.args["id"].as_str();
         match call.verb.as_str() {
@@ -270,7 +271,7 @@ impl AppModel {
     pub(super) fn set_item(
         &mut self,
         call: &Call,
-        cx: &mut gpui::Context<Self>,
+        cx: &mut runtime::Context<Self>,
     ) -> Result<Value, String> {
         let status = call.verb == "statusbar.set";
         let id = call.args["id"].as_str().ok_or("missing argument 'id'")?;

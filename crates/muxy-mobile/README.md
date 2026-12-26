@@ -254,7 +254,7 @@ to the server can throw.
 | --- | --- |
 | `ServerCredential` | `serverId`, `serverName`, `hosts`, `port`, `fingerprint` (32 bytes), `deviceId`, `token` (32 bytes) |
 | `PairingLink` | `hosts`, `port` |
-| `Project` | `id`, `name`, `directory`, `color`, `icon?`, `logo?`, `parentId?`, `isHome`, `isWorktree` |
+| `Project` | `id`, `name`, `directory`, `color`, `icon?`, `logo?`, `parentId?`, `isWorktree`, `isHidden` |
 | `Session` | `id`, `projectId`, `directory`, `status`, `owner?`, `attached`, `title` |
 | `SessionStatus` | `starting`, `live`, `ended`, `unavailable` |
 | `ClientKind` | `desktop`, `tui`, `cli`, `mobile`, `other` |
@@ -601,9 +601,17 @@ A project is a folder on the computer. A session is a terminal running in it.
 
 - `Project.color` is `#rrggbb`. `icon` is an emoji or an SF Symbol name with
   an `sf:` prefix; on Android, map the symbols you support and ignore the
-  rest. `logo` is square PNG data; prefer it over `icon`.
+  rest. `sf:orbit.<name>` names an
+  [Orbit icon](https://saeedvaziry.github.io/orbit-icons/), with dots in place
+  of its hyphens: `sf:orbit.layout.split.2x2` is `layout-split-2x2`. Draw it
+  from the Orbit SVGs, or fall back as for an unknown symbol. `logo` is square
+  PNG data; prefer it over `icon`.
 - Worktrees have `isWorktree` set, and `parentId` names the project they
-  belong to. `isHome` marks the project for the user's home folder.
+  belong to.
+- `projects()` includes hidden worktrees, with `isHidden` set. Leave them out
+  of your lists, except the one that is open. Their terminals keep running, and
+  their agents still show up in `activity()`. See
+  [Git and files](#git-and-files) to hide and unhide one.
 - `sessions(projectId:)` includes ended sessions whose output the server
   keeps. Attach only to `live` ones.
 - `Session.owner` is the kind of client that attached first, if any.
@@ -1079,7 +1087,7 @@ files.writeText("notes.md", text)
 | Changes | `stage`, `unstage`, `discard`, `commit`, `commitAll`, `initRepository` |
 | Branches and commits | `switchBranch`, `createBranch`, `deleteBranch`, `deleteRemoteBranch`, `checkoutCommit`, `cherryPick`, `revert`, `createTag` |
 | Remote | `push`, `pull`, `publishBranch`, `switchToBase` |
-| Worktrees | `worktrees`, `createWorktree`, `registerWorktree`, `checkoutPullRequestWorktree`, `inspectWorktreeRemoval`, `removeWorktree` |
+| Worktrees | `worktrees`, `createWorktree`, `registerWorktree`, `checkoutPullRequestWorktree`, `hideWorktree`, `unhideWorktree`, `inspectWorktreeRemoval`, `removeWorktree` |
 | Pull requests | `pullRequest`, `pullRequestNumber`, `pullRequests`, `pullRequestDiff`, `createPullRequest`, `mergePullRequest`, `closePullRequest`, `checkoutPullRequest`, `updatePullRequestBranch` |
 | Events | `watch` |
 
@@ -1114,6 +1122,10 @@ files.writeText("notes.md", text)
   desktop's worktree location setting is not used. The call fails when that
   folder is taken. On a worktree project, the calls that list and add worktrees
   act on its parent.
+- `hideWorktree()` and `unhideWorktree()` act on a worktree's own project, for
+  every app connected to that computer. `catalogChanged` follows. Other
+  projects are refused with `Server`, and so is unhiding a worktree whose
+  folder is gone.
 - To remove a worktree, call `inspectWorktreeRemoval()` on its project, confirm
   with the user, and warn when `dirty`. Then `removeWorktree(expected:)`
   deletes the folder and the project and ends its terminals.
@@ -1123,9 +1135,9 @@ files.writeText("notes.md", text)
   replaces it. A folder without a repository needs a new watch after
   `initRepository`. `ProjectFiles.watch` follows up to 32 projects until
   `unwatch`. Watches end with the connection.
-- An older Muxy on the computer fails `readBytes` and `writeBytes` with
-  `Unsupported`, never marks a diff `binary`, and reports a taken worktree
-  folder in the system's words.
+- An older Muxy on the computer fails `readBytes`, `writeBytes`,
+  `hideWorktree`, and `unhideWorktree` with `Unsupported`, never marks a diff
+  `binary`, and reports a taken worktree folder in the system's words.
 - Ids and paths are strings, so names that aren't UTF-8 can't be used. The SDK
   chooses the ids of operations and of new worktree projects.
 

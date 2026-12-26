@@ -1,18 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
-    StatefulInteractiveElement, Styled, Window, canvas, div,
-};
 use muxy_app_core::extensions::{Action, Extension, Icon, Side};
-use muxy_ui::components::{ButtonInteraction, SymbolGlyph, TemplateGlyph};
+use muxy_ui::runtime::{Context, Window};
+use muxy_ui::task::then;
 
 use super::AppModel;
-use crate::views::titlebar;
 
-const FALLBACK: &str = "puzzlepiece.extension";
 const MAX_ICON_BYTES: u64 = 256 * 1024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,18 +23,11 @@ pub(crate) struct Item {
     pub owner: String,
     pub id: String,
     pub icon: Icon,
+    pub declared_icon: Icon,
     pub text: Option<String>,
     pub tooltip: String,
     pub command: String,
     pub root: PathBuf,
-}
-
-fn item_tooltip(item: &Item, cx: &gpui::App) -> gpui::SharedString {
-    let name = gpui::SharedString::from(item.tooltip.clone());
-    match super::RunCommand::key(&item.owner, &item.command, cx) {
-        Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
-        None => name,
-    }
 }
 
 fn svg_path(extension: &Extension, icon: &Icon) -> Option<(PathBuf, PathBuf)> {
@@ -128,6 +115,7 @@ impl AppModel {
                     icon: change
                         .and_then(|change| change.icon.clone())
                         .unwrap_or_else(|| item.icon.clone()),
+                    declared_icon: item.icon.clone(),
                     text: None,
                     tooltip: item.tooltip.clone().unwrap_or_else(|| item.id.clone()),
                     command: item.command.clone(),
@@ -163,6 +151,7 @@ impl AppModel {
                         icon: change
                             .and_then(|change| change.icon.clone())
                             .unwrap_or_else(|| item.icon.clone()),
+                        declared_icon: item.icon.clone(),
                         text: change
                             .and_then(|change| change.text.clone())
                             .or_else(|| item.text.clone())
@@ -175,39 +164,6 @@ impl AppModel {
             }
         }
         items
-    }
-
-    pub(crate) fn extension_icon(
-        &self,
-        root: &Path,
-        icon: &Icon,
-        size: Pixels,
-        color: Hsla,
-    ) -> AnyElement {
-        match icon {
-            Icon::Symbol(symbol) => SymbolGlyph::new(symbol.clone(), size, color)
-                .or(FALLBACK)
-                .into_any_element(),
-            Icon::Svg(svg) => {
-                let path = root.join(svg);
-                match self.extensions.items.icons.get(&path) {
-                    Some(bytes) => {
-                        use std::hash::{Hash, Hasher};
-                        let mut hash = std::collections::hash_map::DefaultHasher::new();
-                        bytes.hash(&mut hash);
-                        TemplateGlyph::new(
-                            format!("extension-svg:{}:{:x}", path.display(), hash.finish()),
-                            bytes.clone(),
-                            size,
-                            color,
-                            FALLBACK,
-                        )
-                        .into_any_element()
-                    }
-                    None => SymbolGlyph::new(FALLBACK, size, color).into_any_element(),
-                }
-            }
-        }
     }
 
     pub(super) fn load_extension_icons(&mut self, cx: &mut Context<Self>) {
@@ -277,14 +233,12 @@ impl AppModel {
                 })
                 .collect::<Vec<_>>())
         });
-        cx.spawn(async move |model, cx| {
-            let Ok(icons) = load.await else {
+        then(cx, load, move |model, result, cx| {
+            let Ok(icons) = result else {
                 return;
             };
-            let _ = model.update(cx, |model, cx| {
-                model.extensions.items.icons.extend(icons);
-                cx.notify();
-            });
+            model.extensions.items.icons.extend(icons);
+            cx.notify();
         })
         .detach();
     }
@@ -318,126 +272,5 @@ impl AppModel {
             }
             None => self.run_extension_command(&item.owner, &item.command, window, cx),
         }
-    }
-
-    pub(crate) fn extension_toolbar_width(&self) -> f32 {
-        f32::from(u16::try_from(self.topbar_items().len()).unwrap_or(u16::MAX))
-            * f32::from(self.metrics.control_medium() + self.metrics.spacing2())
-    }
-
-    pub(crate) fn extension_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
-        div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .children(
-                self.topbar_items()
-                    .into_iter()
-                    .map(|item| self.item_button(item, cx)),
-            )
-            .into_any_element()
-    }
-
-    pub(crate) fn rail_buttons(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        self.rail_items()
-            .into_iter()
-            .map(|item| self.item_button(item, cx))
-            .collect()
-    }
-
-    fn item_button(&self, item: Item, cx: &mut Context<Self>) -> AnyElement {
-        let anchor = self.extensions.items.anchor(&item.key);
-        let icon = self.extension_icon(
-            &item.root,
-            &item.icon,
-            self.metrics.icon_md(),
-            self.theme.fg_muted,
-        );
-        let rail = item.placement == Placement::Rail;
-        let element_id = gpui::SharedString::from(format!("extension-item-{}", item.key));
-        let tooltip = item_tooltip(&item, cx);
-        titlebar::action_button(element_id, tooltip, self)
-            .aria_label(item.tooltip.clone())
-            .debug_selector(move || {
-                if rail {
-                    "rail-item".into()
-                } else {
-                    "extension-toolbar-item".into()
-                }
-            })
-            .when(rail, Styled::mr_0)
-            .button_interaction(cx.listener(move |model, _, window, cx| {
-                cx.stop_propagation();
-                model.click_extension_item(&item, window, cx);
-            }))
-            .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
-            .child(icon)
-            .into_any_element()
-    }
-
-    pub(crate) fn extension_status_items(
-        &self,
-        side: Side,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
-        let metrics = self.metrics;
-        let mut elements = Vec::new();
-        for item in self.status_items(side) {
-            let anchor = self.extensions.items.anchor(&item.key);
-            let tooltip = item_tooltip(&item, cx);
-            let icon = self.extension_icon(
-                &item.root,
-                &item.icon,
-                metrics.font_caption(),
-                self.theme.fg_muted,
-            );
-            let text = item.text.clone();
-            let element_id =
-                gpui::SharedString::from(format!("extension-status-{}-{}", item.owner, item.id));
-            elements.push(
-                div()
-                    .debug_selector(|| "extension-status-item".into())
-                    .id(element_id)
-                    .relative()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(metrics.scaled(4.0))
-                    .h_full()
-                    .px(metrics.scaled(4.0))
-                    .text_color(self.theme.fg_muted)
-                    .cursor_pointer()
-                    .hover(|style| style.text_color(self.theme.fg))
-                    .tooltip(muxy_ui::components::tooltip(tooltip, &self.theme))
-                    .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .button_interaction(cx.listener(move |model, _, window, cx| {
-                        model.click_extension_item(&item, window, cx);
-                    }))
-                    .child(
-                        canvas(
-                            move |bounds, _, _| anchor.set(Some(bounds)),
-                            |_, (), _, _| {},
-                        )
-                        .absolute()
-                        .size_full(),
-                    )
-                    .child(icon)
-                    .children(text.map(|text| {
-                        div()
-                            .text_size(metrics.font_footnote())
-                            .font_weight(gpui::FontWeight::MEDIUM)
-                            .child(text)
-                    }))
-                    .into_any_element(),
-            );
-        }
-        elements
     }
 }

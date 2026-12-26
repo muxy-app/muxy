@@ -102,14 +102,24 @@ fn connect(folder: &Path) -> Result {
     for project in &catalog.projects {
         writeln!(io::stdout(), "project: {}", project.name.escape_debug())?;
     }
-    let home = catalog
-        .projects
-        .iter()
-        .find(|project| project.home)
-        .ok_or("the server has no Home project")?;
+    let project = if let Some(project) = catalog.projects.first() {
+        project.clone()
+    } else {
+        let project = muxy_protocol::ProjectDescriptor::new(catalog.home_directory.clone(), []);
+        client.mutate_project(muxy_protocol::ProjectIntent {
+            operation: muxy_protocol::OperationId::new(),
+            mutation: muxy_protocol::ProjectMutation::Create(project.clone()),
+        })?;
+        project
+    };
     let events = client.events().ok_or("event stream already taken")?;
-    let directory = home.directory.as_path();
-    let session = client.create_session(directory, SIZE)?;
+    let directory = project.directory.as_path();
+    let session = client.create_project_session(
+        project.id,
+        muxy_protocol::OperationId::new(),
+        directory,
+        SIZE,
+    )?;
     let channel = client.attach(0, session.id, SIZE)?;
     let mut attachment = muxy_client::take_attached(&events, 0)?;
     let input = client.clone();

@@ -2,10 +2,11 @@ use std::io;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use muxy_core::sync::Unpoison;
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::System::Console::{
     CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT, SetConsoleCtrlHandler,
@@ -38,7 +39,7 @@ impl Console {
 
     pub(super) fn listen(stop: Stop) {
         let current = {
-            let mut slot = STOP.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut slot = STOP.lock().unpoison();
             *slot = Some(stop);
             slot.clone()
         };
@@ -76,7 +77,7 @@ impl Session {
     }
 
     pub(super) fn close(self) -> io::Result<()> {
-        *FINISHED.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        *FINISHED.lock().unpoison() = true;
         DONE.notify_all();
         unsafe { PostMessageW(self.window as HWND, WM_CLOSE, 0, 0) };
         self.thread
@@ -86,7 +87,7 @@ impl Session {
 }
 
 fn request() {
-    let stop = STOP.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    let stop = STOP.lock().unpoison().clone();
     match stop {
         Some(stop) => stop(),
         None => PENDING.store(true, Ordering::Release),
@@ -94,10 +95,10 @@ fn request() {
 }
 
 fn wait_until_finished() {
-    let finished = FINISHED.lock().unwrap_or_else(PoisonError::into_inner);
+    let finished = FINISHED.lock().unpoison();
     let _ = DONE
         .wait_timeout_while(finished, GRACE, |finished| !*finished)
-        .unwrap_or_else(PoisonError::into_inner);
+        .unpoison();
 }
 
 unsafe extern "system" fn control(kind: u32) -> i32 {

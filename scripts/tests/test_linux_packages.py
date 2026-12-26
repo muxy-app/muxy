@@ -1,5 +1,7 @@
+import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,28 @@ import linux_packages as PACKAGES
 
 
 class LinuxPackageTests(unittest.TestCase):
+    @unittest.skipIf(sys.platform == "win32", "Linux package verification requires pwd")
+    def test_browser_waits_for_the_desktop_catalog_and_opens_once(self):
+        spec = importlib.util.spec_from_file_location("verify", ROOT / "scripts/verify-desktop-formats.py")
+        verify = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(verify)
+        probes = 0
+        opened = []
+
+        def cli(*args, **kwargs):
+            nonlocal probes
+            if args == ("browser", "list", "--project", "new"):
+                probes += 1
+                if probes == 1:
+                    raise subprocess.CalledProcessError(1, args, stderr="muxy: no project named 'new'")
+                return ""
+            self.assertGreater(probes, 1)
+            opened.append(args)
+            return "tab\n"
+
+        self.assertEqual(verify.open_browser(cli, "new"), "tab")
+        self.assertEqual(opened, [("browser", "open", "about:blank", "--project", "new")])
+
     def test_package_channels_do_not_claim_each_others_commands_or_user_installations(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

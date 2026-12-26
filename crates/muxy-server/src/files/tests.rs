@@ -40,6 +40,7 @@ impl Workspace {
                     color: "#ffffff".into(),
                     kind: None,
                     parent_id: None,
+                    hidden: false,
                 }),
             })
             .unwrap();

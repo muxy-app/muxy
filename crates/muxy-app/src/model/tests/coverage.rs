@@ -1,40 +1,28 @@
 use super::*;
-use crate::repository_actions::Action as AiAction;
 use crate::views::git::Kind as GitKind;
 use crate::views::menu::{Command, Item};
 use crate::views::overlays::Overlay;
 use crate::views::project_editor::Field;
-use gpui::{Bounds, Pixels};
 use muxy_app_core::settings::ComposerPresentation;
+use muxy_desktop_core::repository_actions::Action as AiAction;
+use muxy_ui::runtime::{self, Bounds, Pixels};
 
 fn attached_terminal(
     cx: &mut TestAppContext,
 ) -> (Entity<AppModel>, &mut VisualTestContext, PaneId) {
-    let mut state = AppState::bootstrap().expect("state");
-    state.open_terminal_tab(state.home().id).expect("tab");
-    let pane = state.home().tabs[0].panes[0].id;
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let pane = first_project(&state).tabs[0].panes[0].id;
     let session = SessionId::new(12).expect("session");
     state
         .set_pane_session(pane, Some(session))
         .expect("session");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
-        model.receive(
-            (
-                ServerId::local(),
-                1,
-                Update::Attached {
-                    pane,
-                    session,
-                    attachment: attachment(),
-                    created: false,
-                },
-            ),
-            cx,
-        );
+        attach(model, pane, attachment(), cx);
     });
     cx.run_until_parked();
     (view, cx, pane)
@@ -45,7 +33,7 @@ fn terminal_scroll_shown(model: &mut AppModel, pane: PaneId, cx: &mut Context<Ap
     model.grids[&pane].view.read(cx).native_visible
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn every_layer_hides_terminal_scroll_and_blocks_pane_drag(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update(cx, |model, cx| {
@@ -75,7 +63,7 @@ fn every_layer_hides_terminal_scroll_and_blocks_pane_drag(cx: &mut TestAppContex
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_floating_composer_covers_the_workspace(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update_in(cx, |model, window, cx| {
@@ -89,7 +77,7 @@ fn the_floating_composer_covers_the_workspace(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_panel_composer_covers_only_its_rectangle(cx: &mut TestAppContext) {
     let (view, cx, pane) = attached_terminal(cx);
     view.update_in(cx, |model, window, cx| {
@@ -120,13 +108,13 @@ pub(super) type Open = Box<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppMo
 
 fn anchor(anchor: &muxy_ui::popover::PopoverAnchor) {
     anchor.set(Some(Bounds::new(
-        gpui::point(px(300.0), px(500.0)),
+        runtime::point(px(300.0), px(500.0)),
         size(px(40.0), px(20.0)),
     )));
 }
 
 pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
-    let at = gpui::point(px(200.0), px(200.0));
+    let at = runtime::point(px(200.0), px(200.0));
     let openers: [(&'static str, Open); 22] = [
         ("updates", Box::new(AppModel::toggle_update_popover)),
         ("server", Box::new(AppModel::toggle_server_popover)),
@@ -144,8 +132,8 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ),
         (
             "git branches",
-            Box::new(move |model, window, cx| {
-                model.open_git_picker(project, GitKind::Branches, window, cx);
+            Box::new(move |model, _, cx| {
+                model.open_git_picker(project, GitKind::Branches, cx);
                 if let Some(Overlay::Git(picker)) = &model.overlay {
                     anchor(&picker.anchor);
                 }
@@ -169,14 +157,14 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         (
             "menu",
             Box::new(move |model, window, cx| {
-                let item = Item::action("Item", Command::AgentsPanel(true));
+                let item = Item::action("Item", Command::SelectWorkspace(None));
                 model.open_menu(vec![item], at, window, cx);
             }),
         ),
         (
             "menu over remote servers",
             Box::new(move |model, window, cx| {
-                let item = Item::action("Item", Command::AgentsPanel(true));
+                let item = Item::action("Item", Command::SelectWorkspace(None));
                 model.open_menu(vec![item], at, window, cx);
                 if let Some(Overlay::Menu(menu)) = &mut model.overlay {
                     menu.over_remote_servers = true;
@@ -201,12 +189,12 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         ),
         (
             "sessions",
-            Box::new(move |model, window, cx| model.open_session_picker(project, window, cx)),
+            Box::new(move |model, _, cx| model.open_session_picker(project, cx)),
         ),
         ("worktrees", Box::new(AppModel::toggle_worktree_switcher)),
         (
             "layouts",
-            Box::new(move |model, window, cx| model.open_layout_picker(project, window, cx)),
+            Box::new(move |model, _, cx| model.open_layout_picker(project, cx)),
         ),
         (
             "server form",
@@ -227,11 +215,11 @@ pub(super) fn openers(project: ProjectId) -> Vec<(&'static str, Open)> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn overlays_mark_exactly_when_their_variant_says(cx: &mut TestAppContext) {
     let (state, project) = git::registered_current_project();
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     view.update(cx, |model, _| {
         model.servers.local.connection = ConnectionState::Ready;

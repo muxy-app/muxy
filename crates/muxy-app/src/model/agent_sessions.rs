@@ -4,17 +4,19 @@ pub(crate) use list::{Entry, Recency};
 
 use std::path::PathBuf;
 
-use gpui::{AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window};
 use muxy_app_core::agent_sessions::{Catalog, Listing, PROVIDERS, Roots, Session, supported};
 use muxy_app_core::settings::AgentSessionsPosition;
 use muxy_app_core::{ProjectId, ProjectStatus};
 use muxy_protocol::AgentProvider;
-use muxy_ui::l10n::tr_key;
 use muxy_ui::panel::{PanelId, PanelMode, PanelPlacement, PanelPosition, PanelResizeState};
+use muxy_ui::runtime::{
+    AppContext, Context, Entity, FocusHandle, Focusable, Subscription, Task, Window,
+};
+use muxy_ui::task::then;
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
 
 use super::{AppModel, Quitting};
+use crate::l10n::{tr, tr_key};
 use crate::views::overlays::Overlay;
 
 pub(crate) const PANEL: &str = "builtin:agent-sessions";
@@ -71,7 +73,7 @@ impl AgentSessions {
 
 impl AppModel {
     pub(crate) fn agent_sessions_scope(&self) -> Option<Scope> {
-        let project = self.state.current_project();
+        let project = self.state.current_project()?;
         (self.appearance.agent_sessions_visible
             && project.server_id.is_local()
             && project.status() == ProjectStatus::Available)
@@ -93,7 +95,7 @@ impl AppModel {
         }
         if self.appearance.agent_sessions_visible {
             if let Some(input) = &self.agent_sessions.input {
-                self.focus_owner.place(&input.focus_handle(cx), window);
+                self.focus_owner.place(&input.focus_handle(cx), window, cx);
             }
         } else {
             self.focus_active(window, cx);
@@ -191,22 +193,19 @@ impl AppModel {
             let listing = catalog.scan(&roots, &requested.directory);
             (catalog, listing)
         });
-        self.agent_sessions.task = Some(cx.spawn(async move |model, cx| {
-            let (catalog, listing) = scan.await;
-            let _ = model.update(cx, |model, cx| {
-                model.agent_sessions.task = None;
-                model.agent_sessions.catalog = catalog;
-                if model.agent_sessions_scope().as_ref() == Some(&scope) {
-                    model.agent_sessions.listing = listing;
-                    model.filter_agent_sessions(cx);
-                    if model.agent_sessions.listing.pending {
-                        model.refresh_agent_sessions(cx);
-                    }
-                } else {
+        self.agent_sessions.task = Some(then(cx, scan, move |model, (catalog, listing), cx| {
+            model.agent_sessions.task = None;
+            model.agent_sessions.catalog = catalog;
+            if model.agent_sessions_scope().as_ref() == Some(&scope) {
+                model.agent_sessions.listing = listing;
+                model.filter_agent_sessions(cx);
+                if model.agent_sessions.listing.pending {
                     model.refresh_agent_sessions(cx);
                 }
-                cx.notify();
-            });
+            } else {
+                model.refresh_agent_sessions(cx);
+            }
+            cx.notify();
         }));
         cx.notify();
     }
@@ -292,7 +291,7 @@ impl AppModel {
             self.dismiss_overlay(cx);
             self.open_overlay(Overlay::SessionProviders, cx);
             self.agent_sessions.highlighted_provider = 0;
-            self.focus_owner.place(&self.overlay_focus, window);
+            self.focus_owner.place(&self.overlay_focus, window, cx);
             window.prevent_default();
         }
         cx.notify();
@@ -320,9 +319,12 @@ impl AppModel {
             );
             return;
         }
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let opened = self.open_terminal(
             super::tabs::OpenTerminal {
-                project: self.state.current_project().id,
+                project,
                 title: None,
                 command: Some(&command),
                 directory: None,

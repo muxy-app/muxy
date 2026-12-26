@@ -6,9 +6,10 @@ use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::transport::tls::TlsIdentity;
 use muxy_protocol::{
     ClientId, DeviceCredential, DeviceId, DeviceKind, ErrorCode, ListenerStatus, MAX_DEVICES,
@@ -241,7 +242,7 @@ impl RemoteAccess {
         settings
             .validate()
             .map_err(|code| ServerError::new(code, "port must be between 1024 and 65535"))?;
-        let _write = self.writes.lock().unwrap_or_else(PoisonError::into_inner);
+        let _write = self.writes.lock().unpoison();
         let listening = {
             let mut state = self.lock();
             self.edit_stored(&mut state.stored, |stored| {
@@ -567,7 +568,7 @@ impl RemoteAccess {
 
     pub(crate) fn admit_with(&self, timeout: Duration) -> Option<Admission> {
         self.unauthenticated
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 (count < MAX_UNAUTHENTICATED).then_some(count + 1)
             })
             .ok()?;
@@ -603,7 +604,7 @@ impl RemoteAccess {
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 }
 

@@ -1,11 +1,12 @@
-use gpui::{Context, Task};
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::{PairedServer, PairingTokens, ServerEntry};
 use muxy_client::{Client, ClientError};
 use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
-use muxy_ui::tr;
+use muxy_ui::runtime::{Context, Task};
+use muxy_ui::task::then;
 
 use super::{AppModel, Quitting};
+use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct Pairing {
@@ -22,7 +23,7 @@ pub(crate) struct PairingForm {
 
 pub(crate) fn parse_link(link: &str) -> Result<PairingInvite, String> {
     PairingInvite::parse_link(link.trim()).map_err(|_| {
-        tr!("Paste the whole pairing link from the other computer's Settings → Servers.")
+        tr!("Paste the whole pairing link from the other computer's Settings → Clients.")
             .to_string()
     })
 }
@@ -35,7 +36,7 @@ fn pairing_failure(error: &ClientError) -> String {
         .to_string(),
         ClientError::Server(reply) => reply.message.clone(),
         ClientError::IdentityMismatch => tr!(
-            "The computer at this link isn't the one that made it. Copy the link again from its Settings → Servers."
+            "The computer at this link isn't the one that made it. Copy the link again from its Settings → Clients."
         )
         .to_string(),
         ClientError::Io(error) => tr!(
@@ -102,14 +103,11 @@ impl AppModel {
             return Ok(());
         }
         let paired = Self::pair_computer(invite.clone(), cx);
-        self.pairing.running = Some(cx.spawn(async move |model, cx| {
-            let paired = paired.await;
-            let _ = model.update(cx, |model, cx| {
-                model.pairing.running = None;
-                let result =
-                    paired.and_then(|paired| model.save_pairing(id, &form, &invite, &paired, cx));
-                model.finish_pair_form(result, cx);
-            });
+        self.pairing.running = Some(then(cx, paired, move |model, paired, cx| {
+            model.pairing.running = None;
+            let result =
+                paired.and_then(|paired| model.save_pairing(id, &form, &invite, &paired, cx));
+            model.finish_pair_form(result, cx);
         }));
         Ok(())
     }

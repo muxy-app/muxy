@@ -1,21 +1,14 @@
-use gpui::{ClipboardItem, Context, Window};
 use muxy_app_core::extensions::SettingKind;
 use muxy_app_core::project_layouts::{Config, DIRECTORY, discover};
-use muxy_app_core::settings::{AppLayout, InterfaceSize};
+use muxy_app_core::settings::{InterfaceSize, RunIn};
 use muxy_protocol::ServerPath;
+use muxy_ui::runtime::{ClipboardItem, Context, Window};
+use muxy_ui::task::then;
 use serde_json::{Map, Value, json};
 
 use super::{AppModel, Call};
 use crate::model::preferences::Change;
 use crate::views::settings::Category;
-
-fn layout_name(layout: AppLayout) -> &'static str {
-    match layout {
-        AppLayout::ProjectFocused => "project",
-        AppLayout::TabFocused => "tab",
-        AppLayout::AgentsFocused => "agents",
-    }
-}
 
 fn interface_size_name(size: InterfaceSize) -> &'static str {
     match size {
@@ -37,7 +30,9 @@ fn settings_category(section: &str) -> Result<Category, String> {
         "keyboard" => Category::Keyboard,
         "commands" => Category::Commands,
         "browser" => Category::Browser,
-        "servers" => Category::Servers,
+        "localServer" => Category::LocalServer,
+        "servers" => Category::RemoteServers,
+        "clients" => Category::Clients,
         "extensions" => Category::Extensions,
         "backup" => Category::Backup,
         "about" => Category::About,
@@ -68,7 +63,6 @@ impl AppModel {
             "composer": self.composer.view.is_some(),
             "quickTerminal": self.quick.visible,
             "floatsHidden": self.state.floats_hidden(),
-            "layout": layout_name(self.appearance.layout),
         })
     }
 
@@ -124,15 +118,6 @@ impl AppModel {
                     self.toggle_agent_sessions(window, cx);
                 }
             }
-            "ui.setLayout" => {
-                let layout = match call.args["layout"].as_str().unwrap_or("") {
-                    "project" => AppLayout::ProjectFocused,
-                    "tab" => AppLayout::TabFocused,
-                    "agents" => AppLayout::AgentsFocused,
-                    other => return Err(format!("invalid layout '{other}'")),
-                };
-                self.set_layout(layout, cx);
-            }
             "ui.openCommandPalette" => {
                 if !matches!(
                     self.overlay,
@@ -167,9 +152,8 @@ impl AppModel {
         }
         match args["action"].as_str().unwrap_or("") {
             "toggle" => self.toggle_quick_terminal(cx),
-            "show" if !self.quick.visible => self.toggle_quick_terminal(cx),
-            "hide" if self.quick.visible => self.hide_quick_terminal(true, cx),
-            "show" | "hide" => {}
+            "show" => self.set_quick_terminal_visible(true, cx),
+            "hide" => self.hide_quick_terminal(true, cx),
             "pin" => {
                 if args["pinned"].as_bool().unwrap_or(true) != self.settings.quick_terminal.pinned {
                     self.toggle_quick_terminal_pin(cx);
@@ -191,18 +175,18 @@ impl AppModel {
             return Err(format!("unsupported extension API: {}", call.verb));
         }
         if call.verb == "commands.list" {
-            let enabled = self.can_run_custom_command();
+            let target = self.active_pane();
             let custom = self.settings.commands.iter().map(|command| {
                 json!({
                     "id": command.shortcut_id(),
                     "kind": "custom",
                     "title": command.name,
-                    "enabled": enabled,
+                    "enabled": self.can_run_custom_command(command, target, cx),
                     "shortcut": self.settings.keymap.binding(&command.shortcut_id()).map(ToString::to_string),
                 })
             });
             return Ok(Value::Array(
-                commands::extension_commands(self)
+                commands::extension_commands(self, cx)
                     .into_iter()
                     .chain(custom)
                     .collect(),
@@ -217,16 +201,25 @@ impl AppModel {
                 .find(|command| command.id == custom)
                 .cloned()
                 .ok_or_else(|| format!("command not found {id}"))?;
-            if call.args["command"].as_str() != Some(command.command.as_str()) {
+            if super::approved_command(&command)
+                .iter()
+                .any(|(key, value)| call.args[*key] != *value)
+            {
                 return Err(format!("command {id} changed; run it again"));
             }
-            if !self.can_run_custom_command() || self.overlay.is_some() {
+            let target = self.pane_arg(&call.args).ok();
+            if !self.can_run_custom_command(&command, target, cx) || self.overlay.is_some() {
                 return Err(format!("command {id} is not available now"));
             }
-            return self
-                .launch_custom_command(&command, cx)?
-                .map(|tab| json!(tab.to_string()))
-                .ok_or_else(|| "could not save tabs".into());
+            return match command.run_in {
+                RunIn::NewTab => self
+                    .launch_custom_command(&command, cx)?
+                    .map(|tab| json!(tab.to_string()))
+                    .ok_or_else(|| "could not save tabs".into()),
+                RunIn::CurrentTerminal => self
+                    .type_custom_command(&command, target, cx)
+                    .map(|()| Value::Null),
+            };
         }
         commands::run_extension_command(self, id, window, cx)
             .unwrap_or_else(|| Err(format!("command not found {id}")))
@@ -366,10 +359,11 @@ impl AppModel {
             ("settings.set" | "settings.reset", Some(_)) => {
                 let stored = (call.verb == "settings.set").then(|| call.args["value"].clone());
                 let task = self.set_extension_setting(&call.owner, key, stored, cx);
-                cx.spawn(async move |model, cx| {
-                    let result = task.await.map(|()| Value::Null);
-                    let _ = model.update(cx, |_, cx| call.reply.send(result, cx));
-                })
+                then(
+                    cx,
+                    async move { task.await.map(|()| Value::Null) },
+                    move |_, result, cx| call.reply.send(result, cx),
+                )
                 .detach();
                 return;
             }
@@ -452,31 +446,26 @@ impl AppModel {
             let config = Config::parse(&file.content)?;
             Ok((layouts, Some((layout.name, config))))
         });
-        cx.spawn(async move |model, cx| {
-            let result: Result<_, String> = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if !model.call_live(&call, cx) {
-                    call.reply.send(Err("extension call expired".into()), cx);
-                    return;
-                }
-                let reply = result.and_then(|(layouts, chosen)| match chosen {
-                    None => Ok(Value::Array(
-                        layouts
-                            .iter()
-                            .map(|layout| {
-                                json!({
-                                    "name": layout.name,
-                                    "path": String::from_utf8_lossy(&layout.path.0),
-                                })
+        then(cx, task, move |model, result: Result<_, String>, cx| {
+            if !model.call_live(&call, cx) {
+                call.reply.send(Err("extension call expired".into()), cx);
+                return;
+            }
+            let reply = result.and_then(|(layouts, chosen)| match chosen {
+                None => Ok(Value::Array(
+                    layouts
+                        .iter()
+                        .map(|layout| {
+                            json!({
+                                "name": layout.name,
+                                "path": String::from_utf8_lossy(&layout.path.0),
                             })
-                            .collect(),
-                    )),
-                    Some((name, config)) => {
-                        model.confirm_extension_layout(project, &name, config, cx)
-                    }
-                });
-                call.reply.send(reply, cx);
+                        })
+                        .collect(),
+                )),
+                Some((name, config)) => model.confirm_extension_layout(project, &name, config, cx),
             });
+            call.reply.send(reply, cx);
         })
         .detach();
     }
@@ -497,4 +486,23 @@ impl AppModel {
         self.confirm_project_layout(project, directory, name, config, cx);
         Ok(Value::Null)
     }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[muxy_ui::test]
+fn explicit_quick_terminal_actions_while_opening(cx: &mut muxy_ui::runtime::TestAppContext) {
+    use crate::model::tests::{launch, state_with_home, stub_boot};
+
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = crate::model::ConnectionState::Ready;
+        model.settings.quick_terminal.enabled = true;
+        for (action, show) in [("show", true), ("show", true), ("hide", false)] {
+            model
+                .quick_terminal_call(&json!({"action": action}), cx)
+                .expect("action");
+            assert_eq!(model.quick.opening, Some(show), "{action}");
+        }
+    });
 }

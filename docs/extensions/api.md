@@ -43,8 +43,9 @@ their `clear` functions.
 | `projects.openIn(id, app?)`, `reveal(id)` | Opens a project on this computer in an app (the default one without `app`), or shows it in the file manager |
 | `workspaces.list()` | `[{ id, name, projectCount, isActive }]` |
 | `workspaces.create(name)`, `switchTo(id)`, `rename(id, name)`, `delete(id)` | |
-| `worktrees.list(project?)` | `[{ id, name, path, branch, isActive }]` |
+| `worktrees.list(project?)` | `[{ id, name, path, branch, isActive, isHidden }]`, with [hidden worktrees](../features/projects.md#hiding-a-worktree) too |
 | `worktrees.switchTo(id, project?)`, `refresh(project?)` | |
+| `worktrees.hide(id, project?)`, `unhide(id, project?)` | Hides a worktree in every app, or shows it again. Its files, tabs, and terminals stay. Hiding the current worktree switches to the main checkout, which can't be hidden |
 | `tabs.list({ project }?)` | `[{ index, id, kind, title, isActive, isPinned, color, customTitle, isDetached, paneIDs }]` for the current project, or the one named |
 | `tabs.switchTo(indexOrIdOrTitle)`, `next()`, `previous()` | |
 | `tabs.new({ beside, side }?)` | The new terminal tab's ID. With `beside`, it opens on the `left` or `right` (default) of that tab |
@@ -78,10 +79,9 @@ IDs work across projects. `split` and `zoom` work on panes of the main window.
 | --- | --- |
 | `app.info()` | `{ name, version, platform, arch, language, theme: { name, colorScheme } }` |
 | `app.openExternal(url)` | Opens an `http` or `https` link in the default browser |
-| `ui.state()` | `{ sidebar, agentsPanel, agentSessions, composer, quickTerminal, floatsHidden, layout }` |
+| `ui.state()` | `{ sidebar, agentsPanel, agentSessions, composer, quickTerminal, floatsHidden }` |
 | `ui.setSidebar(visible?)`, `setAgentsPanel(visible?)`, `setAgentSessions(visible?)` | Shows or hides it; without `visible` it toggles |
-| `ui.setLayout(layout)` | `project`, `tab`, or `agents` |
-| `ui.openCommandPalette()`, `ui.openSettings(section = "general")` | `section` is `general`, `ai`, `composer`, `quickTerminal`, `appearance`, `terminal`, `keyboard`, `commands`, `browser`, `servers`, `extensions`, `backup`, or `about` |
+| `ui.openCommandPalette()`, `ui.openSettings(section = "general")` | `section` is `general`, `ai`, `composer`, `quickTerminal`, `appearance`, `terminal`, `keyboard`, `commands`, `browser`, `localServer`, `servers` (remote servers), `clients`, `extensions`, `backup`, or `about` |
 | `ui.back()`, `ui.forward()` | Moves through tab history; `false` when there is nowhere to go |
 | `ui.toggleFloats()` | Shows or hides every floating terminal |
 | `ui.quickTerminal.show()`, `hide()`, `toggle()`, `pin(pinned = true)` | Fails while the Quick Terminal is turned off |
@@ -92,9 +92,13 @@ IDs work across projects. `split` and `zoom` work on panes of the main window.
 commands from **Settings → Commands**:
 `[{ id, kind, title, enabled, shortcut }]`, where `kind` is `app` or `custom`.
 `commands.run(id)` runs one as the command palette would, and fails while it
-isn't available. A custom command asks the user first, like opening a terminal
-that runs a command, and resolves to its new tab's ID. Quitting, hiding or resizing the app's windows, and
-installing the command line tool are not offered.
+isn't available. A custom command asks the user first. One that runs in a new
+tab asks like opening a terminal that runs a command, and resolves to its new
+tab's ID. One that runs in the current terminal asks like typing into a
+terminal, and resolves to `null`. It types into the terminal that was focused
+when you called it, and fails if that terminal isn't live.
+Quitting, hiding or resizing the app's windows, and installing the command line
+tool are not offered.
 
 ```js
 await muxy.commands.run("split_right");

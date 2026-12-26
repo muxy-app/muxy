@@ -1,12 +1,12 @@
-use gpui::Context;
 use muxy_app_core::session_link::SessionLink;
 use muxy_app_core::{AppError, Direction, Pane, PaneId, ProjectId, ServerId, TabId};
 use muxy_client::ClientError;
 use muxy_protocol::{SessionId, SessionInfo};
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::catalog::Opening;
 use super::{AppModel, Work};
+use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct SessionLinks {
@@ -132,9 +132,7 @@ impl AppModel {
         }
         if server.is_local() && self.state.quick_terminal().and_then(Pane::session) == Some(session)
         {
-            if !self.quick.visible {
-                self.toggle_quick_terminal(cx);
-            }
+            self.set_quick_terminal_visible(true, cx);
             return true;
         }
         false

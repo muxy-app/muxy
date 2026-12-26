@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::Ordering;
 
 use muxy_app_core::PaneId;
+use muxy_app_core::terminal::HistoryRequest;
 use muxy_client::{SshTarget, Start};
 use muxy_protocol::CursorShape;
 use ratatui::crossterm::{
@@ -17,7 +18,6 @@ use ratatui::crossterm::{
 use ratatui::layout::Rect;
 
 use crate::input::Input;
-use crate::scroll::HistoryRequest;
 use crate::state::{Result, State};
 use crate::target::Target;
 use crate::ui::{self, Mode, Overlay, Ui, layout::Chrome};
@@ -165,7 +165,7 @@ fn forget_closed(shared: &Shared, ui: &mut Ui) {
         shared
             .state
             .as_ref()
-            .and_then(|state| state.projects.get(&state.active))
+            .and_then(State::active_project)
             .is_some_and(|project| project.tabs.iter().any(|tab| tab.panes.contains_key(&pane)))
     };
     let gone = match &ui.overlay {

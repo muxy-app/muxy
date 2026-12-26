@@ -3,8 +3,9 @@ mod owner;
 
 use std::fmt;
 use std::sync::mpsc::{SendError, Sender};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{
     AttachSnapshot, ChannelId, ExitReason, ForegroundProcess, HistoryCursor, HistoryPage, Message,
     MetadataEvent, MouseEvent, ProjectId, ScreenFrame, SearchPage, SessionId, SessionInfo,
@@ -34,7 +35,6 @@ pub enum SessionCommand {
     },
     Mouse(MouseEvent),
     CellSize(muxy_protocol::CellSize),
-    Resize(Size),
     SetColors(TerminalColors),
     ResizeAttachment {
         id: AttachmentId,
@@ -153,11 +153,11 @@ impl Published {
     }
 
     pub(crate) fn project(&self) -> ProjectId {
-        *self.project.lock().unwrap_or_else(PoisonError::into_inner)
+        *self.project.lock().unpoison()
     }
 
     fn set_project(&self, project: ProjectId) {
-        *self.project.lock().unwrap_or_else(PoisonError::into_inner) = project;
+        *self.project.lock().unpoison() = project;
     }
 
     pub(crate) fn set_progress(&self, progress: SessionProgress) {
@@ -202,7 +202,7 @@ impl Published {
     }
 
     fn lock(&self) -> MutexGuard<'_, (SessionProgress, SessionMetadata)> {
-        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+        self.state.lock().unpoison()
     }
 }
 

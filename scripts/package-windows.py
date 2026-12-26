@@ -3,6 +3,7 @@
 
 import argparse
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import zipfile
@@ -24,7 +25,8 @@ def package(version, arch, binaries, output):
     output.mkdir(parents=True, exist_ok=True)
     folder = f"muxy-{version}-windows-{arch}"
     destination = output / f"{folder}.zip"
-    with tempfile.TemporaryDirectory(dir=output) as temporary:
+    temporary = tempfile.mkdtemp(dir=output)
+    try:
         archive = Path(temporary) / destination.name
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
             for name in BINARIES:
@@ -37,6 +39,8 @@ def package(version, arch, binaries, output):
         for name in BINARIES:
             release.check_build(version, Path(temporary) / folder / name)
         archive.replace(destination)
+    finally:
+        shutil.rmtree(temporary, ignore_errors=True)
     return destination
 
 

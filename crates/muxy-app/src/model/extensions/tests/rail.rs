@@ -1,16 +1,15 @@
-use gpui::{Entity, TestAppContext, VisualTestContext};
-use muxy_app_core::AppState;
 use muxy_app_core::extensions::{Extension, Manifest};
+use muxy_ui::runtime::{self, Entity, TestAppContext, VisualTestContext};
 use serde_json::json;
 
 use super::super::{Call, Placement, Reply};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
-use crate::model::tests::stub_boot;
+use crate::model::tests::{launch, state_with_project, stub_boot};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         let manifest: Manifest = serde_json::from_value(json!({
             "permissions": ["panels:write"],
@@ -34,7 +33,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
         );
         registry.set_enabled("sample", true).expect("enabled");
     });
-    cx.simulate_resize(gpui::size(gpui::px(1200.0), gpui::px(800.0)));
+    cx.simulate_resize(runtime::size(runtime::px(1200.0), runtime::px(800.0)));
     cx.run_until_parked();
     (view, cx)
 }
@@ -54,7 +53,7 @@ fn set_rail_item(
             owner: "sample".into(),
             epoch: model.extensions.epoch_for("sample"),
             generation: model.servers.local.generation,
-            project: model.state.current_project().id,
+            project: model.state.current_project_id().expect("project"),
             verb: "rail.set".into(),
             args,
             reply: Reply::Script(1, reply),
@@ -64,7 +63,7 @@ fn set_rail_item(
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.read_with(cx, |model, _| {
@@ -84,7 +83,7 @@ fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAp
         "the toggle ends the top bar"
     );
 
-    cx.simulate_click(toggle.center(), gpui::Modifiers::none());
+    cx.simulate_click(toggle.center(), runtime::Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(model.rail_shown());
@@ -97,11 +96,11 @@ fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAp
     let item = cx.debug_bounds("rail-item").expect("rail item");
     assert!(rail.contains(&item.center()));
     assert!(
-        rail.right() >= gpui::px(1199.0),
+        rail.right() >= runtime::px(1199.0),
         "the rail sits on the right edge"
     );
 
-    cx.simulate_click(toggle.center(), gpui::Modifiers::none());
+    cx.simulate_click(toggle.center(), runtime::Modifiers::none());
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
         assert!(!model.rail_shown());
@@ -109,7 +108,7 @@ fn rail_items_stay_off_the_top_bar_and_the_rail_starts_collapsed(cx: &mut TestAp
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn turning_the_rail_off_moves_its_items_to_the_top_bar(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
@@ -136,7 +135,7 @@ fn turning_the_rail_off_moves_its_items_to_the_top_bar(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rail_items_change_at_runtime_and_the_toggle_follows(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, AppModel::toggle_rail);

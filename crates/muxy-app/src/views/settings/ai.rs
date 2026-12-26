@@ -1,17 +1,10 @@
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, ParentElement, SharedString, Styled, div,
-};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::{controls, tr};
+use muxy_ui::runtime::{AnyElement, Context, IntoElement, SharedString};
+use muxy_ui::{Align, Direction, Length, Space, Stack, controls};
 
-use super::{Category, PickerKind, SettingsEvent, SettingsView};
+use super::{SettingsEvent, SettingsView, Snapshot};
+use crate::l10n::tr;
 use crate::model::preferences::Change;
-use crate::repository_actions::Action;
-
-pub(super) const PROMPTS: [(Action, &str); 2] = [
-    (Action::Commit, "ai-commit-prompt"),
-    (Action::CreatePullRequest, "ai-create-pr-prompt"),
-];
+use muxy_desktop_core::repository_actions::Action;
 
 pub(super) fn provider_id(action: Action) -> &'static str {
     match action {
@@ -20,17 +13,12 @@ pub(super) fn provider_id(action: Action) -> &'static str {
     }
 }
 
-pub(crate) fn prompt_action(id: &str) -> Option<Action> {
-    PROMPTS
-        .iter()
-        .find(|(_, prompt)| *prompt == id)
-        .map(|(action, _)| *action)
-}
-
-fn provider_label(view: &SettingsView, key: &str) -> SharedString {
-    let installed = |id: &str| view.snapshot.ai_installed.contains(&id);
-    match view
-        .snapshot
+pub(super) fn provider_label(
+    snapshot: &Snapshot,
+    key: &str,
+) -> (SharedString, Option<SharedString>) {
+    let installed = |id: &str| snapshot.ai_installed.contains(&id);
+    let label: SharedString = match snapshot
         .settings
         .ai
         .providers
@@ -43,8 +31,7 @@ fn provider_label(view: &SettingsView, key: &str) -> SharedString {
             Some(provider) => tr!("%@ · Not installed", provider.name),
             None => tr!("%@ · Unsupported", id),
         },
-        None => view
-            .snapshot
+        None => snapshot
             .ai_installed
             .first()
             .and_then(|id| crate::ai::provider(id))
@@ -52,108 +39,48 @@ fn provider_label(view: &SettingsView, key: &str) -> SharedString {
                 || tr!("Auto · None installed"),
                 |provider| tr!("Auto · %@", provider.name),
             ),
-    }
+    };
+    (label, None)
 }
 
-fn prompt_row(
+pub(super) fn prompt(
     view: &SettingsView,
     id: &'static str,
-    label: &'static str,
+    label: &str,
     default_prompt: &'static str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let input = &view.fields[id];
     let edited = input.read(cx).text().trim() != default_prompt;
-    let restore = controls::button(
-        view.style(),
-        &format!("{id}-restore"),
-        controls::Button::secondary(&tr!("Restore Default"))
-            .named(&tr!("Restore Default %@", &muxy_ui::l10n::translate(label)))
-            .enabled(edited),
-        cx.listener(move |_, _, _, cx| {
-            cx.emit(SettingsEvent::Change(Change::Field(
-                id,
-                default_prompt.into(),
-            )));
-        }),
+    let restore = controls::Button::new(
+        &view.layout_style(),
+        format!("settings-button-{id}-restore"),
+        &tr!("Restore Default"),
     )
-    .debug_selector(move || format!("{id}-restore"));
-    view.row_with(
-        id,
-        label,
-        div()
-            .flex()
-            .flex_col()
-            .items_end()
-            .gap(view.metrics.spacing3())
-            .child(
-                div()
-                    .w_full()
-                    .child(controls::text_area(view.style(), id, input, Some(88.0))),
-            )
-            .child(restore)
-            .into_any_element(),
-        true,
-    )
-}
-
-pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
-    let mut rows = Vec::new();
-    for (action, prompt_id) in PROMPTS {
-        let (provider, prompt) = match action {
-            Action::Commit => (tr_key!("Commit provider"), tr_key!("Commit prompt")),
-            Action::CreatePullRequest => (
-                tr_key!("Pull request provider"),
-                tr_key!("Pull request prompt"),
+    .named(&tr!("Restore Default %@", label))
+    .enabled(edited)
+    .on_activate(cx.listener(move |_, _, _, cx| {
+        cx.emit(SettingsEvent::Change(Change::Field(
+            id,
+            default_prompt.into(),
+        )));
+    }))
+    .test_selector(move || format!("{id}-restore"));
+    Stack::new(&view.style())
+        .direction(Direction::Column)
+        .align(Align::End)
+        .gap(Space::S3)
+        .child(
+            Stack::block(&view.style()).width(Length::FULL).child(
+                controls::text_area(
+                    &view.layout_style(),
+                    id,
+                    input,
+                    Some(view.metrics.scaled(104.0)),
+                )
+                .invalid(view.errors.contains_key(id)),
             ),
-        };
-        if view.matches(Category::Ai, provider) {
-            rows.push(view.row(
-                provider_id(action),
-                provider,
-                view.picker(
-                    PickerKind::AiProvider(action),
-                    &provider_label(view, action.key()),
-                    cx,
-                ),
-            ));
-        }
-        if view.matches(Category::Ai, prompt) {
-            rows.push(prompt_row(
-                view,
-                prompt_id,
-                prompt,
-                action.default_prompt(),
-                cx,
-            ));
-        }
-    }
-    if view.matches(Category::Ai, tr_key!("Prompt provider")) {
-        rows.push(view.row(
-            "prompt-provider",
-            tr_key!("Prompt provider"),
-            view.picker(
-                PickerKind::PromptProvider,
-                &provider_label(view, crate::prompt::PROMPT_PROVIDER),
-                cx,
-            ),
-        ));
-    }
-    if view.matches(Category::Ai, tr_key!("Prompt model")) {
-        rows.push(view.row(
-            crate::prompt::PROMPT_MODEL,
-            tr_key!("Prompt model"),
-            view.field(crate::prompt::PROMPT_MODEL),
-        ));
-    }
-    if view.matches(Category::Ai, tr_key!("Prompt instructions")) {
-        rows.push(prompt_row(
-            view,
-            crate::prompt::PROMPT_INSTRUCTIONS,
-            tr_key!("Prompt instructions"),
-            crate::prompt::DEFAULT_INSTRUCTIONS,
-            cx,
-        ));
-    }
-    rows
+        )
+        .child(restore)
+        .into_any_element()
 }

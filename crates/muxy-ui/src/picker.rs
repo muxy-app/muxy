@@ -1,26 +1,24 @@
-use muxy_core::shortcuts::ShortcutId;
-
 use crate::accessibility::OnPress;
-use crate::components::IconGlyph;
-#[cfg(target_os = "macos")]
-use crate::components::SymbolGlyph;
-use crate::controls::{self, Style};
+use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
+use crate::controls::{self, ControlSize, Style, emphasis, pressed};
 use crate::icon::Icon;
 use crate::popover;
-use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry};
+use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_width};
 use crate::text_input::{self, InputEvent, InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
-    Hsla, InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, Role, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Toggled, Window, actions, div, px, relative,
+    HighlightStyle, Hsla, InteractiveElement, IntoElement, ListAlignment, ListOffset, ListState,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Render, Role,
+    SharedString, StatefulInteractiveElement, Styled, StyledText, Subscription, Toggled,
+    UnderlineStyle, Window, actions, div, px, relative,
 };
 use std::collections::HashMap;
+use std::rc::Rc;
 
-const KEY_CONTEXT: &str = "Picker";
+pub const KEY_CONTEXT: &str = "Picker";
 
 actions!(
     picker,
@@ -37,28 +35,16 @@ actions!(
     ]
 );
 
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::PopoverSelectNext, &SelectNext);
-    registry.register(ShortcutId::PopoverSelectPrevious, &SelectPrevious);
-    registry.register(ShortcutId::PopoverConfirm, &Confirm);
-    registry.register(ShortcutId::PopoverSecondaryConfirm, &SecondaryConfirm);
-    registry.register(ShortcutId::PopoverTabPressed, &TabPressed);
-    registry.register(ShortcutId::PopoverNavigateBack, &NavigateBack);
-    registry.register(ShortcutId::PopoverDismiss, &Dismiss);
-    registry.register(ShortcutId::PopoverNextTab, &NextTab);
-    registry.register(ShortcutId::PopoverPreviousTab, &PreviousTab);
-}
-
-pub fn key_bindings() -> Vec<gpui::KeyBinding> {
-    let mut registry = crate::shortcuts::Registry::new(&muxy_core::shortcuts::Defaults);
-    register_shortcuts(&mut registry);
-    registry.into_bindings()
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PickerPresentation {
     Modal,
     Popover,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DropdownWidth {
+    Natural,
+    MatchTrigger,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -69,15 +55,18 @@ pub enum PickerFooterStyle {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct PickerLayout {
+    dense: bool,
     inline_tabs: bool,
-    header_height: f32,
+    search_height: f32,
+    search_gap: f32,
+    search_radius: f32,
     row_height: f32,
     section_height: f32,
     tab_height: f32,
+    swatch_size: f32,
     row_radius: f32,
-    horizontal_inset: f32,
-    outer_item_inset: f32,
-    item_inset: f32,
+    row_inset: f32,
+    row_margin: f32,
     item_gap: f32,
     list_vertical_inset: f32,
     status_height: f32,
@@ -89,54 +78,90 @@ struct PickerLayout {
 
 impl PickerLayout {
     fn resolve(presentation: PickerPresentation, compact: bool) -> Self {
+        let popover = presentation == PickerPresentation::Popover;
         let mut layout = Self {
-            inline_tabs: presentation == PickerPresentation::Popover,
-            header_height: 32.0,
-            row_height: 32.0,
+            dense: popover || compact,
+            inline_tabs: popover,
+            search_height: 30.0,
+            search_gap: 6.0,
+            search_radius: 8.0,
+            row_height: 28.0,
             section_height: 22.0,
             tab_height: 24.0,
-            row_radius: 4.0,
-            horizontal_inset: 8.0,
-            outer_item_inset: 4.0,
-            item_inset: 4.0,
-            item_gap: 6.0,
+            swatch_size: 16.0,
+            row_radius: 6.0,
+            row_inset: 8.0,
+            row_margin: 4.0,
+            item_gap: 8.0,
             list_vertical_inset: 4.0,
             status_height: 48.0,
-            shell_padding: if presentation == PickerPresentation::Popover {
-                popover::PADDING
-            } else {
-                0.0
-            },
-            shell_gap: if presentation == PickerPresentation::Popover {
-                popover::ROW_GAP
-            } else {
-                0.0
-            },
+            shell_padding: 0.0,
+            shell_gap: 0.0,
             row_gap: 0.0,
             footer_height: 37.0,
         };
-        if presentation == PickerPresentation::Popover {
-            layout.item_inset = popover::ROW_PADDING;
-            layout.horizontal_inset = popover::ROW_PADDING;
-            layout.outer_item_inset = 0.0;
+        if layout.dense {
+            layout.search_height = 28.0;
+            layout.search_radius = 6.0;
+            layout.row_height = popover::ROW_HEIGHT;
+            layout.section_height = 20.0;
+            layout.swatch_size = 12.0;
+            layout.row_radius = 4.0;
+            layout.item_gap = 6.0;
+            layout.status_height = 40.0;
+        }
+        if popover {
+            layout.tab_height = 20.0;
+            layout.row_inset = popover::ROW_PADDING;
+            layout.row_margin = 0.0;
+            layout.search_gap = 5.0;
             layout.list_vertical_inset = 0.0;
+            layout.shell_padding = popover::PADDING;
+            layout.shell_gap = popover::ROW_GAP;
             layout.row_gap = popover::ROW_GAP;
             layout.footer_height = popover::ROW_HEIGHT + 5.0;
-        }
-        if compact {
-            layout.header_height = 28.0;
-            layout.row_height = 24.0;
-            layout.section_height = 20.0;
-            layout.status_height = 40.0;
         }
         layout
     }
 
-    fn row_height(self, row: &PickerRow) -> f32 {
-        if self.inline_tabs && row.detail.is_none() && row.swatches.is_empty() {
-            popover::ROW_HEIGHT
+    fn content_inset(self) -> f32 {
+        self.row_margin + self.row_inset
+    }
+
+    fn search_extent(self) -> f32 {
+        self.row_margin + self.search_height + self.search_gap
+    }
+
+    fn search_style(self, theme: &Rc<Theme>, metrics: Metrics) -> InputStyle {
+        let size = if self.dense {
+            ControlSize::Small
         } else {
-            self.row_height
+            ControlSize::Medium
+        };
+        size.input_style(&Style::new(theme.clone(), metrics))
+    }
+
+    fn title_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_emphasis()
+        } else {
+            metrics.font_headline()
+        }
+    }
+
+    fn detail_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_body()
+        } else {
+            metrics.font_emphasis()
+        }
+    }
+
+    fn section_size(self, metrics: Metrics) -> Pixels {
+        if self.dense {
+            metrics.font_footnote()
+        } else {
+            metrics.font_body()
         }
     }
 
@@ -147,7 +172,7 @@ impl PickerLayout {
     fn item_height(self, item: &PickerItem) -> f32 {
         match item {
             PickerItem::Section(_) => self.section_height,
-            PickerItem::Row(row) => self.row_height(row),
+            PickerItem::Row(_) => self.row_height,
         }
     }
 }
@@ -164,7 +189,7 @@ fn content_height(
     has_footer: bool,
 ) -> f32 {
     let tabs = if tab_count > 1 && !layout.inline_tabs {
-        layout.tab_height + 12.0
+        layout.tab_height + 8.0
     } else {
         0.0
     };
@@ -185,7 +210,7 @@ fn content_height(
     };
     let gaps = 1 + usize::from(tabs > 0.0) + usize::from(has_footer);
     let border = 2.0;
-    tabs + layout.header_height
+    tabs + layout.search_extent()
         + body
         + footer
         + border
@@ -311,6 +336,39 @@ pub enum PickerLeading {
     Text(SharedString),
     Asset(SharedString),
     Swatch(Hsla),
+    Drawn(PickerDrawing),
+}
+
+type DrawLeading = Rc<dyn Fn(Pixels, &App) -> AnyElement>;
+
+#[derive(Clone)]
+pub struct PickerDrawing {
+    key: SharedString,
+    draw: DrawLeading,
+}
+
+impl PickerDrawing {
+    pub fn new(
+        key: impl Into<SharedString>,
+        draw: impl Fn(Pixels, &App) -> AnyElement + 'static,
+    ) -> Self {
+        Self {
+            key: key.into(),
+            draw: Rc::new(draw),
+        }
+    }
+}
+
+impl PartialEq for PickerDrawing {
+    fn eq(&self, other: &Self) -> bool {
+        self.key == other.key
+    }
+}
+
+impl std::fmt::Debug for PickerDrawing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("PickerDrawing").field(&self.key).finish()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -367,6 +425,10 @@ pub enum PickerSelectionStyle {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent states of one row"
+)]
 pub struct PickerRow {
     pub id: SharedString,
     pub title: SharedString,
@@ -377,6 +439,7 @@ pub struct PickerRow {
     pub badge: Option<SharedString>,
     pub actions: Vec<PickerAction>,
     pub swatches: Vec<Hsla>,
+    pub nested: bool,
     pub current: bool,
     pub selected: bool,
     pub selection_style: PickerSelectionStyle,
@@ -395,6 +458,7 @@ impl PickerRow {
             badge: None,
             actions: Vec::new(),
             swatches: Vec::new(),
+            nested: false,
             current: false,
             selected: false,
             selection_style: PickerSelectionStyle::Checkmark,
@@ -442,6 +506,15 @@ impl PickerItem {
     }
 }
 
+fn same_rows(current: &[PickerItem], next: &[PickerItem]) -> bool {
+    current.len() == next.len()
+        && current.iter().zip(next).all(|pair| match pair {
+            (PickerItem::Row(current), PickerItem::Row(next)) => current.id == next.id,
+            (PickerItem::Section(current), PickerItem::Section(next)) => current == next,
+            _ => false,
+        })
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PickerSelection {
     pub id: SharedString,
@@ -487,7 +560,7 @@ pub struct PickerState {
 impl PickerState {
     pub fn new(tabs: impl IntoIterator<Item = impl Into<SharedString>>) -> Self {
         let tabs = tabs.into_iter().map(Into::into).collect::<Vec<_>>();
-        assert!(!tabs.is_empty());
+        assert!(!tabs.is_empty(), "a picker needs at least one tab");
         let active_tab = tabs[0].clone();
         let tab_states = tabs
             .iter()
@@ -505,10 +578,6 @@ impl PickerState {
 
     pub fn active_tab(&self) -> &str {
         self.active_tab.as_ref()
-    }
-
-    pub fn tabs(&self) -> &[SharedString] {
-        &self.tabs
     }
 
     pub fn query(&self) -> &str {
@@ -673,6 +742,7 @@ pub struct PickerConfig {
     pub footer_actions: Vec<PickerAction>,
     pub footer_style: PickerFooterStyle,
     pub width: Option<f32>,
+    pub height: Option<f32>,
     pub compact: bool,
     pub completion_on_tab: bool,
     pub confirm_on_click: bool,
@@ -688,6 +758,7 @@ impl PickerConfig {
             footer_actions: Vec::new(),
             footer_style: PickerFooterStyle::Standard,
             width: None,
+            height: None,
             compact: false,
             completion_on_tab: false,
             confirm_on_click: true,
@@ -744,10 +815,12 @@ pub struct Picker {
     input: Entity<TextInput>,
     focus_handle: FocusHandle,
     scroll: ListState,
-    theme: Theme,
+    theme: Rc<Theme>,
     metrics: Metrics,
     focused: bool,
     can_navigate_back: bool,
+    scope: Option<SharedString>,
+    dropdown: Option<(popover::PopoverAnchor, DropdownWidth)>,
     scrollbar_drag: Option<Pixels>,
     _subscriptions: Vec<Subscription>,
 }
@@ -763,12 +836,13 @@ impl Focusable for Picker {
 impl Picker {
     pub fn new(
         config: PickerConfig,
-        theme: Theme,
+        theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
         assert!(!config.tabs.is_empty());
-        let style = InputStyle::compact(&theme, &metrics);
+        let layout = PickerLayout::resolve(config.presentation, config.compact);
+        let style = layout.search_style(&theme, metrics);
         let input = cx.new(|cx| {
             TextInput::new(style, cx)
                 .with_key_context(text_input::BARE_CONTEXT)
@@ -790,20 +864,31 @@ impl Picker {
             },
         );
         let state = PickerState::new(config.tabs.iter().map(|tab| tab.id.clone()));
-        let row_height = PickerLayout::resolve(config.presentation, config.compact).row_height;
         Self {
             config,
             state,
             input,
             focus_handle: cx.focus_handle(),
-            scroll: ListState::new(0, ListAlignment::Top, metrics.scaled(row_height)),
+            scroll: ListState::new(0, ListAlignment::Top, metrics.scaled(layout.row_height)),
             theme,
             metrics,
             focused: false,
             can_navigate_back: false,
+            scope: None,
+            dropdown: None,
             scrollbar_drag: None,
             _subscriptions: vec![subscription],
         }
+    }
+
+    #[must_use]
+    pub fn with_dropdown_anchor(
+        mut self,
+        anchor: popover::PopoverAnchor,
+        width: DropdownWidth,
+    ) -> Self {
+        self.dropdown = Some((anchor, width));
+        self
     }
 
     pub fn input(&self) -> Entity<TextInput> {
@@ -822,6 +907,11 @@ impl Picker {
         self.state.items()
     }
 
+    #[cfg(feature = "test-support")]
+    pub fn status(&self) -> &PickerStatus {
+        self.state.status()
+    }
+
     pub fn selected_row_id(&self) -> Option<&str> {
         self.state.selected_row_id()
     }
@@ -829,6 +919,22 @@ impl Picker {
     pub fn set_placeholder(&self, placeholder: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, _| input.set_placeholder(placeholder.into()));
+    }
+
+    pub(crate) fn set_scope(&mut self, title: Option<SharedString>, cx: &mut Context<Self>) {
+        let label = title
+            .clone()
+            .unwrap_or_else(|| self.config.placeholder.clone());
+        self.scope = title.filter(|_| self.config.presentation == PickerPresentation::Modal);
+        self.input.update(cx, |input, _| {
+            input.set_accessible_name(label.clone());
+            input.set_placeholder(if self.scope.is_some() {
+                tr!("Search…")
+            } else {
+                label
+            });
+        });
+        cx.notify();
     }
 
     pub fn focus_query(&mut self, cx: &mut Context<Self>) {
@@ -851,9 +957,17 @@ impl Picker {
         if self.state.items() == items {
             return;
         }
+        let refreshed = same_rows(self.state.items(), &items);
+        let selected = self.state.active.selected_id.clone();
         self.state.set_items(items);
-        self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection();
+        if refreshed {
+            self.scroll.remeasure_items(0..self.state.item_count());
+        } else {
+            self.scroll.reset(self.state.item_count());
+        }
+        if !refreshed || self.state.active.selected_id != selected {
+            self.scroll_to_selection(false);
+        }
         cx.notify();
     }
 
@@ -884,13 +998,14 @@ impl Picker {
 
     pub fn select_row(&mut self, id: &str, cx: &mut Context<Self>) -> Result<(), UnknownPickerRow> {
         self.state.select_row(id)?;
-        self.scroll_to_selection();
+        self.scroll_to_selection(false);
         cx.notify();
         Ok(())
     }
 
-    pub fn set_appearance(&mut self, theme: Theme, metrics: Metrics, cx: &mut Context<Self>) {
-        let style = InputStyle::compact(&theme, &metrics);
+    pub fn set_appearance(&mut self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
+        let style = PickerLayout::resolve(self.config.presentation, self.config.compact)
+            .search_style(&theme, metrics);
         self.theme = theme;
         self.metrics = metrics;
         self.input
@@ -903,13 +1018,16 @@ impl Picker {
         tab: &str,
         cx: &mut Context<Self>,
     ) -> Result<(), UnknownPickerTab> {
+        if self.state.active_tab() == tab {
+            return Ok(());
+        }
         self.state.activate_tab(tab)?;
         self.focused = false;
         let query = self.state.query().to_owned();
         self.input.update(cx, |input, cx| input.set_text(query, cx));
         cx.emit(PickerEvent::TabChanged(self.state.active_tab.clone()));
         self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection();
+        self.scroll_to_selection(false);
         cx.notify();
         Ok(())
     }
@@ -920,7 +1038,7 @@ impl Picker {
         } else {
             self.state.select_previous();
         }
-        self.scroll_to_selection();
+        self.scroll_to_selection(true);
         if let Some(selection) = self.state.confirm() {
             cx.emit(PickerEvent::SelectionChanged(selection));
         }
@@ -1018,18 +1136,60 @@ impl Picker {
         let _ = self.activate_tab(&tab, cx);
     }
 
-    fn scroll_to_selection(&self) {
+    fn scroll_to_selection(&self, keyboard_navigation: bool) {
         if let Some(selected) = self.state.selected_row_id()
             && let Some(index) = self.state.items().iter().position(|item| {
                 item.selectable_id()
                     .is_some_and(|candidate| candidate.as_ref() == selected)
             })
         {
-            self.scroll.scroll_to_reveal_item(index);
+            if keyboard_navigation && self.scroll.bounds_for_item(index).is_none() {
+                self.scroll.scroll_to(ListOffset {
+                    item_ix: index,
+                    offset_in_item: px(0.0),
+                });
+            } else {
+                self.scroll.scroll_to_reveal_item(index);
+            }
         }
     }
 
-    fn fitted_height(&self, mut layout: PickerLayout) -> f32 {
+    fn geometry(&self, layout: PickerLayout, window: &Window) -> PickerGeometry {
+        let viewport = window.viewport_size();
+        let mut metrics = PickerMetrics::default().scaled(self.metrics);
+        if let Some(height) = self.config.height {
+            metrics.popover_height = f32::from(self.metrics.scaled(height));
+        }
+        let mut width = self.config.width.map(|width| self.metrics.scaled(width));
+        if let Some((anchor, mode)) = &self.dropdown
+            && let Some(bounds) = anchor.get()
+        {
+            if *mode == DropdownWidth::MatchTrigger {
+                width = Some(bounds.size.width);
+            }
+            let available =
+                popover::dropdown_max_height(bounds, viewport, px(self.fitted_height(layout, &[])));
+            metrics.popover_height = metrics.popover_height.min(f32::from(available));
+        }
+        let mut geometry = metrics.resolve(
+            self.config.presentation,
+            f32::from(viewport.width),
+            f32::from(viewport.height),
+        );
+        if let Some(width) = width {
+            geometry.width = f32::from(width)
+                .min((f32::from(viewport.width) - metrics.viewport_margin * 2.0).max(0.0));
+        }
+        if self.config.compact {
+            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(268.0)));
+        }
+        geometry.height = self
+            .fitted_height(layout, self.state.items())
+            .min(geometry.height);
+        geometry
+    }
+
+    fn fitted_height(&self, mut layout: PickerLayout, items: &[PickerItem]) -> f32 {
         if self.config.footer_style == PickerFooterStyle::Compact {
             layout.footer_height = 29.0;
         }
@@ -1037,7 +1197,7 @@ impl Picker {
         let logical_height = content_height(
             layout,
             self.config.tabs.len(),
-            self.state.items(),
+            items,
             self.state.status(),
             has_footer,
         );
@@ -1045,25 +1205,20 @@ impl Picker {
         f32::from(self.metrics.scaled(logical_height - borders)) + borders
     }
 
-    fn render_leading(leading: &PickerLeading, color: Hsla, metrics: Metrics) -> AnyElement {
+    fn render_leading(
+        leading: &PickerLeading,
+        color: Hsla,
+        metrics: Metrics,
+        cx: &App,
+    ) -> AnyElement {
         match leading {
             PickerLeading::Icon(icon) => {
                 IconGlyph::new(*icon, metrics.icon_md(), color).into_any_element()
             }
             PickerLeading::Symbol(symbol) => {
-                #[cfg(target_os = "macos")]
-                {
-                    SymbolGlyph::new(symbol.clone(), metrics.icon_md(), color).into_any_element()
-                }
-                #[cfg(not(target_os = "macos"))]
-                {
-                    IconGlyph::new(
-                        Icon::from_symbol(symbol).unwrap_or(Icon::Puzzle),
-                        metrics.icon_md(),
-                        color,
-                    )
+                SymbolGlyph::new(symbol.clone(), metrics.icon_md(), color)
+                    .or(Icon::Puzzle.name())
                     .into_any_element()
-                }
             }
             PickerLeading::Text(text) => div()
                 .w(metrics.icon_md())
@@ -1084,98 +1239,92 @@ impl Picker {
                 .rounded(metrics.radius_sm())
                 .bg(*color)
                 .into_any_element(),
+            PickerLeading::Drawn(drawing) => (drawing.draw)(metrics.icon_md(), cx),
         }
+    }
+
+    fn result_title(&self, title: SharedString) -> StyledText {
+        let query = self.query().trim();
+        if query.is_empty() {
+            return StyledText::new(title);
+        }
+        let start = title
+            .as_bytes()
+            .windows(query.len())
+            .position(|part| part.eq_ignore_ascii_case(query.as_bytes()));
+        let matches = start.map(|start| {
+            (
+                start..start + query.len(),
+                HighlightStyle {
+                    font_weight: Some(FontWeight::SEMIBOLD),
+                    underline: Some(UnderlineStyle {
+                        color: Some(self.theme.fg_dim),
+                        thickness: px(1.0),
+                        wavy: false,
+                    }),
+                    ..Default::default()
+                },
+            )
+        });
+        StyledText::new(title).with_highlights(matches)
     }
 
     #[allow(
         clippy::too_many_lines,
         reason = "The declarative row tree keeps its layout and event handlers together."
     )]
-    fn render_item(
-        &mut self,
-        index: usize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn render_item(&mut self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(item) = self.state.items().get(index).cloned() else {
             return div().into_any_element();
         };
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
+        let metrics = self.metrics;
         match item {
-            PickerItem::Section(label) => {
-                let section = if self.config.presentation == PickerPresentation::Popover {
-                    popover::header(&self.theme, self.metrics)
-                } else {
-                    div()
-                        .flex()
-                        .items_end()
-                        .px(self.metrics.scaled(layout.horizontal_inset))
-                        .pb(self.metrics.spacing2())
-                        .border_b_1()
-                        .border_color(self.theme.border)
-                        .text_size(self.metrics.font_footnote())
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(self.theme.fg_muted)
-                };
-                section
-                    .w_full()
-                    .h(self.metrics.scaled(layout.section_height))
-                    .child(crate::accessibility::label(
-                        SharedString::from(format!("picker-section-{index}")),
-                        label,
-                    ))
-                    .into_any_element()
-            }
+            PickerItem::Section(label) => popover::header(&self.theme, metrics)
+                .items_end()
+                .px(metrics.scaled(layout.content_inset()))
+                .pb(metrics.spacing1())
+                .text_size(layout.section_size(metrics))
+                .w_full()
+                .h(self.metrics.scaled(layout.section_height))
+                .truncate()
+                .child(crate::accessibility::label(
+                    SharedString::from(format!("picker-section-{index}")),
+                    label,
+                ))
+                .into_any_element(),
             PickerItem::Row(row) => {
                 let highlighted = self.state.selected_row_id() == Some(row.id.as_ref());
-                let row_height = layout.row_height(&row);
-                let row_inset =
-                    self.metrics
-                        .scaled(if self.config.presentation == PickerPresentation::Modal {
-                            layout.horizontal_inset
-                        } else {
-                            layout.item_inset
-                        });
-                let action_padding = self.metrics.spacing3();
+                let saved = row.selected || row.current;
+                let marked = saved && row.selection_style == PickerSelectionStyle::Highlight;
+                let row_inset = metrics.scaled(layout.row_inset);
+                let surface = popover::surface_color(&self.theme);
+                let mut fill = surface;
+                if marked {
+                    fill = fill.blend(self.theme.accent_soft);
+                }
+                if highlighted {
+                    fill = fill.blend(self.theme.fg_alpha(if layout.dense { 0.09 } else { 0.12 }));
+                }
+                let accent = emphasis(&self.theme, self.theme.accent, fill);
+                let secondary = self.theme.fg_alpha(0.75);
+                let style = Style::new(self.theme.clone(), metrics);
                 let id = row.id.clone();
                 let hover_id = row.id.clone();
                 let group = SharedString::from(format!("command-row-{}", row.id));
-                let swatches = row.swatches.clone();
                 let element_id = SharedString::from(format!("picker-row-{}", row.id));
-                let content = if self.config.presentation == PickerPresentation::Popover {
-                    popover::row(
-                        &self.theme,
-                        self.metrics,
-                        element_id,
-                        !row.disabled,
-                        highlighted || row.selected,
-                    )
-                } else {
-                    div()
-                        .id(element_id)
-                        .pl(row_inset)
-                        .pr(row_inset)
-                        .when(
-                            self.config.presentation != PickerPresentation::Modal,
-                            |element| element.rounded(self.metrics.scaled(layout.row_radius)),
-                        )
-                        .flex()
-                        .items_center()
-                        .gap(self.metrics.scaled(layout.item_gap))
-                        .text_color(if row.disabled {
-                            self.theme.fg_dim
-                        } else {
-                            self.theme.fg
+                let content =
+                    popover::menu_row(&self.theme, metrics, element_id, !row.disabled, false)
+                        .px(row_inset)
+                        .when(row.nested, |row| {
+                            row.pl(row_inset + metrics.icon_md() + metrics.scaled(layout.item_gap))
                         })
-                        .when(highlighted || row.selected, |element| {
-                            element.bg(self.theme.surface)
-                        })
-                        .when(!row.disabled, |element| {
-                            element
-                                .cursor_pointer()
-                                .hover(|style| style.bg(self.theme.hover))
-                        })
-                };
+                        .gap(metrics.scaled(layout.item_gap))
+                        .rounded(metrics.scaled(layout.row_radius))
+                        .when(marked || highlighted, |row| row.bg(fill))
+                        .when(!row.disabled, |row| {
+                            row.active(|active| active.bg(fill.blend(pressed(&self.theme))))
+                        });
                 let description = [
                     row.detail.as_ref(),
                     row.trailing.as_ref(),
@@ -1205,7 +1354,7 @@ impl Picker {
                     .group(group.clone())
                     .relative()
                     .w_full()
-                    .h(self.metrics.scaled(row_height))
+                    .h(self.metrics.scaled(layout.row_height))
                     .when(!row.disabled, |element| {
                         element
                             .on_hover(cx.listener(move |popover, hovered: &bool, _, cx| {
@@ -1237,28 +1386,32 @@ impl Picker {
                                 },
                             ))
                     });
-                let show_checkmark = row.selection_style == PickerSelectionStyle::Checkmark;
-                if show_checkmark && (row.current || row.selected) {
+                let checked = saved && row.selection_style == PickerSelectionStyle::Checkmark;
+                if marked {
                     content = content.child(
-                        IconGlyph::new(Icon::Check, self.metrics.icon_sm(), self.theme.accent)
-                            .into_any_element(),
+                        div()
+                            .absolute()
+                            .left(metrics.spacing1())
+                            .top(metrics.spacing2())
+                            .bottom(metrics.spacing2())
+                            .w(metrics.spacing1())
+                            .rounded_full()
+                            .bg(accent),
                     );
-                } else if let Some(leading) = &row.leading {
+                }
+                if let Some(leading) = &row.leading {
                     content = content.child(Self::render_leading(
                         leading,
                         self.theme.fg_muted,
-                        self.metrics,
+                        metrics,
+                        cx,
                     ));
-                } else if show_checkmark {
-                    content = content.child(div().w(self.metrics.icon_sm()));
                 }
                 content = content.child(
-                    div()
+                    h_flex()
                         .min_w(px(0.0))
                         .flex_1()
-                        .flex()
-                        .items_center()
-                        .gap(self.metrics.spacing4())
+                        .gap(metrics.spacing4())
                         .child(
                             div()
                                 .debug_selector({
@@ -1268,13 +1421,13 @@ impl Picker {
                                 .min_w(px(0.0))
                                 .when(row.detail.is_some(), |element| element.max_w(relative(0.6)))
                                 .truncate()
-                                .text_size(self.metrics.font_body())
-                                .font_weight(if row.current || row.selected {
-                                    FontWeight::SEMIBOLD
+                                .text_size(layout.title_size(metrics))
+                                .font_weight(if saved {
+                                    FontWeight::MEDIUM
                                 } else {
                                     FontWeight::NORMAL
                                 })
-                                .child(row.title.clone()),
+                                .child(self.result_title(row.title.clone())),
                         )
                         .when_some(row.detail, |element, detail| {
                             element.child(
@@ -1286,16 +1439,15 @@ impl Picker {
                                     .min_w(px(0.0))
                                     .flex_1()
                                     .truncate()
-                                    .text_size(self.metrics.font_footnote())
-                                    .text_color(self.theme.fg_muted)
+                                    .text_size(layout.detail_size(metrics))
+                                    .text_color(secondary)
                                     .child(detail),
                             )
                         }),
                 );
+                let swatches = row.swatches;
                 if !swatches.is_empty() {
-                    let diameter =
-                        self.metrics
-                            .scaled(if self.config.compact { 12.0 } else { 20.0 });
+                    let diameter = metrics.scaled(layout.swatch_size);
                     let step = diameter / 2.0;
                     let width = swatches
                         .iter()
@@ -1315,7 +1467,8 @@ impl Picker {
                                 .top_0()
                                 .size(diameter)
                                 .rounded_full()
-                                .shadow(crate::theme::Elevation::Elevated.shadow(self.theme.bg))
+                                .border_1()
+                                .border_color(fill.blend(self.theme.surface))
                                 .bg(color),
                         );
                         left += step;
@@ -1328,8 +1481,8 @@ impl Picker {
                             .flex_none()
                             .max_w(relative(0.4))
                             .truncate()
-                            .text_size(self.metrics.font_footnote())
-                            .text_color(self.theme.fg_muted)
+                            .text_size(layout.detail_size(metrics))
+                            .text_color(secondary)
                             .child(trailing),
                     );
                 }
@@ -1341,51 +1494,43 @@ impl Picker {
                                 move || format!("picker-trailing-icon-{id}")
                             })
                             .flex_none()
-                            .child(IconGlyph::new(
-                                icon,
-                                self.metrics.icon_sm(),
-                                self.theme.fg_muted,
-                            )),
+                            .child(IconGlyph::new(icon, metrics.icon_md(), secondary)),
                     );
                 }
                 if let Some(badge) = row.badge {
                     content = content.child(
-                        div()
-                            .debug_selector({
+                        controls::badge(&style, false)
+                            .test_selector({
                                 let id = row.id.clone();
                                 move || format!("picker-badge-{id}")
                             })
-                            .flex_none()
-                            .max_w(relative(0.4))
-                            .truncate()
-                            .px(self.metrics.spacing2())
-                            .rounded(self.metrics.radius_sm())
-                            .border_1()
-                            .border_color(self.theme.border)
-                            .text_size(self.metrics.font_caption())
-                            .text_color(self.theme.fg_muted)
-                            .child(badge),
+                            .max_width(crate::Length::relative(0.4))
+                            .child(div().min_w(px(0.)).truncate().child(badge)),
                     );
+                }
+                if checked {
+                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
                 }
                 let mut hidden_actions = Vec::new();
                 if !row.actions.is_empty() {
-                    let mut actions = div()
+                    let mut actions = h_flex()
                         .absolute()
                         .top_0()
-                        .right(row_inset)
-                        .h_full()
-                        .pl(self.metrics.spacing2())
-                        .flex()
-                        .items_center()
-                        .gap(self.metrics.spacing1())
-                        .bg(if self.config.presentation == PickerPresentation::Popover {
-                            self.theme.bg.blend(self.theme.hover)
+                        .right(if checked {
+                            row_inset + metrics.icon_md() + metrics.spacing3()
                         } else {
-                            self.theme.raised().blend(self.theme.hover)
+                            row_inset
                         })
+                        .h_full()
+                        .pl(metrics.spacing2())
+                        .gap(metrics.spacing1())
+                        .bg(fill)
                         .invisible()
                         .group_hover(group, Styled::visible);
+                    let mut previous: Option<bool> = None;
                     for action in row.actions {
+                        let apart = previous.is_some_and(|kind| kind != action.destructive);
+                        previous = Some(action.destructive);
                         let row_id = row.id.clone();
                         let action_id = action.id.clone();
                         let disabled = action.disabled;
@@ -1407,57 +1552,55 @@ impl Picker {
                             ));
                         }
                         let color = if action.destructive {
-                            self.theme.danger
+                            emphasis(&self.theme, self.theme.danger, fill)
                         } else {
-                            self.theme.fg_muted
+                            secondary
                         };
                         let icon_only = action.icon.is_some();
+                        let size = if layout.dense {
+                            ControlSize::ExtraSmall
+                        } else {
+                            ControlSize::Small
+                        };
+                        let name =
+                            SharedString::from(format!("picker-action-{}-{}", row_id, action.id));
                         actions = actions.child(
-                            div()
-                                .id(SharedString::from(format!(
-                                    "picker-action-{}-{}",
-                                    row_id, action.id
-                                )))
-                                .h(if self.config.presentation == PickerPresentation::Popover {
-                                    self.metrics.control_small()
-                                } else {
-                                    self.metrics.control_medium()
-                                })
-                                .when(icon_only, |element| {
-                                    element.w(
-                                        if self.config.presentation == PickerPresentation::Popover {
-                                            self.metrics.control_small()
-                                        } else {
-                                            self.metrics.control_medium()
-                                        },
-                                    )
-                                })
-                                .when(!icon_only, |element| element.px(action_padding))
-                                .flex()
-                                .items_center()
+                            h_flex()
+                                .id(name.clone())
+                                .debug_selector(move || name.to_string())
+                                .h(style.length(size.height()))
+                                .when(icon_only, |element| element.w(style.length(size.height())))
+                                .when(!icon_only, |element| element.px(metrics.spacing3()))
+                                .when(apart, |element| element.ml(metrics.spacing6()))
                                 .justify_center()
-                                .rounded(self.metrics.radius_sm())
-                                .when(disabled, |element| element.opacity(0.4))
+                                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                    cx.stop_propagation();
+                                })
+                                .when(disabled, |element| element.opacity(controls::DISABLED))
                                 .when(!disabled, |element| {
-                                    element
-                                        .cursor_pointer()
-                                        .hover(|style| style.bg(self.theme.hover))
-                                        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                    controls::ghost_surface(
+                                        &style,
+                                        element,
+                                        crate::Radius::SM,
+                                        None,
+                                    )
+                                    .on_click(cx.listener(
+                                        move |_, _, _, cx| {
                                             cx.stop_propagation();
-                                        })
-                                        .on_click(cx.listener(move |_, _, _, cx| {
                                             cx.emit(PickerEvent::RowAction {
                                                 row: row_id.clone(),
                                                 action: action_id.clone(),
                                             });
-                                        }))
+                                        },
+                                    ))
                                 })
                                 .when_some(action.icon, |element, icon| {
-                                    element.child(Self::render_leading(&icon, color, self.metrics))
+                                    element.child(Self::render_leading(&icon, color, metrics, cx))
                                 })
                                 .when(!icon_only, |element| {
                                     element
-                                        .text_size(self.metrics.font_footnote())
+                                        .text_size(layout.detail_size(metrics))
+                                        .font_weight(FontWeight::MEDIUM)
                                         .text_color(color)
                                         .child(action.label.clone())
                                 }),
@@ -1465,171 +1608,277 @@ impl Picker {
                     }
                     content = content.child(actions).children(hidden_actions);
                 }
-                let _ = window;
                 div()
                     .w_full()
-                    .h(self.metrics.scaled(row_height))
-                    .when(
-                        self.config.presentation != PickerPresentation::Modal,
-                        |element| element.px(self.metrics.scaled(layout.outer_item_inset)),
-                    )
+                    .h(self.metrics.scaled(layout.row_height))
+                    .px(self.metrics.scaled(layout.row_margin))
                     .child(content)
                     .into_any_element()
             }
         }
     }
 
-    fn render_tab_strip(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        if self.config.tabs.len() <= 1 {
-            return div().into_any_element();
-        }
-        let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let mut strip = div()
+    fn render_tab_strip(
+        &self,
+        layout: PickerLayout,
+        cx: &Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        let inline = layout.inline_tabs;
+        h_flex()
             .id("picker-tabs")
             .role(Role::TabList)
-            .flex()
-            .items_center()
-            .border_1()
-            .border_color(self.theme.border)
-            .rounded(self.metrics.scaled(layout.row_radius))
-            .overflow_hidden();
-        for tab in self.config.tabs.clone() {
-            let selected = tab.id.as_ref() == self.state.active_tab();
-            let id = tab.id.clone();
-            strip = strip.child(
-                div()
-                    .id(SharedString::from(format!("picker-tab-{}", tab.id)))
+            .min_w(px(0.0))
+            .gap(self.metrics.spacing1())
+            .when(inline, |strip| strip.max_w(relative(0.55)))
+            .children(self.config.tabs.iter().map(|tab| {
+                let selected = tab.id.as_ref() == self.state.active_tab();
+                let id = tab.id.clone();
+                let name = SharedString::from(format!("picker-tab-{id}"));
+                h_flex()
+                    .id(name.clone())
+                    .accessibility_id(name.clone())
+                    .debug_selector(move || name.to_string())
                     .role(Role::Tab)
-                    .accessibility_id(format!("picker-tab-{}", tab.id))
                     .aria_label(tab.label.clone())
                     .aria_selected(selected)
-                    .px(self.metrics.spacing5())
+                    .relative()
+                    .min_w(px(0.0))
+                    .px(self.metrics.spacing4())
                     .h(self.metrics.scaled(layout.tab_height))
-                    .flex()
-                    .items_center()
+                    .rounded(self.metrics.radius_sm())
                     .cursor_pointer()
-                    .text_size(self.metrics.font_body())
-                    .font_weight(if selected {
-                        FontWeight::SEMIBOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
+                    .text_size(layout.detail_size(self.metrics))
                     .text_color(if selected {
-                        self.theme.accent
+                        self.theme.fg
                     } else {
                         self.theme.fg_muted
                     })
-                    .when(selected, |element| element.bg(self.theme.accent_soft))
-                    .when(!selected, |element| {
-                        element.hover(|style| style.bg(self.theme.hover))
+                    .when(inline && selected, |tab| {
+                        tab.bg(self.theme.bg)
+                            .border_1()
+                            .border_color(self.theme.border)
                     })
-                    .on_click(cx.listener(move |popover, _, _, cx| {
-                        let _ = popover.activate_tab(&id, cx);
+                    .when(!inline && selected, |tab| {
+                        tab.child(
+                            div()
+                                .absolute()
+                                .bottom_0()
+                                .left(self.metrics.spacing4())
+                                .right(self.metrics.spacing4())
+                                .h(self.metrics.spacing1())
+                                .rounded_full()
+                                .bg(emphasis(
+                                    &self.theme,
+                                    self.theme.accent,
+                                    popover::surface_color(&self.theme),
+                                )),
+                        )
+                    })
+                    .when(!selected, |tab| {
+                        tab.hover(|hover| hover.text_color(self.theme.fg).bg(self.theme.hover))
+                            .active(|active| {
+                                active.bg(if inline {
+                                    self.theme.bg
+                                } else {
+                                    gpui::transparent_black()
+                                })
+                            })
+                    })
+                    .on_press(cx.listener(move |picker, _, _, cx| {
+                        let _ = picker.activate_tab(&id, cx);
                     }))
-                    .child(tab.label),
-            );
-        }
-        strip.into_any_element()
+                    .child(div().min_w(px(0.0)).truncate().child(tab.label.clone()))
+            }))
     }
 
-    fn render_tabs(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let strip = self.render_tab_strip(cx);
-        div()
-            .flex()
-            .items_center()
-            .px(self.metrics.spacing5())
-            .pt(self.metrics.spacing4())
-            .pb(self.metrics.spacing2())
-            .child(strip)
-            .into_any_element()
-    }
-
-    fn render_header(&self) -> gpui::Div {
-        if self.config.presentation == PickerPresentation::Popover {
-            popover::header(&self.theme, self.metrics)
-        } else {
-            div()
-                .flex()
+    fn render_header(&self, layout: PickerLayout, cx: &Context<Self>) -> gpui::Div {
+        let metrics = self.metrics;
+        let style = Style::new(self.theme.clone(), metrics);
+        let tabs = layout.inline_tabs && self.config.tabs.len() > 1;
+        let input = self.input.focus_handle(cx);
+        let mut field = h_flex()
+            .h_full()
+            .flex_grow(1.)
+            .min_w(px(0.0))
+            .px(metrics.scaled(layout.row_inset))
+            .gap(metrics.scaled(layout.item_gap))
+            .rounded(metrics.scaled(layout.search_radius))
+            .bg(self.theme.bg)
+            .cursor_text();
+        if self.can_navigate_back {
+            let size = metrics.control_small();
+            let back = h_flex()
+                .id("picker-back")
+                .debug_selector(|| "picker-back".into())
+                .role(Role::Button)
+                .accessibility_id("picker-back")
+                .aria_label(tr!("Back"))
+                .size(size)
+                .mx((metrics.icon_md() - size) / 2.0)
                 .flex_none()
-                .items_center()
-                .px(self.metrics.spacing4())
-                .gap(self.metrics.spacing3())
-                .border_b_1()
-                .border_color(self.theme.border)
+                .justify_center()
+                .on_press(cx.listener(|picker, _, window, cx| {
+                    picker.navigate_back(&NavigateBack, window, cx);
+                }))
+                .child(IconGlyph::new(
+                    Icon::ChevronLeft,
+                    metrics.icon_md(),
+                    self.theme.fg,
+                ));
+            field = field.child(controls::ghost_surface(
+                &style,
+                back,
+                crate::Radius::SM,
+                None,
+            ));
+        } else {
+            field = field.child(IconGlyph::new(
+                Icon::Search,
+                metrics.icon_md(),
+                self.theme.fg_muted,
+            ));
         }
+        let field = field
+            .when_some(self.scope.as_ref(), |field, scope| {
+                field.child(
+                    h_flex()
+                        .flex_none()
+                        .max_w(relative(0.45))
+                        .h(style.length(ControlSize::ExtraSmall.height()))
+                        .px(metrics.spacing3())
+                        .rounded(metrics.radius_sm())
+                        .bg(self.theme.surface)
+                        .text_size(layout.title_size(metrics))
+                        .font_weight(FontWeight::MEDIUM)
+                        .child(div().min_w(px(0.0)).truncate().child(scope.clone())),
+                )
+            })
+            .child(text_input::growing_input(&self.input));
+        h_flex()
+            .debug_selector(|| "picker-header".into())
+            .flex_none()
+            .h(metrics.scaled(layout.search_height))
+            .mt(metrics.scaled(layout.row_margin))
+            .mx(metrics.scaled(layout.row_margin))
+            .mb(metrics.scaled(layout.search_gap))
+            .gap(metrics.scaled(layout.item_gap))
+            .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
+                window.focus(&input, cx);
+                window.prevent_default();
+            })
+            .child(field)
+            .when(tabs, |header| {
+                header.child(self.render_tab_strip(layout, cx))
+            })
     }
 
-    fn render_footer(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn status_message(&self, layout: PickerLayout, status: &PickerStatus) -> gpui::Div {
+        let metrics = self.metrics;
+        let (message, icon) = match status {
+            PickerStatus::Ready => (tr!("No matches"), None),
+            PickerStatus::Empty(message) => (message.clone(), None),
+            PickerStatus::Loading(message) => (message.clone(), Some(Icon::Loader)),
+            PickerStatus::Error(message) => (message.clone(), Some(Icon::AlertCircle)),
+        };
+        let color = if matches!(status, PickerStatus::Error(_)) {
+            emphasis(
+                &self.theme,
+                self.theme.danger,
+                popover::surface_color(&self.theme),
+            )
+        } else {
+            self.theme.fg_alpha(0.75)
+        };
+        h_flex()
+            .flex_grow(1.)
+            .min_h(px(0.0))
+            .px(metrics.scaled(layout.content_inset()))
+            .gap(metrics.scaled(layout.item_gap))
+            .text_size(layout.title_size(metrics))
+            .line_height(relative(1.4))
+            .text_color(color)
+            .when_some(icon, |row, icon| {
+                row.child(IconGlyph::new(icon, metrics.icon_md(), color))
+            })
+            .child(div().min_w(px(0.)).line_clamp(2).child(message))
+    }
+
+    fn render_footer(&self, layout: PickerLayout, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.config.footer_actions.is_empty() {
             return None;
         }
-        let footer = if self.config.presentation == PickerPresentation::Popover {
-            popover::footer(&self.theme, self.metrics)
-        } else {
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .justify_end()
-                .p(self.metrics.spacing3())
-                .gap(self.metrics.spacing2())
-                .border_t_1()
-                .border_color(self.theme.border)
-        };
         Some(
-            footer
+            popover::footer(&self.theme, self.metrics)
+                .when(
+                    self.config.presentation == PickerPresentation::Modal,
+                    |footer| {
+                        footer
+                            .px(self.metrics.scaled(layout.content_inset()))
+                            .py(self.metrics.spacing3())
+                    },
+                )
                 .debug_selector(|| "picker-footer".into())
                 .when(
                     self.config.footer_style == PickerFooterStyle::Compact,
-                    |footer| footer.p(self.metrics.spacing2()),
+                    |footer| {
+                        footer
+                            .p(self.metrics.spacing2())
+                            .gap(self.metrics.spacing2())
+                    },
                 )
                 .children(
                     self.config
                         .footer_actions
                         .iter()
-                        .map(|action| self.render_footer_action(action, cx)),
+                        .map(|action| self.render_footer_action(layout, action, cx)),
                 )
                 .into_any_element(),
         )
     }
 
-    fn render_footer_action(&self, action: &PickerAction, cx: &mut Context<Self>) -> AnyElement {
+    fn render_footer_action(
+        &self,
+        layout: PickerLayout,
+        action: &PickerAction,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
+        let label = if action.icon_only || action.shortcut.is_some() {
+            ""
+        } else {
+            &action.label
+        };
+        let button = if action.destructive {
+            controls::Button::danger(label)
+        } else {
+            controls::Button::secondary(label)
+        };
         controls::button(
-            Style {
-                theme: &self.theme,
-                metrics: &self.metrics,
-            },
+            &Style::new(self.theme.clone(), self.metrics),
             &id,
-            controls::Button::secondary(if action.icon_only || action.shortcut.is_some() {
-                ""
-            } else {
-                &action.label
-            })
-            .named(&action.label)
-            .enabled(!action.disabled),
+            button
+                .named(&action.label)
+                .size(if self.config.footer_style == PickerFooterStyle::Compact {
+                    ControlSize::ExtraSmall
+                } else {
+                    ControlSize::Small
+                })
+                .enabled(!action.disabled),
             cx.listener(move |_, _, _, cx| {
                 cx.emit(PickerEvent::FooterAction(action_id.clone()));
             }),
         )
         .debug_selector(move || id.clone())
-        .gap(self.metrics.spacing2())
-        .text_color(if action.destructive {
-            self.theme.danger
+        .text_size(if self.config.footer_style == PickerFooterStyle::Compact {
+            self.metrics.font_body()
         } else {
-            self.theme.fg
+            layout.detail_size(self.metrics)
         })
+        .gap(self.metrics.spacing2())
         .when(
-            self.config.footer_style == PickerFooterStyle::Compact,
-            |button| {
-                button
-                    .h(self.metrics.control_small())
-                    .px(self.metrics.spacing3())
-                    .when(!action.icon_only, |button| {
-                        button.flex_initial().min_w(px(0.0))
-                    })
-            },
+            self.config.footer_style == PickerFooterStyle::Compact && !action.icon_only,
+            |button| button.flex_initial().min_w(px(0.0)),
         )
         .when_some(action.shortcut.as_ref(), |button, shortcut| {
             button
@@ -1641,6 +1890,7 @@ impl Picker {
                 &icon,
                 self.theme.fg_muted,
                 self.metrics,
+                cx,
             ))
         })
         .when(action.icon_only, |button| {
@@ -1659,10 +1909,8 @@ impl Picker {
     fn render_footer_label(&self, action: &PickerAction, shortcut: &SharedString) -> AnyElement {
         let label_id = format!("picker-footer-label-{}", action.id);
         let shortcut_id = format!("picker-footer-shortcut-{}", action.id);
-        div()
-            .flex()
+        h_flex()
             .min_w(px(0.0))
-            .items_center()
             .gap(self.metrics.spacing2())
             .child(
                 div()
@@ -1675,8 +1923,12 @@ impl Picker {
                 div()
                     .debug_selector(move || shortcut_id.clone())
                     .flex_none()
-                    .text_size(self.metrics.font_caption())
-                    .text_color(self.theme.fg_muted)
+                    .rounded(self.metrics.radius_sm())
+                    .bg(self.theme.surface)
+                    .px(self.metrics.spacing2())
+                    .line_height(self.metrics.line_height_compact())
+                    .text_size(self.metrics.font_footnote())
+                    .text_color(self.theme.fg_alpha(0.75))
                     .child(shortcut.clone()),
             )
             .into_any_element()
@@ -1798,13 +2050,10 @@ impl Picker {
                         .absolute()
                         .right(self.metrics.spacing1())
                         .top(geometry.thumb_origin)
-                        .w(self.metrics.scaled(if dragging { 5.0 } else { 4.0 }))
+                        .w(thumb_width(dragging) * self.metrics.multiplier())
                         .h(geometry.thumb_length)
-                        .rounded(self.metrics.radius_sm())
-                        .bg(self
-                            .theme
-                            .fg_muted
-                            .opacity(if dragging { 0.72 } else { 0.46 })),
+                        .rounded_full()
+                        .bg(thumb_color(&self.theme, dragging)),
                 )
                 .into_any_element(),
         )
@@ -1829,31 +2078,17 @@ impl Render for Picker {
         if !self.focused {
             self.focused = true;
             let input = self.input.focus_handle(cx);
-            window.defer(cx, move |window, _| window.focus(&input));
+            window.defer(cx, move |window, cx| window.focus(&input, cx));
         }
-        let viewport = window.viewport_size();
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let mut geometry = PickerMetrics::default().scaled(self.metrics).resolve(
-            self.config.presentation,
-            f32::from(viewport.width),
-            f32::from(viewport.height),
-        );
-        if let Some(width) = self.config.width {
-            geometry.width = f32::from(self.metrics.scaled(width)).min(
-                (f32::from(viewport.width) - PickerMetrics::default().viewport_margin * 2.0)
-                    .max(0.0),
-            );
-        }
-        if self.config.compact {
-            geometry.height = geometry.height.min(f32::from(self.metrics.scaled(260.0)));
-        }
-        geometry.height = self.fitted_height(layout).min(geometry.height);
+        let geometry = self.geometry(layout, window);
         let surface = popover::surface(&self.theme, self.metrics).when(
             self.config.presentation == PickerPresentation::Modal,
             |surface| {
                 surface
                     .p_0()
                     .gap_0()
+                    .rounded(self.metrics.scaled(12.0))
                     .shadow(crate::theme::Elevation::Modal.shadow(self.theme.bg))
             },
         );
@@ -1887,64 +2122,17 @@ impl Render for Picker {
             .h(px(geometry.height))
             .overflow_hidden();
         if self.config.tabs.len() > 1 && !layout.inline_tabs {
-            panel = panel.child(self.render_tabs(cx));
+            panel = panel.child(
+                h_flex()
+                    .px(self.metrics.scaled(layout.row_margin))
+                    .pt(self.metrics.spacing4())
+                    .child(self.render_tab_strip(layout, cx)),
+            );
         }
-        let has_inline_tabs = self.config.tabs.len() > 1 && layout.inline_tabs;
-        let inline_tabs = has_inline_tabs.then(|| self.render_tab_strip(cx));
-        panel = panel.child(
-            self.render_header()
-                .h(self.metrics.scaled(layout.header_height))
-                .when(
-                    !self.can_navigate_back
-                        && self.config.presentation != PickerPresentation::Popover,
-                    |element| {
-                        element.child(IconGlyph::new(
-                            Icon::Search,
-                            self.metrics.icon_md(),
-                            self.theme.fg_muted,
-                        ))
-                    },
-                )
-                .when(self.can_navigate_back, |element| {
-                    element.child(
-                        div()
-                            .id("picker-back")
-                            .debug_selector(|| "picker-back".into())
-                            .role(Role::Button)
-                            .accessibility_id("picker-back")
-                            .aria_label(tr!("Back"))
-                            .size(self.metrics.control_small())
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded(self.metrics.radius_sm())
-                            .cursor_pointer()
-                            .hover(|style| style.bg(self.theme.hover))
-                            .on_click(cx.listener(|popover, _, window, cx| {
-                                popover.navigate_back(&NavigateBack, window, cx);
-                            }))
-                            .child(IconGlyph::new(
-                                Icon::ChevronLeft,
-                                self.metrics.icon_md(),
-                                self.theme.fg_muted,
-                            )),
-                    )
-                })
-                .child(
-                    div()
-                        .min_w(px(0.0))
-                        .flex_grow()
-                        .when(has_inline_tabs, |element| {
-                            element.pr(self.metrics.spacing5())
-                        })
-                        .child(self.input.clone()),
-                )
-                .when_some(inline_tabs, ParentElement::child),
-        );
+        panel = panel.child(self.render_header(layout, cx));
         let list = gpui::list(
             self.scroll.clone(),
-            cx.processor(|popover, index: usize, window, cx| {
+            cx.processor(|popover, index: usize, _, cx| {
                 if popover.config.presentation == PickerPresentation::Popover {
                     let layout =
                         PickerLayout::resolve(popover.config.presentation, popover.config.compact);
@@ -1954,72 +2142,48 @@ impl Render for Picker {
                     div()
                         .w_full()
                         .h(popover.metrics.scaled(height))
-                        .child(popover.render_item(index, window, cx))
+                        .child(popover.render_item(index, cx))
                         .into_any_element()
                 } else {
-                    popover.render_item(index, window, cx)
+                    popover.render_item(index, cx)
                 }
             }),
         )
         .w_full()
-        .flex_grow()
+        .flex_grow(1.)
         .min_h(px(0.0))
         .py(self.metrics.scaled(layout.list_vertical_inset));
-        let list = div()
+        let list = v_flex()
             .relative()
             .min_h(px(0.0))
-            .flex_grow()
-            .flex()
-            .flex_col()
+            .flex_grow(1.)
             .child(list)
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
             });
         panel = match self.state.status() {
             PickerStatus::Ready if self.state.item_count() > 0 => panel.child(list),
-            PickerStatus::Ready => panel.child(status_message(
-                tr!("No matches"),
-                self.theme.fg_muted,
-                self.metrics,
-            )),
-            PickerStatus::Loading(message) | PickerStatus::Empty(message) => {
-                panel.child(status_message(message, self.theme.fg_muted, self.metrics))
-            }
-            PickerStatus::Error(message) => {
-                panel.child(status_message(message, self.theme.danger, self.metrics))
-            }
+            status => panel.child(self.status_message(layout, status)),
         };
-        if let Some(footer) = self.render_footer(cx) {
+        if let Some(footer) = self.render_footer(layout, cx) {
             panel = panel.child(footer);
         }
         match self.config.presentation {
-            PickerPresentation::Modal => div()
+            PickerPresentation::Modal => v_flex()
                 .absolute()
                 .top_0()
                 .left_0()
                 .size_full()
-                .flex()
-                .flex_col()
                 .items_center()
-                .when(geometry.backdrop, |element| element.bg(self.theme.backdrop))
+                .when(geometry.backdrop, |element| {
+                    element.bg(popover::modal_backdrop(&self.theme))
+                })
                 .pt(px(geometry.top))
                 .child(panel)
                 .into_any_element(),
             PickerPresentation::Popover => panel.into_any_element(),
         }
     }
-}
-
-fn status_message(message: impl Into<SharedString>, color: Hsla, metrics: Metrics) -> AnyElement {
-    div()
-        .flex_grow()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_size(metrics.font_body())
-        .text_color(color)
-        .child(message.into())
-        .into_any_element()
 }
 
 impl std::fmt::Debug for Picker {
@@ -2093,10 +2257,7 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
-        cx.update(|cx| {
-            cx.bind_keys(text_input::key_bindings());
-            cx.bind_keys(key_bindings());
-        });
+        cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
                 Picker::new(
@@ -2113,11 +2274,12 @@ mod gpui_regression_tests {
                         footer_style: PickerFooterStyle::Standard,
 
                         width: None,
+                        height: None,
                         compact: false,
                         completion_on_tab,
                         confirm_on_click: false,
                     },
-                    Theme::from_scheme(&ColorScheme::default()),
+                    Rc::new(Theme::from_scheme(&ColorScheme::default())),
                     Metrics::new(1.0),
                     cx,
                 )
@@ -2132,16 +2294,30 @@ mod gpui_regression_tests {
             }
         });
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx)));
+        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
         cx.run_until_parked();
         (host, cx)
+    }
+
+    #[gpui::test]
+    #[cfg(debug_assertions)]
+    fn reselecting_a_picker_tab_does_not_emit_another_change(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Modal, false);
+        for selector in ["picker-tab-first", "picker-tab-second", "picker-tab-second"] {
+            let tab = cx.debug_bounds(selector).expect("picker tab");
+            cx.simulate_click(tab.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        host.read_with(cx, |host, _| {
+            assert_eq!(host.events, [PickerEvent::TabChanged("second".into())]);
+        });
     }
 
     #[gpui::test]
     fn the_search_field_can_take_the_keyboard_back(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, _| window.blur());
+        cx.update(Window::blur);
         cx.run_until_parked();
         popover.update(cx, Picker::focus_query);
         cx.run_until_parked();
@@ -2150,6 +2326,129 @@ mod gpui_regression_tests {
         });
     }
 
+    #[gpui::test]
+    fn pressing_beside_the_search_text_keeps_the_keyboard_in_it(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        cx.update(Window::blur);
+        let header = cx.debug_bounds("picker-header").expect("header");
+        cx.simulate_click(
+            header.origin + gpui::point(px(3.0), px(3.0)),
+            gpui::Modifiers::none(),
+        );
+        cx.simulate_input("main");
+        assert_eq!(
+            picker.read_with(cx, |picker, _| picker.query().to_owned()),
+            "main"
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn wrapping_in_a_long_list_reveals_the_result_that_enter_confirms(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(
+                (0..80)
+                    .map(|index| PickerItem::row(format!("branch-{index}")).disabled(index == 79))
+                    .collect(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up");
+        cx.run_until_parked();
+        let target = cx
+            .debug_bounds("picker-row-branch-78")
+            .expect("wrapped selection");
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            let selection = PickerSelection::new("branch-78");
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::SelectionChanged(selection.clone()),
+                    PickerEvent::Confirmed(selection),
+                ]
+            );
+        });
+        cx.simulate_click(target.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+        host.read_with(cx, |host, _| {
+            assert!(host.events.contains(&PickerEvent::RowClicked {
+                row: "branch-78".into(),
+                shift: false,
+                platform: false,
+            }));
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn refreshing_the_same_rows_keeps_the_highlight_and_scroll_position(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        let rows = |current: usize| {
+            (0..80)
+                .map(|index| {
+                    let mut row =
+                        PickerRow::new(format!("branch-{index}"), format!("branch-{index}"));
+                    row.current = index == current;
+                    PickerItem::Row(row)
+                })
+                .collect::<Vec<_>>()
+        };
+        picker.update(cx, |picker, cx| picker.set_items(rows(0), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up up");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("picker-row-branch-78").is_some());
+        picker.update(cx, |picker, cx| picker.set_items(rows(78), cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("picker-row-branch-78").is_some());
+        assert!(cx.debug_bounds("picker-row-branch-0").is_none());
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events.last(),
+                Some(&PickerEvent::Confirmed(PickerSelection::new("branch-78")))
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn keyboard_navigation_skips_disabled_picker_footer_actions(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Modal, true);
+        let popover = host.read_with(cx, |host, _| host.popover.clone());
+        popover.update(cx, |popover, cx| {
+            popover.config.footer_style = PickerFooterStyle::Compact;
+            popover.set_footer_actions(
+                vec![
+                    PickerAction::new("primary", "Open"),
+                    PickerAction::new("disabled", "Remove").disabled(true),
+                    PickerAction::new("folder", "Choose Folder").icon_only(Icon::Folder),
+                ],
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        for _ in 0..2 {
+            cx.update(Window::focus_next);
+            cx.simulate_keystrokes("space");
+        }
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::FooterAction("primary".into()),
+                    PickerEvent::FooterAction("folder".into()),
+                ]
+            );
+        });
+    }
+
+    #[cfg(debug_assertions)]
     #[gpui::test]
     fn icon_footer_actions_remain_independently_clickable(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
@@ -2181,6 +2480,7 @@ mod gpui_regression_tests {
         });
     }
 
+    #[cfg(debug_assertions)]
     #[gpui::test]
     fn compact_footer_keeps_long_shortcuts_visible_when_the_panel_narrows(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Modal, true);
@@ -2263,6 +2563,45 @@ mod gpui_regression_tests {
         });
     }
 
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn row_actions_never_activate_the_result_underneath(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.config.confirm_on_click = true;
+            let mut row = PickerRow::new("branch", "feature");
+            row.actions = vec![
+                PickerAction::new("rename", "Rename"),
+                PickerAction::new("delete", "Delete").disabled(true),
+            ];
+            picker.set_items(vec![PickerItem::Row(row)], cx);
+        });
+        cx.run_until_parked();
+        let row = cx.debug_bounds("picker-row-branch").expect("result");
+        cx.simulate_mouse_move(row.center(), None, gpui::Modifiers::none());
+        cx.run_until_parked();
+        host.update(cx, |host, _| host.events.clear());
+        for id in ["picker-action-branch-delete", "picker-action-branch-rename"] {
+            let action = cx.debug_bounds(id).expect("row action");
+            cx.simulate_click(action.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+        }
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::RowAction {
+                        row: "branch".into(),
+                        action: "rename".into()
+                    },
+                    PickerEvent::Confirmed(PickerSelection::new("branch")),
+                ]
+            );
+        });
+    }
+
     #[gpui::test]
     fn hidden_status_rows_do_not_receive_keyboard_actions(cx: &mut TestAppContext) {
         let (host, cx) = open(cx, PickerPresentation::Popover, true);
@@ -2281,7 +2620,7 @@ mod gpui_regression_tests {
             } else {
                 "down up enter alt-enter ctrl-shift-enter tab shift-tab"
             });
-            assert!(host.read_with(cx, |host, _| host.events.clone()).is_empty());
+            assert_eq!(host.read_with(cx, |host, _| host.events.clone()), []);
         }
         popover.update(cx, |popover, cx| {
             popover.set_status(PickerStatus::Empty("No results".into()), cx);

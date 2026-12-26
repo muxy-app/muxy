@@ -1,8 +1,17 @@
-use super::{Catalog, Receipt, ServerError, State, bad, unknown};
-use muxy_protocol::{MAX_PROJECTS, ProjectId, ProjectIntent, ProjectMutation, SessionId};
+use super::{Catalog, Receipt, ServerError, State, WorktreeUse, bad, unknown};
+use muxy_protocol::{ProjectId, ProjectIntent, ProjectMutation, SessionId, SessionStatus};
+use std::collections::{BTreeSet, HashSet};
 
 impl Catalog {
     pub(crate) fn begin_mutation(&self, intent: &ProjectIntent) -> Result<bool, ServerError> {
+        self.begin_mutation_among(intent, &WorktreeUse::default())
+    }
+
+    pub(crate) fn begin_mutation_among(
+        &self,
+        intent: &ProjectIntent,
+        worktrees: &WorktreeUse,
+    ) -> Result<bool, ServerError> {
         let receipt = self.lock().receipts.get(&intent.operation).cloned();
         if let Some(receipt) = receipt {
             self.ensure_durable()?;
@@ -20,20 +29,46 @@ impl Catalog {
             .mutation
             .validate()
             .map_err(|_| bad("invalid project mutation"))?;
+        let deletes = matches!(
+            intent.mutation,
+            ProjectMutation::Delete(_) | ProjectMutation::DeleteIfIdle(_)
+        );
+        let ended = if matches!(intent.mutation, ProjectMutation::DeleteIfIdle(_)) {
+            self.ended_pending_exits()
+        } else {
+            BTreeSet::new()
+        };
         self.update(|state| {
-            let result = state.apply_mutation(&intent.mutation);
+            if let ProjectMutation::Create(project) = &intent.mutation
+                && state.replaces_placeholder(project)
+                && state.reserved_worktree_parents().any(|id| id == state.home)
+            {
+                return Err(bad(
+                    "Project has an active worktree operation; retry when it completes",
+                ));
+            }
+            let replaced = worktrees.replaced.and_then(|id| state.projects.remove(&id));
+            let result = state.apply_mutation(&intent.mutation, &ended, &worktrees.open);
+            if let Some(replaced) = replaced {
+                if result.is_err() {
+                    state.projects.insert(replaced.id, replaced);
+                } else if let ProjectMutation::Create(project) = &intent.mutation
+                    && let Some(project) = state.projects.get_mut(&project.id)
+                {
+                    project.hidden |= replaced.hidden;
+                }
+            }
             state.receipts.insert(
                 intent.operation,
                 Receipt {
                     intent: intent.clone(),
                     error: result.as_ref().err().map(ServerError::to_reply),
-                    complete: !matches!(intent.mutation, ProjectMutation::Delete(_))
-                        || result.is_err(),
+                    complete: !deletes || result.is_err(),
                 },
             );
             Ok(result)
         })??;
-        Ok(!matches!(intent.mutation, ProjectMutation::Delete(_)))
+        Ok(!deletes)
     }
 
     pub(crate) fn deleting(&self) -> Vec<ProjectId> {
@@ -62,7 +97,8 @@ impl Catalog {
                 state.projects.remove(project);
             }
             for receipt in state.receipts.values_mut() {
-                if let ProjectMutation::Delete(project) = receipt.intent.mutation
+                if let ProjectMutation::Delete(project) | ProjectMutation::DeleteIfIdle(project) =
+                    receipt.intent.mutation
                     && state.deleting.contains(&project)
                 {
                     receipt.complete = true;
@@ -75,10 +111,16 @@ impl Catalog {
 }
 
 impl State {
-    fn apply_mutation(&mut self, mutation: &ProjectMutation) -> Result<(), ServerError> {
+    fn apply_mutation(
+        &mut self,
+        mutation: &ProjectMutation,
+        ended_pending: &BTreeSet<SessionId>,
+        open: &HashSet<ProjectId>,
+    ) -> Result<(), ServerError> {
         match mutation {
             ProjectMutation::Create(project) => {
-                if self.projects.contains_key(&project.id) || self.projects.len() == MAX_PROJECTS {
+                self.check_project_capacity(project.parent_id, self.replaces_placeholder(project))?;
+                if self.projects.contains_key(&project.id) {
                     Err(bad("project identity already exists or catalog is full"))
                 } else if !is_folder(&project.directory) {
                     Err(ServerError::new(
@@ -93,7 +135,7 @@ impl State {
                         {
                             return Err(unknown());
                         }
-                        self.projects.insert(project.id, project.clone());
+                        self.insert_project(project.clone());
                         Ok(())
                     })
                 }
@@ -103,16 +145,23 @@ impl State {
                     Err(unknown())
                 } else if let Some(project) = self.projects.get_mut(project) {
                     patch.apply(project);
+                    if project.id == self.home {
+                        self.home_placeholder = false;
+                    }
                     Ok(())
                 } else {
                     Err(unknown())
                 }
             }
-            ProjectMutation::Delete(project) => {
-                if *project == self.home {
-                    Err(bad("Home cannot be deleted"))
-                } else if !self.projects.contains_key(project) {
+            ProjectMutation::Delete(project) | ProjectMutation::DeleteIfIdle(project) => {
+                if !self.projects.contains_key(project) {
                     Err(unknown())
+                } else if matches!(mutation, ProjectMutation::DeleteIfIdle(_))
+                    && self.has_running_sessions(*project, ended_pending)
+                {
+                    Err(bad(
+                        "Project kept because it still has running terminal sessions",
+                    ))
                 } else {
                     self.deleting.insert(*project);
                     self.deleting.extend(
@@ -125,7 +174,7 @@ impl State {
                 }
             }
             ProjectMutation::PruneWorktree(id) => {
-                if self.can_prune_worktree(*id) {
+                if self.can_prune_worktree(*id, open) {
                     self.projects.remove(id);
                 }
                 Ok(())
@@ -133,12 +182,26 @@ impl State {
         }
     }
 
-    fn can_prune_worktree(&self, id: ProjectId) -> bool {
+    fn has_running_sessions(&self, root: ProjectId, ended_pending: &BTreeSet<SessionId>) -> bool {
+        self.sessions.values().any(|session| {
+            !ended_pending.contains(&session.info.id)
+                && !matches!(
+                    session.status,
+                    SessionStatus::Ended | SessionStatus::Unavailable
+                )
+                && (session.info.project == root
+                    || self
+                        .projects
+                        .get(&session.info.project)
+                        .is_some_and(|p| p.parent_id == Some(root)))
+        })
+    }
+
+    fn can_prune_worktree(&self, id: ProjectId, open: &HashSet<ProjectId>) -> bool {
         let Some(project) = self.projects.get(&id) else {
             return false;
         };
-        !project.home
-            && project.kind == Some(muxy_protocol::ProjectKind::Worktree)
+        project.kind == Some(muxy_protocol::ProjectKind::Worktree)
             && !self.deleting.contains(&id)
             && project
                 .parent_id
@@ -149,10 +212,9 @@ impl State {
                 .as_path()
                 .try_exists()
                 .is_ok_and(|exists| !exists)
-            && !self
-                .sessions
-                .values()
-                .any(|session| session.info.project == id)
+            && self
+                .used_projects(Some(open))
+                .is_some_and(|used| !used.contains(&id))
     }
 }
 

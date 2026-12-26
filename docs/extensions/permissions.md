@@ -19,8 +19,8 @@ loading. Ask for the minimum.
 | `projects:read` | List projects, workspaces, and removed projects; the `projects.changed` event |
 | `projects:write` | Add, switch, rename, recolor, reorder, focus, sort, and restore projects; manage workspaces |
 | `projects:delete` | `projects.delete` |
-| `worktrees:read` | `worktrees.list`; the `worktree.headChanged` event |
-| `worktrees:write` | `worktrees.switchTo`, `worktrees.refresh` |
+| `worktrees:read` | `worktrees.list`; the `worktree.headChanged` and `worktree.hiddenChanged` events |
+| `worktrees:write` | `worktrees.switchTo`, `refresh`, `hide`, `unhide` |
 | `agents:read` | `agents.list`; the `agent.status` event |
 | `agents:write` | `agents.focus` |
 | `files:read` | `files.list`, `files.read`, `files.stat`; the `file.changed` event |
@@ -57,7 +57,8 @@ Some calls also ask the user each time, even with the permission:
 | Running a program (`exec`, `execAsync`) | Program, or shell command |
 | Typing or pressing keys in a terminal, or sending the composer | Extension |
 | Reading terminal output | Extension |
-| Opening a terminal tab that runs a command, or running a custom command | Command |
+| Opening a terminal tab that runs a command, or running a custom command in a new tab | Command |
+| Running a custom command in the current terminal | Text, and whether it presses Enter |
 | Opening another extension's tab | Extension |
 | Changing the repository (`git:write` calls) | Operation |
 | Changing files (`files:write` calls) | Operation |
@@ -66,7 +67,8 @@ Some calls also ask the user each time, even with the permission:
 | Reading the clipboard | Extension |
 
 The user can **Allow** once, **Allow & Remember**, **Cancel**, **Deny &
-Remember**, or block that kind of action for the extension. An unanswered
+Remember**, or block that kind of action for the extension. Return never
+allows: on macOS it does nothing, and on Linux and Windows it cancels. An unanswered
 prompt is denied after 60 seconds, and at most five prompts can wait at once.
 The extension's log notes each call that waits for an answer and each one
 denied because nobody answered, and `muxy extension status` counts the

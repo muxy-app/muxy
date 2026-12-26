@@ -108,7 +108,7 @@ fn bytes_travel_both_ways_and_the_end_is_reported() {
     while !ended.end {
         ended = read_all(&tunnels, &connection, tunnel, 5);
     }
-    assert!(ended.bytes.is_empty());
+    assert_eq!(ended.bytes, [] as [u8; 0]);
 }
 
 #[test]
@@ -125,7 +125,7 @@ fn a_read_waits_for_data_instead_of_answering_empty() {
         ErrorCode::BadRequest
     );
     std::thread::sleep(Duration::from_millis(100));
-    assert!(connection.take_control().is_empty());
+    assert_eq!(connection.take_control(), [] as [Message; 0]);
     served.write_all(b"late").unwrap();
     match reply_to(&connection, RequestId(2)) {
         ReplyBody::TunnelData(data) => assert_eq!(data.bytes, b"late"),

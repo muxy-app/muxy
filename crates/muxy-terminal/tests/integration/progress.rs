@@ -24,7 +24,7 @@ fn progress_handles_every_read_boundary_and_both_terminators() -> TestResult {
             terminal.feed(&sequence[split..]);
             events.extend(terminal.take_events());
             assert_eq!(events, [progress(ProgressState::Running, Some(42))]);
-            assert!(terminal.take_events().is_empty());
+            assert_eq!(terminal.take_events(), []);
         }
     }
     Ok(())
@@ -128,10 +128,10 @@ fn coalescing_retains_completions_and_utf8_boundaries_never_start_an_osc() -> Te
     for split in 0..text.len() {
         terminal.feed(&text.as_bytes()[..split]);
         terminal.feed(&text.as_bytes()[split..]);
-        assert!(terminal.take_events().is_empty());
+        assert_eq!(terminal.take_events(), []);
     }
     terminal.feed(b"\x9d9;4;0\x9c");
-    assert!(terminal.take_events().is_empty());
+    assert_eq!(terminal.take_events(), []);
     terminal.feed(b"\x1b]9;4;0\x1b\\");
     assert_eq!(
         terminal.take_events(),

@@ -3,6 +3,7 @@
 use super::*;
 use muxy_app_core::settings::ServerEntry;
 use muxy_protocol::{ChannelId, ProjectDescriptor, ServerPath};
+use muxy_ui::runtime;
 
 pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
     ServerEntry {
@@ -18,38 +19,38 @@ pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
     }
 }
 
-pub(super) fn descriptor(id: ProjectId, home: bool, name: &str) -> ProjectDescriptor {
+pub(super) fn descriptor(id: ProjectId, directory: &str, name: &str) -> ProjectDescriptor {
     ProjectDescriptor {
         id,
-        home,
-        directory: ServerPath(format!("/home/dev/{name}").into_bytes()),
+        home: false,
+        directory: ServerPath(directory.as_bytes().to_vec()),
         name: name.into(),
         icon: None,
         logo: None,
         color: "#808080".into(),
         kind: None,
         parent_id: None,
+        hidden: false,
     }
 }
 
-pub(super) fn page(
-    identity: u128,
-    home: ProjectId,
-    projects: &[(ProjectId, &str)],
-) -> muxy_protocol::CatalogPage {
+pub(super) fn page(identity: u128, projects: &[(ProjectId, &str)]) -> muxy_protocol::CatalogPage {
     muxy_protocol::CatalogPage {
         server: muxy_protocol::ServerIdentity::from_u128(identity),
-        home,
+        home_directory: ServerPath(b"/home/dev".to_vec()),
         revision: 1,
-        projects: std::iter::once(descriptor(home, true, "Home"))
-            .chain(
-                projects
-                    .iter()
-                    .map(|(id, name)| descriptor(*id, false, name)),
-            )
+        projects: projects
+            .iter()
+            .map(|(id, name)| {
+                let directory = if *name == "Home" {
+                    "/home/dev".to_owned()
+                } else {
+                    format!("/home/dev/{name}")
+                };
+                descriptor(*id, &directory, name)
+            })
             .collect(),
         next: None,
-        legacy_home: None,
     }
 }
 
@@ -59,28 +60,15 @@ pub(super) fn connect_remote(
     sessions: Vec<SessionInfo>,
     projects: &[(ProjectId, &str)],
     cx: &mut Context<AppModel>,
-) -> ProjectId {
-    let home = ProjectId::new();
+) {
     model.connect_on_demand(server, cx);
     let generation = model.generation(server);
     model.receive((server, generation, Update::Connected(sessions)), cx);
     model.receive(
-        (
-            server,
-            generation,
-            Update::Catalog(Ok(page(2, home, projects))),
-        ),
+        (server, generation, Update::Catalog(Ok(page(2, projects)))),
         cx,
     );
-    assert_eq!(
-        model.state.server_home(server).map(|home| home.id),
-        Some(home)
-    );
-    home
-}
-
-pub(super) fn work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {
-    requests.try_iter().map(|(_, work)| work).collect()
+    assert!(model.state.server_home_directory(server).is_some());
 }
 
 fn frame(text: &str) -> muxy_protocol::ScreenFrame {
@@ -107,7 +95,7 @@ fn frame(text: &str) -> muxy_protocol::ScreenFrame {
     }
 }
 
-fn first_row(model: &AppModel, pane: PaneId, cx: &gpui::App) -> String {
+fn first_row(model: &AppModel, pane: PaneId, cx: &runtime::App) -> String {
     model.grids[&pane]
         .view
         .read(cx)
@@ -121,20 +109,13 @@ pub(super) fn from(server: ServerId, update: Update) -> (ServerId, u64, Update) 
     (server, 1, update)
 }
 
-#[cfg(unix)]
-pub(super) fn redraw(cx: &mut VisualTestContext) {
-    cx.update(|window, _| window.refresh());
-    cx.run_until_parked();
-}
-
 fn attach_local_and_remote(
     model: &mut AppModel,
     remote: ServerId,
     session: SessionId,
     cx: &mut Context<AppModel>,
 ) -> (PaneId, PaneId) {
-    model.receive(from(ServerId::local(), Update::Connected(vec![])), cx);
-    acknowledge_catalog(model, cx);
+    connect_local(model, cx);
     let api = ProjectId::new();
     connect_remote(model, remote, vec![], &[(api, "api")], cx);
     model.select_project(api, cx);
@@ -145,6 +126,7 @@ fn attach_local_and_remote(
     model.sync_visible(cx);
     for (server, pane) in [(ServerId::local(), local_pane), (remote, remote_pane)] {
         model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
         let attached = Update::Attached {
             pane,
             session,
@@ -156,19 +138,52 @@ fn attach_local_and_remote(
     (local_pane, remote_pane)
 }
 
+#[muxy_ui::test]
+fn an_unconfigured_servers_last_project_is_not_a_tab_target(cx: &mut TestAppContext) {
+    let remote = ServerId::new();
+    let id = ProjectId::new();
+    let mut state = AppState::bootstrap().expect("state");
+    state
+        .apply_catalog(remote, &page(2, &[(id, "Work")]))
+        .expect("catalog");
+    state.open_terminal_tab(id).expect("tab");
+    let active = state.window().active_pane;
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        assert!(model.state.current_project().is_none());
+        assert!(model.state.window().active_pane.is_none());
+        model.settings.servers.push(entry(remote, "box"));
+        model.sync_visible(cx);
+        assert_eq!(model.state.current_project_id(), Some(id));
+        assert_eq!(model.state.window().active_pane, active);
+        model.settings.servers.clear();
+        model.sync_visible(cx);
+        assert!(model.state.current_project().is_none());
+        model.new_tab(cx);
+        assert_eq!(model.state.project(id).expect("saved layout").tabs.len(), 1);
+        assert!(
+            model
+                .state
+                .current_project()
+                .is_some_and(|p| p.server_id.is_local())
+        );
+    });
+}
+
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut TestAppContext) {
     let remote = ServerId::new();
-    let state = AppState::bootstrap().expect("state");
+    let state = state_with_project();
     let (boot, local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let session = SessionId::new(1).expect("session");
     let (local_pane, remote_pane) = view.update(cx, |model, cx| {
         attach_local_and_remote(model, remote, session, cx)
     });
     let remote_work = remotes.borrow_mut().remove(&remote).expect("remote worker");
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     let attached = |work: &[Work]| -> Vec<PaneId> {
         work.iter()
             .filter_map(|work| match work {
@@ -200,7 +215,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
             });
         }
     });
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     let typed = |work: &[Work]| {
         work.iter()
             .filter(|work| matches!(work, Work::Input(ChannelId(1), bytes) if bytes == b"typed"))
@@ -222,7 +237,7 @@ fn panes_with_the_same_session_and_channel_on_two_servers_stay_apart(cx: &mut Te
             Some((ServerId::local(), session))
         );
     });
-    let (local, remote_sent) = (work(&local_work), work(&remote_work));
+    let (local, remote_sent) = (drain_work(&local_work), drain_work(&remote_work));
     assert!(lists(&remote_sent, &[]));
     assert!(!local.iter().any(|work| matches!(work, Work::References(_))));
 }
@@ -242,17 +257,17 @@ fn show_local_and_remote(
     cx: &mut TestAppContext,
 ) -> (Scene, Entity<AppModel>, &mut VisualTestContext) {
     let remote = ServerId::new();
-    let mut state = AppState::bootstrap().expect("state");
-    let local_home = state.home().id;
+    let mut state = state_with_project();
+    let local_home = project_id(&state);
     state.open_terminal_tab(local_home).expect("local tab");
     let session = SessionId::new(42).expect("session");
-    let local_pane = state.home().tabs[0].panes[0].id;
+    let local_pane = first_project(&state).tabs[0].panes[0].id;
     state
         .set_pane_session(local_pane, Some(session))
         .expect("session");
     let (mut boot, local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
     boot.settings.appearance.sidebar_expanded = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.simulate_resize(size(px(1000.0), px(600.0)));
     let scene = view.update(cx, |model, cx| {
         let sessions = vec![SessionInfo {
@@ -283,7 +298,7 @@ fn show_local_and_remote(
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
     cx: &mut TestAppContext,
 ) {
@@ -306,7 +321,7 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
         assert_eq!(model.status(cx), PaneState::Disconnected);
         model.select_project(scene.local_home, cx);
         assert_eq!(model.status(cx), PaneState::Live);
-        work(&remote_work);
+        drain_work(&remote_work);
         model.select_project(scene.api, cx);
         assert_eq!(model.connection(scene.remote), ConnectionState::Connecting);
     });
@@ -317,18 +332,18 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     let listings = |requests: &std::sync::mpsc::Receiver<(u64, Work)>| {
-        work(requests)
+        drain_work(requests)
             .iter()
             .filter(|work| matches!(work, Work::ProjectSessions { .. }))
             .count()
     };
     view.update(cx, |model, cx| {
-        let home = model.state.home().id;
+        let home = project_id(&model.state);
         let page = |revision| Update::ProjectSessions {
             project: home,
             result: Ok(muxy_protocol::ProjectSessions {
@@ -337,16 +352,14 @@ fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) 
                 next: None,
             }),
         };
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let changed = ClientEvent::SessionsChanged { revision: 100 };
         model.receive(local(1, Update::Event(changed)), cx);
         model.receive(local(1, page(100)), cx);
         listings(&requests);
         model.disconnect(ServerId::local(), cx);
         model.connect(cx);
-        model.receive(local(2, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         assert_eq!(listings(&requests), 1);
         model.receive(local(2, page(5)), cx);
         assert_eq!(
@@ -373,25 +386,24 @@ fn reconnect(
 }
 
 #[cfg(unix)]
-#[gpui::test]
+#[muxy_ui::test]
 fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestAppContext) {
     let remote = ServerId::new();
-    let state = AppState::bootstrap().expect("state");
+    let state = state_with_project();
     let (boot, _local_work, remotes) = remote_boot(state, vec![entry(remote, "box")]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let edits = || {
-        work(&worker)
+        drain_work(&worker)
             .iter()
             .filter(|work| matches!(work, Work::MutateProject(_)))
             .count()
     };
     view.update(cx, |model, cx| {
-        model.receive(from(ServerId::local(), Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
-        let local_home = model.state.home().id;
+        connect_local(model, cx);
+        let local_home = project_id(&model.state);
         let api = ProjectId::new();
-        let home = connect_remote(model, remote, vec![], &[(api, "api")], cx);
+        connect_remote(model, remote, vec![], &[(api, "api")], cx);
         let offline = Update::Event(ClientEvent::Disconnected);
         model.receive(from(remote, offline), cx);
         assert!(model.edit_project(|state| state.rename_project(api, "renamed"), cx));
@@ -403,25 +415,24 @@ fn project_edits_wait_until_the_server_they_were_made_for_answers(cx: &mut TestA
         assert!(model.edit_project(|state| state.rename_project(local_home, "Home"), cx));
         assert_eq!(edits(), 0, "the catalog has not shown which server this is");
 
-        let other = page(3, ProjectId::new(), &[]);
+        let other = page(3, &[]);
         model.receive((remote, generation, Update::Catalog(Ok(other))), cx);
         assert!(model.server_error(remote).is_some());
         assert!(model.edit_project(|state| state.rename_project(local_home, "Home"), cx));
         assert_eq!(edits(), 0, "another server never gets this one's edits");
         assert_eq!(model.state.project_intents(remote).len(), 1);
 
-        reconnect(model, remote, page(2, home, &[(api, "api")]), cx);
+        reconnect(model, remote, page(2, &[(api, "api")]), cx);
         assert_eq!(edits(), 1, "the server they were made for gets them");
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(Vec::new())), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         let lost = muxy_client::ClientError::Disconnected;
         model.receive(local(1, Update::ReferencesSynced(Err(lost))), cx);
         let lost = muxy_client::ClientError::Disconnected;
@@ -444,15 +455,14 @@ fn requests_lost_when_the_server_stops_show_no_banner(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        let home = model.state.home().id;
         let project = ProjectId::new();
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        let mut known = page(1, home, &[(project, "api")]);
+        let mut known = page(1, &[(project, "api")]);
         known.revision = 40;
         model.receive(local(1, Update::Catalog(Ok(known))), cx);
         assert!(model.state.project(project).is_some());
@@ -471,9 +481,12 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
         assert!(reported.ends_with("/state/remote.json.unreadable-1"));
         assert!(!reported.contains("catalog.json"));
 
-        let fresh_home = ProjectId::from_u128(9);
-        model.receive(local(1, Update::Catalog(Ok(page(2, fresh_home, &[])))), cx);
-        assert_eq!(model.state.home().id, fresh_home);
+        let fresh = ProjectId::from_u128(9);
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(fresh, "fresh")])))),
+            cx,
+        );
+        assert!(model.state.project(fresh).is_some());
         assert!(model.state.project(project).is_none());
         assert_eq!(model.error_detail, None);
         assert_eq!(
@@ -489,16 +502,19 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
 
         model.notice = None;
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        model.receive(local(1, Update::Catalog(Ok(page(2, fresh_home, &[])))), cx);
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(fresh, "fresh")])))),
+            cx,
+        );
         assert_eq!(model.notice, None);
-        assert_eq!(model.state.home().id, fresh_home);
+        assert!(model.state.project(fresh).is_some());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let info = muxy_protocol::ServerInfo {
             unreadable: vec![muxy_protocol::UnreadableFile {
@@ -509,9 +525,12 @@ fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
         };
         model.receive(local(1, Update::ServerInfo(info, Vec::new())), cx);
         model.receive(local(1, Update::Connected(Vec::new())), cx);
-        let home = ProjectId::new();
-        model.receive(local(1, Update::Catalog(Ok(page(2, home, &[])))), cx);
-        assert_eq!(model.state.home().id, home);
+        let project = ProjectId::new();
+        model.receive(
+            local(1, Update::Catalog(Ok(page(2, &[(project, "api")])))),
+            cx,
+        );
+        assert!(model.state.project(project).is_some());
         assert!(
             model
                 .notice_body

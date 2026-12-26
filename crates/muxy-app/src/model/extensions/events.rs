@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::Duration;
 
-use gpui::{Context, Task, Window};
 use muxy_app_core::{PaneContent, PaneId, Project, ProjectId, Tab, TabId};
 use muxy_protocol::{AgentProvider, AgentState};
+use muxy_ui::runtime::{self, Context, Task, Window};
+use muxy_ui::task::{after, then};
 use serde_json::{Map, Value, json};
 
 use super::AppModel;
@@ -28,6 +29,7 @@ pub(super) struct Tracker {
     titles: HashMap<PaneId, String>,
     pending_titles: HashMap<PaneId, (String, Task<()>)>,
     branches: BTreeMap<ProjectId, String>,
+    hidden: BTreeMap<ProjectId, bool>,
     agents: BTreeMap<String, Value>,
     ui: Value,
     theme: Value,
@@ -118,12 +120,8 @@ fn agent_rank(state: AgentState) -> (u8, &'static str) {
     }
 }
 
-pub(in crate::model) fn root_of(project: &Project) -> ProjectId {
-    project.parent_id.unwrap_or(project.id)
-}
-
 impl AppModel {
-    fn tab_context(&self, project: &Project, tab: &Tab, cx: &gpui::App) -> Value {
+    fn tab_context(&self, project: &Project, tab: &Tab, cx: &runtime::App) -> Value {
         let pane = tab
             .displayed_pane(self.state.shown_pane(tab))
             .or_else(|| tab.panes.first());
@@ -132,7 +130,7 @@ impl AppModel {
             payload.insert(key.into(), Value::String(value));
         };
         put("tabID", tab.id.to_string());
-        put("projectID", root_of(project).to_string());
+        put("projectID", project.root_id().to_string());
         put("worktreeID", project.id.to_string());
         put("areaID", project.id.to_string());
         put("title", self.event_title(tab, cx));
@@ -176,7 +174,7 @@ impl AppModel {
         Value::Object(payload)
     }
 
-    fn event_title(&self, tab: &Tab, cx: &gpui::App) -> String {
+    fn event_title(&self, tab: &Tab, cx: &runtime::App) -> String {
         tab.displayed_pane(self.state.shown_pane(tab))
             .filter(|pane| {
                 tab.custom_title.is_none() && matches!(pane.content, PaneContent::Terminal { .. })
@@ -212,15 +210,12 @@ impl AppModel {
                     {
                         continue;
                     }
-                    let settle = cx.spawn(async move |model, cx| {
-                        cx.background_executor().timer(TITLE_DEBOUNCE).await;
-                        let _ = model.update(cx, |model, cx| {
-                            let events = &mut model.extensions.events;
-                            if let Some((title, _)) = events.pending_titles.remove(&pane) {
-                                events.titles.insert(pane, title);
-                                model.sync_extension_events(cx);
-                            }
-                        });
+                    let settle = after(cx, TITLE_DEBOUNCE, move |model, cx| {
+                        let events = &mut model.extensions.events;
+                        if let Some((title, _)) = events.pending_titles.remove(&pane) {
+                            events.titles.insert(pane, title);
+                            model.sync_extension_events(cx);
+                        }
                     });
                     events.pending_titles.insert(pane, (title, settle));
                 }
@@ -236,7 +231,7 @@ impl AppModel {
         owner: Option<&str>,
         event: &str,
         payload: &Value,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         let permitted = |name: &str| {
             owner.is_none_or(|owner| name == owner)
@@ -273,7 +268,7 @@ impl AppModel {
         from_background: bool,
         event: &str,
         payload: &Value,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) -> Result<(), String> {
         if !muxy_app_core::extensions::local_event(event) {
             return Err("extension events must start with extension.".into());
@@ -313,12 +308,11 @@ impl AppModel {
 
     pub(in crate::model) fn flush_extension_events(
         &mut self,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.extensions.events.scheduled = false;
         self.sync_extension_events(cx);
-        self.open_restored_panel(window, cx);
     }
 
     pub(in crate::model) fn sync_extension_events(&mut self, cx: &mut Context<Self>) {
@@ -393,23 +387,24 @@ impl AppModel {
                 );
             }
         }
-        let project = self.state.current_project().id;
         let focused = self
-            .active_tab()
+            .state
+            .current_project_id()
+            .zip(self.active_tab())
             .zip(self.active_pane())
-            .map(|(tab, pane)| (project, tab, pane));
+            .map(|((project, tab), pane)| (project, tab, pane));
         let previous = std::mem::replace(&mut self.extensions.events.focused, focused);
         if let (Some((project, tab, pane)), Some((was_project, was_tab, was_pane))) =
             (focused, previous)
             && (project, tab) == (was_project, was_tab)
             && pane != was_pane
+            && let Some(project) = self.state.current_project()
         {
-            let project = self.state.current_project();
             emit(
                 self,
                 "pane.focused",
                 strings([
-                    ("projectID", root_of(project).to_string()),
+                    ("projectID", project.root_id().to_string()),
                     ("worktreeID", project.id.to_string()),
                     ("areaID", project.id.to_string()),
                     ("tabID", tab.to_string()),
@@ -424,17 +419,19 @@ impl AppModel {
 
     fn sync_project_events(&mut self, emit: &mut impl FnMut(&Self, &str, Value)) {
         let project = self.state.current_project();
-        let (root, current) = (root_of(project), project.id);
-        if self.extensions.events.root != Some(root) {
-            self.extensions.events.root = Some(root);
+        let root = project.map(Project::root_id);
+        let current = project.map(|project| project.id);
+        let events = &mut self.extensions.events;
+        let previous_root = std::mem::replace(&mut events.root, root);
+        let previous_current = std::mem::replace(&mut events.current, current);
+        if let Some(root) = root.filter(|_| root != previous_root) {
             emit(
                 self,
                 "project.switched",
                 strings([("projectID", root.to_string())]),
             );
         }
-        if self.extensions.events.current != Some(current) {
-            self.extensions.events.current = Some(current);
+        if let Some((root, current)) = root.zip(current).filter(|_| current != previous_current) {
             emit(
                 self,
                 "worktree.switched",
@@ -487,7 +484,7 @@ impl AppModel {
                     self,
                     "worktree.headChanged",
                     strings([
-                        ("projectID", root_of(project).to_string()),
+                        ("projectID", project.root_id().to_string()),
                         ("worktreeID", project.id.to_string()),
                         ("branch", branch.clone()),
                         ("path", project.directory.display().to_string()),
@@ -497,6 +494,25 @@ impl AppModel {
             branches.insert(project.id, branch);
         }
         self.extensions.events.branches = branches;
+        let projects = self.state.projects().iter();
+        let hidden = projects.map(|p| (p.id, p.hidden)).collect();
+        let previous = std::mem::replace(&mut self.extensions.events.hidden, hidden);
+        for project in self.state.projects() {
+            if previous
+                .get(&project.id)
+                .is_some_and(|hidden| *hidden != project.hidden)
+            {
+                emit(
+                    self,
+                    "worktree.hiddenChanged",
+                    strings([
+                        ("projectID", project.root_id().to_string()),
+                        ("worktreeID", project.id.to_string()),
+                        ("isHidden", project.hidden.to_string()),
+                    ]),
+                );
+            }
+        }
     }
 
     pub(super) fn agent_statuses(&self) -> BTreeMap<String, Value> {
@@ -516,7 +532,7 @@ impl AppModel {
             let (rank, status) = agent_rank(agent.state);
             let payload = strings([
                 ("worktreeID", project.id.to_string()),
-                ("projectID", root_of(project).to_string()),
+                ("projectID", project.root_id().to_string()),
                 ("paneID", pane.to_string()),
                 ("providerID", provider_id(agent.provider).to_owned()),
                 ("status", status.to_owned()),
@@ -586,7 +602,7 @@ impl AppModel {
             .active()
             .any(|extension| extension.allows_event("file.changed"))
         {
-            desired.insert(self.state.current_project().id);
+            desired.extend(self.state.current_project_id());
             for project in self.state.projects() {
                 if desired.len() == 32 {
                     break;
@@ -647,23 +663,20 @@ impl AppModel {
             trace.stage(format_args!("phase=reply errors={}", errors.len()));
             errors
         });
-        cx.spawn(async move |model, cx| {
-            let errors = task.await;
-            let _ = model.update(cx, |model, cx| {
-                if epoch != model.extensions.events.watch_epoch {
-                    return;
-                }
-                model.extensions.events.watch_pending = false;
-                for error in errors {
-                    model.extension_log("", format!("[muxy] file watcher: {error}"));
-                }
-                model.sync_extension_file_watches(cx);
-            });
+        then(cx, task, move |model, errors, cx| {
+            if epoch != model.extensions.events.watch_epoch {
+                return;
+            }
+            model.extensions.events.watch_pending = false;
+            for error in errors {
+                model.extension_log("", format!("[muxy] file watcher: {error}"));
+            }
+            model.sync_extension_file_watches(cx);
         })
         .detach();
     }
 
-    fn file_changed(&self, project: &Project, relative: &str, cx: &gpui::App) {
+    fn file_changed(&self, project: &Project, relative: &str, cx: &runtime::App) {
         let root = project.directory.display().to_string();
         let path = if relative.is_empty() {
             root.clone()
@@ -682,7 +695,7 @@ impl AppModel {
         &self,
         project: ProjectId,
         changes: muxy_protocol::FileChanges,
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         let Some(project) = self.state.project(project) else {
             return;
@@ -708,7 +721,7 @@ impl AppModel {
         &self,
         server: muxy_app_core::ServerId,
         ids: &[u64],
-        cx: &gpui::App,
+        cx: &runtime::App,
     ) {
         for event in self
             .activity(server)
@@ -721,7 +734,7 @@ impl AppModel {
             };
             let payload = strings([
                 ("paneID", pane.to_string()),
-                ("projectID", root_of(project).to_string()),
+                ("projectID", project.root_id().to_string()),
                 ("worktreeID", project.id.to_string()),
                 ("worktreePath", project.directory.display().to_string()),
                 ("tabID", tab.to_string()),
@@ -736,7 +749,7 @@ impl AppModel {
         }
     }
 
-    pub(in crate::model) fn extension_git_changed(&self, project: ProjectId, cx: &gpui::App) {
+    pub(in crate::model) fn extension_git_changed(&self, project: ProjectId, cx: &runtime::App) {
         if let Some(project) = self
             .state
             .project(project)

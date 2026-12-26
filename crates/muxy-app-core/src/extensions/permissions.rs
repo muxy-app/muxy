@@ -61,7 +61,9 @@ pub fn required_permission(verb: &str, args: &Value) -> Option<&'static str> {
         }
         v if v.starts_with("projects.") || v.starts_with("workspaces.") => "projects:write",
         "worktrees.list" => "worktrees:read",
-        "worktrees.switch" | "worktrees.refresh" => "worktrees:write",
+        "worktrees.switch" | "worktrees.refresh" | "worktrees.hide" | "worktrees.unhide" => {
+            "worktrees:write"
+        }
         "agents.list" => "agents:read",
         "agents.focus" => "agents:write",
         "ui.state" | "app.info" => return None,
@@ -116,7 +118,7 @@ pub fn event_permission(event: &str) -> Option<&'static str> {
         "preferences.changed" => Some("preferences:read"),
         "file.changed" => Some("files:read"),
         "projects.changed" => Some("projects:read"),
-        "worktree.headChanged" => Some("worktrees:read"),
+        "worktree.headChanged" | "worktree.hiddenChanged" => Some("worktrees:read"),
         _ => None,
     }
 }
@@ -370,6 +372,21 @@ impl Request {
         )
     }
 
+    pub fn typed_command(name: &str, text: &str, enter: bool, terminal: &str) -> Self {
+        let kind = if enter { "command" } else { "text" };
+        Self::new(
+            Gate::PanesSend,
+            format!("{kind}:{text}"),
+            text.into(),
+            vec![
+                format!("custom command: {name}"),
+                format!("terminal: {terminal}"),
+                format!("text: {text}"),
+                format!("press Enter: {}", if enter { "yes" } else { "no" }),
+            ],
+        )
+    }
+
     pub fn project_delete(name: &str, path: &str) -> Self {
         Self::new(
             Gate::ProjectsDelete,
@@ -401,6 +418,7 @@ impl Request {
 fn scope(pattern: &str) -> String {
     match pattern.split_once(':') {
         Some(("argv", program)) => format!("{program} *"),
+        Some(("text", text)) => format!("{text} (without Enter)"),
         Some((_, value)) => value.into(),
         None => "(any)".into(),
     }

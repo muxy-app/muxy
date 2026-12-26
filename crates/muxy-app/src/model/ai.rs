@@ -1,16 +1,19 @@
 use std::collections::HashMap;
 
-use gpui::{Context, Window};
 use muxy_protocol::{GitAction, GitPullRequestAction, ProjectId};
 use muxy_ui::dialog::ADDITIONAL_PROMPT_LIMIT;
-use muxy_ui::l10n::translate;
-use muxy_ui::tr;
+use muxy_ui::runtime::{Context, Window};
+use muxy_ui::task::{each, then};
 
-use super::{AppModel, Work, git::Presence};
+use super::{
+    AppModel, Work,
+    git::{Presence, Repository},
+};
 use crate::ai::{Cancellation, Provider};
-use crate::repository_actions::{self, Action, Outcome, Step};
+use crate::l10n::{tr, translate};
 use crate::views::git::AiConfirmation;
 use crate::views::overlays::Overlay;
+use muxy_desktop_core::repository_actions::{self, Action, Outcome, Step};
 
 pub(crate) struct Runtime {
     pub(crate) installed: Vec<Provider>,
@@ -150,10 +153,11 @@ impl AppModel {
     #[cfg(not(test))]
     pub(crate) fn discover_ai_providers(&self, cx: &mut Context<Self>) {
         let generation = self.ai.installed_generation;
-        cx.spawn(async move |this, cx| {
-            let installed = crate::ai::run(|| Ok(Provider::discover())).await;
-            if let Ok(installed) = installed {
-                let _ = this.update(cx, |model, cx| {
+        then(
+            cx,
+            async move { crate::ai::run(|| Ok(Provider::discover())).await },
+            move |model, result, cx| {
+                if let Ok(installed) = result {
                     let previous = model.ai.installed.clone();
                     if model.ai.installed_generation == generation {
                         model.ai.installed = installed;
@@ -164,9 +168,9 @@ impl AppModel {
                         model.sync_preferences(cx);
                         cx.notify();
                     }
-                });
-            }
-        })
+                }
+            },
+        )
         .detach();
     }
 
@@ -218,7 +222,9 @@ impl AppModel {
     }
 
     pub(crate) fn ai_availability(&self, action: Action) -> Availability {
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return Availability::Hidden;
+        };
         let Some(repository) = self.git.projects.get(&project) else {
             return Availability::Hidden;
         };
@@ -240,11 +246,6 @@ impl AppModel {
         if !self.session_listing_ready() {
             return Availability::Disabled(tr!("Connect to the server first").to_string());
         }
-        if repository.busy() {
-            return Availability::Disabled(
-                tr!("Wait for the current Git action to finish").to_string(),
-            );
-        }
         let Some(_) = &summary.branch else {
             return Availability::Disabled(match action {
                 Action::Commit => tr!("Switch to a branch before committing").to_string(),
@@ -265,13 +266,20 @@ impl AppModel {
         }
     }
 
+    fn current_git_busy(&self) -> bool {
+        self.state
+            .current_project_id()
+            .and_then(|project| self.git.projects.get(&project))
+            .is_some_and(Repository::busy)
+    }
+
     pub(crate) fn open_ai_action(
         &mut self,
         action: Action,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ai.confirmation.is_some() {
+        if self.ai.confirmation.is_some() || self.current_git_busy() {
             return;
         }
         #[cfg(not(test))]
@@ -288,7 +296,9 @@ impl AppModel {
             }
             Availability::Hidden => return,
         };
-        let project = self.state.current_project().id;
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
         let Some(summary) = self
             .git
             .projects
@@ -377,13 +387,16 @@ impl AppModel {
             Work::ExtensionClient(sender),
             cx,
         );
-        cx.spawn(async move |this, cx| {
-            let result = match receiver.recv().await {
-                Ok(Some(client)) => crate::ai::run(move || operation(client)).await,
-                _ => Err(tr!("Connect to the server first").to_string()),
-            };
-            let _ = this.update(cx, |model, cx| finish(model, result, cx));
-        })
+        then(
+            cx,
+            async move {
+                match receiver.recv().await {
+                    Ok(Some(client)) => crate::ai::run(move || operation(client)).await,
+                    _ => Err(tr!("Connect to the server first").to_string()),
+                }
+            },
+            finish,
+        )
         .detach();
     }
 
@@ -463,8 +476,9 @@ impl AppModel {
             head,
             ..
         } = confirmation;
-        let valid = project == self.state.current_project().id
+        let valid = self.state.current_project_id() == Some(project)
             && matches!(self.ai_availability(action), Availability::Available(_))
+            && !self.current_git_busy()
             && self
                 .git
                 .projects
@@ -486,21 +500,20 @@ impl AppModel {
         }
         let configured = self.configured_ai_prompt(action, Some(project));
         let instructions = ai_instructions(&configured, additional);
-        let directory = self.state.current_project().directory.clone();
+        let Some(directory) = self
+            .state
+            .current_project()
+            .map(|project| project.directory.clone())
+        else {
+            return;
+        };
         self.ai.next += 1;
         let id = self.ai.next;
         let cancellation = self.ai.start(project, id, action);
         let (progress, steps) = async_channel::unbounded();
-        cx.spawn(async move |model, cx| {
-            while let Ok(step) = steps.recv().await {
-                let updated = model.update(cx, |model, cx| {
-                    model.ai.advance(project, id, step);
-                    cx.notify();
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
+        each(cx, steps, move |model, step, cx| {
+            model.ai.advance(project, id, step);
+            cx.notify();
         })
         .detach();
         self.with_client(
@@ -538,7 +551,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.ai.finish(project, id);
-        let elsewhere = (project != self.state.current_project().id)
+        let elsewhere = (self.state.current_project_id() != Some(project))
             .then(|| {
                 self.state
                     .project(project)

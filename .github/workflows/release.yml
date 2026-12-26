@@ -25,6 +25,24 @@ on:
         required: false
         default: ""
         type: string
+      macos_runner:
+        description: "Where the macOS jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
+      windows_runner:
+        description: "Where the Windows jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
+      linux_runner:
+        description: "Where the arm64 Linux jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
 
 permissions:
   contents: read
@@ -69,6 +87,10 @@ jobs:
             echo "Error: release a beta with Windows stable packaging before promoting it" >&2
             exit 1
           fi
+          if ! git grep -q mkdtemp "$SOURCE" -- scripts/package-windows.py; then
+            echo "Error: release a beta that packages x86_64 Windows on ARM before promoting it" >&2
+            exit 1
+          fi
           if [[ "$(gh release view "$BETA_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')" != true ]]; then
             echo "Error: $BETA_TAG is not a published beta release" >&2
             exit 1
@@ -97,6 +119,9 @@ jobs:
       version: ${{ inputs.version }}
       source: ${{ needs.prepare.outputs.source }}
       build_number: ${{ needs.prepare.outputs.build_number }}
+      macos_runner: ${{ inputs.macos_runner }}
+      windows_runner: ${{ inputs.windows_runner }}
+      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   release:
@@ -174,3 +199,47 @@ jobs:
     with:
       tag: v${{ inputs.version }}
     secrets: inherit
+
+  update-roadmap:
+    needs: release
+    if: ${{ !inputs.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      NEXT: v${{ inputs.next_beta_version }}
+    steps:
+      - name: Create the milestones of the next two releases if they are missing
+        id: milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          IFS=. read -r major minor _ <<< "${NEXT#v}"
+          after="v$major.$((minor + 1)).0"
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+          milestones=$(gh api --paginate "repos/$GITHUB_REPOSITORY/milestones?state=all&per_page=100" --jq '.[].title')
+          for version in "$NEXT" "$after"; do
+            grep -Fxq "$version" <<< "$milestones" || gh api "repos/$GITHUB_REPOSITORY/milestones" -f title="$version" --jq .html_url
+          done
+      - name: Point the roadmap's two version views at them
+        env:
+          GH_TOKEN: ${{ secrets.ROADMAP_TOKEN }}
+          OWNER: muxy-app
+          PROJECT: "2"
+          AFTER: ${{ steps.milestones.outputs.after }}
+        run: |
+          views=$(gh api graphql -f owner="$OWNER" -F project="$PROJECT" -f query='
+            query($owner: String!, $project: Int!) {
+              organization(login: $owner) { projectV2(number: $project) { views(first: 100) { nodes { id name } } } }
+            }' --jq '.data.organization.projectV2.views.nodes[] | select(.name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) | [.name, .id] | @tsv' | sort -V | cut -f2)
+          if [[ $(grep -c . <<< "$views") != 2 ]]; then
+            echo "Error: the roadmap needs exactly two views that are named after a version" >&2
+            exit 1
+          fi
+          paste <(printf '%s\n' "$NEXT" "$AFTER") <(echo "$views") | while read -r version view; do
+            gh api graphql -f view="$view" -f name="$version" -f filter="milestone:$version" -f query='
+              mutation($view: ID!, $name: String!, $filter: String!) {
+                updateProjectV2View(input: {viewId: $view, name: $name, filter: $filter}) { clientMutationId }
+              }' --silent
+          done

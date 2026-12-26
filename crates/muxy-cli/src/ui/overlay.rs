@@ -1,4 +1,4 @@
-use muxy_protocol::CatalogPage;
+use muxy_protocol::{CatalogPage, ProjectId};
 use ratatui::{
     Frame,
     layout::Rect,
@@ -75,9 +75,13 @@ const NOTES: &[&str] = &[
     "The desktop app keeps its own layout; terminal UI windows share one.",
 ];
 
-pub(crate) fn project_choices<'a>(catalog: &'a CatalogPage, filter: &str) -> Vec<Entry<'a>> {
+pub(crate) fn project_choices<'a>(
+    catalog: &'a CatalogPage,
+    active: Option<ProjectId>,
+    filter: &str,
+) -> Vec<Entry<'a>> {
     let filter = filter.to_lowercase();
-    projects::tree(catalog)
+    projects::tree(catalog, active)
         .into_iter()
         .filter(|entry| {
             filter.is_empty()
@@ -188,7 +192,8 @@ fn projects(frame: &mut Frame<'_>, shared: &Shared, ui: &mut Ui, filter: &str, s
     let Some(catalog) = &shared.catalog else {
         return;
     };
-    let choices = project_choices(catalog, filter);
+    let active = shared.state.as_ref().and_then(|state| state.active);
+    let choices = project_choices(catalog, active, filter);
     let rows = u16::try_from(choices.len().clamp(1, 16)).unwrap_or(16);
     let inner = panel(frame, ui, (64, rows + 5), "Projects", theme::accent());
     if inner.height < 3 {

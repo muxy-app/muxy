@@ -2,9 +2,10 @@ use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::{Unpoison, lock};
 use muxy_protocol::{
     ErrorCode, HistoryCursor, HistoryPage, SavedScreen, ServerPath, SessionId, SessionInfo, Size,
     TerminalColors, validate_size,
@@ -76,7 +77,7 @@ impl Registry {
             files: crate::files::Files::default(),
             uploads: crate::uploads::Uploads::system(),
             notifier,
-            archive: Archive::memory(settings.history_budget_bytes),
+            archive: Archive::memory(),
             resumes: crate::resume::Store::default(),
             settings: Mutex::new(settings),
             settings_write: Mutex::new(()),
@@ -147,9 +148,6 @@ impl Registry {
         }
     }
 
-    pub fn home_project(&self) -> muxy_protocol::ProjectId {
-        self.catalog.home()
-    }
     pub fn catalog_revision(&self) -> u64 {
         self.catalog.revision()
     }
@@ -158,7 +156,7 @@ impl Registry {
         &self,
         after: Option<muxy_protocol::ProjectId>,
         revision: Option<u64>,
-    ) -> Result<muxy_protocol::CatalogPage, ServerError> {
+    ) -> Result<muxy_protocol::WireCatalogPage, ServerError> {
         self.catalog.page(after, revision)
     }
 
@@ -220,26 +218,30 @@ impl Registry {
         &self,
         intent: &muxy_protocol::ProjectIntent,
     ) -> Result<u64, ServerError> {
-        let _operation = loop {
+        let (_operation, replaced) = loop {
             let revision = self.catalog.revision();
-            let validate = if let muxy_protocol::ProjectMutation::Create(project) = &intent.mutation
+            let validated = if let muxy_protocol::ProjectMutation::Create(project) =
+                &intent.mutation
                 && project.kind == Some(muxy_protocol::ProjectKind::Worktree)
                 && !self.catalog.has_project_receipt(intent.operation)
             {
-                self.validate_worktree_registration(project)?;
-                true
+                Some(self.validate_worktree_registration(project)?)
             } else {
-                false
+                None
             };
             let operation = self.session_operation();
-            if !validate || self.catalog.revision() == revision {
-                break operation;
+            if validated.is_none() || self.catalog.revision() == revision {
+                break (operation, validated.flatten());
             }
         };
         if !self.catalog.has_project_receipt(intent.operation) {
             self.git.operations.check_mutation(&intent.mutation)?;
         }
-        if !self.catalog.begin_mutation(intent)? {
+        let worktrees = crate::catalog::WorktreeUse {
+            open: self.reported_worktree_tabs(),
+            replaced,
+        };
+        if !self.catalog.begin_mutation_among(intent, &worktrees)? {
             self.resume_cleanup()?;
         }
         Ok(self.catalog.revision())
@@ -259,12 +261,6 @@ impl Registry {
             self.catalog.finish_deletions()?;
         }
         Ok(())
-    }
-
-    #[must_use]
-    pub fn with_uploads(mut self, directory: PathBuf) -> Self {
-        self.uploads = crate::uploads::Uploads::in_directory(directory);
-        self
     }
 
     pub fn upload(
@@ -355,7 +351,9 @@ impl Registry {
         } else {
             self.remote.release_pairing(connection.client().id);
         }
-        self.forget_unused_owners(&mut self.session_operation());
+        let mut owners = self.session_operation();
+        self.forget_unused_owners(&mut owners);
+        self.keep_worktree_tabs(connection);
     }
 
     fn forget_unused_owners(&self, owners: &mut Owners) {
@@ -378,7 +376,11 @@ impl Registry {
         }
     }
 
-    fn live_connections(&self) -> Vec<Arc<Connection>> {
+    pub(crate) fn is_stopping(&self) -> bool {
+        lock(&self.sessions).stopping
+    }
+
+    pub(crate) fn live_connections(&self) -> Vec<Arc<Connection>> {
         self.notifier
             .connections()
             .into_iter()
@@ -393,10 +395,7 @@ impl Registry {
     }
 
     pub fn settings(&self) -> ServerSettings {
-        self.settings
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.settings.lock().unpoison().clone()
     }
 
     #[must_use]
@@ -423,10 +422,7 @@ impl Registry {
         &self,
         change: impl FnOnce(&ServerSettings) -> ServerSettings,
     ) -> Result<(), ServerError> {
-        let _write = self
-            .settings_write
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _write = self.settings_write.lock().unpoison();
         let settings = change(&self.settings());
         settings.validate()?;
         (self.persist.0)(&settings).map_err(|error| {
@@ -435,7 +431,7 @@ impl Registry {
                 format!("Could not save server settings: {error}"),
             )
         })?;
-        *self.settings.lock().unwrap_or_else(PoisonError::into_inner) = settings;
+        *self.settings.lock().unpoison() = settings;
         Ok(())
     }
 
@@ -456,15 +452,6 @@ impl Registry {
 
     pub fn request_stop(&self) {
         let _ = self.events.send(ServerEvent::StopRequested);
-    }
-
-    pub fn create(&self, directory: &Path, size: Size) -> Result<SessionInfo, ServerError> {
-        self.create_project_session(
-            self.home_project(),
-            muxy_protocol::OperationId::new(),
-            directory,
-            size,
-        )
     }
 
     pub fn create_project_session(
@@ -509,9 +496,9 @@ impl Registry {
             project,
             directory: directory_bytes,
         };
-        if let Err(error) = self.catalog.reserve(operation, &info) {
-            lock(&self.sessions).starting.remove(&id);
-            self.completed.notify_all();
+        let reserved = launch.resume_from.is_some();
+        if let Err(error) = self.open_reservation(operation, &info, reserved) {
+            self.fail_start(operation, &info, &error)?;
             return Err(error);
         }
         let settings = self.settings();
@@ -520,24 +507,26 @@ impl Registry {
         let token = (cfg!(unix) && settings.resume_programs)
             .then(crate::resume::token)
             .flatten();
-        let handle = spawn_shell(
-            &settings,
-            self.shell_integration.as_ref(),
-            directory,
-            size.into(),
-            (self.catalog.identity(), id),
-            &launch.environment,
-            &crate::spawn::Resume {
-                token: token.as_deref(),
-                record: record.as_ref(),
-            },
-        )
-        .inspect_err(|_| {
-            if let (Some(from), Some(record)) = (resume_from, &record) {
-                self.resumes.save(from, Some(record));
-            }
-        })
-        .and_then(|shell| {
+        let started = self.reserve_and_spawn(operation, &info, reserved, || {
+            spawn_shell(
+                &settings,
+                self.shell_integration.as_ref(),
+                directory,
+                size.into(),
+                (self.catalog.identity(), id),
+                &launch.environment,
+                &crate::spawn::Resume {
+                    token: token.as_deref(),
+                    record: record.as_ref(),
+                },
+            )
+        });
+        if started.is_err()
+            && let (Some(from), Some(record)) = (resume_from, &record)
+        {
+            self.resumes.save(from, Some(record));
+        }
+        let handle = started.and_then(|shell| {
             let resume =
                 crate::resume::Tracker::new(id, self.resumes.clone(), token, shell.pty.child_pid());
             session::start(
@@ -556,9 +545,7 @@ impl Registry {
         let handle = match handle {
             Ok(handle) => handle,
             Err(error) => {
-                lock(&self.sessions).starting.remove(&id);
-                self.completed.notify_all();
-                self.catalog.fail_creation(operation, &error)?;
+                self.fail_start(operation, &info, &error)?;
                 return Err(error);
             }
         };
@@ -585,6 +572,70 @@ impl Registry {
         log::info!("session created: {}", id.get());
         self.attach_creator(id, requester);
         Ok(info)
+    }
+
+    fn open_reservation(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        now: bool,
+    ) -> Result<(), ServerError> {
+        if now {
+            self.catalog.reserve(operation, info)
+        } else {
+            self.catalog.check_reservation(operation, info)
+        }
+    }
+
+    fn reserve_and_spawn(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        reserved: bool,
+        spawn: impl FnOnce() -> Result<crate::spawn::Shell, ServerError>,
+    ) -> Result<crate::spawn::Shell, ServerError> {
+        if reserved {
+            return spawn();
+        }
+        let (reserved, spawned) = std::thread::scope(|scope| {
+            let reservation = std::thread::Builder::new()
+                .name("session-reserve".to_owned())
+                .spawn_scoped(scope, || self.catalog.reserve(operation, info));
+            let spawned = spawn();
+            let reserved = match reservation {
+                Ok(reservation) => reservation.join().unwrap_or_else(|_| {
+                    Err(ServerError::new(
+                        ErrorCode::PersistenceFailed,
+                        "could not save the new session",
+                    ))
+                }),
+                Err(_) => self.catalog.reserve(operation, info),
+            };
+            (reserved, spawned)
+        });
+        match (reserved, spawned) {
+            (Ok(()), spawned) => spawned,
+            (Err(error), spawned) => {
+                if let Ok(shell) = spawned {
+                    shell.end();
+                }
+                Err(error)
+            }
+        }
+    }
+
+    fn fail_start(
+        &self,
+        operation: muxy_protocol::OperationId,
+        info: &SessionInfo,
+        error: &ServerError,
+    ) -> Result<(), ServerError> {
+        lock(&self.sessions).starting.remove(&info.id);
+        self.completed.notify_all();
+        if self.catalog.session_project(info.id) == Some(info.project) {
+            self.catalog.fail_creation(operation, error)?;
+        }
+        Ok(())
     }
 
     fn take_resume(
@@ -670,10 +721,7 @@ impl Registry {
         &self,
         operation: muxy_protocol::OperationId,
     ) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         if let Some(session) = self.catalog.cancel_creation(operation)? {
             self.discard_owned(session)?;
         }
@@ -681,9 +729,7 @@ impl Registry {
     }
 
     pub(crate) fn session_operation(&self) -> MutexGuard<'_, Owners> {
-        self.operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+        self.operations.lock().unpoison()
     }
 
     pub(crate) fn claim_activity(&self, requester: &Connection, ids: &[u64]) -> Vec<u64> {
@@ -840,10 +886,7 @@ impl Registry {
     }
 
     pub fn discard(&self, id: SessionId) -> Result<(), ServerError> {
-        let _operation = self
-            .operations
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let _operation = self.operations.lock().unpoison();
         self.discard_owned(id)
     }
 
@@ -890,10 +933,7 @@ impl Registry {
                     "session termination timed out",
                 ));
             }
-            (state, _) = self
-                .completed
-                .wait_timeout(state, remaining)
-                .unwrap_or_else(PoisonError::into_inner);
+            (state, _) = self.completed.wait_timeout(state, remaining).unpoison();
         }
         Ok(())
     }
@@ -911,20 +951,13 @@ impl Registry {
     pub fn wait_stopped(&self) {
         let mut state = lock(&self.sessions);
         while !(state.stopping && state.sessions.is_empty() && state.starting.is_empty()) {
-            state = self
-                .completed
-                .wait(state)
-                .unwrap_or_else(PoisonError::into_inner);
+            state = self.completed.wait(state).unpoison();
         }
     }
 
     pub fn close_connections(&self) {
         self.notifier.close_all();
     }
-}
-
-fn lock(sessions: &Sessions) -> MutexGuard<'_, State> {
-    sessions.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn fresh_id(archive: &Archive) -> Result<SessionId, ServerError> {

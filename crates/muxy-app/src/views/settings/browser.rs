@@ -1,12 +1,11 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle};
 
-use super::{Category, SettingsEvent, SettingsView};
+use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
+use crate::l10n::tr;
 use crate::model::preferences::{BrowserChange, Change};
 
 #[derive(Clone, Debug)]
@@ -16,104 +15,54 @@ pub(crate) struct Profile {
     pub default: bool,
 }
 
+pub(super) fn supported(snapshot: &Snapshot) -> bool {
+    snapshot.capabilities.supports(Feature::BrowserPanes)
+}
+
 pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<AnyElement> {
-    let settings = &view.snapshot.settings.browser;
     let mut rows = Vec::new();
-    let browser = |change| Change::Browser(change);
-    if let Some(reason) = view.snapshot.capabilities.reason(Feature::BrowserPanes) {
-        if view.matches(Category::Browser, tr_key!("Enable built-in browser")) {
-            rows.push(view.note(&reason, false).into_any_element());
+    let reason = view.snapshot.capabilities.reason(Feature::BrowserPanes);
+    for field in fields::matching(view, Category::Browser) {
+        if let Some(reason) = &reason {
+            rows.push(view.note(reason, false).into_any_element());
+            break;
         }
-        return rows;
-    }
-    if view.matches(Category::Browser, tr_key!("Enable built-in browser")) {
-        rows.push(view.row(
-            "browser-enabled",
-            tr_key!("Enable built-in browser"),
-            view.toggle(
-                "browser-enabled",
-                settings.enabled,
-                browser(BrowserChange::Enabled(!settings.enabled)),
-                cx,
-            ),
-        ));
-        if !settings.enabled {
-            rows.push(
-                view.note(
-                    &tr!("The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser."),
-                    false,
-                )
-                .into_any_element(),
-            );
+        rows.push(field.row(view, cx));
+        if field.setting.id == "browser-enabled" && !view.snapshot.settings.browser.enabled {
+            rows.push(view.note(&tr!(
+                "The built-in browser is off. Browser tabs and browser commands are disabled, and terminal links open in your system browser."
+            ), false).into_any_element());
         }
-    }
-    if view.matches(
-        Category::Browser,
-        tr_key!("Open terminal links in the browser"),
-    ) {
-        rows.push(view.row(
-            "browser-terminal-links",
-            tr_key!("Open terminal links in the browser"),
-            view.toggle(
-                "browser-terminal-links",
-                settings.open_terminal_links,
-                browser(BrowserChange::TerminalLinks(!settings.open_terminal_links)),
-                cx,
-            ),
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Search engine")) {
-        let choices: Vec<_> = SearchEngine::ALL
-            .iter()
-            .map(|engine| Choice::new(engine_id(*engine), engine.name()))
-            .collect();
-        rows.push(view.row_with(
-            "browser-search-engine",
-            tr_key!("Search engine"),
-            controls::segmented(
-                view.style(),
-                "browser-search-engine",
-                &tr!("Search engine"),
-                &choices,
-                engine_id(settings.search_engine),
-                cx.listener(|_, selected: &gpui::SharedString, _, cx| {
-                    if let Some(engine) = SearchEngine::ALL
-                        .into_iter()
-                        .find(|engine| engine_id(*engine) == selected.as_ref())
-                    {
-                        cx.emit(SettingsEvent::Change(Change::Browser(
-                            BrowserChange::SearchEngine(engine),
-                        )));
-                    }
-                }),
-            ),
-            true,
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Home page")) {
-        rows.push(view.row(
-            "browser-home-page",
-            tr_key!("Home page"),
-            view.field("browser-home-page"),
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Profiles")) {
-        rows.push(view.row_with(
-            "browser-profiles",
-            tr_key!("Profiles"),
-            profiles(view, cx),
-            true,
-        ));
-    }
-    if view.matches(Category::Browser, tr_key!("Import from another browser")) {
-        rows.push(view.row_with(
-            "browser-import",
-            tr_key!("Import from another browser"),
-            sources(view, cx),
-            true,
-        ));
     }
     rows
+}
+
+pub(super) fn engine(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    let settings = &view.snapshot.settings.browser;
+    let choices: Vec<_> = SearchEngine::ALL
+        .iter()
+        .map(|engine| Choice::new(engine_id(*engine), engine.name()))
+        .collect();
+    controls::segmented(
+        &view.layout_style(),
+        controls::ControlSize::Medium,
+        "browser-search-engine",
+        &tr!("Search engine"),
+        &choices,
+        engine_id(settings.search_engine),
+        cx.listener(|_, selected: &runtime::SharedString, _, cx| {
+            if let Some(engine) = SearchEngine::ALL
+                .into_iter()
+                .find(|engine| engine_id(*engine) == selected.as_ref())
+            {
+                cx.emit(SettingsEvent::Change(Change::Browser(
+                    BrowserChange::SearchEngine(engine),
+                )));
+            }
+        }),
+    )
+    .max_height(view.metrics.control_medium())
+    .into_any_element()
 }
 
 fn engine_id(engine: SearchEngine) -> &'static str {
@@ -126,173 +75,170 @@ fn engine_id(engine: SearchEngine) -> &'static str {
     }
 }
 
-fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
     let name = view.fields["browser-profile-name"]
         .read(cx)
         .text()
         .trim()
         .to_owned();
-    let mut list = div()
-        .flex()
-        .flex_col()
-        .gap(view.layout_metrics.scaled(6.0))
-        .w_full();
+    let mut list = Stack::new(&view.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S3)
+        .width(Length::FULL);
     for profile in &view.snapshot.browser_profiles {
-        list = list.child(profile_row(view, profile, &name, cx));
+        list = list.child(profile_row(view, profile, cx));
     }
     let added = name.clone();
     list.child(
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(view.layout_metrics.scaled(8.0))
-            .pt(view.layout_metrics.scaled(4.0))
+        Stack::new(&view.layout_style())
+            .align(Align::Center)
+            .wrap(true)
+            .gap(Space::S4)
+            .padding_on(Sides::TOP, Space::S2)
             .child(view.field("browser-profile-name"))
-            .child(controls::button(
-                view.style(),
-                "browser-add-profile",
-                controls::Button::secondary(&tr!("Add Profile")),
-                cx.listener(move |view, _, _, cx| {
+            .child(
+                controls::Button::new(
+                    &view.layout_style(),
+                    "settings-button-browser-add-profile",
+                    &tr!("Add Profile"),
+                )
+                .on_activate(cx.listener(move |view, _, _, cx| {
                     view.clear_browser_profile_name(cx);
                     cx.emit(SettingsEvent::Change(Change::Browser(
                         BrowserChange::AddProfile(added.clone()),
                     )));
-                }),
-            )),
+                })),
+            ),
     )
-    .child(
-        view.note(
-            &tr!("Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar."),
-            false,
-        ),
-    )
+    .child(view.note(&tr!(
+        "Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar."
+    ), false))
     .into_any_element()
 }
 
 fn profile_row(
     view: &SettingsView,
     profile: &Profile,
-    name: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let id = profile.id.clone();
-    let mut buttons = div()
-        .flex()
-        .flex_wrap()
-        .gap(view.layout_metrics.scaled(6.0));
+    let mut buttons = Stack::new(&view.layout_style()).wrap(true).gap(Space::S3);
     if !profile.default {
         let chosen = id.clone();
-        buttons = buttons.child(controls::button(
-            view.style(),
-            &format!("browser-default-{id}"),
-            controls::Button::secondary(&tr!("Make Default"))
-                .named(&tr!("Make %@ Default", &profile.name)),
-            cx.listener(move |_, _, _, cx| {
+        buttons = buttons.child(
+            controls::Button::new(
+                &view.layout_style(),
+                format!("settings-button-browser-default-{id}"),
+                &tr!("Make Default"),
+            )
+            .named(&tr!("Make %@ Default", &profile.name))
+            .on_activate(cx.listener(move |_, _, _, cx| {
                 cx.emit(SettingsEvent::Change(Change::Browser(
                     BrowserChange::DefaultProfile(chosen.clone()),
                 )));
-            }),
-        ));
+            })),
+        );
     }
-    let (renamed, new_name) = (id.clone(), name.to_owned());
-    buttons = buttons.child(controls::button(
-        view.style(),
-        &format!("browser-rename-{id}"),
-        controls::Button::secondary(&tr!("Rename to Name Below"))
-            .named(&tr!("Rename %@ to Name Below", &profile.name))
-            .enabled(!name.is_empty()),
-        cx.listener(move |view, _, _, cx| {
-            view.clear_browser_profile_name(cx);
-            cx.emit(SettingsEvent::Change(Change::Browser(
-                BrowserChange::RenameProfile(renamed.clone(), new_name.clone()),
-            )));
-        }),
-    ));
+    let (renamed, current) = (id.clone(), profile.name.clone());
+    buttons = buttons.child(
+        controls::Button::new(
+            &view.layout_style(),
+            format!("settings-button-browser-rename-{id}"),
+            &tr!("Rename…"),
+        )
+        .named(&tr!("Rename %@", &profile.name))
+        .on_activate(cx.listener(move |view, _, window, cx| {
+            rename(renamed.clone(), current.clone(), &view.style(), window, cx);
+        })),
+    );
     let (cleared, label) = (id.clone(), profile.name.clone());
-    buttons = buttons.child(controls::button(
-        view.style(),
-        &format!("browser-clear-{id}"),
-        controls::Button::secondary(&tr!("Clear Data"))
-            .named(&tr!("Clear Data for %@", &profile.name)),
-        cx.listener(move |settings, _, window, cx| {
+    buttons = buttons.child(
+        controls::Button::new(
+            &view.layout_style(),
+            format!("settings-button-browser-clear-{id}"),
+            &tr!("Clear Data"),
+        )
+        .named(&tr!("Clear Data for %@", &profile.name))
+        .on_activate(cx.listener(move |settings, _, window, cx| {
             confirm(
                 BrowserChange::ClearProfile(cleared.clone()),
                 &tr!("Clear data for “%@”?", &label),
-                &tr!("This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones."),
+                &tr!(
+                    "This signs out and removes all cookies, cache, history, and logins for this profile, including imported ones."
+                ),
                 &tr!("Clear Data"),
                 settings.style(),
                 window,
                 cx,
             );
-        }),
-    ));
+        })),
+    );
     if !profile.default {
         let (deleted, label) = (id.clone(), profile.name.clone());
-        buttons = buttons.child(controls::button(
-            view.style(),
-            &format!("browser-delete-{id}"),
-            controls::Button::secondary(&tr!("Delete")).named(&tr!("Delete %@", &profile.name)),
-            cx.listener(move |settings, _, window, cx| {
+        buttons = buttons.child(
+            controls::Button::new(
+                &view.layout_style(),
+                format!("settings-button-browser-delete-{id}"),
+                &tr!("Delete"),
+            )
+            .named(&tr!("Delete %@", &profile.name))
+            .on_activate(cx.listener(move |settings, _, window, cx| {
                 confirm(
                     BrowserChange::DeleteProfile(deleted.clone()),
                     &tr!("Delete “%@”?", &label),
-                    &tr!("This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile."),
+                    &tr!(
+                        "This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile."
+                    ),
                     &tr!("Delete"),
                     settings.style(),
                     window,
                     cx,
                 );
-            }),
-        ));
+            })),
+        );
     }
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .justify_between()
-        .gap(view.layout_metrics.scaled(8.0))
+    Stack::new(&view.layout_style())
+        .align(Align::Center)
+        .wrap(true)
+        .justify(Justify::SpaceBetween)
+        .gap(Space::S4)
         .child(profile_title(view, profile))
         .child(buttons)
         .into_any_element()
 }
 
-fn profile_title(view: &SettingsView, profile: &Profile) -> gpui::Div {
-    let theme = &view.theme;
-    let metrics = view.style().metrics;
+fn profile_title(view: &SettingsView, profile: &Profile) -> Stack {
     let id = &profile.id;
-    div()
-        .flex()
-        .items_center()
-        .gap(view.layout_metrics.scaled(6.0))
-        .text_size(metrics.font_body())
+    let gap = Space::px(f32::from(view.layout_metrics.spacing3()));
+    Stack::new(&view.style())
+        .align(Align::Center)
+        .gap(gap)
+        .text_style(TextStyle::BODY)
         .child(muxy_ui::accessibility::label(
-            gpui::SharedString::from(format!("browser-profile-{id}")),
+            runtime::SharedString::from(format!("browser-profile-{id}")),
             profile.name.clone(),
         ))
         .when(profile.default, |row| {
             row.child(
-                div()
-                    .px(view.layout_metrics.scaled(6.0))
-                    .rounded(metrics.radius_sm())
-                    .bg(theme.accent_soft)
-                    .text_size(metrics.font_caption())
-                    .text_color(theme.fg)
+                Stack::block(&view.style())
+                    .padding_on(Sides::HORIZONTAL, gap)
+                    .radius(Radius::SM)
+                    .background(Paint::AccentSoft)
+                    .text_style(TextStyle::CAPTION)
+                    .text_paint(Paint::Fg)
                     .child(muxy_ui::accessibility::label(
-                        gpui::SharedString::from(format!("browser-profile-default-{id}")),
+                        runtime::SharedString::from(format!("browser-profile-default-{id}")),
                         tr!("Default"),
                     )),
             )
         })
 }
 
-fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    let metrics = view.style().metrics;
-    let mut list = div()
-        .flex()
-        .flex_col()
-        .gap(view.layout_metrics.scaled(6.0))
-        .w_full();
+pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
+    let mut list = Stack::new(&view.layout_style())
+        .direction(Direction::Column)
+        .gap(Space::S3)
+        .width(Length::FULL);
     if view.snapshot.browser_sources.is_empty() {
         return list
             .child(view.readable_note(
@@ -302,49 +248,47 @@ fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
             .into_any_element();
     }
     for (index, (source, has_cookies)) in view.snapshot.browser_sources.iter().enumerate() {
-        let mut buttons = div()
-            .flex()
-            .flex_wrap()
-            .gap(view.layout_metrics.scaled(6.0));
+        let mut buttons = Stack::new(&view.layout_style()).wrap(true).gap(Space::S3);
         let kinds = [(false, tr!("History & Bookmarks")), (true, tr!("Cookies"))];
         for (cookies, label) in kinds
             .into_iter()
             .filter(|(cookies, _)| !cookies || *has_cookies)
         {
-            buttons = buttons.child(controls::button(
-                view.style(),
-                &format!("browser-import-{index}-{cookies}"),
-                controls::Button::secondary(&label).named(&tr!(
-                    "Import %@ from %@",
+            buttons = buttons.child(
+                controls::Button::new(
+                    &view.layout_style(),
+                    format!("settings-button-browser-import-{index}-{cookies}"),
                     &label,
-                    source
-                )),
-                cx.listener(move |_, _, _, cx| {
+                )
+                .named(&tr!("Import %@ from %@", &label, source))
+                .on_activate(cx.listener(move |_, _, _, cx| {
                     cx.emit(SettingsEvent::Change(Change::Browser(
                         BrowserChange::Import {
                             source: index,
                             cookies,
                         },
                     )));
-                }),
-            ));
+                })),
+            );
         }
         list = list.child(
-            div()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .justify_between()
-                .gap(view.layout_metrics.scaled(8.0))
-                .child(div().text_size(metrics.font_body()).child(source.clone()))
+            Stack::new(&view.layout_style())
+                .align(Align::Center)
+                .wrap(true)
+                .justify(Justify::SpaceBetween)
+                .gap(Space::S4)
+                .child(
+                    Stack::block(&view.style())
+                        .text_style(TextStyle::BODY)
+                        .child(source.clone()),
+                )
                 .child(buttons),
         );
     }
-    list.child(view.note(
-        &tr!("Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key."),
-        false,
-    ))
-    .into_any_element()
+    list.child(view.note(&tr!(
+        "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key."
+    ), false))
+        .into_any_element()
 }
 
 impl SettingsView {
@@ -354,12 +298,62 @@ impl SettingsView {
     }
 }
 
+fn rename(
+    profile: String,
+    current: String,
+    style: &Style,
+    window: &mut Window,
+    cx: &mut Context<SettingsView>,
+) {
+    let (rename, cancel) = (tr!("Rename").to_string(), tr!("Cancel").to_string());
+    let options = muxy_ui::dialog::DialogOptions {
+        title: tr!("Rename “%@”", &current).to_string(),
+        message: tr!("Enter a new name for this browser profile.").to_string(),
+        buttons: if cfg!(target_os = "macos") {
+            vec![rename.clone(), cancel.clone()]
+        } else {
+            vec![cancel.clone(), rename.clone()]
+        },
+        default_button: Some(rename),
+        cancel_button: Some(cancel),
+        input: Some((current.clone(), tr!("Profile name").to_string())),
+        style: String::new(),
+    };
+    let (sender, receiver) = async_channel::bounded(1);
+    let dialog = muxy_ui::dialog::present(window, cx, options, style, move |value| {
+        let _ = sender.try_send(value);
+    });
+    let dialog = match dialog {
+        Ok(dialog) => dialog,
+        Err(error) => {
+            cx.emit(SettingsEvent::Fail(error.to_string()));
+            return;
+        }
+    };
+    cx.spawn(async move |view, cx| {
+        let answer = receiver.recv().await.ok().flatten();
+        drop(dialog);
+        let Some(name) = answer.map(|name| name.trim().to_owned()) else {
+            return;
+        };
+        if name.is_empty() || name == current {
+            return;
+        }
+        let _ = view.update(cx, |_, cx| {
+            cx.emit(SettingsEvent::Change(Change::Browser(
+                BrowserChange::RenameProfile(profile, name),
+            )));
+        });
+    })
+    .detach();
+}
+
 fn confirm(
     change: BrowserChange,
     title: &str,
     message: &str,
     label: &str,
-    style: Style<'_>,
+    style: Style,
     window: &mut Window,
     cx: &mut Context<SettingsView>,
 ) {
@@ -371,12 +365,14 @@ fn confirm(
             message: &message,
             confirm: &label,
             checkbox: None,
+            role: muxy_ui::dialog::ConfirmRole::Destructive,
         };
-        if let Ok(Some(_)) = muxy_ui::dialog::ask(&parent, question, cx).await {
-            let _ = view.update(cx, |_, cx| {
-                cx.emit(SettingsEvent::Change(Change::Browser(change)));
-            });
-        }
+        let answer = muxy_ui::dialog::ask(&parent, question, cx).await;
+        let _ = view.update(cx, |_, cx| match answer {
+            Ok(Some(_)) => cx.emit(SettingsEvent::Change(Change::Browser(change))),
+            Ok(None) => {}
+            Err(error) => cx.emit(SettingsEvent::Fail(error.to_string())),
+        });
     })
     .detach();
 }

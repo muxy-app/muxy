@@ -1,5 +1,5 @@
 use super::*;
-use gpui::Focusable;
+use muxy_ui::runtime::{Focusable, point};
 use std::time::{Duration, SystemTime};
 
 fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<AppModel>) {
@@ -19,11 +19,11 @@ fn populate(model: &mut AppModel, directory: &std::path::Path, cx: &mut Context<
     model.filter_agent_sessions(cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let state = AppState::bootstrap().expect("state");
-    let cwd = &state.current_project().directory;
+    let state = state_with_project();
+    let cwd = &state.current_project().expect("project").directory;
     let claude = directory.path().join(".claude/projects/project");
     std::fs::create_dir_all(&claude).expect("claude directory");
     for index in 0..10 {
@@ -58,7 +58,7 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
         std::fs::write(path, format!("{metadata}\n")).expect("fixture");
     }
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.agent_sessions.roots = Some(Roots::from_home(directory.path()));
         model.toggle_agent_sessions(window, cx);
@@ -75,13 +75,11 @@ fn first_open_completes_all_batches_without_retoggling(cx: &mut TestAppContext) 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
@@ -98,7 +96,7 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "session-provider-filter");
     click(cx, "session-select-none");
     view.read_with(cx, |model, _| {
-        assert!(model.appearance.agent_sessions_providers.is_empty());
+        assert_eq!(model.appearance.agent_sessions_providers, []);
         assert!(
             model
                 .agent_sessions
@@ -129,26 +127,24 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
     click(cx, "reset-session-filters");
     view.read_with(cx, |model, cx| {
         assert_eq!(model.agent_sessions.filtered, [0, 1, 2]);
-        assert!(
+        assert_eq!(
             model
                 .agent_sessions
                 .input
                 .as_ref()
                 .expect("input")
                 .read(cx)
-                .text()
-                .is_empty()
+                .text(),
+            ""
         );
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
         model.toggle_agent_sessions(window, cx);
         populate(model, directory.path(), cx);
@@ -178,12 +174,12 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
             Some("codex resume session-1")
         );
         let input = model.agent_sessions.input.as_ref().expect("input");
-        model.focus_owner.place(&input.focus_handle(cx), window);
+        model.focus_owner.place(&input.focus_handle(cx), window, cx);
     });
     cx.simulate_keystrokes("escape");
     view.update_in(cx, |model, window, cx| {
         let input = model.agent_sessions.input.as_ref().expect("input");
-        assert!(input.read(cx).text().is_empty());
+        assert_eq!(input.read(cx).text(), "");
         assert!(input.focus_handle(cx).is_focused(window));
     });
     cx.simulate_keystrokes("escape");
@@ -199,4 +195,50 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
                 .is_focused(window)
         );
     });
+}
+
+#[muxy_ui::test]
+fn the_pointer_and_the_keyboard_each_open_their_own_session(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().expect("directory");
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        populate(model, directory.path(), cx);
+    });
+    let opened = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
+        view.read_with(cx, |model, _| {
+            let pane = model.active_pane().expect("pane");
+            model.state.startup_command(pane).map(str::to_owned)
+        })
+    };
+    cx.simulate_keystrokes("down");
+    cx.run_until_parked();
+    let hovered = cx.debug_bounds("agent-session-2").expect("row").center();
+    cx.simulate_mouse_move(hovered, None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(opened(&view, cx).as_deref(), Some("codex resume session-1"));
+    let strip = cx
+        .debug_bounds("agent-session-search-input")
+        .expect("search");
+    let beside = point(strip.left() - px(10.0), strip.center().y);
+    cx.simulate_click(beside, Modifiers::none());
+    cx.simulate_input("improve");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agent_sessions.filtered, [2]);
+    });
+    click(cx, "clear-session-search");
+    cx.simulate_input("re");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.agent_sessions.filtered, [0, 1]);
+    });
+    click(cx, "agent-session-0");
+    cx.run_until_parked();
+    assert_eq!(
+        opened(&view, cx).as_deref(),
+        Some("claude --resume session-0")
+    );
 }

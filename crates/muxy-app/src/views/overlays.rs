@@ -1,8 +1,10 @@
-use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, InteractiveElement, IntoElement, MouseButton,
-    ParentElement, Pixels, Point, Styled, Window, div,
+use muxy_ui::picker::{Picker, PickerConfig, PickerEvent};
+use muxy_ui::popover::{Popover, PopoverAnchor};
+use muxy_ui::runtime::{
+    self, AnyElement, App, AppContext, Context, Entity, FocusHandle, Focusable, IntoElement,
+    MouseButton, Pixels, Point, Render, Subscription, Window,
 };
-use muxy_ui::popover::PopoverAnchor;
+use muxy_ui::{Length, Stack, StackState};
 
 use super::menu::{Item, Menu};
 use crate::model::AppModel;
@@ -21,17 +23,23 @@ pub(crate) enum Overlay {
     PullRequest(super::git::PullRequestPopover),
     Sessions(super::session_picker::SessionPicker),
     Worktrees(super::worktree_picker::WorktreePicker),
+    HiddenWorktrees(super::hidden_worktrees::HiddenWorktreesPicker),
     Layouts(crate::model::project_layouts::LayoutPicker),
+    NewTab(super::new_tab_list::NewTabList),
     Menu(Menu),
     ProjectEditor(super::project_editor::Editor),
     ProjectIcons(super::project_editor::icons::Icons),
     ProjectLogo(super::project_editor::logo::Cropper),
-    Projects(Entity<super::project_picker::ProjectPicker>),
+    Projects {
+        picker: Entity<super::project_picker::ProjectPicker>,
+        _events: Subscription,
+    },
     RemoteServers,
     Agents,
     SessionProviders,
     ServerForm(Box<super::remote_servers::ServerForm>),
     PairForm(Box<super::pair_form::PairForm>),
+    CommandForm(Box<super::command_form::CommandForm>),
     Password(Box<super::remote_servers::PasswordPrompt>),
     Proxy(Box<super::proxy::ProxyForm>),
     Onboarding,
@@ -67,7 +75,23 @@ pub(crate) trait OverlayView {
         Dismissal::Close
     }
 
+    fn holds_typed_text(&self, _model: &AppModel, _cx: &App) -> bool {
+        false
+    }
+
     fn on_close(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
+}
+
+impl<V: Render + 'static> OverlayView for Entity<V> {
+    fn render(
+        &self,
+        _: Option<Mark>,
+        _: &AppModel,
+        _: &Window,
+        _: &mut Context<AppModel>,
+    ) -> AnyElement {
+        self.clone().into_any_element()
+    }
 }
 
 pub(crate) enum Placement {
@@ -89,7 +113,7 @@ impl Placement {
 
 pub(crate) enum Dismissal {
     Close,
-    Reopen(Overlay),
+    Reopen(Box<Overlay>),
     Stay,
 }
 
@@ -101,29 +125,32 @@ impl Overlay {
             Self::Webview => &super::webview::modal::WebviewModal,
             Self::Popover => &super::webview::popover::ExtensionPopover,
             Self::Native(modal) => modal,
-            Self::Commands(palette) => palette,
-            Self::FileOpener(chooser) => chooser.as_ref(),
+            Self::Commands(palette) => &palette.picker,
+            Self::FileOpener(chooser) => &chooser.picker,
             Self::Git(picker) => picker,
             Self::GitForm(form) => form.as_ref(),
             Self::AiProvider(menu) => menu,
             Self::PullRequest(popover) => popover,
-            Self::Sessions(picker) => picker,
-            Self::Worktrees(picker) => picker,
-            Self::Layouts(picker) => picker,
+            Self::Sessions(picker) => &picker.picker,
+            Self::Worktrees(picker) => &picker.picker,
+            Self::HiddenWorktrees(picker) => &picker.picker,
+            Self::Layouts(picker) => &picker.picker,
+            Self::NewTab(list) => list,
             Self::Menu(menu) => menu,
             Self::ProjectEditor(editor) => editor,
             Self::ProjectIcons(icons) => icons,
             Self::ProjectLogo(cropper) => cropper,
-            Self::Projects(picker) => picker,
+            Self::Projects { picker, .. } => picker,
             Self::RemoteServers => &super::remote_servers::RemotePopover,
             Self::Agents => &super::agents_panel::AgentsPopup,
             Self::SessionProviders => &super::agent_sessions::ProvidersMenu,
             Self::ServerForm(form) => form.as_ref(),
             Self::PairForm(form) => form.as_ref(),
+            Self::CommandForm(form) => form.as_ref(),
             Self::Password(prompt) => prompt.as_ref(),
             Self::Proxy(form) => form.as_ref(),
             Self::Onboarding => &super::onboarding::OnboardingModal,
-            Self::ExtensionAgent(picker) => picker,
+            Self::ExtensionAgent(picker) => &picker.picker,
         }
     }
 
@@ -148,15 +175,35 @@ pub(crate) struct Mark(());
 )]
 impl Mark {
     pub(crate) fn of(self, model: &AppModel) -> AnyElement {
-        model.webview_occlusion()
+        let mut card = Popover::new(&model.style()).surface();
+        model.webview_cutout_around(card.cutout())
     }
 
-    pub(crate) fn of_except(self, model: &AppModel, owner: gpui::EntityId) -> AnyElement {
+    pub(crate) fn cut<S: StackState>(self, card: Stack<S>, model: &AppModel) -> Stack<S> {
+        model.cut_from_webviews(card, 1.0)
+    }
+
+    pub(crate) fn of_except(self, model: &AppModel, owner: runtime::EntityId) -> AnyElement {
         model.webview_occlusion_except(Some(owner))
     }
 }
 
 impl AppModel {
+    pub(crate) fn picker(
+        &mut self,
+        config: PickerConfig,
+        on_event: impl Fn(&mut Self, &PickerEvent, &mut Context<Self>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> (Entity<Picker>, Subscription) {
+        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
+        self.focus_owner.request(&picker.focus_handle(cx));
+        let events = cx.subscribe(&picker, move |model, _, event, cx| match event {
+            PickerEvent::Dismissed => model.dismiss_overlay(cx),
+            _ => on_event(model, event, cx),
+        });
+        (picker, events)
+    }
+
     pub(crate) fn open_overlay(&mut self, overlay: Overlay, cx: &mut Context<Self>) {
         if matches!(
             self.surface(),
@@ -176,7 +223,9 @@ impl AppModel {
 
     pub(crate) fn dismiss_overlay(&mut self, cx: &mut Context<Self>) {
         let Some(overlay) = self.overlay.take() else {
-            self.overlay_closed(None, cx);
+            self.project_logo_task = None;
+            self.focus_owner.return_to_pane();
+            cx.notify();
             return;
         };
         let view = overlay.view();
@@ -189,10 +238,21 @@ impl AppModel {
             Dismissal::Reopen(next) => {
                 view.on_close(self, cx);
                 self.overlay_closed(returns_to.as_ref(), cx);
-                self.overlay = Some(next);
+                self.overlay = Some(*next);
             }
             Dismissal::Stay => self.overlay = Some(overlay),
         }
+    }
+
+    pub(crate) fn press_outside_overlay(&mut self, cx: &mut Context<Self>) {
+        if self
+            .overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.view().holds_typed_text(self, cx))
+        {
+            return;
+        }
+        self.dismiss_overlay(cx);
     }
 
     pub(crate) fn window_can_move(&self) -> bool {
@@ -207,19 +267,22 @@ impl AppModel {
     }
 
     pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
-        let returns_to = self.overlay.take().and_then(|overlay| {
-            let view = overlay.view();
-            let returns_to = view.returns_focus_to(self, cx);
-            view.on_close(self, cx);
-            returns_to
-        });
+        let Some(overlay) = self.overlay.take() else {
+            self.project_logo_task = None;
+            self.focus_owner.return_to_pane();
+            cx.notify();
+            return;
+        };
+        let view = overlay.view();
+        let returns_to = view.returns_focus_to(self, cx);
+        view.on_close(self, cx);
         self.overlay_closed(returns_to.as_ref(), cx);
     }
 
     fn overlay_closed(&mut self, returns_to: Option<&FocusHandle>, cx: &mut Context<Self>) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
-        self.focus_owner.overlay_closed(returns_to);
+        let in_main = self.tab_windows.overlay == crate::model::tab_windows::Surface::Main;
+        self.focus_owner.overlay_closed(returns_to, in_main);
         cx.notify();
     }
 
@@ -231,10 +294,9 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.project_logo_task = None;
-        self.overlay_subscription = None;
         self.put_overlay(Overlay::Menu(Menu::new(items, position)), cx);
         self.tab_windows.overlay = self.surface_of(window);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         window.prevent_default();
         cx.notify();
     }
@@ -252,11 +314,15 @@ pub(crate) fn place(
     let (anchor, above) = match placement {
         Placement::Above(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
-        Placement::Modal => return muxy_ui::popover::modal(&model.theme, model.metrics, content),
+        Placement::Modal => {
+            return Popover::new(&model.style())
+                .backdrop(content)
+                .into_any_element();
+        }
         Placement::Own | Placement::OwnBackdrop => return content,
     };
     let content = match mark {
-        Some(mark) => div()
+        Some(mark) => Stack::block(&model.style())
             .relative()
             .child(content)
             .child(mark.of(model))
@@ -274,24 +340,36 @@ pub(crate) fn place(
     }
 }
 
-pub(crate) fn backdrop(cx: &mut Context<AppModel>) -> AnyElement {
-    div()
+pub(crate) fn close_button(
+    style: &muxy_ui::Style,
+    id: &'static str,
+    cx: &mut Context<AppModel>,
+) -> Stack<muxy_ui::Identified> {
+    let close = crate::l10n::tr!("Close");
+    muxy_ui::controls::IconButton::new(style, id, close.clone(), muxy_ui::icon::Icon::X)
+        .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
+        .test_selector(move || id.into())
+        .tooltip(close)
+}
+
+pub(crate) fn backdrop(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
+    Stack::block(&model.style())
         .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .occlude()
-        .on_mouse_down(
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .fill()
+        .occlude(true)
+        .on_press(
             MouseButton::Left,
             cx.listener(|model, _, _, cx| {
-                model.dismiss_overlay(cx);
+                model.press_outside_overlay(cx);
                 cx.stop_propagation();
             }),
         )
-        .on_mouse_down(
+        .on_press(
             MouseButton::Right,
             cx.listener(|model, _, _, cx| {
-                model.dismiss_overlay(cx);
+                model.press_outside_overlay(cx);
                 cx.stop_propagation();
             }),
         )
@@ -300,7 +378,7 @@ pub(crate) fn backdrop(cx: &mut Context<AppModel>) -> AnyElement {
 
 pub(crate) fn layer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let Some(overlay) = &model.overlay else {
-        return div().into_any_element();
+        return muxy_ui::empty();
     };
     let view = overlay.view();
     let mark = overlay.mark(model);
@@ -312,12 +390,12 @@ pub(crate) fn layer(model: &AppModel, window: &Window, cx: &mut Context<AppModel
     if own_backdrop {
         return content;
     }
-    div()
+    Stack::block(&model.style())
         .absolute()
-        .top_0()
-        .left_0()
-        .size_full()
-        .child(backdrop(cx))
+        .top(Length::ZERO)
+        .left(Length::ZERO)
+        .fill()
+        .child(backdrop(model, cx))
         .child(content)
         .into_any_element()
 }

@@ -312,6 +312,31 @@ impl ComposerStore {
         Ok(true)
     }
 
+    pub fn clear_sent_if_revision(
+        &mut self,
+        id: &DraftId,
+        revision: u64,
+        selection: Option<Range<usize>>,
+    ) -> std::io::Result<bool> {
+        let Some(selection) = selection else {
+            return self.clear_if_revision(id, revision);
+        };
+        if self.draft_revision(id) != revision {
+            return Ok(false);
+        }
+        let Some(draft) = self.drafts.get(id).map(|state| &state.draft) else {
+            return Ok(false);
+        };
+        if draft.text.get(selection.clone()).is_none() {
+            return Err(invalid_draft("the sent selection is outside the draft"));
+        }
+        let mut text = draft.text.clone();
+        text.replace_range(selection, "");
+        let file_attachments = draft.file_attachments.clone();
+        self.edit_content(id.clone(), text, file_attachments)?;
+        Ok(true)
+    }
+
     pub fn attach_image(
         &mut self,
         id: DraftId,
@@ -758,6 +783,50 @@ mod tests {
     }
 
     #[test]
+    fn clearing_a_sent_selection_keeps_the_unsent_text_files_and_images() {
+        let profile = tempfile::tempdir().unwrap();
+        let mut store = ComposerStore::load_from(profile.path());
+        let notes = profile
+            .path()
+            .join("notes.md")
+            .to_string_lossy()
+            .into_owned();
+        store
+            .edit_content(id(), "keep  ".into(), vec![notes.clone()])
+            .unwrap();
+        store.attach_image(id(), &png(), 0).unwrap();
+        let (_, revision) = store.attach_image(id(), &png(), 15).unwrap();
+        let draft = store.draft(&id()).unwrap().clone();
+        assert_eq!(draft.text, "[Image 1]keep  [Image 2]");
+        let sent = draft.text.find("[Image 2]").unwrap()..draft.text.len();
+
+        assert!(
+            !store
+                .clear_sent_if_revision(&id(), revision - 1, Some(sent.clone()))
+                .unwrap()
+        );
+        assert!(
+            store
+                .clear_sent_if_revision(&id(), revision, Some(sent))
+                .unwrap()
+        );
+        let kept = store.draft(&id()).unwrap();
+        assert_eq!(kept.text, "[Image 1]keep  ");
+        assert_eq!(kept.file_attachments, [notes]);
+        assert_eq!(
+            kept.image_attachments
+                .iter()
+                .map(|image| image.number)
+                .collect::<Vec<_>>(),
+            [1]
+        );
+
+        let revision = store.draft_revision(&id());
+        assert!(store.clear_sent_if_revision(&id(), revision, None).unwrap());
+        assert!(store.draft(&id()).is_none());
+    }
+
+    #[test]
     fn failed_image_publication_restores_the_draft_and_its_revision() {
         for text in [None, Some("notes")] {
             let profile = tempfile::tempdir().unwrap();
@@ -818,7 +887,7 @@ mod tests {
         });
         std::fs::write(&path, serde_json::to_vec(&original).unwrap()).unwrap();
         let mut store = ComposerStore::load_from(profile.path());
-        assert!(!store.load_status().warnings.is_empty());
+        assert_ne!(store.load_status().warnings, Vec::<String>::new());
         assert!(store.edit_content(id(), "new".into(), Vec::new()).is_err());
         assert!(store.replace_draft(id(), ComposerDraft::default()).is_err());
         assert!(store.clear_if_revision(&id(), 0).is_err());
@@ -868,7 +937,7 @@ mod tests {
         store
             .edit_content(id(), "[Image 1]".to_owned(), Vec::new())
             .unwrap();
-        assert!(store.draft(&id()).unwrap().image_attachments.is_empty());
+        assert_eq!(store.draft(&id()).unwrap().image_attachments, []);
     }
 
     #[test]

@@ -77,6 +77,12 @@ The server runs Git and file operations for its projects, such as worktrees,
 changes, and reading files. Every app, including phones, sees the same
 repository and files.
 
+The server also keeps each project's [worktrees](./product-model.md#worktrees)
+in step with Git. Every 2 seconds it looks at the repository's worktree records
+and folders, and runs Git only when they or the project's worktrees in Muxy
+changed, or to retry after a failure. A folder that is slow to answer holds up
+only its own project.
+
 ## AI activity
 
 - The server spots supported AI agents from the running program and what's on

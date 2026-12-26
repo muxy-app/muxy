@@ -47,12 +47,10 @@ fn attached(
     &mut VisualTestContext,
     std::sync::mpsc::Receiver<(u64, Work)>,
 ) {
-    let (boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         model.new_tab(cx);
         let pane = model.active_pane().expect("pane");
         model.receive(
@@ -112,7 +110,7 @@ fn typed(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<u8> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_shortcut_lists_the_terminals_folder_and_return_types_the_chosen_path(
     cx: &mut TestAppContext,
 ) {
@@ -155,7 +153,7 @@ fn the_shortcut_lists_the_terminals_folder_and_return_types_the_chosen_path(
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_opens_folders_backspace_leaves_them_and_recent_folders_come_first(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -200,7 +198,7 @@ fn tab_opens_folders_backspace_leaves_them_and_recent_folders_come_first(cx: &mu
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn paths_outside_the_terminals_folder_are_absolute_and_spaces_are_quoted(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -218,7 +216,7 @@ fn paths_outside_the_terminals_folder_are_absolute_and_spaces_are_quoted(cx: &mu
     assert_eq!(typed(&requests), b"/etc/");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     terminal(&view, cx).update(cx, |pane, _| {
@@ -232,7 +230,7 @@ fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppCo
     type_text(cx, "my");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(typed(&requests).is_empty());
+    assert_eq!(typed(&requests), b"");
     assert!(is_open(&view, cx), "the popover stays to say why");
 
     cx.simulate_keystrokes("backspace backspace");
@@ -242,7 +240,7 @@ fn a_path_that_cannot_be_quoted_for_the_program_stays_untyped(cx: &mut TestAppCo
     assert_eq!(typed(&requests), b"notes.md", "a bare path needs no quotes");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn escape_and_the_shortcut_close_it_and_turning_recents_off_forgets_choices(
     cx: &mut TestAppContext,
 ) {
@@ -269,11 +267,14 @@ fn escape_and_the_shortcut_close_it_and_turning_recents_off_forgets_choices(
     cx.run_until_parked();
     assert_eq!(typed(&requests), b"notes.md");
     view.update(cx, |model, _| {
-        assert!(model.state.recent_paths(ServerId::local()).is_empty());
+        assert_eq!(
+            model.state.recent_paths(ServerId::local()),
+            Vec::<String>::new()
+        );
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut TestAppContext) {
     let (view, cx, _requests) = attached(cx);
     cx.simulate_keystrokes(ShortcutId::InsertPath.definition().keys[0]);
@@ -290,10 +291,13 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
         );
     });
     cx.run_until_parked();
-    assert!(rows(&view, cx).is_empty());
-    assert!(is_open(&view, cx));
+    terminal(&view, cx).read_with(cx, |pane, cx| {
+        let picker = pane.insert_path.as_ref().expect("open").picker.read(cx);
+        let failure = muxy_ui::picker::PickerStatus::Error("Still connecting".into());
+        assert_eq!(picker.status(), &failure);
+    });
 
-    terminal(&view, cx).update_in(cx, |pane, window, _| pane.focus.focus(window));
+    terminal(&view, cx).update_in(cx, |pane, window, cx| pane.focus.focus(window, cx));
     cx.run_until_parked();
     assert!(
         !is_open(&view, cx),
@@ -301,7 +305,7 @@ fn a_folder_that_cannot_be_listed_says_why_and_closing_focus_closes_it(cx: &mut 
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_new_filter_selects_its_first_row_whatever_was_selected_before(cx: &mut TestAppContext) {
     let (view, cx, requests) = attached(cx);
     open(&view, cx);
@@ -314,7 +318,7 @@ fn a_new_filter_selects_its_first_row_whatever_was_selected_before(cx: &mut Test
     assert_eq!(typed(&requests), b"docs/");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_that_ended_meanwhile_gets_nothing_and_remembers_nothing(cx: &mut TestAppContext) {
     use crate::views::terminal::pane::PaneState;
 
@@ -324,9 +328,12 @@ fn a_terminal_that_ended_meanwhile_gets_nothing_and_remembers_nothing(cx: &mut T
     terminal(&view, cx).update(cx, |pane, _| pane.state = PaneState::Disconnected);
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert!(typed(&requests).is_empty());
+    assert_eq!(typed(&requests), b"");
     assert!(!is_open(&view, cx));
     view.update(cx, |model, _| {
-        assert!(model.state.recent_paths(ServerId::local()).is_empty());
+        assert_eq!(
+            model.state.recent_paths(ServerId::local()),
+            Vec::<String>::new()
+        );
     });
 }

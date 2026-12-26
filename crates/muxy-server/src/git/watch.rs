@@ -185,7 +185,6 @@ fn watch(roots: Roots, project: ProjectId, subscribers: Subscribers) -> Result<D
     DebouncedWatch::new(
         "git-watch",
         TIMING,
-        notify::Config::default(),
         &folders,
         move |changes: &mut Changes, event| changes.record(&roots, event),
         move |changes: Changes| {

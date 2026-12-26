@@ -93,12 +93,12 @@ fn change_merging_deduplicates_and_converts_overflow_to_rescan() {
         });
     }
     assert!(changes.rescan);
-    assert!(changes.paths.is_empty());
+    assert_eq!(changes.paths, []);
     changes.merge(&FileChanges {
         paths: vec![p("later")],
         rescan: false,
     });
-    assert!(changes.paths.is_empty());
+    assert_eq!(changes.paths, []);
 }
 
 #[test]

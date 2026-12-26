@@ -1,5 +1,4 @@
 use std::cell::{Cell, RefCell};
-use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -10,15 +9,15 @@ use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
 use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
-use crate::browser::{Event, Options};
-use crate::webview::Pointer;
+use crate::browser::{Event, Options, ProfileError};
+use crate::sync::Unpoison;
+use crate::webview::{Failure, Pointer};
 
 pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 
 #[derive(Debug)]
 pub struct NativeBrowser {
     page: NativeWebview,
-    visible: Cell<bool>,
     focused: Cell<bool>,
     clicked: Cell<Option<Instant>>,
     inspector: Cell<bool>,
@@ -31,7 +30,7 @@ impl NativeBrowser {
     pub fn new(
         window: &Window,
         options: &Options<'_>,
-    ) -> std::result::Result<(Self, Receiver<Event>), String> {
+    ) -> std::result::Result<(Self, Receiver<Event>), crate::ServiceError<Failure>> {
         let (browser, events) = Self::open(options)?;
         let bounds = Bounds::new(
             gpui::point(gpui::px(0.0), gpui::px(0.0)),
@@ -43,9 +42,9 @@ impl NativeBrowser {
 
     pub(super) fn open(
         options: &Options<'_>,
-    ) -> std::result::Result<(Self, Receiver<Event>), String> {
+    ) -> std::result::Result<(Self, Receiver<Event>), Failure> {
         super::ffi::load()?;
-        polybrowser::webkitgtk::probe().map_err(|error| error.to_string())?;
+        polybrowser::webkitgtk::probe().map_err(|error| Failure::Native(error.to_string()))?;
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let shared = Arc::new(Shared::default());
         let (sender, events) = async_channel::bounded(256);
@@ -67,7 +66,7 @@ impl NativeBrowser {
             Ok(runtime) => runtime.open(setup),
             Err(reason) => setup.events.browser(polybrowser::BrowserEvent::LoadFailed {
                 url: setup.url,
-                error: reason.to_owned(),
+                error: reason.detail().to_owned(),
             }),
         });
         Ok((
@@ -85,7 +84,6 @@ impl NativeBrowser {
                     shown: Cell::new(None),
                     background: Cell::new(None),
                 },
-                visible: Cell::new(false),
                 focused: Cell::new(false),
                 clicked: Cell::new(None),
                 inspector: Cell::new(false),
@@ -121,17 +119,13 @@ impl NativeBrowser {
         self.page.occlude(occlusions, window);
     }
     #[allow(clippy::unused_self)]
-    pub fn occlude_also(&self, _bounds: Bounds<Pixels>) {}
+    pub fn occlude_also(&self, _cover: impl Into<crate::webview::Cover>) {}
     pub fn clicked_within(&self, elapsed: Duration) -> bool {
         self.clicked
             .get()
             .is_some_and(|click| click.elapsed() <= elapsed)
     }
-    pub fn is_visible(&self) -> bool {
-        self.visible.get()
-    }
     pub fn set_visible(&self, visible: bool) {
-        self.visible.set(visible);
         self.page.set_visible(visible);
     }
     pub fn focus(&self) {
@@ -151,7 +145,7 @@ impl NativeBrowser {
         self.page.accept_snapshot(id, generation)
     }
     pub fn pointer(&self, event: Pointer) {
-        if !self.visible.get() || self.page.passthrough.get() {
+        if self.page.shown.get() != Some(true) || self.page.passthrough.get() {
             return;
         }
         if matches!(event, Pointer::Pressed { .. }) {
@@ -164,7 +158,7 @@ impl NativeBrowser {
         self.page.pointer(event);
     }
     pub fn key(&self, key: &Keystroke, pressed: bool, clipboard: impl FnOnce() -> Option<String>) {
-        if self.visible.get() && self.focused.get() {
+        if self.page.shown.get() == Some(true) && self.focused.get() {
             self.page.key(key, pressed, clipboard);
         }
     }
@@ -176,11 +170,8 @@ impl NativeBrowser {
         &self,
         job: impl FnOnce(&page::Runtime, &page::Page) + Send + 'static,
     ) -> Result<()> {
-        if let super::Thread::Failed(reason) = &*super::THREAD
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-        {
-            return Err(error(reason));
+        if let super::Thread::Failed(reason) = &*super::THREAD.lock().unpoison() {
+            return Err(error(reason.detail()));
         }
         self.page.with(move |runtime, page| job(runtime, page));
         Ok(())
@@ -198,7 +189,7 @@ impl NativeBrowser {
         let id = self.page.id;
         post(move |runtime| {
             events.begin_navigation(navigation);
-            let result = runtime.and_then(|runtime| {
+            let result = runtime.map_err(Failure::detail).and_then(|runtime| {
                 let page = runtime.page(id).ok_or("browser page is unavailable")?;
                 page.browser_navigate(runtime, &url);
                 Ok(())
@@ -287,7 +278,7 @@ impl NativeBrowser {
                 Some(page) => job(runtime, &page, Box::new(done)),
                 None => done(Err(error("browser page closed"))),
             },
-            Err(reason) => done(Err(error(reason))),
+            Err(reason) => done(Err(error(reason.detail()))),
         });
         Ok(())
     }
@@ -329,21 +320,35 @@ impl NativeBrowser {
     }
 }
 
-mod desktop;
+impl Failure {
+    fn detail(&self) -> &str {
+        match self {
+            Self::MissingWebKit(error) | Self::Native(error) => error,
+        }
+    }
+}
 
-pub fn installed_browsers() -> Vec<(String, PathBuf)> {
-    desktop::installed_browsers()
+fn profile_operation<T: 'static>(
+    done: impl FnOnce(std::result::Result<T, ProfileError>) + Send + 'static,
+    operation: impl FnOnce(&page::Runtime, Done<T>) + Send + 'static,
+) {
+    post(move |runtime| match runtime {
+        Ok(runtime) => operation(
+            runtime,
+            Box::new(move |result| done(result.map_err(ProfileError::Browser))),
+        ),
+        Err(reason) => done(Err(ProfileError::Runtime(reason.clone()))),
+    });
 }
 
 pub fn clear_site_data(
     _engine: Engine,
     profile: &Profile,
-    done: impl FnOnce(Result<()>) + Send + 'static,
+    done: impl FnOnce(std::result::Result<(), ProfileError>) + Send + 'static,
 ) -> Result<()> {
     let profile = profile.clone();
-    post(move |runtime| match runtime {
-        Ok(runtime) => page::browser::clear_site_data(runtime, &profile, Box::new(done)),
-        Err(reason) => done(Err(error(reason))),
+    profile_operation(done, move |runtime, done| {
+        page::browser::clear_site_data(runtime, &profile, done);
     });
     Ok(())
 }
@@ -352,12 +357,11 @@ pub fn import_cookies(
     _engine: Engine,
     profile: &Profile,
     cookies: Vec<Cookie>,
-    done: impl FnOnce(Result<usize>) + Send + 'static,
+    done: impl FnOnce(std::result::Result<usize, ProfileError>) + Send + 'static,
 ) -> Result<()> {
     let profile = profile.clone();
-    post(move |runtime| match runtime {
-        Ok(runtime) => page::browser::import_cookies(runtime, &profile, cookies, Box::new(done)),
-        Err(reason) => done(Err(error(reason))),
+    profile_operation(done, move |runtime, done| {
+        page::browser::import_cookies(runtime, &profile, cookies, done);
     });
     Ok(())
 }

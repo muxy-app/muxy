@@ -7,17 +7,23 @@ use crate::views::workspace::{
 };
 use muxy_app_core::Layout;
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::runtime;
 
 fn tabs(count: usize) -> (AppState, Vec<TabId>) {
-    let mut state = AppState::bootstrap().expect("state");
+    let mut state = state_with_project();
+    let project = project_id(&state);
     let ids: Vec<_> = (0..count)
-        .map(|_| state.open_terminal_tab(state.home().id).expect("tab"))
+        .map(|_| state.open_terminal_tab(project).expect("tab"))
         .collect();
     (state, ids)
 }
 
 fn order(model: &AppModel) -> Vec<TabId> {
-    model.state.home().tabs.iter().map(|tab| tab.id).collect()
+    first_project(&model.state)
+        .tabs
+        .iter()
+        .map(|tab| tab.id)
+        .collect()
 }
 
 fn root_ratio(model: &AppModel) -> Option<f32> {
@@ -42,12 +48,14 @@ fn disabled(
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn moving_the_active_tab_reorders_it_without_wrapping_or_crossing_pins(cx: &mut TestAppContext) {
     let (mut state, ids) = tabs(3);
-    state.select_tab(state.home().id, ids[1]).expect("select");
+    state
+        .select_tab(project_id(&state), ids[1])
+        .expect("select");
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.dispatch_action(MoveTabRight);
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
@@ -69,7 +77,7 @@ fn moving_the_active_tab_reorders_it_without_wrapping_or_crossing_pins(cx: &mut 
     cx.dispatch_action(ToggleTabPin);
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert!(model.state.home().tabs[0].pinned);
+        assert!(first_project(&model.state).tabs[0].pinned);
         assert_eq!(
             disabled(
                 model,
@@ -86,11 +94,11 @@ fn moving_the_active_tab_reorders_it_without_wrapping_or_crossing_pins(cx: &mut 
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn resizing_and_cycling_panes_from_the_keyboard(cx: &mut TestAppContext) {
     let (state, _) = tabs(1);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     cx.dispatch_action(ResizePaneLeft);
     cx.run_until_parked();
     let first = view.update(cx, |model, cx| {
@@ -155,21 +163,20 @@ fn resizing_and_cycling_panes_from_the_keyboard(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     let key = ShortcutId::SwitchProject.definition().keys[0];
-    let page = |model: &AppModel, cx: &gpui::App| match &model.overlay {
-        Some(Overlay::Commands(Palette { palette, .. })) => {
-            Some(palette.read(cx).is_page(ShortcutId::SwitchProject.name()))
+    let page = |model: &AppModel, cx: &runtime::App| match &model.overlay {
+        Some(Overlay::Commands(Palette { picker, .. })) => {
+            Some(picker.read(cx).is_page(ShortcutId::SwitchProject.name()))
         }
         _ => None,
     };
     view.update(cx, |model, cx| {
         let chord = model.settings.keymap.chord(ShortcutId::SwitchProject);
-        let label = crate::views::command_palette::chord_label(chord.expect("chord"));
+        let label = crate::views::command_palette::chord_label(chord.expect("chord").as_str());
         let rows = model.command_registry(true, cx).items("switch project");
         let trailing = rows.iter().find_map(|item| match item {
             muxy_ui::picker::PickerItem::Row(row) => row.trailing.clone(),
@@ -194,11 +201,11 @@ fn the_switch_project_shortcut_opens_and_closes_its_palette_page(cx: &mut TestAp
     view.read_with(cx, |model, cx| assert_eq!(page(model, cx), Some(true)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
     let (state, ids) = tabs(2);
     let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         assert_eq!(model.active_tab(), Some(ids[1]));
         assert_eq!(
@@ -223,7 +230,7 @@ fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
                 Some(false),
                 Some(true),
                 Some(true),
-                Some(true),
+                Some(false),
                 Some(false),
             ]
         );
@@ -252,7 +259,12 @@ fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
     cx.run_until_parked();
     let copied = cx.read_from_clipboard().and_then(|item| item.text());
     view.read_with(cx, |model, _| {
-        let directory = model.state.current_project().directory.to_string_lossy();
+        let directory = model
+            .state
+            .current_project()
+            .expect("project")
+            .directory
+            .to_string_lossy();
         assert_eq!(copied.as_deref(), Some(directory.as_ref()));
     });
 
@@ -264,7 +276,7 @@ fn tab_and_project_commands_act_on_the_active_ones(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
     let terminal = [
         ShortcutId::ClearScreen,
@@ -277,8 +289,8 @@ fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
         ShortcutId::BrowserFocusAddress,
         ShortcutId::BrowserOpenExternally,
     ];
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     let browser_disabled = if cfg!(windows) {
         [None; 3]
     } else {
@@ -293,16 +305,75 @@ fn terminal_and_browser_commands_need_their_pane(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn tab_progress_returns_after_a_missed_shortcut_release_and_clears_on_finish(
+    cx: &mut TestAppContext,
+) {
+    use muxy_protocol::{ProgressState, SessionProgress, TerminalProgress};
+
+    let (mut state, tabs) = tabs(1);
+    let pane = first_project(&state).tabs[0].panes[0].id;
+    let session = SessionId::new(1).expect("session");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let progress: &'static str = format!("tab-progress-{}", tabs[0]).leak();
+    view.update(cx, |model, cx| {
+        model.receive_progress(
+            ServerId::local(),
+            session,
+            SessionProgress {
+                progress: Some(TerminalProgress {
+                    state: ProgressState::Running,
+                    percent: Some(50),
+                }),
+                completed: 0,
+            },
+            cx,
+        );
+        let chord = model
+            .settings
+            .keymap
+            .chord(ShortcutId::TABS[0])
+            .expect("tab shortcut");
+        let held = Keystroke::parse_with_os(chord.as_str(), crate::OS)
+            .expect("key")
+            .modifiers;
+        model.shortcut_hints.held = held;
+        model.update_shortcut_hints(held, cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(progress).is_some());
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-shortcut-0").is_some());
+    assert!(cx.debug_bounds(progress).is_none());
+    view.update(cx, |model, _| {
+        model.shortcut_hints.held = Modifiers::default();
+    });
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("tab-shortcut-0").is_none());
+    assert!(cx.debug_bounds(progress).is_some());
+    view.update(cx, |model, cx| {
+        model.receive_progress(ServerId::local(), session, SessionProgress::default(), cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds(progress).is_none());
+}
+
+#[muxy_ui::test]
 fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
     use crate::views::workspace::{FindNext, NewTab};
 
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
-        let key = |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord"));
+        let key =
+            |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord").as_str());
         let new_tab = key(ShortcutId::NewTab);
         assert_eq!(
             model.tooltip("New Tab", ShortcutId::NewTab),
@@ -329,29 +400,27 @@ fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) 
     let selector: &'static str = selector.leak();
     let expected: &'static str = format!("tooltip:{expected}").leak();
     let position = cx.debug_bounds(selector).expect(selector).center();
-    cx.simulate_mouse_move(gpui::point(px(1.0), px(1.0)), None, Modifiers::default());
+    cx.simulate_mouse_move(runtime::point(px(1.0), px(1.0)), None, Modifiers::default());
     cx.simulate_mouse_move(position, None, Modifiers::default());
     cx.executor().advance_clock(Duration::from_millis(700));
     cx.run_until_parked();
     cx.debug_bounds(expected).is_some()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut TestAppContext) {
-    use muxy_app_core::settings::{AppLayout, SidebarCollapsedStyle};
+    use muxy_app_core::settings::SidebarCollapsedStyle;
 
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_home();
+    let home = home_project(&state).id;
     let project = state
         .add_project(ServerId::local(), crate::test_support::project_directory())
         .expect("project");
     let name = "Alpha project with a complete display name";
     state.rename_project(project, name).expect("rename");
     let (mut boot, _requests) = stub_boot(state);
-    boot.settings.appearance.layout = AppLayout::ProjectFocused;
     boot.settings.appearance.sidebar_collapsed_style = SidebarCollapsedStyle::Icons;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    let (view, cx) = launch(boot, cx);
 
     for expanded in [true, false] {
         view.update(cx, |model, cx| {
@@ -383,18 +452,16 @@ fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut 
     ));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn hovering_a_button_shows_its_shortcut_beside_its_name(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
 
     let (state, _) = tabs(1);
     let (boot, _requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    cx.run_until_parked();
+    let (view, cx) = launch(boot, cx);
     let (pane, key) = view.read_with(cx, |model, _| {
-        let key = |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord"));
+        let key =
+            |id: ShortcutId| chord_label(model.settings.keymap.chord(id).expect("chord").as_str());
         (
             model.active_pane().expect("pane"),
             [
@@ -447,7 +514,7 @@ fn hovering_a_button_shows_its_shortcut_beside_its_name(cx: &mut TestAppContext)
     ));
 
     let chord: muxy_app_core::settings::KeyChord = "ctrl-alt-f9".parse().expect("chord");
-    let bound = format!("Float Pane ({})", chord_label(&chord));
+    let bound = format!("Float Pane ({})", chord_label(chord.as_str()));
     view.update(cx, |model, cx| {
         model.settings.keymap = model
             .settings

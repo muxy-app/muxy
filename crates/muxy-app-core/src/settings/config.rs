@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings::{Appearance, Error, Keymap, Result};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct Settings {
     pub ai: AiSettings,
     pub composer: super::ComposerSettings,
@@ -25,8 +25,6 @@ pub struct Settings {
     pub clipboard: ClipboardSettings,
     pub openers: OpenerSettings,
     pub browser: super::BrowserSettings,
-    #[serde(skip_serializing, rename = "privacy")]
-    pub retired_privacy: serde::de::IgnoredAny,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub servers: Vec<super::ServerEntry>,
 }
@@ -93,7 +91,7 @@ fn commit_choices<'de, D: serde::Deserializer<'de>>(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct PaneSettings {
     pub new_pane_directory: NewPaneDirectory,
     pub insert_path_recents: bool,
@@ -117,7 +115,7 @@ pub enum NewPaneDirectory {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct ProjectSettings {
     pub search_root: Option<PathBuf>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -125,7 +123,7 @@ pub struct ProjectSettings {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct WindowSettings {
     pub default_size: [f32; 2],
     pub confirm_running_process: bool,
@@ -186,13 +184,12 @@ impl Settings {
             .get(owner)
             .and_then(|panels| panels.get(panel))
             .copied()
-            .map(|layout| PanelLayout {
+            .map_or_default(|layout| PanelLayout {
                 frame: layout
                     .frame
                     .filter(|frame| frame.iter().all(|value| value.is_finite())),
                 ..layout
             })
-            .unwrap_or_default()
     }
 
     pub fn set_panel_layout(
@@ -252,17 +249,6 @@ impl Settings {
         Ok(())
     }
 
-    pub fn set_project_search_root(&mut self, root: PathBuf, path: &Path) -> Result<()> {
-        let values = toml::Table::from_iter([(
-            "search_root".into(),
-            toml::Value::String(root.to_string_lossy().into_owned()),
-        )]);
-        crate::settings::document::save_section(path, "projects", &values)
-            .map_err(|error| Error::new("projects.search_root", error))?;
-        self.projects.search_root = Some(root);
-        Ok(())
-    }
-
     pub fn default_path() -> Result<PathBuf> {
         muxy_core::dirs::muxy_dir()
             .map(|directory| directory.join("settings.toml"))
@@ -275,10 +261,16 @@ impl Settings {
             &toml::to_string_pretty(&Self::default())
                 .map_err(|error| Error::new("settings defaults", error))?,
         )?;
-        let settings: Self = toml::from_str(&source)
+        let document: toml::Table = toml::from_str(&source)
             .map_err(|error| Error::new(path.display().to_string(), error))?;
-        settings.validate()?;
-        Ok(settings)
+        Self::admit(document).map(|admitted| admitted.value)
+    }
+
+    pub(crate) fn admit(
+        document: toml::Table,
+    ) -> Result<crate::settings::document::Admitted<Self>> {
+        crate::settings::document::admit(document, |settings: &Self| settings.validate().is_ok())
+            .map_err(|error| Error::new("settings.toml", error))
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -307,11 +299,6 @@ impl Settings {
             .map_err(|error| Error::new("window", error))
     }
 
-    pub fn save_clipboard(&self, path: &Path) -> Result<()> {
-        crate::settings::document::save_section(path, "clipboard", &self.clipboard)
-            .map_err(|error| Error::new("clipboard", error))
-    }
-
     pub fn save_openers(&self, path: &Path) -> Result<()> {
         crate::settings::document::save_section(path, "openers", &self.openers)
             .map_err(|error| Error::new("openers", error))
@@ -335,7 +322,7 @@ impl Settings {
     }
 }
 
-pub(crate) fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
+fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
     let context = || path.display().to_string();
     match fs::read_to_string(path) {
         Ok(source) => return Ok(source),
@@ -367,13 +354,13 @@ pub(crate) fn read_or_create(path: &Path, defaults: &str) -> Result<String> {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct ClipboardSettings {
     pub copy_on_select: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct OpenerSettings {
     pub url: String,
     #[serde(skip_serializing)]

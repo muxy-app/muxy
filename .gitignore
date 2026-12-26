@@ -4,10 +4,8 @@
 .DS_Store
 /spikes-archive.tar.gz
 /.plans
-/.agents/*
-!/.agents/skills/
-/.claude/*
-!/.claude/skills/
+/.agents
+/.claude
 /skills-lock.json
 __pycache__/
 .env

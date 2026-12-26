@@ -1,20 +1,17 @@
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
-
 use muxy_protocol::Run;
-
-const DURATION: Duration = Duration::from_millis(120);
-const MAX_LAG: f32 = 4.0;
+use muxy_ui::terminal::SlideClock;
+#[cfg(test)]
+use muxy_ui::terminal::slide::{DURATION, MAX_LAG};
+use std::collections::VecDeque;
+use std::time::Instant;
 const MAX_GHOSTS: usize = 5;
 const TOLERANCE: usize = 2;
 const MIN_ROWS: usize = 4;
 
 #[derive(Debug, Default)]
 pub(crate) struct Slide {
-    from: f32,
-    started: Option<Instant>,
+    clock: SlideClock,
     ghosts: VecDeque<Vec<Run>>,
-    sampled: f32,
     history_total: Option<u64>,
     history_moved: bool,
 }
@@ -26,11 +23,27 @@ pub(crate) enum Growth {
 }
 
 impl Slide {
+    pub(super) fn new(clock: SlideClock) -> Self {
+        clock.clear();
+        Self {
+            clock,
+            ghosts: VecDeque::new(),
+            history_total: None,
+            history_moved: false,
+        }
+    }
     pub(crate) fn clear(&mut self) {
-        self.from = 0.0;
-        self.started = None;
-        self.sampled = 0.0;
+        self.clock.clear();
         self.ghosts.clear();
+    }
+    pub(super) fn snapshot(&self) -> muxy_ui::terminal::Slide {
+        muxy_ui::terminal::Slide {
+            offset: self.clock.sampled(),
+            ghost_rows: u16::try_from(self.ghosts.len()).unwrap_or_default(),
+        }
+    }
+    pub(super) fn ghost(&self, index: usize) -> &[Run] {
+        &self.ghosts[index]
     }
 
     pub(crate) fn history_changed(&mut self) {
@@ -52,32 +65,19 @@ impl Slide {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn rows(&self, now: Instant) -> f32 {
-        let Some(started) = self.started else {
-            return 0.0;
-        };
-        let progress = (now.saturating_duration_since(started).as_secs_f32()
-            / DURATION.as_secs_f32())
-        .min(1.0);
-        if progress >= 1.0 {
-            return 0.0;
-        }
-        self.from * (1.0 - ease_out(progress))
+        self.clock.rows(now)
     }
-
     pub(crate) fn sample(&mut self, now: Option<Instant>) -> f32 {
-        self.sampled = now.map_or(0.0, |now| self.rows(now));
-        self.sampled
+        self.clock.sample(now)
     }
-
-    pub(crate) fn sampled(&self) -> f32 {
-        self.sampled
-    }
-
+    #[cfg(test)]
     pub(crate) fn ghosts(&self) -> impl Iterator<Item = &[Run]> {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let count = self.sampled.ceil() as usize;
-        self.ghosts.iter().take(count).map(Vec::as_slice)
+        self.ghosts
+            .iter()
+            .take(usize::from(self.snapshot().visible()))
+            .map(Vec::as_slice)
     }
 
     pub(crate) fn observe(
@@ -97,14 +97,13 @@ impl Slide {
         }
     }
 
-    #[allow(clippy::cast_precision_loss)]
     fn advance(&mut self, rows: usize, scrolled: &[Vec<Run>], now: Instant) {
-        let remaining = self.rows(now);
-        if remaining <= 0.0 {
+        if !self
+            .clock
+            .advance(u16::try_from(rows).unwrap_or(u16::MAX), now)
+        {
             self.ghosts.clear();
         }
-        self.from = (remaining + rows as f32).min(MAX_LAG);
-        self.started = Some(now);
         for row in scrolled {
             self.ghosts.push_front(row.clone());
         }
@@ -114,10 +113,6 @@ impl Slide {
 
 fn blank(runs: &[Run]) -> bool {
     runs.iter().all(|run| run.text.trim().is_empty())
-}
-
-fn ease_out(progress: f32) -> f32 {
-    1.0 - (1.0 - progress).powi(3)
 }
 
 pub(crate) fn shift(before: &[Vec<Run>], after: &[Vec<Run>], hint: Option<usize>) -> Option<usize> {

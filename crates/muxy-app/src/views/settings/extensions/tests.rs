@@ -2,19 +2,20 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::time::Duration;
 
-use gpui::{AppContext, Entity, TestAppContext, VisualTestContext};
 use muxy_app_core::AppState;
 use muxy_app_core::extensions::Extension;
-use muxy_ui::text_input::{InputStyle, TextInput};
+use muxy_ui::runtime::{self, AppContext, Entity, TestAppContext, VisualTestContext};
+use muxy_ui::text_input::TextInput;
+use muxy_ui::{Style, controls};
 
 use super::cards::{self, Entry};
 use super::detail::Section;
 use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
+use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::{AppModel, tests::stub_boot};
+use crate::model::tests::{click, launch, pump_until, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -58,23 +59,12 @@ fn newer_versions(names: &[String]) -> BTreeMap<String, String> {
         .collect()
 }
 
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension job did not finish");
-}
-
 fn open_model<'a>(
     names: &[&str],
     cx: &'a mut TestAppContext,
 ) -> (Entity<AppModel>, &'a mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (model, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (model, cx) = launch(boot, cx);
     let directory = model.read_with(cx, |model, _| model.extensions.registry.directory());
     for name in names {
         write_package(&directory.join(name), name, "1.0.0", &[]);
@@ -91,7 +81,7 @@ fn open_view(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Ext
     let view = model.update(cx, |model, cx| {
         let weak = cx.weak_entity();
         let theme = model.theme.clone();
-        cx.new(|cx| ExtensionsView::new(weak, theme, muxy_ui::theme::Metrics::new(1.15), cx))
+        cx.new(|cx| ExtensionsView::new(weak, theme, muxy_ui::theme::Metrics::new(1.0), cx))
     });
     cx.run_until_parked();
     view
@@ -136,7 +126,7 @@ fn start_held_update_all(model: &Entity<AppModel>, cx: &mut VisualTestContext) -
     release
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn update_all_finishes_without_a_view(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let started = model.update(cx, |model, cx| {
@@ -161,7 +151,7 @@ fn update_all_finishes_without_a_view(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn views_show_a_running_job_and_its_result_once(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let release = start_held_update_all(&model, cx);
@@ -203,7 +193,7 @@ fn views_show_a_running_job_and_its_result_once(cx: &mut TestAppContext) {
     third.read_with(cx, |view, _| assert_eq!(view.install_status, None));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_second_start_does_nothing_while_a_job_runs(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let release = start_held_update_all(&model, cx);
@@ -226,7 +216,7 @@ fn a_second_start_does_nothing_while_a_job_runs(cx: &mut TestAppContext) {
     assert_eq!(installed_version(&model, "reader", cx), "2.0.0");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_failed_download_reports_that_extension_and_others_update(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["broken", "reader"], cx);
     model.update(cx, |model, cx| {
@@ -251,7 +241,7 @@ fn a_failed_download_reports_that_extension_and_others_update(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_check_for_versions_failing_reports_only_the_error(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     model.update(cx, |model, cx| {
@@ -269,7 +259,7 @@ fn the_check_for_versions_failing_reports_only_the_error(cx: &mut TestAppContext
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_update_adding_permissions_stays_disabled(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     model.update(cx, |model, cx| {
@@ -302,7 +292,7 @@ fn an_update_adding_permissions_stays_disabled(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn only_the_view_that_started_a_job_opens_the_extension(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let finish = |model: &Entity<AppModel>, cx: &mut VisualTestContext| {
@@ -345,7 +335,7 @@ fn only_the_view_that_started_a_job_opens_the_extension(cx: &mut TestAppContext)
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_load_can_be_replaced_while_it_runs(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&[], cx);
     let view = open_view(&model, cx);
@@ -377,29 +367,36 @@ fn unknown_permissions_are_not_described_as_none() {
     assert_eq!(note(Some(&BTreeSet::from(["files:read".to_owned()]))), None);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_live_size_change_restyles_every_extension_field(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&[], cx);
     let view = open_view(&model, cx);
     let theme = model.read_with(cx, |model, _| model.theme.clone());
     let metrics = muxy_ui::theme::Metrics::new(2.0);
     let input = view.update(cx, |view, cx| {
-        let style = InputStyle::field(&view.theme, &view.metrics);
-        let input = cx.new(|cx| TextInput::new(style, cx));
+        let style = controls::ControlSize::Medium.input_style(&view.layout_style());
+        let input = cx.new(|cx| TextInput::new(style, cx).with_text("draft"));
         view.setting_inputs
             .insert(("sample".into(), "field".into()), input.clone());
         view.sync_appearance(theme.clone(), metrics, cx);
         input
     });
-    let expected = InputStyle::field(&theme, &metrics);
-    assert_eq!(input.read_with(cx, |input, _| input.style()), expected);
+    let expected = controls::ControlSize::Medium.input_style(&Style::new(theme.clone(), metrics));
+    input.read_with(cx, |input, _| {
+        assert_eq!(input.style(), expected);
+        assert_eq!(input.text(), "draft");
+    });
+    assert_eq!(
+        view.read_with(cx, |view, cx| view.marketplace_input.read(cx).style()),
+        expected
+    );
     assert_eq!(
         view.read_with(cx, |view, cx| view.search.read(cx).style()),
         expected
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let source = tempfile::tempdir().unwrap();
@@ -407,7 +404,6 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     let task = model.update(cx, |model, cx| {
         model.load_unpacked_extension(source.path().to_owned(), cx)
     });
-    cx.background_executor.allow_parking();
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {
             model.extensions.registry.extensions.contains_key("mine")
@@ -462,18 +458,18 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn publishing_a_marketplace_extension_is_refused(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let task = model.update(cx, |model, cx| model.publish_extension("reader", cx));
-    let result = cx.background_executor.block_test(task);
+    let result = cx.foreground_executor().block_test(task);
     assert!(matches!(
         result,
         Err(crate::extensions::publish::PublishFailure::Failed(reason)) if reason.contains("reader")
     ));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn always_allowing_needs_a_second_yes_and_can_be_stopped(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["runner"], cx);
     let view = open_view(&model, cx);
@@ -481,12 +477,16 @@ fn always_allowing_needs_a_second_yes_and_can_be_stopped(cx: &mut TestAppContext
     let trusted = |cx: &mut VisualTestContext| {
         model.read_with(cx, |model, _| model.extension_trusted("runner"))
     };
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Cancel");
     cx.run_until_parked();
     assert!(!trusted(cx));
-    view.update_in(cx, |view, window, cx| view.trust("runner", window, cx));
+    cx.update(|window, cx| {
+        view.update(cx, |view, cx| view.trust("runner", window, cx));
+    });
     cx.run_until_parked();
     cx.simulate_prompt_answer("Always Allow");
     pump_until(cx, |cx| trusted(cx));
@@ -540,12 +540,12 @@ fn listing(name: &str, official: bool) -> MarketplaceItem {
 
 #[test]
 fn the_grid_fits_as_many_columns_as_the_page_allows() {
-    let (card, gap) = (gpui::px(220.0), gpui::px(12.0));
-    assert_eq!(cards::columns(gpui::px(0.0), card, gap), 2);
-    assert_eq!(cards::columns(gpui::px(300.0), card, gap), 1);
-    assert_eq!(cards::columns(gpui::px(452.0), card, gap), 2);
-    assert_eq!(cards::columns(gpui::px(700.0), card, gap), 3);
-    assert_eq!(cards::columns(gpui::px(4000.0), card, gap), 4);
+    let (card, gap) = (runtime::px(220.0), runtime::px(12.0));
+    assert_eq!(cards::columns(runtime::px(0.0), card, gap), 2);
+    assert_eq!(cards::columns(runtime::px(300.0), card, gap), 1);
+    assert_eq!(cards::columns(runtime::px(452.0), card, gap), 2);
+    assert_eq!(cards::columns(runtime::px(700.0), card, gap), 3);
+    assert_eq!(cards::columns(runtime::px(4000.0), card, gap), 4);
 }
 
 #[test]
@@ -562,7 +562,7 @@ fn download_counts_read_as_people_say_them() {
     assert_eq!(cards::grouped(1_234_567), "1,234,567");
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn each_tab_remembers_its_own_layout(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let view = open_view(&model, cx);
@@ -581,7 +581,7 @@ fn each_tab_remembers_its_own_layout(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn categories_and_order_search_again(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&[], cx);
     let view = open_view(&model, cx);
@@ -608,7 +608,7 @@ fn categories_and_order_search_again(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn browse_marks_what_is_installed_or_can_be_updated(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader", "writer"], cx);
     model.update(cx, |model, _| {
@@ -650,7 +650,7 @@ fn browse_marks_what_is_installed_or_can_be_updated(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn an_installed_page_links_to_every_section(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let view = open_view(&model, cx);
@@ -696,7 +696,7 @@ fn an_installed_page_links_to_every_section(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn opening_another_extension_starts_at_its_first_screenshot(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     let view = open_view(&model, cx);
@@ -717,7 +717,25 @@ fn opening_another_extension_starts_at_its_first_screenshot(cx: &mut TestAppCont
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn activating_an_extensions_agent_keeps_the_list_open(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    cx.update(|window, cx| {
+        model.update(cx, |model, cx| model.show_extensions_settings(window, cx));
+    });
+    click(cx, "extension-layout-list");
+    click(cx, "extension-row-agent-reader");
+    model.read_with(cx, |model, cx| {
+        assert!(matches!(
+            &model.overlay,
+            Some(Overlay::ExtensionAgent(picker)) if matches!(&picker.task, AgentTask::Clone { name, .. } if name == "reader")
+        ));
+        let settings = model.settings_tab.as_ref().unwrap().view.read(cx);
+        assert!(settings.extensions.as_ref().unwrap().read(cx).selected.is_none());
+    });
+}
+
+#[muxy_ui::test]
 fn changing_the_layout_inside_the_settings_tab_saves_it(cx: &mut TestAppContext) {
     let (model, cx) = open_model(&["reader"], cx);
     cx.update(|window, cx| {
@@ -750,7 +768,7 @@ fn a_listing_shows_at_most_six_screenshots() {
     assert_eq!(art.screenshots.len(), super::pictures::MAX_SCREENSHOTS);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_store_link_opens_the_extension_page_and_back_lists_the_marketplace(cx: &mut TestAppContext) {
     let source = muxy_app_core::extensions::Marketplace::parse("store-link/extensions").unwrap();
     let release = "https://github.com/store-link/extensions/releases/download/linked%401.0.0";
@@ -802,4 +820,82 @@ fn a_store_link_opens_the_extension_page_and_back_lists_the_marketplace(cx: &mut
         assert!(view.selected.is_none());
         assert_eq!(view.loading, Some(super::Loading::Search));
     });
+}
+
+#[test]
+fn a_marketplace_error_preserves_a_pending_jump_to_logs() {
+    let mut app = TestAppContext::single();
+    let (model, cx) = open_model(&["reader"], &mut app);
+    model.update_in(cx, AppModel::show_extensions_settings);
+    cx.simulate_resize(runtime::size(runtime::px(1000.), runtime::px(530.)));
+    cx.run_until_parked();
+    let view = model.read_with(cx, |model, cx| {
+        model
+            .settings_tab
+            .as_ref()
+            .expect("settings")
+            .view
+            .read(cx)
+            .extensions
+            .clone()
+            .expect("extensions")
+    });
+    view.update(cx, |view, cx| {
+        assert!(view.open_installed("reader", false, cx));
+        view.error = Some("Offline".into());
+    });
+    cx.run_until_parked();
+    view.update(cx, |view, cx| {
+        let (_, index) = view
+            .sections
+            .iter()
+            .find(|(section, _)| *section == Section::Logs)
+            .expect("logs");
+        assert!(view.detail_scroll.bottom_item() < *index);
+        view.detail_scroll.scroll_to_top_of_item(*index);
+        view.jumped = Some(Section::Logs);
+        view.error = Some("Update check failed".into());
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(view.jumped.is_none());
+        assert_eq!(view.current_section(), Some(Section::Logs));
+    });
+    app.quit();
+}
+
+#[muxy_ui::test]
+fn uninstalling_asks_first_and_never_drops_a_confirmed_answer_silently(cx: &mut TestAppContext) {
+    let (model, cx) = open_model(&["reader"], cx);
+    let view = open_view(&model, cx);
+    let installed = |cx: &mut VisualTestContext| {
+        model.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.contains_key("reader")
+        })
+    };
+    let remove = |cx: &mut VisualTestContext| {
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| view.remove("reader", false, window, cx));
+        });
+        cx.run_until_parked();
+    };
+    remove(cx);
+    assert_eq!(
+        cx.pending_prompt().map(|(title, _)| title),
+        Some("Uninstall “reader”?".to_owned())
+    );
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    assert!(installed(cx));
+    remove(cx);
+    view.update(cx, |view, _| view.mutation = Some(Mutation::Enable));
+    cx.simulate_prompt_answer("Uninstall");
+    cx.run_until_parked();
+    assert!(installed(cx));
+    assert!(view.read_with(cx, |view, _| view.error.is_some()));
+    view.update(cx, |view, _| view.mutation = None);
+    remove(cx);
+    cx.simulate_prompt_answer("Uninstall");
+    pump_until(cx, |cx| !installed(cx));
 }

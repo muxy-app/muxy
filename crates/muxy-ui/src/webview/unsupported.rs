@@ -3,18 +3,30 @@ use std::rc::Rc;
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
-use muxy_core::capability::{Capability, Feature};
 
-use super::{AssetResult, Event, Pointer, assets::Source};
+use super::{AssetResult, Event, Failure, Pointer, assets::Source};
+use crate::{ServiceError, Support};
 
-pub const CAPABILITY: Capability = Capability::Unsupported;
+pub const CAPABILITY: Support<Failure> = Err(ServiceError::Unsupported);
 pub(super) const DRAWN_BY_APP: bool = false;
 
-pub(super) fn probe() -> Capability {
+pub(super) fn probe() -> Support<Failure> {
     CAPABILITY
 }
 
 pub(super) fn set_data_directory(_directory: &Path) {}
+
+#[derive(Debug)]
+pub(super) enum Spare {}
+
+impl Spare {
+    pub(super) fn new() -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
+    }
+    pub(super) fn ready(&self) -> bool {
+        match *self {}
+    }
+}
 
 #[derive(Debug)]
 pub(super) enum NativeWebview {}
@@ -22,11 +34,12 @@ pub(super) enum NativeWebview {}
 impl NativeWebview {
     pub(super) fn new(
         _window: &Window,
+        _spare: Option<Spare>,
         _source: Source,
         _script: &str,
         _background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
-        Err(Feature::ExtensionWebviews.unsupported_reason().into_owned())
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
+        Err(ServiceError::Unsupported)
     }
     pub(super) fn set_shortcuts(&self, _modal: bool, _shortcuts: Rc<Vec<Keystroke>>) {
         match *self {}
@@ -50,7 +63,7 @@ impl NativeWebview {
         match *self {}
     }
     pub(super) fn order_front(_views: &[&Self]) {}
-    pub(super) fn occlude_also(&self, _bounds: Bounds<Pixels>) {
+    pub(super) fn occlude_also(&self, _cover: super::Cover) {
         match *self {}
     }
     pub(super) fn generation(&self) -> u64 {

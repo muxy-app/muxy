@@ -20,7 +20,7 @@ impl Project {
     pub fn descriptor(&self) -> ProjectDescriptor {
         ProjectDescriptor {
             id: self.id,
-            home: self.home,
+            home: false,
             name: self.name.clone(),
             icon: self.icon.clone(),
             logo: self.logo.clone(),
@@ -28,6 +28,7 @@ impl Project {
             directory: ServerPath::from(&self.directory),
             kind: self.kind,
             parent_id: self.parent_id,
+            hidden: self.hidden,
         }
     }
     pub(crate) fn from_descriptor(
@@ -36,18 +37,21 @@ impl Project {
     ) -> Result<Self, AppError> {
         let mut project = Self {
             id: descriptor.id,
-            home: descriptor.home,
+            server_required: descriptor.home,
             name: String::new(),
             created_at: Some(std::time::SystemTime::now()),
             icon: None,
             logo: None,
+            logo_hash: None,
             color: crate::Color::default(),
             server_id: server,
             directory: PathBuf::new(),
             kind: None,
             parent_id: None,
+            hidden: false,
             tabs: Vec::new(),
             groups: None,
+            panel_sizes: crate::PanelSizes::default(),
             status: ProjectStatus::Available,
         };
         project.with_descriptor(descriptor)?;
@@ -56,10 +60,11 @@ impl Project {
 
     fn with_descriptor(&mut self, descriptor: &ProjectDescriptor) -> Result<(), AppError> {
         self.id = descriptor.id;
-        self.home = descriptor.home;
+        self.server_required = descriptor.home;
         self.name.clone_from(&descriptor.name);
         self.icon.clone_from(&descriptor.icon);
         self.logo.clone_from(&descriptor.logo);
+        self.logo_hash = None;
         self.color = descriptor.color.parse()?;
         self.directory = descriptor.directory.to_path_buf().map_err(|_| {
             AppError::InvalidState(format!(
@@ -69,6 +74,7 @@ impl Project {
         })?;
         self.kind = descriptor.kind;
         self.parent_id = descriptor.parent_id;
+        self.hidden = descriptor.hidden && descriptor.parent_id.is_some();
         self.refresh_status();
         Ok(())
     }
@@ -131,10 +137,6 @@ impl AppState {
         self.servers.get(&server).and_then(|state| state.identity)
     }
 
-    pub fn project_intent_capacity(&self, server: ServerId) -> usize {
-        1024_usize.saturating_sub(self.project_intents(server).len())
-    }
-
     pub(crate) fn queue_project(
         &mut self,
         server: ServerId,
@@ -143,7 +145,7 @@ impl AppState {
         mutation
             .validate()
             .map_err(|_| AppError::InvalidState("invalid project metadata".into()))?;
-        if self.project_intent_capacity(server) == 0 {
+        if self.project_intents(server).len() >= 1024 {
             return Err(AppError::InvalidState(
                 "pending project edits are full; reconnect before editing more projects".into(),
             ));
@@ -187,30 +189,6 @@ impl AppState {
         }
     }
 
-    pub fn prune_worktree(&mut self, id: ProjectId) -> Result<(), AppError> {
-        let Some(project) = self.project(id) else {
-            return Ok(());
-        };
-        if project.kind != Some(crate::ProjectKind::Worktree)
-            || project.parent_id.is_none()
-            || !project.tabs.is_empty()
-            || self
-                .project_intents(project.server_id)
-                .iter()
-                .any(|intent| match &intent.mutation {
-                    ProjectMutation::Create(project) => project.id == id,
-                    ProjectMutation::Delete(project) | ProjectMutation::PruneWorktree(project) => {
-                        *project == id
-                    }
-                    ProjectMutation::Patch { .. } => false,
-                })
-        {
-            return Ok(());
-        }
-        self.remove_project_with_mutation(id, ProjectMutation::PruneWorktree(id))
-            .map(|_| ())
-    }
-
     pub fn prepare_creation(&mut self, pane: PaneId, directory: &Path) -> ServerPath {
         self.starting_directories
             .entry(pane)
@@ -226,6 +204,10 @@ impl AppState {
         if let Some(proxy) = proxy {
             self.starting_proxies.insert(pane, proxy);
         }
+    }
+
+    pub fn creation_prepared(&self, pane: PaneId, directory: &ServerPath) -> bool {
+        self.starting_directories.get(&pane) == Some(directory)
     }
 
     pub fn starting_proxy(&self, pane: PaneId) -> Option<bool> {
@@ -258,13 +240,13 @@ impl AppState {
         next.validate()?;
         let state = next.servers.entry(server).or_default();
         state.identity = Some(page.server);
+        state.home_directory = Some(page.home_directory.clone());
         state.catalog_revision = page.revision;
         *self = next;
         Ok(())
     }
 
     fn merge_catalog(&mut self, server: ServerId, page: &CatalogPage) -> Result<(), AppError> {
-        self.remap_home(server, page.home);
         let mut descriptors: BTreeMap<_, _> = page
             .projects
             .iter()
@@ -280,6 +262,7 @@ impl AppState {
                         patch.apply(project);
                     }
                 }
+                ProjectMutation::DeleteIfIdle(_) => {}
                 ProjectMutation::Delete(project) | ProjectMutation::PruneWorktree(project) => {
                     descriptors.retain(|id, descriptor| {
                         id != project && descriptor.parent_id != Some(*project)
@@ -300,12 +283,6 @@ impl AppState {
             self.projects
                 .push(Project::from_descriptor(server, &descriptor)?);
         }
-        let home = self
-            .projects
-            .iter()
-            .position(|project| project.id == page.home && project.server_id == server)
-            .ok_or_else(|| AppError::InvalidState("catalog has no Home".into()))?;
-        self.place_home(home);
         self.retain_workspace_members();
         let projects: HashSet<_> = self.projects.iter().map(|project| project.id).collect();
         self.window
@@ -321,14 +298,21 @@ impl AppState {
         self.window.focus_history.retain(|id| panes.contains(id));
         self.startup_commands.retain(|id, _| panes.contains(id));
         self.resume_sources.retain(|id, _| panes.contains(id));
+        if server.is_local() {
+            self.reconcile_quick_terminal_project();
+        }
         let quick_terminal = self.quick_terminal.as_ref().map(|pane| pane.id);
         let still_here = |id: &PaneId| panes.contains(id) || quick_terminal == Some(*id);
         self.starting_directories.retain(|id, _| still_here(id));
         self.starting_proxies.retain(|id, _| still_here(id));
-        if !projects.contains(&self.window.current_project) {
-            self.window.current_project = page.home;
-        }
         if self
+            .window
+            .current_project
+            .is_none_or(|id| !projects.contains(&id))
+        {
+            self.window.current_project = self.projects.first().map(|project| project.id);
+            self.focus_selected_tab();
+        } else if self
             .window
             .active_pane
             .is_some_and(|id| !panes.contains(&id))
@@ -339,50 +323,15 @@ impl AppState {
         Ok(())
     }
 
-    fn remap_home(&mut self, server: ServerId, home: ProjectId) {
-        let Some(old_home) = self.server_home(server).map(|project| project.id) else {
-            return;
-        };
-        if old_home != home {
-            if let Some(project) = self
-                .projects
-                .iter_mut()
-                .find(|project| project.id == old_home)
-            {
-                project.id = home;
-            }
-            if self.window.current_project == old_home {
-                self.window.current_project = home;
-            }
-            if let Some(tab) = self.window.selected_tab.remove(&old_home) {
-                self.window.selected_tab.insert(home, tab);
-            }
-            for intent in self
-                .servers
-                .get_mut(&server)
-                .into_iter()
-                .flat_map(|state| &mut state.project_intents)
-            {
-                match &mut intent.mutation {
-                    ProjectMutation::Patch { project, .. } | ProjectMutation::Delete(project)
-                        if *project == old_home =>
-                    {
-                        *project = home;
-                    }
-                    _ => {}
-                }
-            }
-        }
-    }
-
     pub(crate) fn patch_project(
         &mut self,
         project: ProjectId,
         patch: ProjectPatch,
     ) -> Result<(), AppError> {
-        let server = self
-            .project_server(project)
+        let target = self
+            .project(project)
             .ok_or(AppError::UnknownProject(project))?;
+        let server = target.server_id;
         self.queue_project(server, ProjectMutation::Patch { project, patch })
     }
 }

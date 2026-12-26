@@ -1,35 +1,24 @@
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
 use muxy_ui::picker::{
     Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
     PickerStatus,
 };
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Entity};
 
-use super::overlays::{Mark, Overlay, OverlayView};
+use super::overlays::Overlay;
 use crate::extensions::authoring::{AgentTask, clone_name};
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 const CHECK_AGAIN: &str = "check-again";
 
 pub(crate) struct ExtensionAgentPicker {
+    _events: runtime::Subscription,
     pub(crate) task: AgentTask,
     pub(crate) picker: Entity<Picker>,
     pub(crate) attempt: u64,
 }
 
-impl OverlayView for ExtensionAgentPicker {
-    fn render(
-        &self,
-        _: Option<Mark>,
-        _: &AppModel,
-        _: &Window,
-        _: &mut Context<AppModel>,
-    ) -> AnyElement {
-        self.picker.clone().into_any_element()
-    }
-}
-
-pub(crate) fn placeholder(task: &AgentTask) -> gpui::SharedString {
+pub(crate) fn placeholder(task: &AgentTask) -> runtime::SharedString {
     match task {
         AgentTask::Create => tr!("Create an extension with…"),
         AgentTask::Edit { name, .. } => tr!("Edit %@ with…", name),
@@ -44,10 +33,9 @@ impl AppModel {
         #[cfg(not(test))]
         self.ai.refresh_installed();
         let config = PickerConfig::new("extension-agent", placeholder(&task));
-        let picker = cx.new(|cx| Picker::new(config, self.theme.clone(), self.metrics, cx));
-        self.focus_owner.request(&picker.focus_handle(cx));
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
+        let (picker, events) = self.picker(
+            config,
+            |model, event, cx| match event {
                 PickerEvent::Confirmed(selection) => {
                     if let Some(agent) = crate::ai::provider(selection.id.as_ref()) {
                         model.choose_extension_agent(agent, cx);
@@ -57,11 +45,13 @@ impl AppModel {
                 PickerEvent::FooterAction(action) if action.as_ref() == CHECK_AGAIN => {
                     model.refresh_extension_agents(cx);
                 }
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
                 _ => {}
-            }));
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::ExtensionAgent(ExtensionAgentPicker {
+                _events: events,
                 task,
                 picker,
                 attempt: 0,
@@ -95,7 +85,9 @@ impl AppModel {
             .filter(|agent| agent.name.to_lowercase().contains(&query))
             .map(|agent| {
                 let mut row = PickerRow::new(agent.id, agent.name);
-                row.leading = Some(PickerLeading::Asset(super::git::provider_icon_path(*agent)));
+                row.leading = Some(PickerLeading::Asset(crate::assets::provider_icon_path(
+                    agent.id,
+                )));
                 PickerItem::Row(row)
             })
             .collect();

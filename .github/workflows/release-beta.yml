@@ -8,6 +8,24 @@ on:
         required: false
         default: ""
         type: string
+      macos_runner:
+        description: "Where the macOS jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
+      windows_runner:
+        description: "Where the Windows jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
+      linux_runner:
+        description: "Where the arm64 Linux jobs run: github, or vm for `vm runner` on the release Mac"
+        required: false
+        default: github
+        type: choice
+        options: [github, vm]
 
 permissions:
   contents: read
@@ -49,6 +67,9 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       source: ${{ github.sha }}
+      macos_runner: ${{ inputs.macos_runner }}
+      windows_runner: ${{ inputs.windows_runner }}
+      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   release:

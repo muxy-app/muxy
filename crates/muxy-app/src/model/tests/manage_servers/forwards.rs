@@ -8,7 +8,7 @@ fn ports(model: &AppModel, server: ServerId) -> Vec<u16> {
         .collect()
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_servers_saved_forwards_are_restored_when_the_app_starts(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let saved = ServerEntry {
@@ -16,7 +16,7 @@ fn a_servers_saved_forwards_are_restored_when_the_app_starts(cx: &mut TestAppCon
         ..entry(server, "devbox")
     };
     let (boot, _, _) = boot_with(vec![saved]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
         assert_eq!(ports(model, server), [3000, 5173]);
         assert!(
@@ -34,12 +34,12 @@ fn a_servers_saved_forwards_are_restored_when_the_app_starts(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn forwards_are_added_and_removed_in_settings_and_the_runtime(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let (boot, _, _) = boot_with(vec![entry(server, "devbox")]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.add_server_forward(server, 3000, cx).expect("added");
         model.add_server_forward(server, 8080, cx).expect("added");
@@ -60,7 +60,7 @@ fn forwards_are_added_and_removed_in_settings_and_the_runtime(cx: &mut TestAppCo
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn editing_a_server_keeps_its_forwards(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let saved = ServerEntry {
@@ -69,7 +69,7 @@ fn editing_a_server_keeps_its_forwards(cx: &mut TestAppContext) {
     };
     let (boot, _, _) = boot_with(vec![saved]);
     let path = boot.state_path.with_file_name("settings.toml");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         let edited = form("renamed", "devbox.example.com");
         model
@@ -81,17 +81,16 @@ fn editing_a_server_keeps_its_forwards(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn forwarding_on_a_password_server_leaves_its_password_prompt_open(cx: &mut TestAppContext) {
     let server = ServerId::new();
     let mut saved = entry(server, "devbox");
     saved.password_login = true;
     let (boot, _, _) = boot_with(vec![saved]);
     let path = boot.state_path.with_file_name("settings.toml");
-    cx.update(|cx| cx.bind_keys(muxy_ui::text_input::key_bindings()));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, window, cx| {
-        model.open_forward_editor(server, gpui::point(px(0.), px(0.)), window, cx);
+        model.open_forward_editor(server, runtime::point(px(0.), px(0.)), window, cx);
     });
     cx.run_until_parked();
     cx.simulate_input("3000");

@@ -21,25 +21,34 @@ quit the app, and every app shows the same screen and history.
   runs there) and title. At a prompt, the header names the shell, such as
   `zsh`, rather than the folder, unless the shell sets its own title. Beside
   the title, dimmed, the header shows the folder the terminal works in, such as
-  `~/Projects/muxy`, unless the title already shows it. The focused pane, or
+  `~/Projects/muxy`, unless the title already shows it. A new terminal shows
+  no title until its shell draws its first prompt or half a second passes
+  after it connects, so the title appears once. The focused pane, or
   the one under the pointer, shows buttons there to split it right or down,
-  float it, maximize it, or close it.
-  Drag a pane by its title to move it, as with `Cmd`-drag. In a tab window
-  with a single pane, the title moves the window instead. Right-click the
+  float it, maximize it, or close it. In a narrow pane, the buttons that would
+  crowd out its name move into a **More Actions** button.
+  Drag a pane by its title to move it, as with `Cmd`-drag; in a tab window, the
+  empty part of the top pane header moves the window instead. Right-click the
   header for the same menu as the terminal.
   A terminal's header takes the background a full-screen app paints its screen
   in, so it blends with the app. Turn headers off with **Settings → Appearance
   → Show pane headers**.
-- Panes that aren't focused are dimmed, and the focused pane's tab is
-  underlined.
+- Panes that aren't focused are dimmed below their headers, and the focused
+  pane's tab is underlined.
 - New tabs and panes open in the project folder. Turn on **Settings → Terminal →
   Keep working directory** to open them in the focused pane's folder instead. A
   new tab in another project still opens in that project's folder.
 - Drag dividers to resize, or even them out with **Equalize Splits**
   (`Cmd+Ctrl+=`, or a pane's right-click menu). `Cmd`-drag a pane onto another
   pane to swap them, or onto an edge to dock it there.
+- **Split Left** and **Split Up** are in a pane's right-click menu, the
+  **Window** menu and the command palette. They have no default shortcut; give
+  them one in **Settings → Keyboard**.
 - Right-click a tab to rename, color, or pin it. Pinned tabs stay first and
   can't be closed until unpinned.
+- **Copy Session ID**, in the right-click menus of a terminal and its tab and in
+  the command palette, copies the ID that `muxy` commands such as
+  `muxy session send` take.
 
 See [Keyboard shortcuts](../user-guide/keyboard-shortcuts.md) for the full
 list.
@@ -82,7 +91,9 @@ window inside Muxy.
 
 - Closing a pane ends its terminal, unless another pane in any app still shows
   it.
-- Muxy asks first when a program other than the shell is running.
+- Muxy asks first when a program other than the shell is running. The close
+  button is the default: Return presses it unless Tab has moved to another
+  button. Escape cancels.
 - **Detach Terminal** in the pane's right-click menu removes the pane but keeps
   the terminal running.
 - **Existing Terminals** (`Cmd+Opt+T`, or the project menu) lists the project's
@@ -92,7 +103,7 @@ window inside Muxy.
   every tab and pane close a detach.
 - Quitting the app or closing its window never ends a terminal. **End All
   Sessions and Quit** in the app menu ends every terminal on this computer,
-  without asking first.
+  after asking first.
 
 ## Find
 
@@ -182,7 +193,7 @@ can report with `muxy status`, for example
 A terminal that drops down from the top of the screen from anywhere. Record a
 global shortcut in **Settings → Quick Terminal** first; none is set by default.
 
-It keeps one terminal in Home, hides when it loses focus, and has its own size
+It keeps one terminal in your home folder, hides when it loses focus, and has its own size
 and transparency settings. Click the pin button to keep it open and above other
 windows on every desktop; Muxy remembers the choice. `Cmd+W` closes it and ends
 its terminal, whatever the close setting, unless another pane still shows it.

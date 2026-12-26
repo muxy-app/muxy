@@ -6,54 +6,47 @@ use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
-use muxy_core::capability::Capability;
 use raw_window_handle::HasWindowHandle;
 
 use self::page::{Key, Runtime, Setup};
-use super::{AssetResult, Event, Pointer, assets::Source};
+use super::{AssetResult, Event, Failure, Pointer, assets::Source};
+use crate::sync::Unpoison;
+use crate::{ServiceError, Support};
 
-pub const CAPABILITY: Capability = Capability::Supported;
+pub const CAPABILITY: Support<Failure> = Ok(());
 pub(super) const DRAWN_BY_APP: bool = true;
 
-pub(super) fn probe() -> Capability {
-    match ffi::load() {
-        Ok(_) => Capability::Supported,
-        Err(reason) => Capability::Unavailable(reason),
-    }
+pub(super) fn probe() -> Support<Failure> {
+    ffi::load().map(|_| ()).map_err(ServiceError::Unavailable)
 }
 
 static DATA_DIRECTORY: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 pub(super) fn set_data_directory(directory: &Path) {
-    *DATA_DIRECTORY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = Some(directory.to_owned());
+    *DATA_DIRECTORY.lock().unpoison() = Some(directory.to_owned());
 }
 
 fn data_directory() -> Option<PathBuf> {
-    DATA_DIRECTORY
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone()
+    DATA_DIRECTORY.lock().unpoison().clone()
 }
 
-type Job = Box<dyn FnOnce(Result<&Rc<Runtime>, &str>) + Send>;
+type Job = Box<dyn FnOnce(Result<&Rc<Runtime>, &Failure>) + Send>;
 
 enum Thread {
     Idle,
     Running(mpsc::Sender<Job>),
-    Failed(String),
+    Failed(Failure),
 }
 
 static THREAD: Mutex<Thread> = Mutex::new(Thread::Idle);
 
-fn post(job: impl FnOnce(Result<&Rc<Runtime>, &str>) + Send + 'static) {
+fn post(job: impl FnOnce(Result<&Rc<Runtime>, &Failure>) + Send + 'static) {
     let job: Job = Box::new(job);
-    let mut thread = THREAD.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut thread = THREAD.lock().unpoison();
     let job = match &*thread {
         Thread::Running(jobs) => match jobs.send(job) {
             Ok(()) => {
@@ -81,7 +74,7 @@ fn post(job: impl FnOnce(Result<&Rc<Runtime>, &str>) + Send + 'static) {
             *thread = Thread::Running(jobs);
         }
         Err(error) => {
-            let reason = error.to_string();
+            let reason = Failure::Native(error.to_string());
             *thread = Thread::Failed(reason.clone());
             drop(thread);
             job(Err(&reason));
@@ -94,7 +87,7 @@ fn run(queue: mpsc::Receiver<Job>) {
         Ok(runtime) => return runtime.serve(queue),
         Err(reason) => reason,
     };
-    *THREAD.lock().unwrap_or_else(PoisonError::into_inner) = Thread::Failed(reason.clone());
+    *THREAD.lock().unpoison() = Thread::Failed(reason.clone());
     while let Ok(job) = queue.try_recv() {
         job(Err(&reason));
     }
@@ -107,6 +100,18 @@ pub(super) struct Shared {
 }
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug)]
+pub(super) enum Spare {}
+
+impl Spare {
+    pub(super) fn new() -> Result<Self, ServiceError> {
+        Err(ServiceError::Unsupported)
+    }
+    pub(super) fn ready(&self) -> bool {
+        match *self {}
+    }
+}
 
 #[derive(Debug)]
 pub(super) struct NativeWebview {
@@ -126,12 +131,13 @@ pub(super) struct NativeWebview {
 impl NativeWebview {
     pub(super) fn new(
         window: &Window,
+        _spare: Option<Spare>,
         source: Source,
         script: &str,
         background: Rgba,
-    ) -> Result<(Self, Receiver<Event>), String> {
+    ) -> Result<(Self, Receiver<Event>), ServiceError> {
         HasWindowHandle::window_handle(window).map_err(|error| error.to_string())?;
-        Self::open(source, script, background)
+        Self::open(source, script, background).map_err(ServiceError::Unavailable)
     }
 
     fn open(
@@ -156,7 +162,7 @@ impl NativeWebview {
         post(move |runtime| match runtime {
             Ok(runtime) => runtime.open(setup),
             Err(reason) => {
-                let _ = setup.events.try_send(Event::Failed(reason.to_owned()));
+                let _ = setup.events.try_send(Event::Unavailable(reason.clone()));
             }
         });
         Ok((
@@ -206,7 +212,7 @@ impl NativeWebview {
     pub(super) fn occlude(&self, _occlusions: &[super::Cover], _window: &mut Window) {}
 
     #[allow(clippy::unused_self)]
-    pub(super) fn occlude_also(&self, _bounds: Bounds<Pixels>) {}
+    pub(super) fn occlude_also(&self, _cover: super::Cover) {}
 
     pub(super) fn set_mouse_passthrough(&self, enabled: bool) {
         self.passthrough.set(enabled);

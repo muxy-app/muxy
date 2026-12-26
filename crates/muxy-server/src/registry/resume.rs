@@ -58,9 +58,13 @@ impl Profile {
     }
 
     fn start(&self, registry: &Registry, resume_from: Option<SessionId>) -> io::Result<SessionId> {
+        let project = registry
+            .read_catalog(None, None)
+            .map_err(io::Error::other)?
+            .home;
         let info = registry
             .create_launched(
-                registry.home_project(),
+                project,
                 OperationId::new(),
                 &self.root.join("work"),
                 Size {
@@ -246,10 +250,7 @@ fn a_shell_that_fails_to_start_keeps_the_record_for_the_next_try() -> TestResult
         cwd: None,
     };
     registry.resumes.save(old, Some(&record));
-    *registry
-        .settings
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner) = ServerSettings {
+    *registry.settings.lock().unpoison() = ServerSettings {
         default_shell: Some(profile.root.join("missing-shell")),
         ..profile.settings()
     };

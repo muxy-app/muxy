@@ -1,10 +1,11 @@
 use std::io::Write;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use muxy_core::sync::lock;
 use muxy_protocol::transport::{ByteStream, StreamCancellation};
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
@@ -41,6 +42,8 @@ impl Drop for Shared {
 pub struct Client {
     shared: Arc<Shared>,
     timeout: Duration,
+    #[cfg(target_os = "macos")]
+    pub(crate) server_process: Option<u32>,
 }
 
 impl std::fmt::Debug for Client {
@@ -62,7 +65,16 @@ impl Client {
         if timeout.is_zero() {
             return Err(ClientError::Timeout);
         }
-        Self::from_stream_with_timeout(crate::local::connect(socket)?, timeout)
+        let stream = crate::local::connect_local(socket)?;
+        #[cfg(target_os = "macos")]
+        let server_process = muxy_protocol::transport::peer_pid(&stream).ok();
+        let client = Self::from_stream_with_timeout(Box::new(stream), timeout)?;
+        #[cfg(target_os = "macos")]
+        let client = Self {
+            server_process,
+            ..client
+        };
+        Ok(client)
     }
 
     pub fn from_stream(stream: Box<dyn ByteStream>) -> Result<Self, ClientError> {
@@ -144,6 +156,8 @@ impl Client {
         Ok(Self {
             shared,
             timeout: DEFAULT_TIMEOUT,
+            #[cfg(target_os = "macos")]
+            server_process: None,
         })
     }
 
@@ -220,11 +234,6 @@ impl Client {
             ReplyBody::Sessions(sessions) => Ok(sessions),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
         }
-    }
-
-    pub fn create_session(&self, directory: &Path, size: Size) -> Result<SessionInfo, ClientError> {
-        let home = self.catalog_page(None, None)?.home;
-        self.create_project_session(home, muxy_protocol::OperationId::new(), directory, size)
     }
 
     pub fn create_project_session(
@@ -315,6 +324,17 @@ impl Client {
     ) -> Result<(), ClientError> {
         match self.request(RequestBody::CloseSession { session, operation })? {
             ReplyBody::SessionClosed => Ok(()),
+            other => Err(ClientError::UnexpectedReply(Box::new(other))),
+        }
+    }
+
+    pub fn report_worktree_tabs(
+        &self,
+        app: muxy_protocol::OperationId,
+        worktrees: Vec<muxy_protocol::ProjectId>,
+    ) -> Result<(), ClientError> {
+        match self.request(RequestBody::ReportWorktreeTabs { app, worktrees })? {
+            ReplyBody::WorktreeTabsReported => Ok(()),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
         }
     }
@@ -668,10 +688,6 @@ fn session_channel(channel: ChannelId) -> Result<(), ClientError> {
     } else {
         Ok(())
     }
-}
-
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

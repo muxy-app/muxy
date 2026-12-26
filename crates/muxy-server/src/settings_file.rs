@@ -4,16 +4,9 @@ use std::path::{Path, PathBuf};
 
 use muxy_core::files::private_file;
 
+use muxy_protocol::ServerSettingsFile;
 use muxy_server::ServerSettings;
 use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Deserialize, Serialize)]
-#[serde(default, deny_unknown_fields)]
-struct SettingsFile {
-    default_shell: Option<PathBuf>,
-    history_budget_bytes: u64,
-    shell_integration: bool,
-}
 
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(default)]
@@ -49,23 +42,12 @@ fn load_resume(path: &Path) -> io::Result<ResumeFile> {
     }
 }
 
-impl Default for SettingsFile {
-    fn default() -> Self {
-        let defaults = ServerSettings::default();
-        Self {
-            default_shell: defaults.default_shell,
-            shell_integration: defaults.shell_integration,
-            history_budget_bytes: defaults.history_budget_bytes,
-        }
-    }
-}
-
 pub(crate) fn load(path: &Path) -> io::Result<ServerSettings> {
     let contents = match fs::read_to_string(path) {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let defaults =
-                toml::to_string_pretty(&SettingsFile::default()).map_err(io::Error::other)?;
+                toml::to_string_pretty(&ServerSettingsFile::default()).map_err(io::Error::other)?;
             let mut file = match private_file().write(true).create_new(true).open(path) {
                 Ok(file) => file,
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return load(path),
@@ -76,7 +58,7 @@ pub(crate) fn load(path: &Path) -> io::Result<ServerSettings> {
         }
         Err(error) => return Err(error),
     };
-    let settings: SettingsFile = toml::from_str(&contents).map_err(|error| {
+    let settings: ServerSettingsFile = toml::from_str(&contents).map_err(|error| {
         io::Error::new(
             io::ErrorKind::InvalidData,
             format!("{}: {error}", path.display()),
@@ -100,7 +82,7 @@ pub(crate) fn load(path: &Path) -> io::Result<ServerSettings> {
 }
 
 pub(crate) fn save(path: &Path, settings: &ServerSettings) -> io::Result<()> {
-    let source = toml::to_string_pretty(&SettingsFile {
+    let source = toml::to_string_pretty(&ServerSettingsFile {
         default_shell: settings.default_shell.clone(),
         history_budget_bytes: settings.history_budget_bytes,
         shell_integration: settings.shell_integration,

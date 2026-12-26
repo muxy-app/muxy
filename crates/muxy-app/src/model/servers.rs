@@ -1,15 +1,15 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use gpui::Context;
 use muxy_app_core::settings::ServerEntry;
 use muxy_app_core::{PaneId, Project, ServerId};
 use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_protocol::{ChannelId, SessionId, SessionProgress};
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context};
 
 use super::{AppModel, ConnectionState, Quitting, activity, catalog};
 use crate::boot::{Target, Work, Worker, Workers};
+use crate::l10n::tr;
 use crate::views::terminal::pane::PaneState;
 
 pub(crate) struct Runtime {
@@ -22,12 +22,17 @@ pub(crate) struct Runtime {
     pub(super) stopping: bool,
     pub(super) failure: Option<muxy_client::RemoteReason>,
     pub(super) install: Option<super::remote_servers::Install>,
+    pub(super) installed: Option<super::remote_updates::Installed>,
+    pub(super) probes: u64,
+    pub(super) restarted_for: Option<String>,
     pub(super) target: Option<Target>,
+    pub(super) ssh_override: Option<Box<SshTarget>>,
     pub(super) retry: super::reconnect::Retry,
     pub(super) status_checks: u64,
     pub(super) password_login: bool,
     pub(super) catalog: catalog::Synchronization,
     pub(super) references: Option<Vec<SessionId>>,
+    pub(super) worktree_tabs: Option<Vec<muxy_protocol::ProjectId>>,
     pub(super) names_asked: BTreeMap<SessionId, Option<String>>,
     pub(super) discarding: HashSet<SessionId>,
     pub(super) sessions_revision: u64,
@@ -50,12 +55,17 @@ impl Runtime {
             stopping: false,
             failure: None,
             install: None,
+            installed: None,
+            probes: 0,
+            restarted_for: None,
             target: None,
+            ssh_override: None,
             retry: super::reconnect::Retry::default(),
             status_checks: 0,
             password_login: false,
             catalog: catalog::Synchronization::default(),
             references: None,
+            worktree_tabs: None,
             names_asked: BTreeMap::new(),
             discarding: HashSet::new(),
             sessions_revision: 0,
@@ -64,6 +74,14 @@ impl Runtime {
             activity: activity::ActivityView::default(),
             shown: None,
             forwards: std::sync::Arc::new(muxy_client::forward::Forwards::new(|| {})),
+        }
+    }
+
+    pub(super) fn connection_ssh_target(&self) -> Option<&SshTarget> {
+        match (&self.ssh_override, &self.target) {
+            (Some(ssh), _) => Some(ssh),
+            (None, Some(Target::Ssh(ssh))) => Some(ssh),
+            _ => None,
         }
     }
 }
@@ -77,22 +95,7 @@ pub(crate) struct Servers {
     remotes: BTreeMap<ServerId, Runtime>,
 }
 
-pub(super) fn ssh_target(
-    entry: &ServerEntry,
-    proxy: Option<&muxy_client::ProxyCommand>,
-) -> std::io::Result<SshTarget> {
-    if let Some(command) = &entry.ssh_command {
-        return SshTarget::custom_command(command);
-    }
-    let mut target = SshTarget::new(&entry.ssh)?;
-    if let Some(identity) = &entry.identity_file {
-        target = target.with_identity(identity);
-    }
-    if let Some(proxy) = proxy {
-        target = target.with_proxy(proxy.clone());
-    }
-    Ok(target)
-}
+pub(super) use muxy_desktop_core::remote_servers::ssh_target;
 
 impl Servers {
     pub(super) fn new(
@@ -161,7 +164,7 @@ impl Servers {
         let mut target = ssh_target(entry, self.proxy.as_ref())?;
         if entry.password_login {
             let login = target.login()?;
-            target = target.with_askpass(self.passwords.askpass(entry.id, login)?);
+            target = target.with_askpass(self.passwords.askpass(entry, login)?);
         }
         Ok(Target::Ssh(target))
     }
@@ -209,6 +212,21 @@ impl Servers {
         self.add(entry, generation);
     }
 
+    fn background_connection(&self, server: ServerId) -> Option<Work> {
+        let runtime = self.get(server)?;
+        runtime.work.as_ref()?;
+        match runtime.target.as_ref()? {
+            Target::Ssh(ssh) if ssh.is_custom_command() => {
+                let mut ssh = ssh.as_plain_ssh()?;
+                if let Some(proxy) = &self.proxy {
+                    ssh = ssh.with_proxy(proxy.clone());
+                }
+                Some(Work::ConnectWithSsh(Box::new(ssh)))
+            }
+            _ => Some(Work::Connect),
+        }
+    }
+
     pub(super) fn probe(&self) -> crate::boot::Probe {
         self.workers.probe()
     }
@@ -219,9 +237,15 @@ impl Servers {
 }
 
 impl AppModel {
-    pub(super) fn start_servers(&mut self) {
+    pub(super) fn start_servers(&mut self, cx: &mut Context<Self>) {
         for entry in self.settings.servers.clone() {
+            let server = entry.id;
             self.servers.add(&entry, 0);
+            if !self.server_needs_password(server)
+                && let Some(work) = self.servers.background_connection(server)
+            {
+                self.request_connection(server, work, cx);
+            }
         }
     }
 
@@ -277,13 +301,11 @@ impl AppModel {
         project.server_id.is_local() || self.settings.server(project.server_id).is_some()
     }
 
-    pub(crate) fn remote_home(&self, server: ServerId) -> Option<&std::path::Path> {
+    pub(crate) fn remote_home(&self, server: ServerId) -> Option<std::path::PathBuf> {
         if server.is_local() {
             return None;
         }
-        self.state
-            .server_home(server)
-            .map(|home| home.directory.as_path())
+        self.state.server_home_directory(server)
     }
 
     pub(crate) fn project_is_local(&self, project: muxy_protocol::ProjectId) -> bool {
@@ -303,10 +325,6 @@ impl AppModel {
         self.servers
             .get(server)
             .and_then(|runtime| runtime.error.as_deref())
-    }
-
-    pub(crate) fn project_listed(&self, project: &Project) -> bool {
-        self.project_shown(project)
     }
 
     pub(crate) fn server_name(&self, server: ServerId) -> Option<&str> {
@@ -354,7 +372,11 @@ impl AppModel {
         }
     }
 
-    pub(super) fn attachment(&self, pane: PaneId, cx: &gpui::App) -> Option<(ServerId, ChannelId)> {
+    pub(super) fn attachment(
+        &self,
+        pane: PaneId,
+        cx: &runtime::App,
+    ) -> Option<(ServerId, ChannelId)> {
         self.terminal(&pane)
             .and_then(|view| view.view.read(cx).attachment())
     }
@@ -381,12 +403,34 @@ impl AppModel {
         }
     }
 
+    pub(super) fn retry_server_connection(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        let work = self
+            .servers
+            .background_connection(server)
+            .unwrap_or(Work::Connect);
+        self.request_connection(server, work, cx);
+    }
+
     pub(super) fn connect_to_server(
         &mut self,
         server: ServerId,
         after_update: bool,
         cx: &mut Context<Self>,
     ) {
+        let work = if after_update && server.is_local() {
+            let instance = self
+                .updates
+                .server
+                .as_ref()
+                .map_or(0, |server| server.instance);
+            Work::ReconnectAfterUpdate(instance)
+        } else {
+            Work::Connect
+        };
+        self.request_connection(server, work, cx);
+    }
+
+    fn request_connection(&mut self, server: ServerId, work: Work, cx: &mut Context<Self>) {
         if self.quitting != Quitting::Idle
             || (server.is_local() && self.server_preferences.control_busy)
             || (!server.is_local() && !self.supports(Feature::SshRemotes))
@@ -399,11 +443,6 @@ impl AppModel {
             }
             return;
         }
-        let instance = self
-            .updates
-            .server
-            .as_ref()
-            .map_or(0, |server| server.instance);
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
@@ -415,15 +454,15 @@ impl AppModel {
         };
         runtime.generation = generation;
         runtime.connection = ConnectionState::Connecting;
+        self.tab_windows.forget_session_moves(server);
         runtime.stopping = false;
         runtime.retry.connecting();
         runtime.discarding.clear();
         runtime.catalog.cancelling.clear();
         runtime.catalog.cleanup_failure = None;
-        let work = if after_update && server.is_local() {
-            Work::ReconnectAfterUpdate(instance)
-        } else {
-            Work::Connect
+        runtime.ssh_override = match &work {
+            Work::ConnectWithSsh(ssh) => Some(ssh.clone()),
+            _ => None,
         };
         let sent = runtime
             .work
@@ -470,7 +509,10 @@ impl AppModel {
             self.stop_extension_tasks(cx);
         }
         self.disconnect_extensions(server);
-        let current = self.state.current_project().server_id == server;
+        let current = self
+            .state
+            .current_project()
+            .is_some_and(|project| project.server_id == server);
         if current {
             self.git.reset_context();
         }
@@ -491,6 +533,9 @@ impl AppModel {
         let Some(runtime) = self.servers.get_mut(server) else {
             return;
         };
+        let identifying_local = server.is_local()
+            && runtime.connection != ConnectionState::Disconnected
+            && !runtime.catalog.identified;
         runtime.connection = ConnectionState::Disconnected;
         for progress in runtime.progress.values_mut() {
             progress.progress = None;
@@ -499,6 +544,7 @@ impl AppModel {
         runtime.activity.loaded = false;
         runtime.activity.pending = false;
         runtime.references = None;
+        runtime.worktree_tabs = None;
         runtime.sessions_revision = 0;
         runtime.discarding.clear();
         self.forget_pane_completions(server);
@@ -518,13 +564,17 @@ impl AppModel {
             }
             self.server_preferences.busy = false;
             self.server_preferences.pending.clear();
-            self.client_access = self.client_access.after_disconnect();
+            self.server_preferences.held_control = None;
+            self.reset_client_access(cx);
         }
         self.sync_preferences(cx);
         self.forget_requests(server);
         self.forget_pane_loads(server);
         self.set_server_panes(server, PaneState::Disconnected, cx);
-        cx.notify();
+        if identifying_local {
+            self.refresh_unidentified_remotes(cx);
+        }
+        self.sync_shown_selection(cx);
     }
 
     pub(super) fn send(&mut self, server: ServerId, work: Work, cx: &mut Context<Self>) -> bool {
@@ -591,7 +641,9 @@ impl AppModel {
     }
 
     pub(super) fn flushed(&mut self, server: ServerId, cx: &mut Context<Self>) -> bool {
-        let busy = self.pending_on(server)
+        let released = self.finish_cleanups(cx);
+        let busy = released
+            || self.pending_on(server)
             || self
                 .servers
                 .get(server)

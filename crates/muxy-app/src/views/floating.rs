@@ -1,12 +1,10 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, DispatchPhase, InteractiveElement, IntoElement, MouseButton,
-    MouseMoveEvent, MouseUpEvent, ParentElement, Styled, Window, canvas, div,
-};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::{Length, Sides, Stack};
 
 use std::collections::HashMap;
 
 use muxy_app_core::TabWindowId;
+use muxy_ui::drag::Pointer;
 
 use crate::model::AppModel;
 
@@ -24,14 +22,14 @@ pub(crate) fn layer(
         );
     let cursor = model.floating.drag.as_ref().map(|(_, drag)| {
         if drag.is_resize() {
-            gpui::CursorStyle::Arrow
+            runtime::CursorStyle::Arrow
         } else {
-            gpui::CursorStyle::ClosedHand
+            runtime::CursorStyle::ClosedHand
         }
     });
-    div()
+    Stack::block(&model.style())
         .absolute()
-        .inset_0()
+        .inset(Sides::ALL, Length::ZERO)
         .children(members.iter().filter_map(|id| {
             if id.as_str() == crate::model::agents_panel::PANEL {
                 super::agents_panel::floating(model, window, cx)
@@ -43,59 +41,50 @@ pub(crate) fn layer(
                 model.detached_webview_panel(id, window, cx)
             }
         }))
-        .children(super::floating_tab::minimized(model, window, cx))
+        .children(super::floating_tab::minimized_row(model, window, cx))
         .when(dragging, |layer| {
             layer.child(
-                div()
+                Stack::block(&model.style())
                     .id("floating-drag-cover")
                     .absolute()
-                    .inset_0()
-                    .occlude()
-                    .when_some(cursor, Styled::cursor),
+                    .inset(Sides::ALL, Length::ZERO)
+                    .occlude(true)
+                    .when_some(cursor, Stack::cursor),
             )
         })
-        .child(drag_tracker(cx))
+        .move_drag(
+            {
+                let owner = cx.weak_entity();
+                move |window, cx| {
+                    owner.upgrade().is_some_and(|entity| {
+                        let model = entity.read(cx);
+                        model.window.window_id() == window && model.floating.drag.is_some()
+                    })
+                }
+            },
+            cx.processor(AppModel::floating_pointer),
+        )
         .into_any_element()
 }
 
-fn drag_tracker(cx: &mut Context<AppModel>) -> AnyElement {
-    let weak = cx.weak_entity();
-    canvas(
-        |_, _, _| (),
-        move |_, (), window, _| {
-            let moving = weak.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture {
-                    return;
-                }
-                let _ = moving.update(cx, |model, cx| {
-                    if model.floating.drag.is_none() {
-                        return;
-                    }
-                    if event.pressed_button == Some(MouseButton::Left) {
-                        model.move_floating_drag(event.position, window, cx);
-                    } else {
-                        model.finish_floating_drag(cx);
-                    }
-                    cx.stop_propagation();
-                });
-            });
-            let ending = weak.clone();
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
-                if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
-                    return;
-                }
-                let _ = ending.update(cx, |model, cx| {
-                    if model.floating.drag.is_some() {
-                        model.move_floating_drag(event.position, window, cx);
-                        model.finish_floating_drag(cx);
-                        cx.stop_propagation();
-                    }
-                });
-            });
-        },
-    )
-    .absolute()
-    .size_full()
-    .into_any_element()
+impl AppModel {
+    fn floating_pointer(
+        &mut self,
+        pointer: Pointer,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.floating.drag.is_none() {
+            return false;
+        }
+        match pointer {
+            Pointer::Moved(at) => self.move_floating_drag(at, window, cx),
+            Pointer::Released(at) => {
+                self.move_floating_drag(at, window, cx);
+                self.finish_floating_drag(cx);
+            }
+            Pointer::Lost => self.finish_floating_drag(cx),
+        }
+        true
+    }
 }

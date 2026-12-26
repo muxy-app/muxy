@@ -17,7 +17,7 @@ fn bell_is_coalesced_and_not_triggered_by_osc_terminators() -> TestResult {
     let mut terminal = Terminal::new(Size { cols: 80, rows: 24 }, 1024)?;
     terminal.feed(b"\x07\x07");
     assert_eq!(terminal.take_events(), [TerminalEvent::Bell]);
-    assert!(terminal.take_events().is_empty());
+    assert_eq!(terminal.take_events(), []);
     terminal.feed(b"\x1b]2;hello\x07");
     assert_eq!(
         terminal.take_events(),
@@ -37,7 +37,7 @@ fn osc_52_clipboard_writes_accept_supported_text_and_coalesce() -> TestResult {
         terminal.take_events(),
         [TerminalEvent::ClipboardWrite("第一行\nsecond line".into())]
     );
-    assert!(terminal.take_events().is_empty());
+    assert_eq!(terminal.take_events(), []);
 
     for chunk in [b"\x1b]52;c;ZnJh".as_slice(), b"Z21lbnRlZA==\x07"] {
         terminal.feed(chunk);
@@ -70,10 +70,10 @@ fn osc_52_clipboard_writes_ignore_unsupported_or_invalid_requests() -> TestResul
     ] {
         terminal.feed(bytes);
     }
-    assert!(terminal.take_events().is_empty());
+    assert_eq!(terminal.take_events(), []);
 
     terminal.feed(repeated_a_osc_52(muxy_protocol::MAX_CLIPBOARD_TEXT + 1).as_bytes());
-    assert!(terminal.take_events().is_empty());
+    assert_eq!(terminal.take_events(), []);
     Ok(())
 }
 

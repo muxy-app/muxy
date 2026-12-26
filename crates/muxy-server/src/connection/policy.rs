@@ -27,6 +27,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::WriteServerSettings(_)
         | RequestBody::Exec(_)
         | RequestBody::CancelExec(_)
+        | RequestBody::ReportWorktreeTabs { .. }
         | RequestBody::OpenTunnel(_)
         | RequestBody::TunnelRead(_)
         | RequestBody::TunnelWrite(_)
@@ -39,6 +40,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::ListSessions
         | RequestBody::ReadCatalog { .. }
         | RequestBody::MutateProject(_)
+        | RequestBody::SetWorktreeHidden { .. }
         | RequestBody::ListProjectSessions { .. }
         | RequestBody::CreateSession { .. }
         | RequestBody::EndSession(_)

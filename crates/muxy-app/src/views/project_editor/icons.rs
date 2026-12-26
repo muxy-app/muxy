@@ -1,27 +1,31 @@
+use crate::l10n::{tr, tr_key, translate};
 use crate::{
-    model::AppModel,
-    views::overlays::{Mark, Overlay, OverlayView, clamp},
-};
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, AppContext, Context, Entity, Focusable, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Point, Role, SharedString, StatefulInteractiveElement, Styled, Window,
-    div, px, size,
+    model::{AppModel, project_icons},
+    views::{
+        form,
+        overlays::{Mark, Overlay, OverlayView, clamp},
+    },
 };
 use muxy_app_core::ProjectId;
+use muxy_ui::popover::Popover;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Pixels,
+    Point, Role, SharedString, Window, px, size,
+};
 use muxy_ui::{
-    accessibility,
-    components::{ButtonInteraction, SymbolGlyph},
-    l10n::tr_key,
-    text_input::{InputEvent, InputStyle, TextInput},
-    tr,
+    Length, LiveRegion, Paint, Space, Stack, accessibility,
+    components::IconGlyph,
+    icon::{Icon, Orbit},
+    navigation,
+    text_input::TextInput,
 };
 
 pub(crate) struct Icons {
+    _events: runtime::Subscription,
     project: ProjectId,
     input: Entity<TextInput>,
     position: Point<Pixels>,
-    matches: Vec<&'static muxy_ui::symbols::Symbol>,
+    matches: Vec<&'static Orbit>,
     error: Option<String>,
 }
 
@@ -34,35 +38,39 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let input = cx.new(|cx| {
-            TextInput::new(InputStyle::compact(&self.theme, &self.metrics), cx)
-                .with_placeholder_key(tr_key!("Search symbols…"))
-                .with_accessibility_id("settings-field-project-symbol-search")
+            TextInput::new(
+                muxy_ui::controls::ControlSize::Small.input_style(&self.style()),
+                cx,
+            )
+            .with_placeholder_key(tr_key!("Search icons…"))
+            .with_accessibility_id("settings-field-project-symbol-search")
         });
-        input.focus_handle(cx).focus(window);
-        self.overlay_subscription =
-            Some(cx.subscribe(&input, |model, input, event, cx| match event {
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => {
-                    if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
-                        picker.matches = muxy_ui::symbols::matching(input.read(cx).text());
-                        picker.error = None;
-                    }
-                    cx.notify();
+        input.focus_handle(cx).focus(window, cx);
+        let events = form::bind(
+            &input,
+            |model, cx| {
+                if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
+                    && let Some(entry) = picker.matches.first()
+                {
+                    model.choose_project_icon(Some(entry.icon), cx);
                 }
-                InputEvent::Submitted => {
-                    if let Some(Overlay::ProjectIcons(picker)) = &model.overlay
-                        && let Some(symbol) = picker.matches.first()
-                    {
-                        model.choose_project_symbol(Some(symbol.symbol), cx);
-                    }
+            },
+            |model, input, cx| {
+                if let Some(Overlay::ProjectIcons(picker)) = &mut model.overlay {
+                    picker.matches = muxy_ui::icon::matching(input.read(cx).text());
+                    picker.error = None;
                 }
-            }));
+                cx.notify();
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::ProjectIcons(Icons {
+                _events: events,
                 project,
                 input,
                 position,
-                matches: muxy_ui::symbols::matching(""),
+                matches: muxy_ui::icon::matching(""),
                 error: None,
             }),
             cx,
@@ -70,13 +78,13 @@ impl AppModel {
         cx.notify();
     }
 
-    fn choose_project_symbol(&mut self, symbol: Option<&str>, cx: &mut Context<Self>) {
+    fn choose_project_icon(&mut self, icon: Option<Icon>, cx: &mut Context<Self>) {
         let Some(Overlay::ProjectIcons(picker)) = &self.overlay else {
             return;
         };
         let project = picker.project;
         if self.edit_project(
-            |state| state.set_project_icon(project, symbol.map(|symbol| format!("sf:{symbol}"))),
+            |state| state.set_project_icon(project, icon.map(project_icons::value)),
             cx,
         ) {
             self.dismiss_overlay(cx);
@@ -116,90 +124,81 @@ fn render(
         .project(picker.project)
         .and_then(|project| project.icon.as_deref());
     let width = m
-        .scaled(300.0)
+        .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
     let height = m
         .scaled(376.0)
         .min((window.viewport_size().height - px(16.0)).max(px(0.0)));
     let origin = clamp(picker.position, size(width, height), window.viewport_size());
-    muxy_ui::popover::surface(theme, m)
+    Popover::new(&model.style())
+        .surface()
         .id("project-symbol-picker")
         .role(Role::Dialog)
         .accessibility_id("project-symbol-picker")
-        .aria_label(tr!("Icon"))
-        .debug_selector(|| "project-symbol-picker".into())
+        .label(tr!("Icon"))
+        .test_selector(|| "project-symbol-picker".into())
+        .contain_focus(&model.overlay_focus)
         .absolute()
         .left(origin.x)
         .top(origin.y)
-        .w(width)
-        .h(height)
-        .on_key_down(cx.listener(|model, event: &gpui::KeyDownEvent, _, cx| {
+        .width(width)
+        .height(height)
+        .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" {
                 model.dismiss_overlay(cx);
             }
         }))
-        .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(mark.map(|mark| mark.of(model)))
-        .child(muxy_ui::popover::header(theme, m).child(tr!("Icon")))
+        .on_press(runtime::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .when_some(mark, |card, mark| mark.cut(card, model))
         .child(
-            muxy_ui::popover::body(m)
-                .flex_1()
-                .min_h(px(0.0))
-                .child(muxy_ui::controls::text_field(
-                    muxy_ui::controls::Style { theme, metrics: &m },
-                    "project-symbol-search",
-                    &picker.input,
-                    None,
-                ))
+            Popover::new(&model.style())
+                .title()
+                .child(tr!("Icon"))
+                .child(crate::views::overlays::close_button(
+                    &model.style(),
+                    "close-project-icon",
+                    cx,
+                )),
+        )
+        .child(
+            Popover::new(&model.style())
+                .body()
+                .flexible()
+                .min_height(Length::ZERO)
                 .child(
-                    div()
-                        .id("project-symbols-scroll")
-                        .debug_selector(|| "project-symbols-scroll".into())
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .overflow_y_scroll()
-                        .child(
-                            div().flex().flex_wrap().gap(m.spacing4()).children(
-                                picker
-                                    .matches
-                                    .iter()
-                                    .copied()
-                                    .map(|symbol| symbol_button(symbol, selected, model, cx)),
-                            ),
-                        )
-                        .when(picker.matches.is_empty(), |grid| {
-                            grid.child(div().text_color(theme.fg_muted).child(
-                                accessibility::label(
-                                    "project-symbols-empty",
-                                    tr!("No symbols found"),
-                                ),
-                            ))
-                        }),
-                )
-                .children(picker.error.as_ref().map(|error| {
-                    accessibility::announced(
-                        div().id("project-symbol-error").text_color(theme.danger),
-                        error.clone(),
-                        true,
+                    muxy_ui::controls::TextField::new(
+                        &model.style(),
+                        "project-symbol-search",
+                        &picker.input,
                     )
-                    .child(error.clone())
+                    .size(muxy_ui::controls::ControlSize::Small),
+                )
+                .child(symbols(picker, selected, model, cx))
+                .children(picker.error.as_ref().map(|error| {
+                    Stack::block(&model.style())
+                        .id("project-symbol-error")
+                        .text_paint(Paint::Danger)
+                        .label(error.clone())
+                        .live_region(LiveRegion::Assertive)
+                        .child(error.clone())
                 })),
         )
-        .child(muxy_ui::popover::divider(theme, m))
+        .child(Popover::new(&model.style()).divider())
         .child(
-            muxy_ui::popover::row(theme, m, "remove-project-icon", selected.is_some(), false)
+            Popover::new(&model.style())
+                .row("remove-project-icon", selected.is_some(), false)
                 .role(Role::Button)
                 .accessibility_id("remove-project-icon")
-                .aria_label(tr!("Remove Icon"))
-                .aria_disabled(selected.is_none())
-                .debug_selector(|| "remove-project-icon".into())
+                .label(tr!("Remove Icon"))
+                .disabled(selected.is_none())
+                .test_selector(|| "remove-project-icon".into())
                 .when(selected.is_some(), |button| {
-                    button.button_interaction(
-                        cx.listener(|model, _, _, cx| model.choose_project_symbol(None, cx)),
+                    button.on_activate(
+                        cx.listener(|model, _, _, cx| model.choose_project_icon(None, cx)),
                     )
                 })
-                .child(SymbolGlyph::new(
-                    "xmark.circle",
+                .child(IconGlyph::new(
+                    Icon::XCircle,
                     m.font_caption(),
                     theme.fg_muted,
                 ))
@@ -208,47 +207,53 @@ fn render(
         .into_any_element()
 }
 
-fn symbol_button(
-    symbol: &'static muxy_ui::symbols::Symbol,
+fn symbols(
+    picker: &Icons,
+    selected: Option<&str>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> muxy_ui::Scroll {
+    let style = &model.style();
+    muxy_ui::Scroll::new(style, "project-symbols-scroll")
+        .block()
+        .test_selector(|| "project-symbols-scroll".into())
+        .flexible()
+        .min_height(Length::ZERO)
+        .child(
+            Stack::new(style).wrap(true).gap(Space::S4).children(
+                picker
+                    .matches
+                    .iter()
+                    .copied()
+                    .map(|entry| icon_button(entry, selected, model, cx)),
+            ),
+        )
+        .when(picker.matches.is_empty(), |grid| {
+            grid.child(
+                Stack::block(style)
+                    .text_paint(Paint::FgMuted)
+                    .child(accessibility::label(
+                        "project-symbols-empty",
+                        tr!("No icons found"),
+                    )),
+            )
+        })
+}
+
+fn icon_button(
+    entry: &'static Orbit,
     selected: Option<&str>,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let name = symbol.symbol;
-    let active = selected.and_then(|value| value.strip_prefix("sf:")) == Some(name);
-    let id = SharedString::from(format!("project-symbol-{name}"));
-    div()
-        .id(id.clone())
-        .role(Role::Button)
-        .accessibility_id(id)
-        .aria_label(muxy_ui::l10n::translate(symbol.name))
-        .aria_selected(active)
-        .debug_selector(move || format!("project-symbol-{name}"))
-        .size(m.control_large())
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(m.radius_sm())
-        .cursor_pointer()
-        .when(active, |button| button.bg(theme.accent_soft))
-        .hover(|style| style.bg(theme.hover))
-        .tooltip(muxy_ui::components::tooltip(
-            muxy_ui::l10n::translate(symbol.name),
-            theme,
-        ))
-        .child(
-            SymbolGlyph::new(
-                name,
-                m.font_title_large(),
-                if active { theme.accent } else { theme.fg },
-            )
-            .regular(),
-        )
-        .button_interaction(cx.listener(move |model, _, _, cx| {
-            model.choose_project_symbol(Some(name), cx);
+    let style = &model.style();
+    let icon = entry.icon;
+    let active = selected.and_then(project_icons::from_value) == Some(icon);
+    let id = SharedString::from(format!("project-symbol-{}", entry.name));
+    navigation::icon_choice(style, id, translate(entry.title), icon, active)
+        .tooltip(translate(entry.title))
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            model.choose_project_icon(Some(icon), cx);
         }))
         .into_any_element()
 }

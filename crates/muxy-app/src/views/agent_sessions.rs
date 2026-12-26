@@ -4,46 +4,42 @@ mod rows;
 pub(crate) use filters::ProvidersMenu;
 pub(crate) use rows::age_label;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, Div, Focusable, Hsla, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Role, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, canvas, div, px,
-};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::accessibility;
-use muxy_ui::components::{IconButton, IconGlyph};
+use muxy_ui::components::IconGlyph;
 use muxy_ui::floating::FloatingCard;
+use muxy_ui::grouped_list::{self, ActionState};
 use muxy_ui::icon::Icon;
 use muxy_ui::panel::{
     PanelAction, PanelChrome, PanelControl, PanelFrame, PanelId, PanelMode, PanelPlacement,
     PanelPosition, PanelSizeBounds, PanelSizing, PanelStyle,
 };
 use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, TabPressed};
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, Focusable, IntoElement, MouseButton, Role, Window, px,
+};
+use muxy_ui::{
+    Align, BorderWidth, Direction, Identified, Length, Measure, Paint, PressInfo, Radius, Sides,
+    Space, Stack, controls,
+};
 
 use super::tab_activity::provider_icon;
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::agent_sessions::PANEL;
 
 pub(crate) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let toggle = model.agent_sessions.toggle.clone();
-    super::titlebar::icon_button(
+    controls::IconButton::toolbar(
+        &model.style(),
         "toggle-agent-sessions",
-        Icon::History,
         model.tooltip(tr!("Agent Sessions"), ShortcutId::ToggleAgentSessions),
-        model,
+        Icon::History,
     )
-    .aria_label(tr!("Agent Sessions"))
-    .debug_selector(|| "toggle-agent-sessions".into())
-    .child(
-        canvas(
-            move |bounds, _, _| toggle.set(Some(bounds)),
-            |_, (), _, _| {},
-        )
-        .absolute()
-        .size_full(),
-    )
+    .label(tr!("Agent Sessions"))
+    .test_selector(|| "toggle-agent-sessions".into())
+    .child(Measure::new(&model.style(), move |bounds| {
+        toggle.set(Some(bounds));
+    }))
     .on_click(cx.listener(|model, _, window, cx| {
         cx.stop_propagation();
         model.toggle_agent_sessions(window, cx);
@@ -94,37 +90,36 @@ pub(crate) fn panel_content(
         PanelStyle::new(model.theme.clone(), m),
     )
     .grip(model.webview_grip(None, cursor));
-    let body = div()
-        .debug_selector(|| "agent-sessions-panel".into())
+    let body = Stack::new(&model.style())
+        .test_selector(|| "agent-sessions-panel".into())
         .relative()
-        .flex()
-        .size_full()
-        .min_w_0()
-        .min_h_0()
-        .when(!right, Styled::flex_col)
+        .fill()
+        .min_width(Length::ZERO)
+        .min_height(Length::ZERO)
+        .when(!right, |row| row.direction(Direction::Column))
         .child(
-            div()
+            Stack::block(&model.style())
                 .relative()
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .overflow_hidden()
+                .flexible()
+                .min_width(Length::ZERO)
+                .min_height(Length::ZERO)
+                .clip(true)
                 .child(content),
         );
     if pinned {
         return body.child(frame).into_any_element();
     }
     body.child(
-        div()
+        Stack::block(&model.style())
             .id("floating-agent-sessions")
             .absolute()
-            .right_0()
-            .bottom_0()
-            .max_w_full()
-            .max_h_full()
-            .when(right, |view| view.top_0().w(extent))
-            .when(!right, |view| view.left_0().h(extent))
-            .on_mouse_down_out(cx.listener(|model, event: &MouseDownEvent, window, cx| {
+            .right(Length::ZERO)
+            .bottom(Length::ZERO)
+            .max_width(Length::FULL)
+            .max_height(Length::FULL)
+            .when(right, |view| view.top(Length::ZERO).width(extent))
+            .when(!right, |view| view.left(Length::ZERO).height(extent))
+            .on_press_outside(cx.listener(|model, event: &PressInfo, window, cx| {
                 let on_toggle = model
                     .agent_sessions
                     .toggle
@@ -170,31 +165,10 @@ fn sizing(placement: &PanelPlacement, model: &AppModel, window: &Window) -> Pane
     )
 }
 
-fn focus_search(model: &AppModel, window: &mut Window, cx: &Context<AppModel>) {
+fn focus_search(model: &AppModel, window: &mut Window, cx: &mut Context<AppModel>) {
     if let Some(input) = &model.agent_sessions.input {
-        input.focus_handle(cx).focus(window);
+        input.focus_handle(cx).focus(window, cx);
     }
-}
-
-fn icon_button(
-    id: &'static str,
-    icon: Icon,
-    tooltip: SharedString,
-    color: Hsla,
-    model: &AppModel,
-) -> IconButton {
-    let m = model.metrics;
-    let theme = &model.theme;
-    IconButton::new(
-        id,
-        tooltip,
-        icon,
-        m.icon_xs(),
-        m.control_small(),
-        color,
-        theme.fg,
-    )
-    .tooltip(theme)
 }
 
 fn chrome(model: &AppModel, cx: &mut Context<AppModel>) -> PanelChrome {
@@ -291,18 +265,15 @@ pub(crate) fn floating(
     let owner = cx.weak_entity();
     let drag_owner = owner.clone();
     let drag_id = id.clone();
-    let header = div()
-        .flex_none()
-        .on_mouse_down(
-            MouseButton::Left,
-            move |event: &MouseDownEvent, window, cx| {
-                let _ = drag_owner.update(cx, |model, cx| {
-                    model.begin_floating_drag(&drag_id, None, event.position, window, cx);
-                });
-                window.prevent_default();
-                cx.stop_propagation();
-            },
-        )
+    let header = Stack::block(&model.style())
+        .fixed()
+        .on_press(MouseButton::Left, move |event: &PressInfo, window, cx| {
+            let _ = drag_owner.update(cx, |model, cx| {
+                model.begin_floating_drag(&drag_id, None, event.position, window, cx);
+            });
+            window.prevent_default();
+            cx.stop_propagation();
+        })
         .child(chrome(model, cx));
     let press_owner = owner.clone();
     let press_id = id.clone();
@@ -322,14 +293,13 @@ pub(crate) fn floating(
             let _ = press_owner.update(cx, |model, cx| model.raise_floating(&press_id, cx));
         })
         .child(
-            div()
-                .debug_selector(|| "agent-sessions-panel".into())
-                .flex()
-                .flex_col()
-                .size_full()
-                .min_h_0()
-                .rounded(model.metrics.radius_xl())
-                .overflow_hidden()
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .test_selector(|| "agent-sessions-panel".into())
+                .fill()
+                .min_height(Length::ZERO)
+                .radius(Radius::XL)
+                .clip(true)
                 .child(header)
                 .child(body(model, cx)),
         )
@@ -338,7 +308,7 @@ pub(crate) fn floating(
     )
 }
 
-fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
+fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let m = model.metrics;
     let theme = &model.theme;
     let has_query = model
@@ -346,54 +316,62 @@ fn search(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
         .input
         .as_ref()
         .is_some_and(|input| !input.read(cx).text().is_empty());
-    div()
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(m.scaled(32.0))
-        .pl(m.spacing4())
-        .pr(m.spacing2())
-        .gap(m.spacing3())
-        .border_b_1()
-        .border_color(theme.border)
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .fixed()
+        .height(m.control_large())
+        .padding_on(Sides::LEFT, Space::S4)
+        .padding_on(Sides::RIGHT, Space::S2)
+        .gap(Space::S3)
+        .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
+        .on_press(
+            MouseButton::Left,
+            cx.listener(|model, _, window, cx| {
+                focus_search(model, window, cx);
+                window.prevent_default();
+            }),
+        )
         .child(IconGlyph::new(Icon::Search, m.icon_md(), theme.fg_muted))
         .child(
-            div()
-                .debug_selector(|| "agent-session-search-input".into())
-                .flex()
-                .flex_1()
-                .min_w_0()
+            Stack::new(&model.style())
+                .test_selector(|| "agent-session-search-input".into())
+                .flexible()
+                .min_width(Length::ZERO)
                 .children(model.agent_sessions.input.clone()),
         )
         .when(has_query, |bar| {
             bar.child(
-                div()
-                    .debug_selector(|| "clear-session-search".into())
+                Stack::block(&model.style())
+                    .test_selector(|| "clear-session-search".into())
                     .child(
-                        icon_button(
+                        grouped_list::action(
+                            &model.style(),
                             "clear-session-search",
-                            Icon::X,
                             tr!("Clear search"),
-                            theme.fg_muted,
-                            model,
+                            Icon::X,
+                            ActionState::default(),
                         )
-                        .on_click(cx.listener(|model, _, window, cx| {
-                            model.clear_session_search(cx);
-                            focus_search(model, window, cx);
-                        })),
+                        .on_accessible_click(cx.listener(
+                            |model, _, window, cx| {
+                                model.clear_session_search(cx);
+                                focus_search(model, window, cx);
+                            },
+                        )),
                     ),
             )
         })
         .child(filters::button(model, cx))
 }
 
-fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<Div> {
-    div()
+fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
+    Stack::new(&model.style())
+        .direction(Direction::Column)
         .id("agent-sessions")
         .role(Role::Group)
         .accessibility_id("agent-sessions")
-        .aria_label(tr!("Agent Sessions"))
-        .key_context("Picker")
+        .label(tr!("Agent Sessions"))
+        .key_context(muxy_ui::picker::KEY_CONTEXT)
         .on_action(cx.listener(|model, _: &SelectNext, _, cx| model.move_agent_session(false, cx)))
         .on_action(
             cx.listener(|model, _: &SelectPrevious, _, cx| model.move_agent_session(true, cx)),
@@ -415,59 +393,55 @@ fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stateful<Div> {
                 cx.notify();
             }
         }))
-        .flex()
-        .flex_col()
-        .flex_1()
-        .min_h_0()
-        .min_w_0()
-        .overflow_hidden()
+        .flexible()
+        .min_height(Length::ZERO)
+        .min_width(Length::ZERO)
+        .clip(true)
         .child(search(model, cx))
-        .child(div().flex_1().min_h_0().overflow_hidden().map(|body| {
-            if model.agent_sessions.filtered.is_empty() {
-                body.child(empty(model, cx))
-            } else {
-                body.child(rows::list(model, cx))
-            }
-        }))
+        .child(
+            Stack::block(&model.style())
+                .flexible()
+                .min_height(Length::ZERO)
+                .clip(true)
+                .map(|body| {
+                    if model.agent_sessions.filtered.is_empty() {
+                        body.child(empty(model, cx))
+                    } else {
+                        body.child(rows::list(model, cx))
+                    }
+                }),
+        )
         .children(notices(model))
 }
 
-fn notices(model: &AppModel) -> Option<Div> {
-    let m = model.metrics;
+fn notices(model: &AppModel) -> Option<Stack> {
     let listing = &model.agent_sessions.listing;
-    let messages: Vec<SharedString> = listing
-        .limited
-        .then(|| tr!("Some history exceeds the scan limit."))
+    let limited = listing.limited.then(|| {
+        let message = tr!("Some history exceeds the scan limit.");
+        (message, model.theme.fg_muted)
+    });
+    let unreadable = listing.warnings.iter().map(|(provider, _)| {
+        let message = tr!("Could not read some %@ sessions.", provider.name());
+        (message, model.theme.warning)
+    });
+    let style = &model.style();
+    let notices: Vec<_> = limited
         .into_iter()
-        .chain(
-            listing
-                .warnings
-                .iter()
-                .map(|(provider, _)| tr!("Could not read some %@ sessions.", provider.name())),
-        )
+        .chain(unreadable)
+        .enumerate()
+        .map(|(index, (message, tone))| {
+            grouped_list::notice(style, ("agent-session-notice", index), message, tone)
+        })
         .collect();
-    (!messages.is_empty()).then(|| {
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(m.spacing1())
-            .px(m.spacing4())
-            .py(m.spacing3())
-            .border_t_1()
-            .border_color(model.theme.border)
-            .text_size(m.font_footnote())
-            .text_color(model.theme.fg_muted)
-            .children(messages.into_iter().enumerate().map(|(index, message)| {
-                accessibility::label(("agent-session-notice", index), message)
-            }))
-    })
+    (!notices.is_empty()).then(|| grouped_list::notices(style).children(notices))
 }
 
-fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
-    let m = model.metrics;
-    let theme = &model.theme;
-    let (message, reset) = if !model.state.current_project().server_id.is_local() {
+fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
+    let (message, reset) = if model
+        .state
+        .current_project()
+        .is_none_or(|project| !project.server_id.is_local())
+    {
         (
             tr!("Select a local project to browse its saved agent sessions."),
             false,
@@ -486,34 +460,21 @@ fn empty(model: &AppModel, cx: &mut Context<AppModel>) -> Div {
     } else {
         (tr!("No matching sessions"), true)
     };
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .items_center()
-        .justify_center()
-        .p(m.spacing6())
-        .gap(m.spacing4())
-        .child(
-            div()
-                .text_center()
-                .text_size(m.font_body())
-                .text_color(theme.fg_muted)
-                .child(accessibility::label("agent-sessions-empty", message)),
+    let style = &model.style();
+    let reset = reset.then(|| {
+        controls::Button::new(
+            style,
+            "settings-button-reset-session-filters",
+            &tr!("Reset filters"),
         )
-        .when(reset, |body| {
-            body.child(
-                muxy_ui::controls::button(
-                    muxy_ui::controls::Style { theme, metrics: &m },
-                    "reset-session-filters",
-                    muxy_ui::controls::Button::secondary(&tr!("Reset filters")),
-                    cx.listener(|model, _, window, cx| {
-                        model.clear_session_search(cx);
-                        model.all_session_providers(cx);
-                        focus_search(model, window, cx);
-                    }),
-                )
-                .debug_selector(|| "reset-session-filters".into()),
-            )
-        })
+        .size(controls::ControlSize::Small)
+        .on_activate(cx.listener(|model, _, window, cx| {
+            model.clear_session_search(cx);
+            model.all_session_providers(cx);
+            focus_search(model, window, cx);
+        }))
+        .test_selector(|| "reset-session-filters".into())
+        .into_any_element()
+    });
+    grouped_list::empty(style, "agent-sessions-empty", message, reset)
 }

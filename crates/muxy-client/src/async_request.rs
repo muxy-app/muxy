@@ -1,8 +1,9 @@
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::sync::{Arc, Mutex, Weak};
 use std::task::{Context, Poll, Waker};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::{ReplyBody, RequestId};
 
 use crate::{ClientError, requests::Pending};
@@ -24,7 +25,7 @@ pub(crate) struct Response {
 
 impl Response {
     pub(crate) fn resolve(&self, result: Result) {
-        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.state.lock().unpoison();
         if let Some(completion) = state.completion.take() {
             drop(state);
             completion(result);
@@ -86,11 +87,7 @@ impl<T> Request<T> {
     {
         self.pending = None;
         let decode = self.decode;
-        let mut state = self
-            .response
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.response.state.lock().unpoison();
         if let Some(result) = state.result.take() {
             drop(state);
             completion(result.and_then(decode));
@@ -104,11 +101,7 @@ impl<T> Future for Request<T> {
     type Output = std::result::Result<T, ClientError>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut state = self
-            .response
-            .state
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
+        let mut state = self.response.state.lock().unpoison();
         if let Some(result) = state.result.take() {
             Poll::Ready(result.and_then(self.decode))
         } else {

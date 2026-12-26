@@ -10,7 +10,6 @@ use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use gpui::{Bounds, CursorStyle, Modifiers, MouseButton, Pixels, Point, Rgba, point, px, size};
-use muxy_core::worker::WorkerPool;
 
 use super::ffi::{
     self, Api, Callback, FALSE, GError, GType, GValue, GdkEventAny, GdkEventButton,
@@ -20,8 +19,12 @@ use super::ffi::{
 use super::{Events, Job, Shared, post};
 use crate::tr;
 use crate::webview::{
-    AssetResult, Event, MenuOption, OptionMenu, Pointer, Snapshot, assets, assets::Source, rules,
+    AssetResult, Event, Failure, MenuOption, OptionMenu, Pointer, Snapshot, assets,
+    assets::Source,
+    queue::{AssetQueue, MAX_READS},
+    rules,
 };
+use crate::worker::WorkerPool;
 
 macro_rules! callback {
     ($handler:ident($($argument:ty),*) $(-> $result:ty)?) => {{
@@ -101,14 +104,17 @@ pub(super) struct Runtime {
 }
 
 impl Runtime {
-    pub(super) fn start() -> Result<Rc<Self>, String> {
+    pub(super) fn start() -> Result<Rc<Self>, Failure> {
         let g = ffi::load()?;
         let sandboxed = sandbox_available();
         let runtime = unsafe {
-            g.g_set_prgname(c"muxy-app".as_ptr());
+            let program = cstring(&crate::identity::current().program_name);
+            g.g_set_prgname(program.as_ptr());
             g.gtk_disable_setlocale();
             if g.gtk_init_check(ptr::null_mut(), ptr::null_mut()) == FALSE {
-                return Err(tr!("Extension pages need a desktop session to render in.").into());
+                return Err(Failure::Native(
+                    tr!("Extension pages need a desktop session to render in.").into(),
+                ));
             }
             g.gdk_error_trap_push();
             g.gdk_event_handler_set(on_event, ptr::null_mut(), None);
@@ -152,7 +158,7 @@ impl Runtime {
             if self.sandboxed {
                 g.webkit_web_context_set_sandbox_enabled(context, TRUE);
             }
-            let scheme = cstring(rules::SCHEME);
+            let scheme = cstring(rules::scheme());
             g.webkit_web_context_register_uri_scheme(
                 context,
                 scheme.as_ptr(),
@@ -174,7 +180,7 @@ impl Runtime {
     pub(super) fn open(self: &Rc<Self>, setup: Setup) {
         let g = self.g;
         let worker = if setup.source.is_some() {
-            let Ok(worker) = WorkerPool::new("webview-assets", 2, 32) else {
+            let Ok(worker) = WorkerPool::new("webview-assets", 2, MAX_READS) else {
                 let _ = setup.events.try_send(Event::Failed(unloadable()));
                 return;
             };
@@ -255,9 +261,9 @@ impl Runtime {
         };
         let g = self.g;
         page.retire(g);
-        let assets = page.assets.take();
+        let assets = page.assets.borrow_mut().drain();
         unsafe {
-            for request in assets.into_values() {
+            for request in assets {
                 fail_asset(g, request);
                 g.g_object_unref(request);
             }
@@ -284,13 +290,15 @@ impl Runtime {
     }
 
     fn finish_asset(&self, page: u64, id: u64, result: AssetResult) {
-        let Some(request) = self
-            .page(page)
-            .and_then(|page| page.assets.borrow_mut().remove(&id))
-        else {
+        let Some(page) = self.page(page) else {
             return;
         };
         let g = self.g;
+        let request = page.assets.borrow_mut().finish(id);
+        page.read_assets(g);
+        let Some(request) = request else {
+            return;
+        };
         unsafe {
             match result {
                 Ok((bytes, kind)) => {
@@ -313,7 +321,7 @@ impl Runtime {
                         c"Cache-Control".as_ptr(),
                         c"no-store".as_ptr(),
                     );
-                    let policy = cstring(rules::CONTENT_SECURITY_POLICY);
+                    let policy = cstring(&rules::content_security_policy(rules::scheme()));
                     g.soup_message_headers_append(
                         headers,
                         c"Content-Security-Policy".as_ptr(),
@@ -386,19 +394,16 @@ unsafe fn web_context(g: &Api, data: Option<&Path>) -> gpointer {
 unsafe fn web_view(g: &Api, context: gpointer, data: usize, browser: bool) -> (gpointer, gpointer) {
     unsafe {
         let manager = g.webkit_user_content_manager_new();
-        let handler = cstring(rules::HANDLER);
+        let handler = cstring(rules::handler());
+        let world = cstring(&crate::identity::current().browser_world);
         g.webkit_user_content_manager_register_script_message_handler_with_reply(
             manager,
             handler.as_ptr(),
-            if browser {
-                c"muxy-browser".as_ptr()
-            } else {
-                ptr::null()
-            },
+            if browser { world.as_ptr() } else { ptr::null() },
         );
         let signal = cstring(&format!(
             "script-message-with-reply-received::{}",
-            rules::HANDLER
+            rules::handler()
         ));
         connect(
             g,
@@ -601,7 +606,7 @@ pub(super) struct Page {
     manager: gpointer,
     sequence: Cell<u64>,
     replies: RefCell<HashMap<u64, Reply>>,
-    assets: RefCell<HashMap<u64, gpointer>>,
+    assets: RefCell<AssetQueue<gpointer>>,
     menu: Cell<gpointer>,
     committed: Cell<bool>,
     failed: Cell<bool>,
@@ -696,6 +701,36 @@ impl Page {
         id
     }
 
+    fn read_assets(&self, g: &Api) {
+        let (Some(source), Some(worker)) = (&self.source, &self.worker) else {
+            return;
+        };
+        loop {
+            let Some((id, path)) = self.assets.borrow_mut().start_next() else {
+                return;
+            };
+            let root = source.directory.clone();
+            let owner = self.id;
+            let spawned = worker.try_spawn(move || {
+                let result = assets::read(&root, &path).map_err(|error| error.to_string());
+                post(move |runtime| {
+                    if let Ok(runtime) = runtime {
+                        runtime.finish_asset(owner, id, result);
+                    }
+                });
+            });
+            if spawned.is_err() {
+                let request = self.assets.borrow_mut().finish(id);
+                if let Some(request) = request {
+                    unsafe {
+                        fail_asset(g, request);
+                        g.g_object_unref(request);
+                    }
+                }
+            }
+        }
+    }
+
     fn generation(&self) -> u64 {
         self.shared.generation.load(Ordering::Acquire)
     }
@@ -722,6 +757,7 @@ impl Page {
             .and_then(rules::origin)
             .is_some_and(|(scheme, host)| {
                 rules::owns(
+                    rules::scheme(),
                     scheme,
                     host,
                     self.source
@@ -754,13 +790,14 @@ impl Page {
         let Ok(script) = CString::new(script) else {
             return;
         };
+        let world = cstring(&crate::identity::current().browser_world);
         unsafe {
             runtime.g.webkit_web_view_evaluate_javascript(
                 self.view,
                 script.as_ptr(),
                 -1,
                 if self.browser.is_some() {
-                    c"muxy-browser".as_ptr()
+                    world.as_ptr()
                 } else {
                     ptr::null()
                 },
@@ -941,7 +978,7 @@ impl Page {
                     bgra.extend_from_slice(std::slice::from_raw_parts(data.add(y * stride), row));
                 }
                 if format == ffi::CAIRO_FORMAT_RGB24 {
-                    for pixel in bgra.chunks_exact_mut(4) {
+                    for pixel in bgra.as_chunks_mut::<4>().0 {
                         pixel[3] = 0xff;
                     }
                 }
@@ -1131,7 +1168,7 @@ impl Page {
         }
         self.evaluate(
             runtime,
-            &format!("window.__muxyPaste&&__muxyPaste({})", quoted(text)),
+            &format!("window.__webviewPaste&&__webviewPaste({})", quoted(text)),
         );
     }
 
@@ -1162,7 +1199,7 @@ fn guard(token: &str) -> String {
          window.webkit.messageHandlers.{name};if(!handler)return;\
          const post=handler.postMessage.bind(handler);const stamp='{token}';\
          Object.defineProperty(handler,'postMessage',{{value:body=>post({{document:stamp,body}})}});\
-         Object.defineProperty(window,'__muxyHandler',{{value:handler}});\
+         Object.defineProperty(window,'__webviewHandler',{{value:handler}});\
          const copy=text=>{{if(text)post({{document:stamp,copied:String(text)}}).catch(()=>{{}})}};\
          const copied=event=>{{if(!event.isTrusted)return;const field=document.activeElement;\
          const chosen=event.clipboardData&&event.clipboardData.getData('text/plain');\
@@ -1176,7 +1213,7 @@ fn guard(token: &str) -> String {
          (copy(text),Promise.resolve()):\
          Promise.reject(new DOMException('The request is not allowed','NotAllowedError'));\
          let offered=null;\
-         Object.defineProperty(window,'__muxyPaste',\
+         Object.defineProperty(window,'__webviewPaste',\
          {{value:text=>{{offered=[String(text),performance.now()]}}}});\
          addEventListener('keydown',event=>{{\
          if(event.defaultPrevented||event.altKey||event.metaKey)return;\
@@ -1191,7 +1228,7 @@ fn guard(token: &str) -> String {
          if(target.dispatchEvent(new ClipboardEvent('paste',\
          {{clipboardData:data,bubbles:true,cancelable:true}})))\
          document.execCommand('insertText',false,text)}});}})();",
-        name = rules::HANDLER,
+        name = rules::handler(),
         patience = PASTE_PATIENCE_MS,
     )
 }
@@ -1204,7 +1241,7 @@ fn token() -> String {
     if random.is_err() {
         return String::new();
     }
-    muxy_core::hex::encode(&bytes)
+    crate::hex::encode(&bytes)
 }
 
 pub(super) fn quoted(text: &str) -> String {
@@ -1385,38 +1422,28 @@ unsafe extern "C" fn on_asset(request: gpointer, _data: gpointer) {
             .filter(|page| {
                 rules::origin(&url).is_some_and(|(scheme, host)| {
                     rules::owns(
+                        rules::scheme(),
                         scheme,
                         host,
                         page.source
                             .as_ref()
                             .map_or("", |source| source.owner.as_str()),
                     )
-                }) && rules::admits_asset(page.assets.borrow().len())
+                })
             })
             .zip(rules::path(&url));
         let Some((page, relative)) = admitted else {
             fail_asset(g, request);
             return;
         };
-        let id = page.next();
-        page.assets.borrow_mut().insert(id, g.g_object_ref(request));
-        let (Some(source), Some(worker)) = (&page.source, &page.worker) else {
-            return;
-        };
-        let root = source.directory.clone();
-        let owner = page.id;
-        let spawned = worker.try_spawn(move || {
-            let result = assets::read(&root, &relative).map_err(|error| error.to_string());
-            post(move |runtime| {
-                if let Ok(runtime) = runtime {
-                    runtime.finish_asset(owner, id, result);
-                }
-            });
-        });
-        if spawned.is_err() {
-            page.assets.borrow_mut().remove(&id);
-            fail_asset(g, request);
-            g.g_object_unref(request);
+        let held = g.g_object_ref(request);
+        let pushed = page.assets.borrow_mut().push(page.next(), held, relative);
+        match pushed {
+            Ok(()) => page.read_assets(g),
+            Err(request) => {
+                fail_asset(g, request);
+                g.g_object_unref(request);
+            }
         }
     }
 }
@@ -1526,11 +1553,10 @@ unsafe extern "C" fn on_policy(
                     .and_then(rules::origin)
                     .is_some_and(|(scheme, host)| {
                         rules::may_navigate(
+                            rules::scheme(),
                             scheme,
                             host,
-                            page.source
-                                .as_ref()
-                                .map_or("", |source| source.owner.as_str()),
+                            page.source.as_ref().map(|source| source.owner.as_str()),
                         )
                     })
             }),

@@ -135,6 +135,7 @@ pub enum ShortcutId {
     NewWorktree,
     SwitchWorktree,
     ToggleSidebar,
+    FilterSidebar,
     ToggleAgentsPanel,
     ToggleAgentSessions,
     ToggleFloatingTerminals,
@@ -241,6 +242,7 @@ pub enum ShortcutId {
     ShowFloatingTerminalInItsProject,
     CheckForUpdates,
     ShowWelcomeTour,
+    CreateCustomCommand,
     CreateExtension,
     ManageExtensions,
     ShowTip,
@@ -269,6 +271,8 @@ pub enum ShortcutId {
     ApplyLayout,
     ToggleProjectFocus,
     ToggleWorktrees,
+    HideWorktree,
+    HiddenWorktrees,
     OpenProjectInDefaultApp,
     NewWorkspace,
     ResizePaneLeft,
@@ -283,6 +287,9 @@ pub enum ShortcutId {
     ResetFontSize,
     BrowserOpenExternally,
     InsertPath,
+    SplitLeft,
+    SplitUp,
+    CopySessionId,
 }
 
 impl ShortcutId {
@@ -640,6 +647,12 @@ pub const ALL: &[Shortcut] = &[
     Shortcut {
         id: "toggle_sidebar",
         keys: platform_keys!(&["cmd-b"], &["ctrl-shift-b"]),
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[&[Some("WorkspaceTabs")]],
+    },
+    Shortcut {
+        id: "filter_sidebar",
+        keys: platform_keys!(&["cmd-shift-l"], &["ctrl-shift-l"]),
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[&[Some("WorkspaceTabs")]],
     },
@@ -1558,6 +1571,12 @@ pub const ALL: &[Shortcut] = &[
         key_contexts: &[],
     },
     Shortcut {
+        id: "create_custom_command",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
         id: "create_extension",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
@@ -1726,6 +1745,18 @@ pub const ALL: &[Shortcut] = &[
         key_contexts: &[],
     },
     Shortcut {
+        id: "hide_worktree",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "hidden_worktrees",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
         id: "open_project_in_default_app",
         keys: platform_keys!(&["cmd-alt-o"], &["ctrl-shift-alt-o"]),
         contexts: &[Some("WorkspaceTabs")],
@@ -1808,6 +1839,24 @@ pub const ALL: &[Shortcut] = &[
         keys: platform_keys!(&["cmd-ctrl-i"], &["ctrl-alt-i"]),
         contexts: &[Some("WorkspaceTabs"), Some("QuickTerminal")],
         key_contexts: &[&[Some("WorkspaceTabs"), Some("QuickTerminal")]],
+    },
+    Shortcut {
+        id: "split_left",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "split_up",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "copy_session_id",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
     },
 ];
 

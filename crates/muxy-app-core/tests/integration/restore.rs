@@ -3,7 +3,7 @@ use std::fs;
 
 use std::path::Path;
 
-use muxy_app_core::{AppState, Direction, ProjectId, ServerId, restore, store};
+use muxy_app_core::{Direction, ProjectId, ServerId, restore, store};
 use muxy_protocol::{ServerPath, SessionId, SessionInfo};
 
 type TestResult = Result<(), Box<dyn Error>>;
@@ -11,16 +11,16 @@ type TestResult = Result<(), Box<dyn Error>>;
 #[test]
 fn closing_offline_persists_cleanup_without_restoring_the_tab() -> TestResult {
     let path = std::env::temp_dir().join(format!("muxy-close-{}.json", ProjectId::new()));
-    let mut state = AppState::bootstrap()?;
-    let tab = state.open_terminal_tab(state.home().id)?;
+    let (mut state, project) = crate::state_with_project()?;
+    let tab = state.open_terminal_tab(project)?;
     let session = SessionId::new(42).ok_or("zero ID")?;
-    state.set_pane_session(state.home().tabs[0].panes[0].id, Some(session))?;
+    state.set_pane_session(state.projects()[0].tabs[0].panes[0].id, Some(session))?;
     state.queue_discard(ServerId::local(), session);
     state.queue_discard(ServerId::local(), session);
-    state.close_tab(state.home().id, tab)?;
+    state.close_tab(project, tab)?;
     store::save(&path, &state)?;
     let mut loaded = store::load(&path)?;
-    assert!(loaded.home().tabs.is_empty());
+    assert_eq!(loaded.projects()[0].tabs, []);
     assert_eq!(loaded.pending_discards(ServerId::local()), &[session]);
     assert_eq!(
         restore::plan(&loaded, ServerId::local(), &[]),
@@ -28,24 +28,18 @@ fn closing_offline_persists_cleanup_without_restoring_the_tab() -> TestResult {
     );
     loaded.complete_discard(ServerId::local(), session);
     store::save(&path, &loaded)?;
-    assert!(
-        store::load(&path)?
-            .pending_discards(ServerId::local())
-            .is_empty()
-    );
+    assert_eq!(store::load(&path)?.pending_discards(ServerId::local()), []);
     fs::remove_file(path)?;
     Ok(())
 }
 
 #[test]
 fn mixed_restore_identifies_dead_panes_without_mutating_selection() -> TestResult {
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
+    let (mut state, project) = crate::state_with_project()?;
     for _ in 0..3 {
-        state.open_terminal_tab(home)?;
+        state.open_terminal_tab(project)?;
     }
-    let panes: Vec<_> = state
-        .home()
+    let panes: Vec<_> = state.projects()[0]
         .tabs
         .iter()
         .map(|tab| tab.panes[0].id)
@@ -54,20 +48,20 @@ fn mixed_restore_identifies_dead_panes_without_mutating_selection() -> TestResul
     let missing = SessionId::new(22).ok_or("zero ID")?;
     state.set_pane_session(panes[0], Some(live))?;
     state.set_pane_session(panes[1], Some(missing))?;
-    state.select_tab(home, state.home().tabs[1].id)?;
+    state.select_tab(project, state.projects()[0].tabs[1].id)?;
     let before = state.clone();
     let plan = restore::plan(
         &state,
         ServerId::local(),
         &[SessionInfo {
-            project: state.home().id,
+            project,
             id: live,
             directory: ServerPath(b"/tmp".to_vec()),
         }],
     );
     assert_eq!(plan.attach, vec![(panes[0], live)]);
     assert_eq!(plan.restart, vec![(panes[1], missing)]);
-    assert!(plan.close.is_empty());
+    assert_eq!(plan.close, []);
     assert_eq!(plan.create, vec![panes[2]]);
     assert_eq!(state, before);
     let all_missing = restore::plan(&state, ServerId::local(), &[]);
@@ -75,18 +69,17 @@ fn mixed_restore_identifies_dead_panes_without_mutating_selection() -> TestResul
         all_missing.restart,
         vec![(panes[0], live), (panes[1], missing)]
     );
-    assert!(all_missing.close.is_empty());
-    assert!(all_missing.attach.is_empty());
-    assert_eq!(state.home().tabs.len(), 3);
+    assert_eq!(all_missing.close, []);
+    assert_eq!(all_missing.attach, []);
+    assert_eq!(state.projects()[0].tabs.len(), 3);
     Ok(())
 }
 
 #[test]
 fn a_terminal_renewed_after_its_server_stopped_keeps_its_place_folder_and_proxy() -> TestResult {
     let path = std::env::temp_dir().join(format!("muxy-renew-{}.json", ProjectId::new()));
-    let mut state = AppState::bootstrap()?;
-    let home = state.home().id;
-    state.open_terminal_tab(home)?;
+    let (mut state, project) = crate::state_with_project()?;
+    state.open_terminal_tab(project)?;
     let left = state.window().active_pane.ok_or("pane")?;
     let right = state.split_pane(left, Direction::Right)?;
     state.set_pane_session(left, Some(SessionId::new(7).ok_or("zero ID")?))?;
@@ -105,7 +98,7 @@ fn a_terminal_renewed_after_its_server_stopped_keeps_its_place_folder_and_proxy(
 
     assert_ne!(renewed, left);
     assert_eq!(
-        restored.home().tabs[0].layout.leaves(),
+        restored.projects()[0].tabs[0].layout.leaves(),
         vec![renewed, right]
     );
     assert_eq!(restored.pane_session(renewed), None);

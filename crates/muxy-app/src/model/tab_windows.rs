@@ -1,28 +1,34 @@
 use std::collections::{HashMap, HashSet};
 
-use gpui::{
-    App, AppContext, Bounds, Context, Pixels, Point, Task, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
-};
 use muxy_app_core::{
     AppError, AppState, PaneDrop, PaneId, ProjectId, ServerId, SessionMove, TabId, TabPlace,
     TabWindowId, WindowBounds,
 };
 use muxy_protocol::Feature;
 use muxy_protocol::SessionId;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    self, App, AppContext, Bounds, Context, Pixels, Point, TitlebarOptions, Window,
+    WindowBackgroundAppearance, WindowHandle, WindowOptions, point, px, size,
+};
 
 use super::{AppModel, Quitting};
 use crate::boot::Work;
+use crate::l10n::tr;
 use crate::views::tab_window::TabWindowView;
 
 pub(crate) mod floating;
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Carrier {
+    Main,
+    Tab(TabWindowId),
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct HeaderEdges {
     pub(crate) leading: Pixels,
     pub(crate) trailing: Pixels,
-    pub(crate) carries: Option<TabWindowId>,
+    pub(crate) carries: Option<Carrier>,
     pub(crate) floats: Option<TabWindowId>,
 }
 
@@ -39,14 +45,15 @@ const DEFAULT_SIZE: (f32, f32) = (900.0, 600.0);
 #[derive(Default)]
 pub(crate) struct TabWindows {
     open: HashMap<TabWindowId, WindowHandle<TabWindowView>>,
+    #[cfg(target_os = "macos")]
+    drags: HashMap<TabWindowId, muxy_ui::window_drag::WindowDrag>,
     opening: HashSet<TabWindowId>,
     key: Option<TabWindowId>,
     scope: Option<Surface>,
     focus: HashSet<TabWindowId>,
     grabs: HashMap<TabWindowId, Point<Pixels>>,
-    bounds_save: Option<Task<()>>,
     pub(crate) overlay: Surface,
-    pages: HashMap<PaneId, gpui::WindowId>,
+    pages: HashMap<PaneId, runtime::WindowId>,
     titles: HashMap<TabWindowId, String>,
     moving: HashMap<(ServerId, SessionId), ProjectId>,
     retried: HashSet<(ServerId, SessionId)>,
@@ -54,6 +61,11 @@ pub(crate) struct TabWindows {
 }
 
 impl TabWindows {
+    pub(super) fn forget_session_moves(&mut self, server: ServerId) {
+        self.moving.retain(|(owner, _), _| *owner != server);
+        self.retried.retain(|(owner, _)| *owner != server);
+    }
+
     pub(crate) fn key(&self) -> Option<TabWindowId> {
         self.key
     }
@@ -62,15 +74,32 @@ impl TabWindows {
         self.open.get(&id).copied()
     }
 
-    pub(crate) fn page_home(&self, pane: PaneId) -> Option<gpui::WindowId> {
+    #[cfg(target_os = "macos")]
+    pub(crate) fn set_drag(&mut self, id: TabWindowId, drag: muxy_ui::window_drag::WindowDrag) {
+        self.drags.insert(id, drag);
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn drag(&self, id: TabWindowId) -> Option<&muxy_ui::window_drag::WindowDrag> {
+        self.drags.get(&id)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(crate) fn cancel_drags(&self) {
+        for drag in self.drags.values() {
+            drag.cancel();
+        }
+    }
+
+    pub(crate) fn page_home(&self, pane: PaneId) -> Option<runtime::WindowId> {
         self.pages.get(&pane).copied()
     }
 
     pub(crate) fn set_page_home(
         &mut self,
         pane: PaneId,
-        window: gpui::WindowId,
-        main: gpui::WindowId,
+        window: runtime::WindowId,
+        main: runtime::WindowId,
     ) {
         if window == main {
             self.pages.remove(&pane);
@@ -146,7 +175,7 @@ impl AppModel {
 
     pub(crate) fn header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
         let Some(window) = &tab.window else {
-            return HeaderEdges::default();
+            return self.main_header_edges(pane, tab);
         };
         if !self.headers_on_top(tab) {
             return HeaderEdges::default();
@@ -182,9 +211,64 @@ impl AppModel {
         HeaderEdges {
             leading,
             trailing,
-            carries: Some(window.id),
+            carries: Some(Carrier::Tab(window.id)),
             floats: None,
         }
+    }
+
+    fn main_header_edges(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> HeaderEdges {
+        let Some(x) = self.top_edge(pane, tab) else {
+            return HeaderEdges::default();
+        };
+        let navigation = crate::views::titlebar::navigation_width(self);
+        let left = match self.main_content.get() {
+            _ if x < 0.001 => self.sidebar_width(),
+            Some(bounds) => f32::from(bounds.left()) + x * f32::from(bounds.size.width),
+            None => navigation,
+        };
+        HeaderEdges {
+            leading: px((navigation - left).max(0.0)),
+            carries: Some(Carrier::Main),
+            ..HeaderEdges::default()
+        }
+    }
+
+    fn top_edge(&self, pane: PaneId, tab: &muxy_app_core::Tab) -> Option<f32> {
+        if tab.window.is_some() || !self.main_top_bar_hidden() {
+            return None;
+        }
+        if let Some(zoomed) = tab.zoomed {
+            return (zoomed == pane).then_some(0.0);
+        }
+        let (_, [x, y, _, _]) = tab
+            .layout
+            .rects()
+            .into_iter()
+            .find(|(leaf, _)| *leaf == pane)?;
+        (y < 0.001).then_some(x)
+    }
+
+    pub(crate) fn buttons_over_panes(&self) -> Option<runtime::Size<Pixels>> {
+        let navigation = crate::views::titlebar::navigation_width(self);
+        (self.main_top_bar_hidden() && self.sidebar_width() < navigation)
+            .then(|| size(px(navigation), self.metrics.title_bar_height()))
+    }
+
+    pub(crate) fn header_above_frame(&self, pane: PaneId) -> bool {
+        self.state
+            .pane_tab(pane)
+            .and_then(|tab| self.tab(tab))
+            .is_some_and(|tab| tab.zoomed == Some(pane) && self.top_edge(pane, tab).is_some())
+    }
+
+    pub(crate) fn pane_header_shown(
+        &self,
+        pane: &muxy_app_core::Pane,
+        tab: &muxy_app_core::Tab,
+    ) -> bool {
+        (self.appearance.pane_headers
+            && matches!(pane.content, muxy_app_core::PaneContent::Terminal { .. }))
+            || self.top_edge(pane.id, tab).is_some()
     }
 
     pub(crate) fn headers_on_top(&self, tab: &muxy_app_core::Tab) -> bool {
@@ -219,14 +303,14 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn window_for_tab(&self, tab: TabId) -> gpui::AnyWindowHandle {
+    pub(crate) fn window_for_tab(&self, tab: TabId) -> runtime::AnyWindowHandle {
         self.tab(tab)
             .and_then(|tab| tab.window.as_ref())
             .and_then(|window| self.tab_windows.handle(window.id))
             .map_or(self.window, Into::into)
     }
 
-    pub(crate) fn window_for_pane(&self, pane: PaneId) -> gpui::AnyWindowHandle {
+    pub(crate) fn window_for_pane(&self, pane: PaneId) -> runtime::AnyWindowHandle {
         self.state
             .pane_window(pane)
             .and_then(|id| self.tab_windows.handle(id))
@@ -252,21 +336,12 @@ impl AppModel {
             .filter(|id| !wanted.contains(id))
             .collect();
         for id in gone {
-            if let Some(handle) = self.tab_windows.open.remove(&id) {
-                if self.tab_windows.key == Some(id) {
-                    self.tab_windows.key = None;
-                }
-                self.tab_windows.focus.remove(&id);
-                self.tab_windows.titles.remove(&id);
-                let window = handle.window_id();
-                self.move_drag.zones.forget_window(window);
-                self.layout_drag.geometry.clear(window);
+            if let Some(handle) = self.forget_tab_window(id, cx) {
                 cx.defer(move |cx| {
                     let _ = handle.update(cx, |_, window, _| window.remove_window());
                 });
             }
         }
-        self.tab_windows.opening.retain(|id| wanted.contains(id));
         let state = &self.state;
         self.tab_windows
             .pages
@@ -276,7 +351,7 @@ impl AppModel {
                 continue;
             }
             let model = cx.weak_entity();
-            cx.defer(move |cx| open_tab_window(&model, id, cx));
+            cx.defer(move |cx| open_tab_window(model, id, cx));
         }
     }
 
@@ -285,7 +360,7 @@ impl AppModel {
         id: TabWindowId,
         cx: &mut Context<Self>,
     ) -> Option<(WindowOptions, Option<Point<Pixels>>)> {
-        if !self.tab_windows.opening.remove(&id) || self.quitting != Quitting::Idle {
+        if self.quitting != Quitting::Idle {
             return None;
         }
         let (_, tab, saved) = self
@@ -298,11 +373,11 @@ impl AppModel {
             .and_then(gpui_bounds)
             .unwrap_or_else(|| default_bounds(self.main_bounds(cx)));
         let options = WindowOptions {
-            window_bounds: Some(gpui::WindowBounds::Windowed(bounds)),
+            window_bounds: Some(runtime::WindowBounds::Windowed(bounds)),
             window_min_size: Some(size(px(MIN_SIZE.0), px(MIN_SIZE.1))),
             window_background: WindowBackgroundAppearance::Transparent,
             #[cfg(target_os = "linux")]
-            window_decorations: Some(gpui::WindowDecorations::Client),
+            window_decorations: Some(runtime::WindowDecorations::Client),
             is_movable: !cfg!(target_os = "macos"),
             titlebar: Some(TitlebarOptions {
                 title: Some(title.into()),
@@ -323,6 +398,19 @@ impl AppModel {
         opened: Result<WindowHandle<TabWindowView>, String>,
         cx: &mut Context<Self>,
     ) {
+        if self.quitting != Quitting::Idle
+            || self
+                .state
+                .tab_window(id)
+                .is_none_or(|(_, _, window)| window.is_floating())
+        {
+            if let Ok(handle) = opened {
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, _| window.remove_window());
+                });
+            }
+            return;
+        }
         let handle = match opened {
             Ok(handle) => handle,
             Err(error) => {
@@ -330,16 +418,6 @@ impl AppModel {
                 return;
             }
         };
-        if self
-            .state
-            .tab_window(id)
-            .is_none_or(|(_, _, window)| window.is_floating())
-        {
-            cx.defer(move |cx| {
-                let _ = handle.update(cx, |_, window, _| window.remove_window());
-            });
-            return;
-        }
         self.tab_windows.open.insert(id, handle);
         self.tab_windows.focus.insert(id);
         self.tab_windows.key = Some(id);
@@ -381,9 +459,14 @@ impl AppModel {
                 self.reload_configuration(cx);
             }
             self.acknowledge_focused_activity(cx);
-        } else if self.tab_windows.key == Some(id) {
-            self.tab_windows.key = None;
-            self.cancel_tab_and_layout_drags(cx);
+        } else {
+            if let Some(handle) = self.tab_windows.handle(id) {
+                self.finish_split_resize(handle.window_id(), cx);
+            }
+            if self.tab_windows.key == Some(id) {
+                self.tab_windows.key = None;
+                self.cancel_tab_and_layout_drags(cx);
+            }
         }
         if let Some(pane) = self
             .state
@@ -414,32 +497,61 @@ impl AppModel {
             .state
             .tab_window(id)
             .and_then(|(_, _, window)| window.bounds);
+        self.window_resized(Some(id), saved, bounds);
         if saved == Some(bounds) || self.state.set_tab_window_bounds(id, Some(bounds)).is_err() {
             return;
         }
-        self.tab_windows.bounds_save = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_millis(200))
-                .await;
-            let _ = model.update(cx, |model, cx| {
-                model.save(cx);
-            });
-        }));
+        self.save_soon(cx);
     }
 
     pub(crate) fn tab_window_closed(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
-        let Some(handle) = self.tab_windows.open.remove(&id) else {
-            return;
-        };
+        if self.forget_tab_window(id, cx).is_some() {
+            cx.notify();
+        }
+    }
+
+    fn forget_tab_window(
+        &mut self,
+        id: TabWindowId,
+        cx: &mut Context<Self>,
+    ) -> Option<WindowHandle<TabWindowView>> {
+        #[cfg(target_os = "macos")]
+        self.tab_windows.drags.remove(&id);
+        let handle = self.tab_windows.open.remove(&id)?;
         self.tab_windows.titles.remove(&id);
         self.tab_windows.focus.remove(&id);
         if self.tab_windows.key == Some(id) {
             self.tab_windows.key = None;
         }
         let window = handle.window_id();
+        self.finish_split_resize(window, cx);
         self.move_drag.zones.forget_window(window);
         self.layout_drag.geometry.clear(window);
-        cx.notify();
+        Some(handle)
+    }
+
+    #[cfg_attr(
+        all(not(target_os = "macos"), not(test)),
+        allow(
+            clippy::unused_self,
+            reason = "macOS reads the window drag handle and tests count moves"
+        )
+    )]
+    pub(crate) fn begin_tab_window_move(&mut self, id: TabWindowId, window: &mut Window) {
+        #[cfg(target_os = "macos")]
+        let _ = &window;
+        #[cfg(not(target_os = "macos"))]
+        let _ = id;
+        #[cfg(test)]
+        {
+            self.window_moves_begun += 1;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(drag) = self.tab_windows.drag(id) {
+            drag.begin();
+        }
+        #[cfg(not(target_os = "macos"))]
+        crate::views::titlebar::start_window_move(window);
     }
 
     pub(crate) fn close_tab_window(&mut self, id: TabWindowId, cx: &mut Context<Self>) {
@@ -626,10 +738,12 @@ impl AppModel {
         result: Result<(), muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {
-        let origin = self.tab_windows.moving.remove(&(server, session));
-        if !matches!(&result, Err(error) if !refused(error)) {
+        let origin = if matches!(&result, Err(error) if !refused(error)) {
+            self.tab_windows.moving.get(&(server, session)).copied()
+        } else {
             self.tab_windows.retried.remove(&(server, session));
-        }
+            self.tab_windows.moving.remove(&(server, session))
+        };
         let error = match result {
             Ok(()) => {
                 self.state.settle_session_move(server, session);
@@ -680,7 +794,7 @@ impl AppModel {
         let previous = self.state.clone();
         self.state.settle_session_move(server, session);
         let Some(origin) = origin else {
-            if !self.save(cx) {
+            if !self.save_now(cx) {
                 self.state = previous;
             }
             return;
@@ -693,7 +807,7 @@ impl AppModel {
                 .move_pane_to_new_tab(pane, TabPlace::end(origin))
                 .is_ok();
         }
-        if !reverted || !self.save(cx) {
+        if !reverted || !self.save_now(cx) {
             self.state = previous;
         }
         self.refresh_open_contexts(cx);
@@ -783,10 +897,24 @@ impl AppModel {
             return None;
         }
         self.state.record_session_moves(&moves);
-        if !self.save(cx) {
+        if !self.save_now(cx) {
             self.state = previous;
             return None;
         }
+        self.dispatch_session_moves(&previous, moves, cx);
+        self.refresh_open_contexts(cx);
+        self.cancel_tab_and_layout_drags(cx);
+        self.changed(cx);
+        self.focus_owner.request_active_pane();
+        Some(value)
+    }
+
+    fn dispatch_session_moves(
+        &mut self,
+        previous: &AppState,
+        moves: Vec<SessionMove>,
+        cx: &mut Context<Self>,
+    ) {
         for moved in moves {
             if let Some(origin) = previous
                 .session_panes(moved.server, moved.session)
@@ -814,11 +942,6 @@ impl AppModel {
                 );
             }
         }
-        self.refresh_open_contexts(cx);
-        self.cancel_tab_and_layout_drags(cx);
-        self.changed(cx);
-        self.focus_owner.request_active_pane();
-        Some(value)
     }
 }
 
@@ -849,7 +972,7 @@ fn default_bounds(main: Option<Bounds<Pixels>>) -> Bounds<Pixels> {
     Bounds::new(origin, size(px(DEFAULT_SIZE.0), px(DEFAULT_SIZE.1)))
 }
 
-pub(crate) fn dropped_bounds(size: gpui::Size<Pixels>) -> WindowBounds {
+pub(crate) fn dropped_bounds(size: runtime::Size<Pixels>) -> WindowBounds {
     WindowBounds {
         x: 120.0,
         y: 120.0,
@@ -858,32 +981,49 @@ pub(crate) fn dropped_bounds(size: gpui::Size<Pixels>) -> WindowBounds {
     }
 }
 
-fn open_tab_window(model: &gpui::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
-    let Ok(Some((options, grab))) = model.update(cx, |model, cx| model.tab_window_options(id, cx))
-    else {
+fn open_tab_window(model: runtime::WeakEntity<AppModel>, id: TabWindowId, cx: &mut App) {
+    let Ok(Some((options, grab))) = model.update(cx, |model, cx| {
+        let options = model.tab_window_options(id, cx);
+        if options.is_none() {
+            model.tab_windows.opening.remove(&id);
+        }
+        options
+    }) else {
         return;
     };
     let owner = model.clone();
-    let opened = cx
-        .open_window(options, move |window, cx| {
-            let closing = owner.clone();
-            window.on_window_should_close(cx, move |_, cx| {
-                let closing = closing.clone();
-                cx.defer(move |cx| {
-                    let _ = closing.update(cx, |model, cx| model.close_tab_window(id, cx));
-                });
-                false
+    let opened = cx.open_window(options, move |window, cx| {
+        let closing = owner.clone();
+        window.on_window_should_close(cx, move |_, cx| {
+            let closing = closing.clone();
+            cx.defer(move |cx| {
+                let _ = closing.update(cx, |model, cx| model.close_tab_window(id, cx));
             });
-            if let Some(grab) = grab
-                && let Some(cursor) = crate::views::move_drag::cursor()
-            {
-                muxy_ui::screen::move_window_to(window, cursor, grab);
-                muxy_ui::screen::keep_on_screen(window);
-            }
-            cx.new(|cx| TabWindowView::new(owner, id, window, cx))
-        })
-        .map_err(|error| error.to_string());
-    let _ = model.update(cx, |model, cx| model.tab_window_opened(id, opened, cx));
+            false
+        });
+        if let Some(grab) = grab
+            && let Some(cursor) = crate::views::move_drag::cursor()
+        {
+            muxy_ui::screen::move_window_to(window, cursor, grab);
+            muxy_ui::screen::keep_on_screen(window);
+        }
+        cx.new(|cx| TabWindowView::new(owner, id, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let opened = opened.await.map_err(|error| error.to_string());
+        let handle = opened.as_ref().ok().copied();
+        if model
+            .update(cx, |model, cx| {
+                model.tab_windows.opening.remove(&id);
+                model.tab_window_opened(id, opened, cx);
+            })
+            .is_err()
+            && let Some(handle) = handle
+        {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    })
+    .detach();
 }
 
 fn refused(error: &muxy_client::ClientError) -> bool {

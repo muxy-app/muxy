@@ -50,13 +50,14 @@ pub struct Project {
     pub name: String,
     pub directory: String,
     pub color: String,
-    #[doc = " An emoji, or an SF Symbol name prefixed with `sf:`."]
+    #[doc = " An emoji, or an SF Symbol name prefixed with `sf:`. `sf:orbit.<name>` names an Orbit icon, with dots in place of its hyphens."]
     pub icon: Option<String>,
     #[doc = " A square PNG."]
     pub logo: Option<Vec<u8>>,
     pub parent_id: Option<String>,
-    pub is_home: bool,
     pub is_worktree: bool,
+    #[doc = " Someone hid this worktree; leave it out of lists. Its terminals keep running."]
+    pub is_hidden: bool,
 }
 
 impl From<&ProjectDescriptor> for Project {
@@ -69,8 +70,8 @@ impl From<&ProjectDescriptor> for Project {
             icon: project.icon.clone(),
             logo: project.logo.as_deref().map(<[u8]>::to_vec),
             parent_id: project.parent_id.map(|parent| parent.to_string()),
-            is_home: project.home,
             is_worktree: project.kind == Some(ProjectKind::Worktree),
+            is_hidden: project.hidden,
         }
     }
 }

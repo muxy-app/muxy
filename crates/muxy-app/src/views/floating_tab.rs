@@ -1,18 +1,18 @@
+use muxy_ui::{
+    Align, Cursor, Direction, Length, Paint, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+};
 use std::collections::HashMap;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, Context, InteractiveElement, IntoElement, MouseButton, MouseDownEvent,
-    ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, Window, div, px,
-};
 use muxy_app_core::{FloatScope, Tab, TabWindowId};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::components::ButtonInteraction;
-use muxy_ui::floating::FloatingCard;
+use muxy_ui::floating::{FloatingCard, minimized};
 use muxy_ui::icon::Icon;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, SharedString, Window, px,
+};
 
 use super::{splits, tab_window};
+use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::tab_windows::Surface;
 use crate::model::tab_windows::floating::panel;
@@ -69,29 +69,32 @@ fn card(
             });
         })
         .child(
-            div()
-                .debug_selector(|| "floating-tab".into())
-                .flex()
-                .flex_col()
-                .size_full()
-                .min_h(px(0.0))
-                .rounded(m.radius_xl())
-                .overflow_hidden()
-                .bg(theme.bg)
+            Stack::new(&model.style())
+                .direction(Direction::Column)
+                .test_selector(|| "floating-tab".into())
+                .fill()
+                .min_height(Length::ZERO)
+                .radius(Radius::XL)
+                .clip(true)
+                .background(Paint::Bg)
                 .capture_key_down(cx.listener(move |model, event, window, cx| {
                     model.enter_surface(Surface::Tab(id));
                     model.cancel_drag_on_escape(event, window, cx);
                 }))
                 .when(!bare, |card| {
-                    card.child(bar(id, &tab, model, cx))
-                        .child(div().h(px(1.0)).flex_none().bg(theme.border))
+                    card.child(bar(id, &tab, model, cx)).child(
+                        Stack::block(&model.style())
+                            .height(Length::px(1.0))
+                            .fixed()
+                            .background(Paint::Border),
+                    )
                 })
                 .child(
-                    div()
-                        .debug_selector(|| "floating-tab-content".into())
-                        .flex_1()
-                        .min_h(px(0.0))
-                        .overflow_hidden()
+                    Stack::block(&model.style())
+                        .test_selector(|| "floating-tab-content".into())
+                        .flexible()
+                        .min_height(Length::ZERO)
+                        .clip(true)
                         .child(body),
                 ),
         )
@@ -100,7 +103,12 @@ fn card(
     )
 }
 
-fn take_focus(model: &mut AppModel, id: TabWindowId, window: &mut Window, cx: &Context<AppModel>) {
+fn take_focus(
+    model: &mut AppModel,
+    id: TabWindowId,
+    window: &mut Window,
+    cx: &mut Context<AppModel>,
+) {
     let requested = model.tab_windows.key_window() == Some(id)
         && model.overlay.is_none()
         && model.focus_owner.wants_active_pane();
@@ -113,45 +121,39 @@ fn take_focus(model: &mut AppModel, id: TabWindowId, window: &mut Window, cx: &C
 }
 
 fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let m = model.metrics;
     let owner = cx.weak_entity();
     let everywhere = model.float_scope(id) == Some(FloatScope::AllProjects);
+    let elsewhere = model.tab_windows.key_window() != Some(id);
     let project = model
         .tab_project(tab.id)
-        .map(|project| model.project_title(project))
-        .unwrap_or_default();
+        .map_or_default(|project| project.name.as_str());
     let scope_label = if everywhere {
-        tr!("Show Only in %@", project.as_str())
+        tr!("Show Only in %@", project)
     } else {
         tr!("Show in All Projects")
     };
-    div()
-        .debug_selector(|| "floating-tab-bar".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(m.scaled(32.0))
-        .pl(m.spacing5())
-        .pr(m.spacing2())
-        .gap(m.spacing2())
-        .cursor_grab()
-        .on_mouse_down(
-            MouseButton::Left,
-            move |event: &MouseDownEvent, window, cx| {
-                let _ = owner.update(cx, |model, cx| {
-                    model.enter_surface(Surface::Tab(id));
-                    model.begin_floating_drag(&panel(id), None, event.position, window, cx);
-                });
-                window.prevent_default();
-                cx.stop_propagation();
-            },
-        )
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .test_selector(|| "floating-tab-bar".into())
+        .fixed()
+        .height(Length::scaled(32.0))
+        .padding_on(Sides::LEFT, Space::S5)
+        .padding_on(Sides::RIGHT, Space::S2)
+        .gap(Space::S2)
+        .cursor(Cursor::OpenHand)
+        .on_press(MouseButton::Left, move |event: &PressInfo, window, cx| {
+            let _ = owner.update(cx, |model, cx| {
+                model.enter_surface(Surface::Tab(id));
+                model.begin_floating_drag(&panel(id), None, event.position, window, cx);
+            });
+            window.prevent_default();
+            cx.stop_propagation();
+        })
         .child(
-            div()
-                .flex()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(tab_window::title(tab, model, cx)),
+            Stack::new(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
+                .child(tab_window::title(tab, elsewhere, model, cx)),
         )
         .child(tab_window::button(
             "floating-tab-scope",
@@ -171,7 +173,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-minimize",
-            Icon::Minimize,
+            Icon::Minus,
             &tr!("Minimize"),
             None,
             model,
@@ -179,7 +181,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         ))
         .child(tab_window::button(
             "floating-tab-dock",
-            Icon::AppWindow,
+            Icon::Window,
             &tr!("Dock as Tab"),
             Some(ShortcutId::DockFloatingTerminal),
             model,
@@ -196,7 +198,7 @@ fn bar(id: TabWindowId, tab: &Tab, model: &AppModel, cx: &mut Context<AppModel>)
         .into_any_element()
 }
 
-pub(crate) fn minimized(
+pub(crate) fn minimized_row(
     model: &AppModel,
     window: &Window,
     cx: &mut Context<AppModel>,
@@ -212,17 +214,15 @@ pub(crate) fn minimized(
         px(0.0)
     };
     Some(
-        div()
-            .id("minimized-floats")
-            .debug_selector(|| "minimized-floats".into())
+        muxy_ui::Scroll::new(&model.style(), "minimized-floats")
+            .axis(muxy_ui::ScrollAxis::Horizontal)
+            .test_selector(|| "minimized-floats".into())
             .absolute()
-            .right(m.spacing6())
+            .right(Space::S6)
             .bottom(bottom + m.spacing6())
-            .max_w((window.viewport_size().width - m.spacing6() * 2.0).max(px(0.0)))
-            .flex()
-            .gap(m.spacing4())
-            .overflow_x_scroll()
-            .occlude()
+            .max_width((window.viewport_size().width - m.spacing6() * 2.0).max(px(0.0)))
+            .gap(Space::S4)
+            .occlude(true)
             .children(
                 floats
                     .into_iter()
@@ -239,47 +239,42 @@ fn minimized_pill(
 ) -> Option<AnyElement> {
     let tab = model.window_tab(id).and_then(|tab| model.tab(tab))?;
     let m = model.metrics;
-    let theme = &model.theme;
-    let title = model.webview_title(tab, cx).to_owned();
+    let mut title = model.webview_title(tab, cx).to_owned();
+    if title.is_empty() {
+        title = tr!("Terminal").to_string();
+    }
     let label = SharedString::from(format!("{}: {title}", tr!("Restore Pane")));
-    let hover = theme.raised();
     let icon = super::tab_activity::icon(
         tab,
         model,
         m.icon_md(),
-        muxy_ui::components::IconGlyph::new(Icon::Terminal, m.icon_md(), theme.fg)
+        muxy_ui::components::IconGlyph::new(Icon::Terminal, m.icon_md(), model.theme.fg)
             .into_any_element(),
     );
     Some(
-        div()
-            .id(SharedString::from(format!("minimized-float-{id}")))
-            .debug_selector(move || format!("minimized-float-{id}"))
-            .role(Role::Button)
-            .aria_label(label)
+        minimized(&model.style(), format!("minimized-float-{id}"))
+            .test_selector(move || format!("minimized-float-{id}"))
+            .label(label)
             .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(m.spacing4())
-            .w(m.scaled(176.0))
-            .h(m.scaled(32.0))
-            .px(m.spacing5())
-            .rounded(m.radius_md())
-            .border_1()
-            .border_color(theme.border)
-            .bg(theme.bg)
-            .text_color(theme.fg)
-            .text_size(m.font_body())
-            .cursor_pointer()
-            .hover(move |style| style.bg(hover))
-            .focus(|style| style.border_color(theme.accent))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .button_interaction(cx.listener(move |model, _, _, cx| {
+            .fixed()
+            .gap(Space::S4)
+            .width(Length::scaled(176.0))
+            .height(Length::scaled(32.0))
+            .padding_on(Sides::HORIZONTAL, Space::S5)
+            .text_paint(Paint::Fg)
+            .text_style(TextStyle::BODY)
+            .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_activate(cx.listener(move |model, _, _, cx| {
                 cx.stop_propagation();
                 model.reveal_float(id, cx);
             }))
             .child(icon)
-            .child(div().min_w(px(0.0)).truncate().child(title))
+            .child(
+                Stack::block(&model.style())
+                    .min_width(Length::ZERO)
+                    .truncate()
+                    .child(title),
+            )
             .child(model.webview_occlusion())
             .into_any_element(),
     )

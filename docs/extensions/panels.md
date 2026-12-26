@@ -41,6 +41,9 @@ or floats freely over the window as a [detached panel](#detached-panels).
   replaces it. Detached panels don't take that place.
 - Each project remembers its open docked panel: switching projects closes it,
   and switching back reopens it.
+- Each worktree, and each project without worktrees, keeps the size the user
+  gives each docked panel: its width on the right and its height at the bottom.
+  Named [instances](#instances) of a panel share its docked size.
 - A panel over the edge (`floating`) closes when you click elsewhere.
 - **Pop Out Panel** in the header detaches a docked panel, and **Dock Panel**
   docks a detached one. Hide that control with `hiddenControls: ["detach"]`.
@@ -90,8 +93,9 @@ panel is open, except `transparent`.
 
 - The frame is fitted inside the window, and moved back in when the window
   shrinks. With `chrome: "standard"`, the header takes the top of the frame.
-- Muxy remembers where the user leaves a panel opened without an instance name.
-  Instances are the extension's to remember, with `onChange` below.
+- Muxy remembers where the user leaves a panel opened without an instance name,
+  and the size they give it in each worktree. Switching worktrees can change its
+  `frame`. Instances are the extension's to remember, with `onChange` below.
 - An extension keeps at most 32 panels open, docked and detached together.
 
 ### Instances

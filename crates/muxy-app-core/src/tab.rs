@@ -105,7 +105,7 @@ impl Tab {
         let mut terminal = false;
         for pane in &mut self.panes {
             if matches!(pane.content, PaneContent::Terminal { .. }) {
-                pane.title = crate::title::sanitize_or_default(&pane.title);
+                pane.title = crate::title::sanitize(&pane.title);
                 terminal = true;
             }
         }
@@ -183,7 +183,7 @@ impl Tab {
     }
 
     pub(crate) fn terminal() -> Self {
-        Self::with_content(PaneContent::Terminal { session: None }, "Terminal")
+        Self::with_content(PaneContent::Terminal { session: None }, "")
     }
 
     pub(crate) fn with_content(content: PaneContent, title: &str) -> Self {

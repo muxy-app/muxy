@@ -149,7 +149,7 @@ impl Worker {
             _ => 0,
         };
         self.queued_bytes
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |count| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |count| {
                 count
                     .checked_add(bytes)
                     .filter(|count| *count <= 16 * muxy_protocol::MAX_INPUT)
@@ -337,12 +337,16 @@ impl Core {
         }
         let mut catalog = client.catalog().map_err(|error| error.to_string())?;
         self.load_layout(&catalog)?;
-        self.store_mut()?
-            .change(|state| state.reconcile(&catalog))?;
-        if let Some(project) = self.opening.take() {
-            self.store_mut()?
-                .change(|state| state.open(project, &catalog))?;
-        }
+        let opening = self.opening.take();
+        self.store_mut()?.start(&mut catalog, opening, |home| {
+            client
+                .mutate_project(muxy_protocol::ProjectIntent {
+                    operation: muxy_protocol::OperationId::new(),
+                    mutation: muxy_protocol::ProjectMutation::Create(home),
+                })
+                .map_err(|error| format!("Could not create Home: {error}"))?;
+            client.catalog().map_err(|error| error.to_string())
+        })?;
         let references = self.store_mut()?.state.session_references();
         let live = client.list_sessions().map_err(|error| error.to_string())?;
         let ended: Vec<_> = references
@@ -387,11 +391,17 @@ impl Core {
             let sessions_dirty = {
                 let project = self.store_mut()?.state.active;
                 let mut shared = lock(&self.shared);
-                std::mem::take(&mut shared.sessions_dirty)
-                    || shared.sessions_project != Some(project)
+                std::mem::take(&mut shared.sessions_dirty) || shared.sessions_project != project
             };
-            if sessions_dirty && let Err(error) = self.list_sessions(client, &catalog) {
-                self.message(&error);
+            if sessions_dirty {
+                for result in [
+                    self.count_hidden_terminals(client, &catalog),
+                    self.list_sessions(client, &catalog),
+                ] {
+                    if let Err(error) = result {
+                        self.message(&error);
+                    }
+                }
             }
             self.refresh_activity(client);
             match requests.recv_timeout(POLL) {
@@ -464,8 +474,10 @@ impl Core {
             (state.selection(), selected)
         };
         self.store_mut()?.change(|state| {
-            if !matches!(action, Action::Open(_)) {
-                state.select(selection)?;
+            if !matches!(action, Action::Open(_))
+                && let (Some(project), pane) = selection
+            {
+                state.select((project, pane))?;
             }
             apply(state, action, catalog, selected_tab)
         })?;
@@ -796,13 +808,29 @@ impl Core {
         Ok(true)
     }
 
+    fn count_hidden_terminals(&self, client: &Client, catalog: &CatalogPage) -> Result {
+        let live = if catalog.projects.iter().any(|project| project.hidden) {
+            client.list_sessions().map_err(|error| error.to_string())?
+        } else {
+            Vec::new()
+        };
+        lock(&self.shared).hidden_terminals = crate::projects::hidden_terminals(catalog, &live);
+        Ok(())
+    }
+
     fn list_sessions(&self, client: &Client, catalog: &CatalogPage) -> Result {
-        let project = self
+        let Some(project) = self
             .store
             .as_ref()
             .ok_or("TUI state is not ready")?
             .state
-            .active;
+            .active
+        else {
+            let mut shared = lock(&self.shared);
+            shared.sessions.clear();
+            shared.sessions_project = None;
+            return Ok(());
+        };
         let references = self
             .store
             .as_ref()
@@ -855,15 +883,14 @@ impl Core {
         let references = shared
             .state
             .as_ref()
-            .map(State::session_references)
-            .unwrap_or_default();
+            .map_or_default(State::session_references);
         shared
             .sessions
             .retain(|session| !references.contains(&session.info.id));
         if shared
             .state
             .as_ref()
-            .is_none_or(|state| shared.sessions_project != Some(state.active))
+            .is_none_or(|state| shared.sessions_project != state.active)
         {
             shared.sessions.clear();
         }
@@ -881,10 +908,11 @@ fn apply(
     match action {
         Action::Open(id) => state.open(id, catalog)?,
         Action::New(split) => {
+            let active = state.active.ok_or("No active project")?;
             let directory = catalog
                 .projects
                 .iter()
-                .find(|project| project.id == state.active)
+                .find(|project| project.id == active)
                 .ok_or("Project is no longer available")?
                 .directory
                 .clone();
@@ -903,7 +931,7 @@ fn apply(
             if Some(session.info.id) == host {
                 return Err("Cannot attach the terminal hosting this TUI".into());
             }
-            if session.info.project != state.active {
+            if Some(session.info.project) != state.active {
                 return Err("Terminal belongs to another project".into());
             }
             state.new_pane(None, session.info.directory, Some(session.info.id))?;
@@ -920,8 +948,7 @@ fn apply(
         }
         Action::CloseTab(pane) => {
             let hosts = state
-                .projects
-                .get(&state.active)
+                .active_project()
                 .and_then(|project| {
                     project
                         .tabs

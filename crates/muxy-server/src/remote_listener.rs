@@ -1,9 +1,10 @@
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use muxy_core::sync::Unpoison;
 use muxy_protocol::ListenerStatus;
 use muxy_protocol::transport::Listener;
 use muxy_protocol::transport::tls::{TlsIdentity, TlsListener};
@@ -86,7 +87,7 @@ impl RemoteListener {
     }
 
     fn lock(&self) -> MutexGuard<'_, Running> {
-        self.running.lock().unwrap_or_else(PoisonError::into_inner)
+        self.running.lock().unpoison()
     }
 }
 

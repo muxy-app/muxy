@@ -1,41 +1,61 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, div, px,
-};
 use muxy_app_core::{Project, ProjectId, ProjectStatus};
+use muxy_ui::runtime::{
+    AccessibleAction, AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Role,
+    SharedString,
+};
 use muxy_ui::{
-    accessibility::OnPress,
-    components::{IconButton, IconGlyph},
+    Align, Direction, Justify, Length, Paint, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+};
+use muxy_ui::{
+    controls,
     icon::Icon,
-    tr,
+    navigation::{self, State},
 };
 
+use crate::l10n::tr;
 use crate::model::AppModel;
+use crate::views::hidden_worktrees::HiddenTerminals;
+
+use super::filter::{self, ListFocus, ListRow};
 
 impl AppModel {
     pub(crate) fn worktrees_visible(&self, id: ProjectId) -> bool {
-        !self.appearance.hidden_worktrees.contains(&id)
+        !self.state.server_requires_project(id) && !self.appearance.worktrees_off.contains(&id)
+    }
+
+    pub(crate) fn hidden_worktree(&self, project: &Project) -> bool {
+        project.hidden && self.state.current_project_id() != Some(project.id)
+    }
+
+    pub(crate) fn unlisted_worktree(&self, project: &Project) -> bool {
+        self.hidden_worktree(project)
+            || project.tabs.is_empty()
+                && project
+                    .parent_id
+                    .is_some_and(|parent| !self.worktrees_visible(parent))
     }
 
     pub(crate) fn toggle_worktree_visibility(&mut self, id: ProjectId, cx: &mut Context<Self>) {
-        if !self.appearance.hidden_worktrees.remove(&id) {
-            self.appearance.hidden_worktrees.insert(id);
+        self.git.unchecked_worktrees.remove(&id);
+        if !self.appearance.worktrees_off.remove(&id) {
+            self.appearance.worktrees_off.insert(id);
         }
         self.save_appearance(cx);
         if !self.worktrees_visible(id) {
             self.expanded_worktrees.remove(&id);
-            if self.state.current_project().parent_id == Some(id) {
+            if self
+                .state
+                .current_project()
+                .is_some_and(|project| project.parent_id == Some(id))
+            {
                 self.select_project(id, cx);
             }
         }
-        self.worktrees_toggled(id, cx);
         cx.notify();
     }
 
     pub(crate) fn has_worktrees(&self, project: &Project) -> bool {
-        !project.home
-            && project.parent_id.is_none()
+        project.parent_id.is_none()
             && self.worktrees_visible(project.id)
             && (self
                 .state
@@ -57,12 +77,18 @@ impl AppModel {
             .collect()
     }
 
+    pub(crate) fn listed_worktrees(&self, parent: ProjectId) -> Vec<&Project> {
+        let mut worktrees = self.worktree_children(parent);
+        worktrees.retain(|project| !self.hidden_worktree(project));
+        worktrees
+    }
+
     pub(crate) fn preferred_worktree(&self, parent: ProjectId) -> ProjectId {
         if !self.worktrees_visible(parent) {
             return parent;
         }
-        let active = self.state.current_project();
-        if (active.id == parent || active.parent_id == Some(parent))
+        if let Some(active) = self.state.current_project()
+            && (active.id == parent || active.parent_id == Some(parent))
             && active.status() == ProjectStatus::Available
         {
             return active.id;
@@ -75,12 +101,21 @@ impl AppModel {
                 self.state.project(*id).is_some_and(|project| {
                     (project.id == parent || project.parent_id == Some(parent))
                         && project.status() == ProjectStatus::Available
+                        && !project.hidden
                 })
             })
             .unwrap_or(parent)
     }
 
     pub(crate) fn toggle_worktree_list(&mut self, id: ProjectId, cx: &mut Context<Self>) {
+        let held_open = self.sidebar_filter.active()
+            && self
+                .state
+                .project(id)
+                .is_some_and(|project| !self.project_matches(project));
+        if held_open {
+            return;
+        }
         if !self.expanded_worktrees.remove(&id) {
             self.expanded_worktrees.insert(id);
         }
@@ -88,12 +123,9 @@ impl AppModel {
     }
 
     pub(crate) fn new_worktree_target(&self) -> Option<ProjectId> {
-        let current = self.state.current_project();
-        let project = self
-            .state
-            .project(current.parent_id.unwrap_or(current.id))?;
-        (!project.home
-            && project.status() == ProjectStatus::Available
+        let current = self.state.current_project()?;
+        let project = self.state.project(current.root_id())?;
+        (project.status() == ProjectStatus::Available
             && self.worktrees_visible(project.id)
             && !self.not_a_repository(project.id))
         .then_some(project.id)
@@ -106,65 +138,126 @@ pub(super) fn disclosure(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = project.id;
-    let expanded = model.expanded_worktrees.contains(&id);
-    let theme = &model.theme;
-    div()
-        .debug_selector(move || format!("project-worktrees-toggle-{id}"))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(
-            IconButton::new(
-                SharedString::from(format!("project-worktrees-toggle-{id}")),
-                if expanded {
-                    tr!("Collapse Worktrees")
-                } else {
-                    tr!("Expand Worktrees")
-                },
-                if expanded {
-                    Icon::ChevronDown
-                } else {
-                    Icon::ChevronRight
-                },
-                model.metrics.icon_xs(),
-                model.metrics.control_small(),
-                theme.fg_muted,
-                theme.fg,
-            )
-            .accessibility_id(format!("project-worktrees-toggle-{}", project.name))
-            .expanded(expanded)
-            .tooltip(theme)
-            .on_click(cx.listener(move |model, _, _, cx| {
-                cx.stop_propagation();
-                model.toggle_worktree_list(id, cx);
-            })),
-        )
+    let expanded = model.worktree_list_open(project);
+    let style = &model.style();
+    let key = SharedString::from(format!("project-worktrees-toggle-{id}"));
+    let state = State::default();
+    let label = if expanded {
+        tr!("Collapse Worktrees")
+    } else {
+        tr!("Expand Worktrees")
+    };
+    let icon = if expanded {
+        Icon::ChevronDown
+    } else {
+        Icon::ChevronRight
+    };
+    navigation::tile(
+        style,
+        key.clone(),
+        label.clone(),
+        model.metrics.control_small(),
+        state,
+    )
+    .radius(Radius::SM)
+    .accessibility_id(format!("project-worktrees-toggle-{}", project.name))
+    .expanded(expanded)
+    .tooltip(label)
+    .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    .on_accessible_click(cx.listener(move |model, _, _, cx| {
+        cx.stop_propagation();
+        model.toggle_worktree_list(id, cx);
+    }))
+    .child(navigation::tile_glyph(
+        style,
+        key,
+        icon,
+        Length::ICON_MD,
+        state,
+    ))
+    .into_any_element()
+}
+
+pub(in crate::views) fn hidden_terminals_mark(
+    project: &Project,
+    hidden: HiddenTerminals,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let id = project.id;
+    let style = &model.style();
+    let m = model.metrics;
+    let wide = model.sidebar_wide();
+    let key = SharedString::from(format!("hidden-terminals-{id}"));
+    let state = State::default();
+    let size = if wide { m.control_small() } else { m.icon_lg() };
+    let mark = navigation::tile(style, key.clone(), hidden.description(), size, state)
+        .radius(Radius::SM)
+        .accessibility_id(format!("hidden-terminals-{}", project.name))
+        .tooltip(hidden.description())
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            cx.stop_propagation();
+            model.open_hidden_worktrees(id, cx);
+        }))
+        .child(navigation::tile_glyph(
+            style,
+            key,
+            Icon::Terminal,
+            if wide {
+                Length::ICON_SM
+            } else {
+                Length::ICON_XS
+            },
+            state,
+        ));
+    if wide {
+        return mark.into_any_element();
+    }
+    let inset = (super::collapsed_item_size(model) - super::tile_size(model)) * 0.5;
+    Stack::block(style)
+        .absolute()
+        .inset(Sides::BOTTOM | Sides::RIGHT, inset - size * 0.5)
+        .radius(Radius::SM)
+        .background(super::sidebar_surface(model))
+        .child(mark)
         .into_any_element()
+}
+
+pub(super) fn listed(project: &Project, model: &AppModel) -> bool {
+    model.sidebar_wide()
+        && model.worktree_list_open(project)
+        && model.has_worktrees(project)
+        && project.status() == ProjectStatus::Available
 }
 
 pub(super) fn group(
     project: &Project,
     index: usize,
     shortcut: Option<usize>,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let mut group = div()
-        .flex()
-        .flex_col()
-        .child(super::project_row(project, index, shortcut, model, cx));
-    if model.appearance.sidebar_expanded
-        && model.expanded_worktrees.contains(&project.id)
-        && model.has_worktrees(project)
-        && project.status() == ProjectStatus::Available
-    {
-        let mut worktrees = div()
-            .flex()
-            .flex_col()
-            .gap(model.metrics.scaled(1.0))
-            .pt(model.metrics.spacing1())
-            .pb(model.metrics.spacing2())
-            .child(row(project, true, model, cx));
-        for child in model.worktree_children(project.id) {
-            worktrees = worktrees.child(row(child, false, model, cx));
+    let mut group = Stack::new(&model.style())
+        .direction(Direction::Column)
+        .child(super::project_row(
+            project, index, shortcut, focus, model, cx,
+        ));
+    if listed(project, model) {
+        let mut worktrees = Stack::new(&model.style())
+            .direction(Direction::Column)
+            .gap(Space::scaled(1.0))
+            .padding_on(Sides::TOP, Space::S1)
+            .padding_on(Sides::BOTTOM, Space::S2)
+            .when(model.project_matches(project), |list| {
+                list.child(row(project, true, focus, model, cx))
+            });
+        for child in model.matching_worktrees(project) {
+            worktrees = worktrees.child(row(child, false, focus, model, cx));
+        }
+        if model.sidebar_filter.active() {
+            return group.child(worktrees).into_any_element();
         }
         for (index, creation) in model.worktree_creations(project.id).enumerate() {
             worktrees = worktrees.child(creating_row(&creation.name, project.id, index, model));
@@ -181,68 +274,62 @@ pub(super) fn group(
 fn row(
     project: &Project,
     primary: bool,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = project.id;
-    let m = model.metrics;
-    let theme = &model.theme;
-    let active = model.state.current_project().id == id;
+    let active = model.state.current_project_id() == Some(id);
     let missing = project.status() == ProjectStatus::Missing;
     let unavailable = missing || model.worktree_removing(id);
     let activity = super::super::tab_activity::worktree_status(id, model);
-    div()
-        .id(SharedString::from(format!("worktree-{id}")))
-        .role(Role::TreeItem)
+    let source = SharedString::from(format!("worktree-{id}"));
+    let actions_source = source.clone();
+    let state = State {
+        current: active,
+        open: model.menu_opened_from(&source),
+        highlighted: focus.highlights(ListRow::Worktree(id)),
+        disabled: unavailable,
+        ..State::default()
+    };
+    navigation::tree_child_row(&model.style(), source.clone(), state)
         .accessibility_id(format!("worktree-row-{}", project.name))
-        .aria_label(project.name.clone())
-        .aria_selected(active)
-        .aria_level(2)
-        .aria_disabled(unavailable)
+        .map(|row| filter::held(row, focus.holds(ListRow::Worktree(id)), model))
+        .label(project.name.clone())
+        .level(2)
         .when_some(
             worktree_description(primary, missing, activity),
-            StatefulInteractiveElement::aria_description,
+            Stack::description,
         )
-        .debug_selector(move || format!("worktree-{id}"))
-        .relative()
+        .test_selector(move || format!("worktree-{id}"))
         .when(!unavailable, |row| {
             row.child(crate::views::move_drag::zone(
+                &model.style(),
                 &model.move_drag.zones,
                 crate::views::move_drag::Owner::Sidebar,
                 crate::views::move_drag::ZoneKind::Project(id),
             ))
         })
-        .flex()
-        .items_center()
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
-        .rounded(m.radius_md())
-        .text_size(m.font_body())
-        .text_color(theme.fg)
-        .when(active, |row| row.bg(theme.hover))
-        .when(unavailable, |row| row.opacity(0.5))
-        .hover(|style| style.bg(theme.hover))
         .when(!unavailable, |row| {
-            row.cursor_pointer()
-                .on_click(cx.listener(move |model, _, window, cx| {
+            row.on_click(cx.listener(move |model, _, window, cx| {
+                model.select_project(id, cx);
+                model.focus_active(window, cx);
+            }))
+            .on_accessible_action(
+                AccessibleAction::Click,
+                muxy_ui::accessibility::press(cx, move |model, window, cx| {
                     model.select_project(id, cx);
                     model.focus_active(window, cx);
-                }))
-                .on_a11y_action(
-                    AccessibleAction::Click,
-                    super::client_press(cx, move |model, window, cx| {
-                        model.select_project(id, cx);
-                        model.focus_active(window, cx);
-                    }),
-                )
+                }),
+            )
         })
-        .on_mouse_down(
+        .on_press(
             MouseButton::Right,
-            cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
+            cx.listener(move |model, event: &PressInfo, window, cx| {
                 if let Some(project) = model.state.project(id) {
-                    model.open_menu(
-                        super::super::project_menu::worktree_items(project, primary),
+                    model.open_menu_from(
+                        &source,
+                        model.worktree_menu(project, primary),
                         event.position,
                         window,
                         cx,
@@ -250,56 +337,48 @@ fn row(
                 }
             }),
         )
-        .child(super::client_button(
-            format!("worktree-actions-{}", project.name),
+        .child(muxy_ui::accessibility::action(
+            &model.style(),
+            SharedString::from(format!("worktree-actions-{}", project.name)),
             tr!("Actions for %@", &project.name),
-            cx,
-            move |model, position, window, cx| {
+            cx.listener(move |model, position, window, cx| {
                 if let Some(project) = model.state.project(id) {
-                    model.open_menu(
-                        super::super::project_menu::worktree_items(project, primary),
-                        position,
+                    model.open_menu_from(
+                        &actions_source,
+                        model.worktree_menu(project, primary),
+                        *position,
                         window,
                         cx,
                     );
                 }
-            },
+            }),
         ))
+        .child(navigation::tree_child_mark(&model.style(), active))
         .child(
-            div()
-                .flex_none()
-                .w(super::tile_size(model))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(super::super::tab_activity::status_glyph(
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .flexible()
+                .min_width(Length::ZERO)
+                .gap(Space::S2)
+                .child(
+                    Stack::block(&model.style())
+                        .min_width(Length::ZERO)
+                        .truncate()
+                        .child(filter::matched_text(&project.name, model)),
+                )
+                .when(primary, |label| {
+                    label.child(controls::compact_tag(&model.style(), tr!("PRIMARY")))
+                }),
+        )
+        .when(
+            activity != super::super::tab_activity::Status::None,
+            |row| {
+                row.child(activity_badge(
                     format!("worktree-activity-{id}"),
                     activity,
-                    m.icon_sm(),
                     model,
-                )),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
-                .flex()
-                .items_center()
-                .gap(m.spacing2())
-                .child(div().min_w(px(0.0)).truncate().child(project.name.clone()))
-                .when(primary, |label| {
-                    label.child(
-                        div()
-                            .flex_none()
-                            .px(m.spacing2())
-                            .py(m.scaled(1.0))
-                            .rounded_full()
-                            .bg(theme.surface)
-                            .text_size(m.font_micro())
-                            .font_weight(FontWeight::BOLD)
-                            .child(tr!("PRIMARY")),
-                    )
-                }),
+                ))
+            },
         )
         .into_any_element()
 }
@@ -312,55 +391,59 @@ fn worktree_description(
     super::describe([
         primary.then(|| tr!("PRIMARY")),
         missing.then(|| tr!("Folder missing")),
-        super::super::tab_sidebar::activity_description(activity),
+        super::super::tab_activity::activity_description(activity),
     ])
 }
 
+fn activity_badge(
+    id: String,
+    activity: super::super::tab_activity::Status,
+    model: &AppModel,
+) -> Stack {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .fixed()
+        .min_width(super::tile_size(model))
+        .justify(Justify::Center)
+        .child(super::super::tab_activity::status_glyph(
+            id,
+            activity,
+            model.metrics.icon_sm(),
+            model,
+        ))
+}
+
 fn creating_row(name: &str, parent: ProjectId, index: usize, model: &AppModel) -> AnyElement {
-    let m = model.metrics;
     let key = format!("worktree-creating-{parent}-{index}");
     let selector = key.clone();
     let creating = super::super::tab_activity::Status::Busy(super::super::tab_activity::CREATING);
-    div()
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id(SharedString::from(key.clone()))
         .role(Role::TreeItem)
         .accessibility_id(format!("worktree-creating-{name}"))
-        .aria_label(name.to_owned())
-        .aria_level(2)
-        .aria_disabled(true)
+        .label(name.to_owned())
+        .level(2)
+        .disabled(true)
         .when_some(
-            super::super::tab_sidebar::activity_description(creating),
-            StatefulInteractiveElement::aria_description,
+            super::super::tab_activity::activity_description(creating),
+            Stack::description,
         )
-        .debug_selector(move || selector.clone())
-        .flex()
-        .items_center()
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
-        .text_size(m.font_body())
-        .text_color(model.theme.fg_muted)
+        .test_selector(move || selector.clone())
+        .gap(Space::S3)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .height(navigation::ROW_HEIGHT)
+        .text_style(TextStyle::BODY)
+        .text_paint(Paint::FgMuted)
+        .child(navigation::tree_child_mark(&model.style(), false))
         .child(
-            div()
-                .flex_none()
-                .w(super::tile_size(model))
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(super::super::tab_activity::status_glyph(
-                    key,
-                    creating,
-                    m.icon_sm(),
-                    model,
-                )),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w(px(0.0))
+            Stack::block(&model.style())
+                .flexible()
+                .min_width(Length::ZERO)
                 .truncate()
                 .child(name.to_owned()),
         )
+        .child(activity_badge(key, creating, model))
         .into_any_element()
 }
 
@@ -369,45 +452,39 @@ pub(crate) fn new_worktree(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let m = model.metrics;
-    let theme = &model.theme;
+    let style = &model.style();
     let group = SharedString::from(format!("new-worktree-{id}"));
     let name = model.state.project(id).map_or("", |project| &project.name);
-    div()
-        .id(SharedString::from(format!("new-worktree-{id}")))
-        .role(Role::Button)
+    let state = State::default();
+    navigation::action_child_row(style, group.clone(), tr!("New Worktree"), state)
         .accessibility_id(format!("new-worktree-{name}"))
-        .aria_label(tr!("New Worktree"))
-        .debug_selector(move || format!("new-worktree-{id}"))
+        .test_selector(move || format!("new-worktree-{id}"))
         .group(group.clone())
-        .flex()
-        .items_center()
-        .gap(m.spacing3())
-        .px(m.spacing2())
-        .h(super::super::tab_sidebar::row_height(model))
-        .rounded(m.radius_md())
-        .text_size(m.font_footnote())
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.fg)
-        .hover(|style| style.text_color(theme.accent))
-        .cursor_pointer()
-        .on_press(cx.listener(move |model, _, window, cx| {
+        .on_accessible_click(cx.listener(move |model, _, window, cx| {
             model.open_git_form(id, true, cx);
             model.focus_git_form(window, cx);
         }))
         .child(
-            div()
-                .w(super::tile_size(model))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    IconGlyph::new(Icon::Plus, m.font_caption(), theme.fg)
-                        .hover_in_group(group, theme.accent),
-                ),
+            Stack::new(style)
+                .align(Align::Center)
+                .width(super::tile_size(model))
+                .fixed()
+                .justify(Justify::Center)
+                .child(navigation::tile_glyph(
+                    style,
+                    group,
+                    Icon::Plus,
+                    Length::ICON_SM,
+                    state,
+                )),
         )
-        .child(tr!("New Worktree"))
+        .child(
+            Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .truncate()
+                .child(tr!("New Worktree")),
+        )
         .into_any_element()
 }
 

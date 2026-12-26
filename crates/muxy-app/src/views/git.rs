@@ -2,26 +2,27 @@ mod ai;
 mod ai_provider;
 mod confirmation;
 mod form;
-pub(crate) use form::field as form_field;
 mod pr;
 mod worktree_form;
 pub(crate) use ai::AiConfirmation;
-pub(crate) use ai_provider::{AiProviderMenu, provider_icon_path};
+pub(crate) use ai_provider::AiProviderMenu;
 pub(crate) use pr::PullRequestPopover;
 
+use super::form::{bind, input};
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
+use crate::l10n::{tr, tr_key, translate};
 use crate::model::{AppModel, git::Repository};
-use gpui::{AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window};
 use muxy_protocol::{
     GitAction, OperationId, ProjectId, ServerPath, WorktreeAction, WorktreeIntent,
 };
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::picker::{
-    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle,
-    PickerStatus,
+    DropdownWidth, Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow,
+    PickerSelectionStyle, PickerStatus,
 };
-use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    self, AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window,
+};
+use muxy_ui::text_input::TextInput;
 
 fn end_git_interaction(model: &mut AppModel) -> Dismissal {
     model.git.interaction = model.git.interaction.wrapping_add(1);
@@ -48,6 +49,7 @@ impl Kind {
     }
 }
 pub(crate) struct GitPicker {
+    _events: runtime::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) kind: Kind,
     pub(crate) picker: Entity<Picker>,
@@ -58,7 +60,8 @@ pub(crate) struct Form {
     project: ProjectId,
     worktree: bool,
     existing: bool,
-    chooser: Option<Entity<Picker>>,
+    branch_anchor: muxy_ui::field::PickerAnchor,
+    chooser: Option<(Entity<Picker>, runtime::Subscription)>,
     name: Entity<TextInput>,
     branch: Entity<TextInput>,
     existing_branch: Entity<TextInput>,
@@ -69,7 +72,7 @@ pub(crate) struct Form {
     run_setup: bool,
     directory: Entity<TextInput>,
     base: Entity<TextInput>,
-    subscriptions: Vec<gpui::Subscription>,
+    _subscriptions: [runtime::Subscription; 6],
     error: Option<String>,
     suggested_branch: String,
 }
@@ -116,6 +119,13 @@ impl OverlayView for Form {
     fn on_dismiss(&self, model: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
         end_git_interaction(model)
     }
+
+    fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
+        crate::views::form::typed(
+            &[&self.name, &self.branch, &self.template, &self.directory],
+            cx,
+        )
+    }
 }
 
 impl AppModel {
@@ -123,7 +133,6 @@ impl AppModel {
         &mut self,
         project: ProjectId,
         kind: Kind,
-        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if matches!(&self.overlay, Some(Overlay::Git(picker)) if picker.project == project && picker.kind == kind)
@@ -140,21 +149,12 @@ impl AppModel {
             Kind::Branches => 440.0,
             Kind::Changes => 400.0,
         };
-        let picker = cx.new(|cx| {
-            Picker::new(
-                PickerConfig {
-                    width: Some(width),
-                    ..PickerConfig::popover("git-picker", translate(kind.search_placeholder()))
-                },
-                self.theme.clone(),
-                self.metrics,
-                cx,
-            )
-        });
-        picker.focus_handle(cx).focus(window);
-        self.overlay_subscription =
-            Some(cx.subscribe(&picker, |model, _, event, cx| match event {
-                PickerEvent::Dismissed => model.dismiss_overlay(cx),
+        let (picker, events) = self.picker(
+            PickerConfig {
+                width: Some(width),
+                ..PickerConfig::popover("git-picker", translate(kind.search_placeholder()))
+            },
+            |model, event, cx| match event {
                 PickerEvent::QueryChanged { .. } => model.update_git_picker(cx),
                 PickerEvent::Confirmed(selection) => {
                     model.git_selection(selection.id.as_ref(), None, cx);
@@ -164,9 +164,12 @@ impl AppModel {
                 }
                 PickerEvent::FooterAction(action) => model.git_footer(action.as_ref(), cx),
                 _ => (),
-            }));
+            },
+            cx,
+        );
         self.open_overlay(
             Overlay::Git(GitPicker {
+                _events: events,
                 project,
                 kind,
                 picker,
@@ -177,6 +180,7 @@ impl AppModel {
         );
         self.queue_git_refresh(project, vec![GitAction::Summary, kind.action()], cx);
         self.update_git_picker(cx);
+        cx.notify();
     }
 
     #[allow(
@@ -189,7 +193,7 @@ impl AppModel {
         };
         let repository = self.git.projects.get(&picker.project);
         let query = picker.picker.read(cx).query().to_lowercase();
-        let busy = !self.session_listing_ready() || repository.is_some_and(Repository::busy);
+        let offline = !self.session_listing_ready();
         let mut items = Vec::new();
         if let Some(repository) = repository {
             match picker.kind {
@@ -200,12 +204,12 @@ impl AppModel {
                         row.trailing = branch.checked_out.then(|| tr!("Checked out"));
                         if !branch.checked_out {
                             row.actions.push(
-                                PickerAction::new("delete", tr!("Delete"))
+                                PickerAction::new("delete", tr!("Delete…"))
                                     .destructive(true)
-                                    .disabled(busy),
+                                    .disabled(offline),
                             );
                         }
-                        row.disabled = busy;
+                        row.disabled = offline;
                         items.push(row);
                     }
                 }
@@ -232,32 +236,33 @@ impl AppModel {
                             .added
                             .zip(file.removed)
                             .map(|(a, d)| format!("+{a} −{d}").into());
-                        if file.unstaged() || file.untracked() {
-                            row.actions
-                                .push(PickerAction::new("stage", tr!("Stage")).disabled(busy));
-                        }
-                        if file.staged() {
-                            row.actions
-                                .push(PickerAction::new("unstage", tr!("Unstage")).disabled(busy));
-                        }
                         if !file.conflicted() && (file.unstaged() || file.untracked()) {
                             row.actions.push(
-                                PickerAction::new("discard", tr!("Discard"))
+                                PickerAction::new("discard", tr!("Discard…"))
                                     .destructive(true)
-                                    .disabled(busy),
+                                    .disabled(offline),
                             );
                         }
-                        row.disabled = busy;
+                        if file.unstaged() || file.untracked() {
+                            row.actions
+                                .push(PickerAction::new("stage", tr!("Stage")).disabled(offline));
+                        }
+                        if file.staged() {
+                            row.actions.push(
+                                PickerAction::new("unstage", tr!("Unstage")).disabled(offline),
+                            );
+                        }
+                        row.disabled = offline;
                         items.push(row);
                     }
                 }
             }
         }
         let items = picker_items(items, &query, picker.kind == Kind::Changes);
-        let mut actions = vec![PickerAction::new("refresh", tr!("Refresh")).disabled(busy)];
+        let mut actions = vec![PickerAction::new("refresh", tr!("Refresh")).disabled(offline)];
         match picker.kind {
             Kind::Branches => {
-                actions.push(PickerAction::new("create", tr!("New Branch…")).disabled(busy));
+                actions.push(PickerAction::new("create", tr!("New Branch…")).disabled(offline));
             }
             Kind::Changes => {
                 let selected = !picker.selected.is_empty();
@@ -270,7 +275,7 @@ impl AppModel {
                             tr!("Stage All")
                         },
                     )
-                    .disabled(busy),
+                    .disabled(offline),
                 );
                 actions.push(
                     PickerAction::new(
@@ -281,7 +286,7 @@ impl AppModel {
                             tr!("Unstage All")
                         },
                     )
-                    .disabled(busy),
+                    .disabled(offline),
                 );
             }
         }
@@ -354,19 +359,30 @@ impl AppModel {
         };
         match &operation {
             GitAction::DeleteBranch(branch) => {
+                let title = tr!("Delete Branch “%@”?", branch).to_string();
                 self.confirm_git_action(
                     project,
                     operation.clone(),
-                    tr!(
-                        "Permanently delete branch “%@”? Unmerged commits may become unreachable.",
-                        branch
-                    )
-                    .into(),
+                    [
+                        title,
+                        tr!("Delete Branch").to_string(),
+                        tr!("The branch is deleted for good. Commits not merged into another branch may become unreachable.").to_string(),
+                    ],
                     cx,
                 );
             }
             GitAction::Discard(paths) => {
-                self.confirm_git_action(project, operation.clone(), tr!("Discard changes to “%@”? Untracked files will be permanently deleted; staged changes are preserved.", String::from_utf8_lossy(&paths[0].0)).into(), cx);
+                let file = String::from_utf8_lossy(&paths[0].0).into_owned();
+                self.confirm_git_action(
+                    project,
+                    operation.clone(),
+                    [
+                        tr!("Discard Changes to “%@”?", &file).to_string(),
+                        tr!("Discard Changes").to_string(),
+                        tr!("Unstaged changes to the file are lost, and an untracked file is deleted. Staged changes stay.").to_string(),
+                    ],
+                    cx,
+                );
             }
             _ => {
                 self.git_request(project, operation, cx);
@@ -387,7 +403,7 @@ impl AppModel {
             self.open_git_form(project, false, cx);
             return;
         }
-        let Some(repository) = self.git.projects.get(&project) else {
+        let Some(repository) = self.git.projects.get(&project).filter(|r| !r.busy()) else {
             return;
         };
         let paths: Vec<_> = repository
@@ -421,14 +437,16 @@ impl AppModel {
         &mut self,
         project: ProjectId,
         mut action: GitAction,
-        message: String,
+        [title, label, message]: [String; 3],
         cx: &mut Context<Self>,
     ) -> crate::model::dialogs::DialogId {
         let has_hooks = matches!(&action, GitAction::Worktree(intent) if intent.options.as_ref().and_then(|options| options.hooks.as_ref()).is_some_and(|hooks| !hooks.is_empty()));
         let context = self.git.interaction;
         self.ask_dialog(
             self.window,
-            async move |parent, cx| confirmation::prompt(parent, &message, has_hooks, cx).await,
+            async move |parent, cx| {
+                confirmation::prompt(parent, [&title, &label, &message], has_hooks, cx).await
+            },
             move |model, confirmed, cx| {
                 if confirmed == Some(false)
                     && let GitAction::Worktree(intent) = &mut action
@@ -493,67 +511,61 @@ impl AppModel {
         } else {
             "default"
         };
-        let name = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_placeholder("feature-x")
-                .with_accessible_label(tr_key!("Name"))
-                .with_accessibility_id("settings-field-git-name")
+        let name = input(self, "git-name", tr_key!("Name"), cx, |input| {
+            input.with_placeholder("feature-x")
         });
-        let existing_branch = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_accessible_label(tr_key!("Branch"))
-        });
-        let template = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
+        let existing_branch = input(
+            self,
+            "git-existing",
+            tr_key!("Branch"),
+            cx,
+            std::convert::identity,
+        );
+        let template = input(self, "git-template", tr_key!("Template"), cx, |input| {
+            input
                 .with_placeholder(muxy_app_core::settings::SUGGESTED_WORKTREE_TEMPLATE)
-                .with_accessible_label(tr_key!("Template"))
-                .with_accessibility_id("settings-field-git-template")
                 .with_text(location.path_template)
         });
-        let branch = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_placeholder("feature-x")
-                .with_accessible_label(tr_key!("Branch name"))
-                .with_accessibility_id("settings-field-git-branch")
+        let branch = input(self, "git-branch", tr_key!("Branch name"), cx, |input| {
+            input.with_placeholder("feature-x")
         });
-        let directory = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
+        let directory = input(self, "git-directory", tr_key!("Folder"), cx, |input| {
+            input
                 .with_placeholder("/path/to/worktrees")
-                .with_accessible_label(tr_key!("Folder"))
-                .with_accessibility_id("settings-field-git-directory")
                 .with_text(location.parent_path)
         });
-        let base = cx.new(|cx| {
-            TextInput::new(InputStyle::field(&self.theme, &self.metrics), cx)
-                .with_accessible_label(tr_key!("Base branch"))
-                .with_text(default)
+        let base = input(self, "git-base", tr_key!("Base branch"), cx, |input| {
+            input.with_text(default)
         });
-        let mut subscriptions = Vec::new();
-        for input in [
+        let subscriptions = [
             &name,
             &branch,
             &existing_branch,
             &template,
             &directory,
             &base,
-        ] {
-            subscriptions.push(cx.subscribe(input, |model, _, event, cx| match event {
-                InputEvent::Submitted => model.submit_git_form(cx),
-                InputEvent::Cancelled => model.dismiss_overlay(cx),
-                InputEvent::Changed => model.git_form_changed(cx),
-            }));
-        }
+        ]
+        .map(|field| {
+            bind(
+                field,
+                Self::submit_git_form,
+                |model, _, cx| model.git_form_changed(cx),
+                cx,
+            )
+        });
         let focus = if worktree {
             name.focus_handle(cx)
         } else {
             branch.focus_handle(cx)
         };
-        let _ = self.window.update(cx, |_, window, _| focus.focus(window));
-        self.overlay_subscription = None;
+        let _ = self
+            .window
+            .update(cx, |_, window, cx| focus.focus(window, cx));
         let form = Form {
             project,
             worktree,
             existing: false,
+            branch_anchor: muxy_ui::field::PickerAnchor::new(cx),
             chooser: None,
             name,
             branch,
@@ -565,7 +577,7 @@ impl AppModel {
             run_setup: false,
             directory,
             base,
-            subscriptions,
+            _subscriptions: subscriptions,
             error: None,
             suggested_branch: String::new(),
         };
@@ -577,14 +589,14 @@ impl AppModel {
         cx.notify();
     }
 
-    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &gpui::App) {
+    pub(crate) fn focus_git_form(&self, window: &mut Window, cx: &mut runtime::App) {
         if let Some(Overlay::GitForm(form)) = &self.overlay {
             let input = if form.worktree {
                 &form.name
             } else {
                 &form.branch
             };
-            input.focus_handle(cx).focus(window);
+            input.focus_handle(cx).focus(window, cx);
         }
     }
 
@@ -614,20 +626,40 @@ impl AppModel {
         cx.notify();
     }
 
+    fn dismiss_worktree_branch(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::GitForm(form)) = &mut self.overlay else {
+            return;
+        };
+        if form.chooser.take().is_none() {
+            return;
+        }
+        let focus = form.branch_anchor.focus.clone();
+        let handle = self.window;
+        cx.defer(move |cx| {
+            let _ = handle.update(cx, |_, window, cx| focus.focus(window, cx));
+        });
+        cx.notify();
+    }
+
     pub(crate) fn choose_worktree_branch(&mut self, base: bool, cx: &mut Context<Self>) {
         let Some(Overlay::GitForm(form)) = &self.overlay else {
             return;
         };
+        if form.chooser.is_some() {
+            self.dismiss_worktree_branch(cx);
+            return;
+        }
         let project = form.project;
         let chooser = cx.new(|cx| {
             Picker::new(
-                PickerConfig {
-                    width: Some(450.0),
-                    ..PickerConfig::popover("worktree-branch", tr!("Search branches…"))
-                },
+                PickerConfig::popover("worktree-branch", tr!("Search branches…")),
                 self.theme.clone(),
                 self.metrics,
                 cx,
+            )
+            .with_dropdown_anchor(
+                form.branch_anchor.bounds.clone(),
+                DropdownWidth::MatchTrigger,
             )
         });
         let target = if base {
@@ -635,31 +667,14 @@ impl AppModel {
         } else {
             form.existing_branch.clone()
         };
-        let return_focus = if base {
-            form.branch.focus_handle(cx)
-        } else {
-            form.name.focus_handle(cx)
-        };
         let subscription = cx.subscribe(&chooser, move |model, chooser, event, cx| {
             match event {
                 PickerEvent::Confirmed(selection) => {
                     target.update(cx, |input, cx| input.set_text(selection.id.clone(), cx));
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.chooser = None;
-                    }
+                    model.dismiss_worktree_branch(cx);
                     model.git_form_changed(cx);
-                    let _ = model
-                        .window
-                        .update(cx, |_, window, _| return_focus.focus(window));
                 }
-                PickerEvent::Dismissed => {
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.chooser = None;
-                    }
-                    let _ = model
-                        .window
-                        .update(cx, |_, window, _| return_focus.focus(window));
-                }
+                PickerEvent::Dismissed => model.dismiss_worktree_branch(cx),
                 PickerEvent::QueryChanged { query, .. } => {
                     model.worktree_branch_choices(project, &chooser, query.as_ref(), base, cx);
                 }
@@ -669,10 +684,11 @@ impl AppModel {
         });
         self.worktree_branch_choices(project, &chooser, "", base, cx);
         let focus = chooser.focus_handle(cx);
-        let _ = self.window.update(cx, |_, window, _| focus.focus(window));
+        let _ = self
+            .window
+            .update(cx, |_, window, cx| focus.focus(window, cx));
         if let Some(Overlay::GitForm(form)) = &mut self.overlay {
-            form.chooser = Some(chooser);
-            form.subscriptions.push(subscription);
+            form.chooser = Some((chooser, subscription));
         }
         cx.notify();
     }
@@ -686,18 +702,13 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let query = query.to_lowercase();
-        let items = self
-            .git
-            .projects
-            .get(&project)
-            .map(|r| {
-                r.branches
-                    .iter()
-                    .filter(|b| (base || !b.checked_out) && b.name.to_lowercase().contains(&query))
-                    .map(|b| PickerItem::Row(PickerRow::new(b.name.clone(), b.name.clone())))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let items = self.git.projects.get(&project).map_or_default(|r| {
+            r.branches
+                .iter()
+                .filter(|b| (base || !b.checked_out) && b.name.to_lowercase().contains(&query))
+                .map(|b| PickerItem::Row(PickerRow::new(b.name.clone(), b.name.clone())))
+                .collect()
+        });
         chooser.update(cx, |picker, cx| picker.set_items(items, cx));
     }
 
@@ -708,7 +719,7 @@ impl AppModel {
         if form.project != project {
             return;
         }
-        if let Some(chooser) = &form.chooser {
+        if let Some((chooser, _)) = &form.chooser {
             let query = chooser.read(cx).query().to_string();
             self.worktree_branch_choices(project, chooser, &query, !form.existing, cx);
         }

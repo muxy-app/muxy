@@ -67,10 +67,6 @@ impl Marketplace {
             self.0
         )
     }
-
-    pub fn release_prefix(&self) -> String {
-        format!("/{}/releases/download/", self.0)
-    }
 }
 
 impl std::fmt::Display for Marketplace {

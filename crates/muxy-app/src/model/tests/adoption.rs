@@ -1,7 +1,6 @@
-#[cfg(not(windows))]
-use super::servers::work;
 use super::servers::{connect_remote, entry, page};
 use super::*;
+use muxy_app_core::settings::HostFilter;
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionStatus};
 
 fn info(project: ProjectId, id: u64) -> SessionInfo {
@@ -17,7 +16,7 @@ fn asked_for_sessions(
     requests: &std::sync::mpsc::Receiver<(u64, Work)>,
     project: ProjectId,
 ) -> bool {
-    work(requests)
+    drain_work(requests)
         .iter()
         .any(|work| matches!(work, Work::ProjectSessions { project: asked } if *asked == project))
 }
@@ -71,7 +70,6 @@ type TwoServers<'a> = (
     &'a mut VisualTestContext,
     std::sync::mpsc::Receiver<(u64, Work)>,
     Remotes,
-    ProjectId,
 );
 
 fn two_servers(remote: ServerId, api: ProjectId, cx: &mut TestAppContext) -> TwoServers<'_> {
@@ -84,50 +82,47 @@ fn two_servers_in(
     api: ProjectId,
     cx: &mut TestAppContext,
 ) -> TwoServers<'_> {
-    let (mut boot, requests, remotes) = remote_boot(
-        AppState::bootstrap().expect("state"),
-        vec![entry(remote, "devbox")],
-    );
+    let (mut boot, requests, remotes) =
+        remote_boot(state_with_project(), vec![entry(remote, "devbox")]);
     boot.settings.appearance.sidebar_expanded = sidebar_expanded;
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
-    let home = view.update(cx, |model, cx| {
-        model.receive(local(1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
-        connect_remote(model, remote, vec![], &[(api, "api")], cx)
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        connect_remote(model, remote, vec![], &[(api, "api")], cx);
     });
-    (view, cx, requests, remotes, home)
+    (view, cx, requests, remotes)
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_other_clients(
     cx: &mut TestAppContext,
 ) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, requests, remotes, home) = two_servers(remote, api, cx);
+    let (view, cx, requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
-        let local_home = model.state.home().id;
-        assert!(model.project_listed(model.state.home()));
-        assert!(model.project_listed(model.state.project(api).expect("api")));
-        assert!(model.project_listed(model.state.project(home).expect("home")));
+        let local_home = project_id(&model.state);
+        assert!(model.project_shown(first_project(&model.state)));
+        assert!(model.project_shown(model.state.project(api).expect("api")));
         assert_eq!(model.status_server(), ServerId::local());
 
         model.select_project(api, cx);
         assert_eq!(model.status_server(), remote);
-        assert_eq!(model.state.current_project().id, api);
-        assert!(model.project_listed(model.state.home()), "nothing switches");
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert!(
+            model.project_shown(first_project(&model.state)),
+            "nothing switches"
+        );
         model.receive(listing(remote, api, Vec::new()), cx);
         model.receive(listing(ServerId::local(), local_home, Vec::new()), cx);
-        let _ = work(&requests);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&requests);
+        let _ = drain_work(&remotes.borrow()[&remote]);
 
         for server in [ServerId::local(), remote] {
             let changed = Update::Event(ClientEvent::SessionsChanged { revision: 7 });
             model.receive((server, 1, changed), cx);
         }
-        let asked: Vec<_> = work(&remotes.borrow()[&remote])
+        let asked: Vec<_> = drain_work(&remotes.borrow()[&remote])
             .into_iter()
             .filter_map(|work| match work {
                 Work::ProjectSessions { project } => Some(project),
@@ -146,12 +141,12 @@ fn every_servers_projects_are_listed_and_only_this_computers_are_searched_for_ot
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminals_other_clients_show_here_open_as_background_tabs_once(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
-        let local_home = model.state.home().id;
+        let local_home = project_id(&model.state);
         model.select_project(api, cx);
         let active = model.state.window().active_pane;
         model.receive(
@@ -171,7 +166,11 @@ fn terminals_other_clients_show_here_open_as_background_tabs_once(cx: &mut TestA
             [SessionId::new(4).expect("id")],
             "only another client's, never one nobody shows or this app's own"
         );
-        assert_eq!(model.state.current_project().id, api, "focus stays");
+        assert_eq!(
+            model.state.current_project_id().expect("api"),
+            api,
+            "focus stays"
+        );
         assert_eq!(model.state.window().active_pane, active);
 
         model.receive(
@@ -192,12 +191,12 @@ fn terminals_other_clients_show_here_open_as_background_tabs_once(cx: &mut TestA
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn terminals_a_muxy_command_holds_stay_in_existing_terminals(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
-        let local_home = model.state.home().id;
+        let local_home = project_id(&model.state);
         let mut created = listed(local_home, 7, true, false);
         created.owner = Some(muxy_protocol::SessionClient {
             id: muxy_protocol::ClientId::new(),
@@ -219,13 +218,13 @@ fn terminals_a_muxy_command_holds_stay_in_existing_terminals(cx: &mut TestAppCon
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     let session = SessionId::new(4).expect("session");
     view.update(cx, |model, cx| {
-        let local_home = model.state.home().id;
+        let local_home = project_id(&model.state);
         let shown = || {
             listing(
                 ServerId::local(),
@@ -240,7 +239,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
             .next()
             .expect("opened");
         model.detach_terminal(pane, cx);
-        assert!(sessions_in(model, local_home).is_empty());
+        assert_eq!(sessions_in(model, local_home), []);
         assert!(
             model
                 .state
@@ -248,8 +247,7 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
                 .contains(&session)
         );
         assert!(
-            store::load(&model.path)
-                .expect("saved state")
+            saved_state(model, cx)
                 .dismissed_sessions(ServerId::local())
                 .contains(&session),
             "it survives a restart"
@@ -260,43 +258,51 @@ fn a_terminal_detached_here_is_not_reopened(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
-fn opening_something_on_a_collapsed_server_expands_it_and_the_choice_is_kept(
+#[muxy_ui::test]
+fn the_host_filter_hides_a_server_and_opening_something_there_shows_it_again(
     cx: &mut TestAppContext,
 ) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-server-local").is_some());
-    assert!(cx.debug_bounds("add-project").is_some());
-    let heading = format!("sidebar-server-{remote}");
-    assert!(cx.debug_bounds(heading.clone().leak()).is_some());
     assert!(
-        cx.debug_bounds(format!("add-project-{remote}").leak())
-            .is_none(),
-        "another computer starts collapsed"
-    );
-    view.read_with(cx, |model, _| {
-        assert!(model.server_expanded(ServerId::local()));
-        assert!(!model.server_expanded(remote));
-        assert!(
-            !model
-                .sidebar_projects()
-                .iter()
-                .any(|project| project.id == api)
-        );
-    });
-
-    let row = cx.debug_bounds(heading.clone().leak()).expect("heading");
-    cx.simulate_click(row.center(), Modifiers::none());
-    cx.run_until_parked();
-    assert!(
-        cx.debug_bounds(format!("add-project-{remote}").leak())
+        cx.debug_bounds(format!("sidebar-server-{remote}").leak())
             .is_some()
     );
-    view.update(cx, |model, cx| {
+    assert!(
+        cx.debug_bounds(format!("add-project-{remote}").leak())
+            .is_some(),
+        "every host starts shown"
+    );
+
+    click(cx, "sidebar-host-filter");
+    let toggle = menu_item(
+        &view,
+        cx,
+        |command| matches!(command, crate::views::menu::Command::ToggleHost(server) if server == remote),
+    );
+    click(cx, toggle);
+    view.read_with(cx, |model, _| {
         assert!(
-            model
+            matches!(model.overlay, Some(Overlay::Menu(_))),
+            "stays open to pick more"
+        );
+        let groups = model.sidebar_groups();
+        assert_eq!(
+            groups.iter().map(|group| group.server).collect::<Vec<_>>(),
+            [ServerId::local()]
+        );
+        assert!(
+            groups.iter().all(|group| !group.heading),
+            "this computer alone has no heading"
+        );
+    });
+    view.update(cx, |model, cx| {
+        assert!(model.server_shown(ServerId::local()));
+        assert!(!model.server_shown(remote));
+        assert!(
+            !model
                 .sidebar_projects()
                 .iter()
                 .any(|project| project.id == api)
@@ -304,80 +310,190 @@ fn opening_something_on_a_collapsed_server_expands_it_and_the_choice_is_kept(
         let saved =
             muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
                 .expect("settings");
-        assert!(saved.server_expanded(remote), "kept after a restart");
-
-        model.toggle_server_group(remote, cx);
-        model.toggle_server_group(ServerId::local(), cx);
-        assert!(!model.server_expanded(ServerId::local()));
-        assert!(model.sidebar_projects().is_empty());
-        model.select_project(api, cx);
-        assert!(model.server_expanded(remote), "opening it expands it");
-        assert!(!model.server_expanded(ServerId::local()));
-        assert_eq!(model.navigation_projects(), [home, api]);
-    });
-}
-
-#[gpui::test]
-fn a_tab_or_project_opened_on_a_collapsed_server_expands_it(cx: &mut TestAppContext) {
-    let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
-    view.update(cx, |model, cx| {
-        assert!(!model.server_expanded(remote));
-        model.new_tab_in(api, cx);
-        assert_eq!(model.state.current_project().id, api);
-        assert!(
-            model.server_expanded(remote),
-            "New Tab in Project expands it"
+        assert_eq!(
+            saved.sidebar_hosts,
+            HostFilter::Chosen,
+            "kept after a restart"
         );
+        assert!(!saved.server_expanded(remote));
 
-        model.toggle_server_group(remote, cx);
-        let added = model.add_project_on(remote, "/home/dev/web".into(), true, cx);
-        assert!(added.is_some());
-        assert!(model.server_expanded(remote), "Add Project expands it");
+        model.toggle_host(ServerId::local(), cx);
+        assert_eq!(model.sidebar_projects().len(), 0);
+        model.select_project(api, cx);
+        assert!(model.server_shown(remote), "opening it shows it");
+        assert!(!model.server_shown(ServerId::local()));
+        assert_eq!(model.navigation_projects(), [api]);
+
+        model.set_host_filter(HostFilter::All, cx);
+        assert!(model.server_shown(ServerId::local()) && model.server_shown(remote));
     });
 }
 
-#[gpui::test]
-fn hiding_other_servers_leaves_only_this_computer_in_the_sidebar(cx: &mut TestAppContext) {
+#[muxy_ui::test]
+fn hiding_the_current_projects_server_moves_off_it_and_new_tab_stays_on_shown_servers(
+    cx: &mut TestAppContext,
+) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
-        model.toggle_server_group(remote, cx);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
         assert!(
             model
+                .state
+                .current_project()
+                .is_none_or(|project| project.server_id.is_local()),
+            "a hidden server's project is not kept selected"
+        );
+
+        model.new_tab(cx);
+        assert!(
+            !model.server_shown(remote),
+            "new tab does not show it again"
+        );
+        let current = model.state.current_project().expect("a project here");
+        assert!(current.server_id.is_local());
+        assert!(model.active_tab().is_some());
+    });
+}
+
+#[muxy_ui::test]
+fn new_tab_with_nothing_shown_selected_opens_this_computers_home(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (boot, _requests, _remotes) = remote_boot(
+        AppState::bootstrap().expect("state"),
+        vec![entry(remote, "devbox")],
+    );
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        connect_remote(model, remote, vec![], &[(api, "api")], cx);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
+        assert_eq!(model.state.current_project_id(), None);
+
+        model.new_tab(cx);
+        let current = model.state.current_project().expect("Home");
+        assert!(current.server_id.is_local());
+        assert!(model.active_tab().is_some());
+        assert!(!model.server_shown(remote));
+    });
+}
+
+#[muxy_ui::test]
+fn online_hosts_hide_a_disconnected_server(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        model.set_host_filter(HostFilter::Online, cx);
+        assert!(model.server_shown(remote));
+        model.disconnect_remote_servers(&[remote], cx);
+        assert!(!model.server_shown(remote));
+        assert!(model.server_shown(ServerId::local()));
+        assert!(
+            !model
                 .sidebar_projects()
                 .iter()
                 .any(|project| project.id == api)
         );
-        model.change_preference(crate::model::preferences::Change::SidebarServers(false), cx);
-        assert!(!model.appearance.sidebar_remote_servers);
-        assert_eq!(model.sidebar_servers(), [ServerId::local()]);
+
+        model.toggle_host(ServerId::local(), cx);
+        assert_eq!(model.appearance.sidebar_hosts, HostFilter::Chosen);
+        assert!(!model.server_shown(ServerId::local()));
         assert!(
-            model
-                .sidebar_projects()
-                .iter()
-                .all(|project| project.server_id.is_local())
+            !model.server_shown(remote),
+            "picking hosts starts from those shown"
         );
-        assert!(model.server_expanded(remote), "its choice is kept");
-        assert!(model.project_listed(model.state.project(api).expect("api")));
     });
-    cx.run_until_parked();
-    assert!(cx.debug_bounds("sidebar-server-local").is_some());
-    view.read_with(cx, |model, _| {
-        let shown: Vec<_> = model
-            .sidebar_groups()
-            .iter()
-            .map(|group| group.server)
-            .collect();
-        assert_eq!(shown, [ServerId::local()]);
+}
+
+#[muxy_ui::test]
+fn a_tab_or_project_opened_on_a_collapsed_server_expands_it(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        model.toggle_host(remote, cx);
+        assert!(!model.server_shown(remote));
+        model.new_tab_in(api, cx);
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert!(model.server_shown(remote), "New Tab in Project shows it");
+
+        model.toggle_host(remote, cx);
+        let added = model.add_project_on(remote, "/home/dev/web".into(), true, cx);
+        assert!(added.is_some());
+        assert!(model.server_shown(remote), "Add Project shows it");
+    });
+}
+
+#[muxy_ui::test]
+fn hiding_other_servers_from_an_older_version_becomes_this_computer_only(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (mut boot, _requests, _remotes) =
+        remote_boot(state_with_project(), vec![entry(remote, "devbox")]);
+    boot.settings.appearance.sidebar_remote_servers = false;
+    boot.settings
+        .appearance
+        .sidebar_servers_expanded
+        .insert(remote, true);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        connect_remote(model, remote, vec![], &[(api, "api")], cx);
+        assert_eq!(model.appearance.sidebar_hosts, HostFilter::Chosen);
+        assert_eq!(model.shown_servers(), [ServerId::local()]);
+        let saved =
+            muxy_app_core::settings::Appearance::load(&model.path.with_file_name("settings.toml"))
+                .expect("settings");
+        assert_eq!(saved.sidebar_hosts, HostFilter::Chosen);
+        assert!(saved.sidebar_remote_servers, "migrated once");
+    });
+}
+
+#[muxy_ui::test]
+fn the_app_never_falls_back_to_a_project_on_a_hidden_server(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        let here = project_id(&model.state);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
+        assert_eq!(model.state.current_project_id(), Some(here));
+
+        model.state.remove_project(here).expect("removed");
+        assert_eq!(
+            model.state.current_project_id(),
+            Some(api),
+            "the state falls back to the first project it has"
+        );
+        model.sync_visible(cx);
+        assert_eq!(model.state.current_project_id(), None);
+        assert!(!model.server_shown(remote));
+
+        model.new_tab(cx);
+        let current = model.state.current_project().expect("Home");
+        assert!(current.server_id.is_local());
+        assert!(
+            !model.server_shown(remote),
+            "new tab stays on shown servers"
+        );
+        model.new_tab(cx);
+        assert!(!model.server_shown(remote));
+
+        model.state.select_project(api).expect("api");
+        model.sync_visible(cx);
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert!(
+            model.server_shown(remote),
+            "going there from a shown project shows it"
+        );
     });
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
     let pane = view.update(cx, |model, cx| {
         model.new_tab_in(api, cx);
         model.disconnect_remote_servers(&[remote], cx);
@@ -388,14 +504,10 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
         cx.debug_bounds(format!("pane-offline-{pane}").leak())
             .is_some()
     );
-    let _ = work(&remotes.borrow()[&remote]);
-    let connect = cx
-        .debug_bounds(format!("pane-connect-{pane}").leak())
-        .expect("Connect");
-    cx.simulate_click(connect.center(), Modifiers::none());
-    cx.run_until_parked();
+    let _ = drain_work(&remotes.borrow()[&remote]);
+    click(cx, format!("pane-connect-{pane}").leak());
     assert!(
-        work(&remotes.borrow()[&remote])
+        drain_work(&remotes.borrow()[&remote])
             .iter()
             .any(|work| matches!(work, Work::Connect))
     );
@@ -405,52 +517,26 @@ fn a_disconnected_servers_empty_terminal_offers_connect(cx: &mut TestAppContext)
     );
 }
 
-#[gpui::test]
-fn each_server_counts_its_own_projects_without_tabs(cx: &mut TestAppContext) {
-    let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
-    view.update(cx, |model, cx| {
-        model.appearance.sidebar_expanded = true;
-        model.set_layout(muxy_app_core::settings::AppLayout::TabFocused, cx);
-        model.toggle_server_group(remote, cx);
-        let counts: Vec<_> = model
-            .tab_sidebar_groups()
-            .iter()
-            .map(|(group, count)| (group.server, *count))
-            .collect();
-        assert_eq!(counts, [(ServerId::local(), 1), (remote, 2)]);
-    });
-    cx.run_until_parked();
-    assert!(
-        cx.debug_bounds("tab-sidebar-projects-without-tabs")
-            .is_some()
-    );
-    assert!(
-        cx.debug_bounds(format!("tab-sidebar-projects-without-tabs-{remote}").leak())
-            .is_some()
-    );
-}
-
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|state| state.rename_project(api, "web"), cx));
         assert!(
-            work(&remotes.borrow()[&remote])
+            drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "the rename waits for it, so it connects"
         );
         model.disconnect_remote_servers(&[remote], cx);
-        let _ = work(&remotes.borrow()[&remote]);
+        let _ = drain_work(&remotes.borrow()[&remote]);
         assert!(model.edit_project(|_| Ok(()), cx));
         assert!(
-            !work(&remotes.borrow()[&remote])
+            !drain_work(&remotes.borrow()[&remote])
                 .iter()
                 .any(|work| matches!(work, Work::Connect)),
             "an edit that adds nothing for it leaves it disconnected"
@@ -458,70 +544,47 @@ fn editing_a_disconnected_servers_project_connects_it(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn selecting_a_tab_of_another_project_expands_its_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.new_tab_in(api, cx);
         let first = model.active_tab().expect("tab");
-        model.new_tab_in(api, cx);
-        model.new_tab_in(model.state.home().id, cx);
-        model.toggle_server_group(remote, cx);
+        model.new_tab_in(project_id(&model.state), cx);
+        model.toggle_host(remote, cx);
         model.select_tab(first, cx);
-        assert_eq!(model.state.current_project().id, api);
-        assert!(
-            model.server_expanded(remote),
-            "another project's tab expands it"
-        );
-
-        model.toggle_server_group(remote, cx);
-        let second = model
-            .state
-            .project(api)
-            .expect("api")
-            .tabs
-            .iter()
-            .map(|tab| tab.id)
-            .find(|tab| *tab != first)
-            .expect("second tab");
-        model.select_tab(second, cx);
-        assert!(
-            !model.server_expanded(remote),
-            "a tab of the same project keeps the choice"
-        );
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert!(model.server_shown(remote), "another project's tab shows it");
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn settings_and_going_back_expand_the_server_they_open_on(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.new_tab_in(api, cx);
-        model.toggle_server_group(ServerId::local(), cx);
-        assert!(!model.server_expanded(ServerId::local()));
+        model.toggle_host(ServerId::local(), cx);
+        assert!(!model.server_shown(ServerId::local()));
     });
     view.update_in(cx, AppModel::open_settings);
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert!(
-            model.server_expanded(ServerId::local()),
-            "Settings expands it"
-        );
-        model.toggle_server_group(remote, cx);
-        assert!(!model.server_expanded(remote));
+        assert!(model.server_shown(ServerId::local()), "Settings shows it");
+        model.toggle_host(remote, cx);
+        assert!(!model.server_shown(remote));
         model.navigate(false, cx);
-        assert_eq!(model.state.current_project().id, api);
-        assert!(model.server_expanded(remote), "going back expands it");
+        assert_eq!(model.state.current_project_id(), Some(api));
+        assert!(model.server_shown(remote), "going back shows it");
     });
 }
 
 #[cfg(not(windows))]
-#[gpui::test]
+#[muxy_ui::test]
 fn the_agents_panel_shows_every_servers_agents(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     let agent = |project, id| muxy_protocol::AgentActivity {
         session: SessionId::new(id).expect("session"),
         project,
@@ -530,7 +593,7 @@ fn the_agents_panel_shows_every_servers_agents(cx: &mut TestAppContext) {
         title: None,
     };
     view.update(cx, |model, cx| {
-        let local_home = model.state.home().id;
+        let local_home = project_id(&model.state);
         for (project, id) in [(local_home, 7), (api, 4)] {
             let tab = model.state.open_terminal_tab(project).expect("tab");
             let pane = model
@@ -591,19 +654,19 @@ fn reconnect(
     model.receive((server, generation, Update::Catalog(Ok(catalog))), cx);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn dismissals_are_forgotten_only_once_the_known_server_answers(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     let session = SessionId::new(4).expect("session");
     view.update(cx, |model, cx| {
         model.state.dismiss_sessions(remote, [session]);
-        reconnect(model, remote, page(9, ProjectId::new(), &[]), cx);
+        reconnect(model, remote, page(9, &[]), cx);
         assert!(
             model.state.dismissed_sessions(remote).contains(&session),
             "another server's list changes nothing"
         );
-        reconnect(model, remote, page(2, home, &[(api, "api")]), cx);
+        reconnect(model, remote, page(2, &[(api, "api")]), cx);
         assert!(
             model.state.dismissed_sessions(remote).is_empty(),
             "the known server no longer runs it"
@@ -611,38 +674,43 @@ fn dismissals_are_forgotten_only_once_the_known_server_answers(cx: &mut TestAppC
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_home_tab_opens_on_this_computer_from_another_computers_project(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| model.select_project(api, cx));
     cx.dispatch_action(crate::views::workspace::NewHomeTab);
     cx.run_until_parked();
     view.read_with(cx, |model, _| {
-        assert_eq!(model.state.current_project().id, model.state.home().id);
-        assert_eq!(model.state.home().tabs.len(), 1);
+        assert_eq!(
+            model.state.current_project_id().expect("home"),
+            home_project(&model.state).id
+        );
+        assert_eq!(home_project(&model.state).tabs.len(), 1);
         assert!(model.pending_remote.is_none());
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn new_tab_opens_in_the_current_project_on_any_server(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers(remote, api, cx);
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
     view.update(cx, |model, cx| {
         model.select_project(api, cx);
         model.new_tab(cx);
-        assert_eq!(model.state.current_project().id, api);
+        assert_eq!(model.state.current_project_id(), Some(api));
         assert_eq!(model.state.project(api).expect("api").tabs.len(), 1);
-        assert!(model.state.home().tabs.is_empty(), "no local terminal");
+        assert!(
+            first_project(&model.state).tabs.is_empty(),
+            "no local terminal"
+        );
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppContext) {
     let (remote, api) = (ServerId::new(), ProjectId::new());
-    let (view, cx, _requests, _remotes, _home) = two_servers_in(false, remote, api, cx);
-    view.update(cx, |model, cx| model.toggle_server_group(remote, cx));
+    let (_view, cx, _requests, _remotes) = two_servers_in(false, remote, api, cx);
     cx.run_until_parked();
     assert!(cx.debug_bounds("sidebar-server-local").is_none());
     assert!(
@@ -653,6 +721,24 @@ fn the_sidebar_collapsed_to_icons_shows_no_server_headings(cx: &mut TestAppConte
     assert!(
         cx.debug_bounds(format!("add-project-{remote}").leak())
             .is_some(),
-        "an expanded server's projects still show"
+        "a shown server's projects still show"
     );
+}
+
+#[muxy_ui::test]
+fn hiding_the_current_server_returns_to_the_project_shown_before(cx: &mut TestAppContext) {
+    let (remote, api) = (ServerId::new(), ProjectId::new());
+    let (view, cx, _requests, _remotes) = two_servers(remote, api, cx);
+    view.update(cx, |model, cx| {
+        let first = first_project(&model.state).id;
+        let second = model
+            .state
+            .add_project(ServerId::local(), crate::test_support::project_directory())
+            .expect("project");
+        model.select_project(second, cx);
+        model.select_project(api, cx);
+        model.toggle_host(remote, cx);
+        assert_ne!(first, second);
+        assert_eq!(model.state.current_project_id(), Some(second));
+    });
 }

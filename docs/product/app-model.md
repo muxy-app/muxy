@@ -11,17 +11,25 @@ How people use Muxy: the apps, navigation, settings, and updates.
 | Phone app | A paired computer's server, over the local network or a VPN, or any computer's server over SSH. |
 
 Every project knows which server it lives on. The desktop app works with every
-server at once: the sidebar lists each server under its own heading, **This
-Mac** (**This Computer** on Linux) first, then the other computers' servers in
-the order of the Servers popover. A heading shows how its server is doing and
-expands or collapses its Home and projects. This computer's starts expanded and
-the others collapsed; each app remembers the choice in `settings.toml`. Opening
-something in a collapsed server expands it, and expanding a server whose
-projects aren't known yet connects to it. Other computers' servers start
-disconnected each time the app opens, until you connect one or open one of its
-projects or tabs. **Show other servers in the sidebar** in Settings → Appearance
-hides the other servers' headings and projects, leaving this computer's. Remote projects are marked with their
-server and path where they show outside the sidebar.
+server at once: the sidebar lists each server under its own heading, **Local
+Server** first, then the other computers' servers in
+the order of the Servers popover. A heading shows a dot and the state at its
+right in the colors of the Servers popover while its server isn't connected:
+amber while connecting or restarting, red after an error, and dim when offline.
+The **Servers** filter at the bottom of the sidebar shows **All
+Servers**, **Online Servers**, or the servers you tick; each app remembers it in
+`settings.toml`. With ticked servers, opening something in a hidden one shows
+it, and ticking a server whose projects aren't known yet connects to it.
+
+The app connects to saved paired and SSH servers in the background at launch
+without opening new tabs. Servers that need a password or use a custom command
+other than plain `ssh <host>` wait for you to connect. Hiding a server with the
+**Servers** filter keeps it connected and its tabs open. The current project is
+always on a shown server, or there is none: when a project goes away, the app
+goes back to the last shown project you were on, and opening something on a hidden
+server shows it. With no other server shown, this computer's projects have no
+heading. Remote
+projects are marked with their server and path outside the sidebar.
 
 Terminals another client shows on this computer's server, such as another
 desktop, the terminal UI, or a phone, open here too, as tabs in their project
@@ -35,39 +43,39 @@ The **Servers** section at the bottom of the sidebar shows each remote server's
 state. Its popover adds servers (host, user, port,
 key file, or a password that Muxy asks for and keeps only in memory) and
 manages them. **Pair with Link…** adds another computer from the link its
-**Settings → Servers** shows instead, with no SSH setup. A paired computer
+**Settings → Clients** shows instead, with no SSH setup. A paired computer
 can't be restarted from here, and pairing again from its **Edit…** form
 recovers one that was revoked or reset. When a server lacks Muxy, a released
 app offers to install the same version there; when its version can't talk to
 the app, the section explains how to update it. Removing a server only forgets
 its projects in this app.
 
-**Manage Servers…** opens **Settings → Servers**, where everything about
-servers and their clients lives:
+Settings has one page for each part of servers:
 
-- This computer's server: **Connect** while it is offline, or **Restart
-  Server…** and **Stop Server…**, then the [server settings](../features/server.md#settings)
-  for its sessions.
-- **Clients** lets phones and other computers connect to this computer's
-  server: **Allow clients** turns access on. While it is on, **Pair a client**
-  shows a pairing code and link, and **Push notifications** pauses or resumes
+- **Local Server** configures this computer's server: **Connect** while it is
+  offline, or **Restart Server…** and **Stop Server…**, then the
+  [server settings](../features/server.md#settings) for its sessions.
+- **Remote Servers**, which **Manage Servers…** opens, lists every remote server
+  by group, and connects, disconnects, regroups, or removes several at once.
+  Disconnecting leaves a server's terminals running there.
+- **Clients** lets phones and other computers connect to the local server:
+  **Allow clients** turns access on. While it is on, **Pair a client** shows a
+  pairing code and link, and **Push notifications** pauses or resumes
   notifications to paired phones, asking first when phones would stop getting
   them. **Clients** lists the paired ones to revoke, or to reset a phone's
-  notifications. A code that wasn't copied is withdrawn once the page leaves the
-  screen; a copied link stays valid until it is used or expires. `muxy mobile`
-  does the same without the desktop app.
-- **Other Servers** lists every remote server by group, and connects,
-  disconnects, regroups, or removes several at once. Disconnecting leaves a
-  server's terminals running there.
+  notifications. A code that wasn't copied is withdrawn once this page leaves
+  the screen; a copied link stays valid until it is used or expires.
+  `muxy mobile` does the same without the desktop app.
 
-**Add Project** (the row below each server's projects, or the sidebar's filter
-menu in **Focus Current Project**) offers **Folder…** on that server and its
-**Recently Removed** projects. ⌘O does the same on the current project's
-server. ⌘O searches folders that aren't projects yet and completes typed paths
-with Tab; **Finder…** (**Browse…** on Linux) picks one in the system dialog
-instead. Enter adds the folder as a project with a terminal, or opens a terminal
-in the project it already is. Missing folders require an explicit creation
-confirmation.
+**Add Project** (the row below each shown server's projects, or the view
+button's menu at the bottom left of the sidebar in **Focus Current Project**)
+offers **Folder…** on that server and its **Recently Removed** projects. ⌘O does
+the same on the current project's server. ⌘O searches folders, saved projects
+first, and completes typed paths with Tab; **Finder…** (**Browse…** on Linux)
+picks one in the system dialog instead. Enter adds the folder as a project with
+a terminal, or opens a terminal in the project it already is, even when the path
+is spelled differently, such as through a symlink. Missing folders require an
+explicit creation confirmation.
 
 **New Tab in Project…** (⌘⇧N) lists every server's saved projects, each marked
 with its server, and the other computers' servers, then matching folders on the
@@ -96,10 +104,16 @@ flowchart LR
     SIDEBAR --> PROJECT["Project"] --> TAB["Tab"] --> PANE["Focused pane"]
 ```
 
-- The sidebar shows **All projects** by default. Pick a workspace to filter it.
-  Home stays first and worktrees appear under their parent.
+- The sidebar shows **All Projects** by default. Pick a workspace to filter it
+  from the view button at its bottom left or the command palette.
+  Worktrees appear under their parent.
+- It lists projects, or the open tabs of all projects grouped by project. See
+  [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
 - One project order applies under every filter.
 - Picking a project shows its tabs.
+- A tab too narrow to show its name has no close button, so clicking anywhere on
+  it selects it. Unless it is pinned, middle-click it or use its menu to close
+  it.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a
   tab moves focus to the next tab, or the previous one. Closing something in the
   background never steals focus.
@@ -113,9 +127,9 @@ to do that refuse the move.
 
 - Drag a tab from the tab bar or the tab sidebar onto another place in the
   tabs, onto a project, or out of the app into a window of its own.
-- Drag a pane by its header, or with Command held, into another tab's splits,
-  onto the tab bar or a sidebar row as a new tab, onto a project, or out of the
-  app into a window of its own.
+- Drag a pane by its title handle, or with Command held, into another tab's
+  splits, onto the tab bar or a sidebar row as a new tab, onto a project, or
+  out of the app into a window of its own.
 - From the first move, a chip with the tab or pane's name follows the pointer,
   also outside the app on macOS. The dragged tab or pane fades in place, the
   drop place is outlined or marked between tabs and glides as the pointer
@@ -123,12 +137,11 @@ to do that refuse the move.
   outlined, and a place on another computer shows as refused.
 - Tabs slide aside as a dragged tab passes the middle of its neighbor.
 - A tab in its own window has the system's window controls and leaves the main
-  window's tabs. Drag its titlebar over the main window to put it back, or use
-  **Move to Main Window**. Closing the window closes the tab. Tab windows reopen
-  where they were after a restart.
-- The pane header of a tab window is its titlebar: it holds the window's
-  controls and moves the window. With a single pane, its title moves the window
-  too, and dropping the window on another tab's splits docks its pane there. A
+  window's tabs. Drag a pane's title handle over the main window to put it
+  back, or use **Move to Main Window**. Closing the window closes the tab. Tab
+  windows reopen where they were after a restart.
+- The empty part of a tab window's top pane header acts as its titlebar: it
+  holds the window's controls and moves the window without docking it back. A
   tab window shows a titlebar of its own only when no pane header runs along
   its top.
 - The tab menu offers **Move to New Window** and **Move to Project**; the pane
@@ -148,7 +161,8 @@ windows are on screen.
 
 ## Opening and restoring
 
-- The desktop app restores all projects, tabs, and window state on launch. It
+- On a fresh install, the desktop app opens one shell in your home folder.
+  After that, it restores all projects, tabs, and window state on launch. It
   never opens a tab by itself, except for terminals another client shows on
   this computer's server, which open as tabs. Until the [welcome tour](#welcome-tour) is finished
   or skipped, it opens over them.
@@ -182,9 +196,11 @@ phone app, and shortcuts.
 - **Skip Tour** or Escape ends it on any step. Clicking outside does not, and
   quitting partway shows it again from the start on the next launch.
 - It sets things up only when asked. **Add a Project…** and **Add a Server…**
-  open the usual dialogs, and the tour returns when they close. **Install &
-  Enable** installs and enables the ticked extensions, Files and Git by default,
-  after listing what each one asks for. They finish even if the tour closes first.
+  open the usual dialogs, and the tour returns when they close. The extensions
+  step lists what each extension asks for, with Files and Git ticked by default.
+  **Install & Continue** installs and enables the ticked ones and moves on; untick
+  both and the button reads **Continue**. They finish even if the tour closes
+  first, and a failure is reported when the tour closes.
 - **Pair a Phone** turns on **Allow clients** if it is off and shows a
   pairing code in the tour. Leaving the step withdraws the code, and turns access
   back off if the tour turned it on and nothing paired.
@@ -226,7 +242,7 @@ A setup failure keeps the new worktree; a teardown failure stops removal.
 | A terminal ends | Its panes close in every app, including hidden tabs. |
 | The server stops, or the computer restarts | Tabs and splits stay, each showing its last screen. Once the server is back, every terminal pane starts a new shell in the folder it was last in, and [program resume](../features/server.md#program-resume) starts allowed programs again. |
 | You quit or detach | Terminals keep running. On macOS, only while Muxy is on under Background App Activity; otherwise macOS ends them and the next launch shows how to turn it on. |
-| **End All Sessions and Quit** | Every terminal on this computer ends and its panes close. Other panes stay. |
+| **End All Sessions and Quit** | After you confirm, every terminal on this computer ends and its panes close. Other panes stay. |
 
 The status bar shows the current project's server. Its popover connects,
 restarts, or stops it.
@@ -318,8 +334,9 @@ ends.
   file manager or an installed editor. Picking an app from its menu opens the project there
   and makes it the button's default.
 - **Tips.** A tip appears from time to time as a toast in the window's
-  bottom-right corner, and **Show Muxy Tip** in the command palette shows one on
-  demand. Turn tips off from the toast or in Settings → Appearance.
+  bottom-right corner, but not while the window is too small to fit one beside
+  the terminal. **Show Muxy Tip** in the command palette shows one on demand.
+  Turn tips off from the toast or in Settings → Appearance.
 
 ## AI agents
 
@@ -335,6 +352,7 @@ one is working, waiting for you, or done.
 
 ## Accessibility
 
-Screen readers and automation tools can find and operate Muxy's controls:
-projects, worktrees, tabs, panes, menus, forms and dialogs. Terminal contents
-aren't exposed yet.
+Screen readers and automation tools can find and operate projects,
+worktrees, tabs, panes, menus, forms and dialogs. Each terminal pane
+appears as a read-only control named Terminal. Its screen text stays
+out of the accessibility tree.

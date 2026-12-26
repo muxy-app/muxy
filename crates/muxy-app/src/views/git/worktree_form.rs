@@ -1,20 +1,21 @@
 use std::fmt::Write as _;
 
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    ParentElement, StatefulInteractiveElement, Styled, div,
-};
-use muxy_app_core::settings::{DEFAULT_WORKTREE_FOLDER, WorktreeLocation};
+use muxy_app_core::settings::WorktreeLocation;
 use muxy_protocol::{
     GitAction, ProjectId, WorktreeHook, WorktreeIntent, WorktreeOptions, WorktreeRemoval,
 };
 use muxy_ui::accessibility;
-use muxy_ui::controls::{self, Choice, Style};
+use muxy_ui::controls::{self, Choice};
+use muxy_ui::form::Form as FormLayout;
+#[cfg(test)]
+use muxy_ui::runtime::Focusable;
+use muxy_ui::runtime::{self, AnyElement, App, Context, Entity, FluentBuilder, IntoElement};
+use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
-use muxy_ui::tr;
+use muxy_ui::{Direction, Paint, Space, Stack, TextStyle};
 
-use super::{AppModel, Form, Overlay, form::field};
+use super::{AppModel, Form, Overlay};
+use crate::l10n::tr;
 
 impl Form {
     #[cfg(test)]
@@ -29,8 +30,8 @@ impl Form {
     }
 
     #[cfg(test)]
-    pub(crate) fn focused_input(&self, window: &gpui::Window, cx: &App) -> Option<&'static str> {
-        if let Some(chooser) = &self.chooser
+    pub(crate) fn focused_input(&self, window: &runtime::Window, cx: &App) -> Option<&'static str> {
+        if let Some((chooser, _)) = &self.chooser
             && chooser.focus_handle(cx).contains_focused(window, cx)
         {
             return Some("chooser");
@@ -52,27 +53,6 @@ impl Form {
         } else {
             &self.branch
         }
-    }
-
-    pub(super) fn visible_fields(&self, cx: &App) -> Vec<FocusHandle> {
-        let mut fields = Vec::new();
-        if self.worktree {
-            fields.push(&self.name);
-        }
-        if !(self.worktree && self.existing) {
-            fields.push(&self.branch);
-        }
-        if self.worktree {
-            match self.location_mode {
-                "template" => fields.push(&self.template),
-                "folder" => fields.push(&self.directory),
-                _ => {}
-            }
-        }
-        fields
-            .into_iter()
-            .map(|input| input.focus_handle(cx))
-            .collect()
     }
 
     pub(super) fn location(&self, cx: &App) -> WorktreeLocation {
@@ -117,7 +97,7 @@ impl AppModel {
                 &location,
                 form.name.read(cx).text().trim(),
                 form.branch_input().read(cx).text().trim(),
-                self.remote_home(project.server_id),
+                self.remote_home(project.server_id).as_deref(),
             )
             .map_err(|e| e.to_string())
     }
@@ -202,79 +182,91 @@ impl AppModel {
                 action: muxy_protocol::WorktreeAction::Remove { expected },
                 options: Some(WorktreeOptions { name: None, hooks }),
             }),
-            message,
+            [
+                tr!("Remove Worktree “%@”?", &name).to_string(),
+                tr!("Remove Worktree").to_string(),
+                message,
+            ],
             cx,
         ))
     }
 
     fn choose_worktree_folder(&mut self, cx: &mut Context<Self>) {
         let context = self.git.interaction;
-        let result = cx.prompt_for_paths(gpui::PathPromptOptions {
+        let result = cx.prompt_for_paths(runtime::PathPromptOptions {
             files: false,
             directories: true,
             multiple: false,
             prompt: Some(tr!("Choose Folder")),
         });
-        cx.spawn(async move |model, cx| {
-            let result = result.await;
-            let _ = model.update(cx, |model, cx| {
-                if model.git.interaction != context {
-                    return;
-                }
-                if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                    match result {
-                        Ok(Ok(Some(paths))) => {
-                            if let Some(path) = paths.first() {
-                                form.location_mode = "folder";
-                                form.directory.update(cx, |input, cx| {
-                                    input.set_text(path.to_string_lossy().into_owned(), cx);
-                                });
-                            }
+        then(cx, result, move |model, result, cx| {
+            if model.git.interaction != context {
+                return;
+            }
+            if let Some(Overlay::GitForm(form)) = &mut model.overlay {
+                match result {
+                    Ok(Ok(Some(paths))) => {
+                        if let Some(path) = paths.first() {
+                            form.location_mode = "folder";
+                            form.directory.update(cx, |input, cx| {
+                                input.set_text(path.to_string_lossy().into_owned(), cx);
+                            });
                         }
-                        Ok(Ok(None)) => (),
-                        Ok(Err(error)) => form.error = Some(error.to_string()),
-                        Err(error) => form.error = Some(error.to_string()),
                     }
+                    Ok(Ok(None)) => (),
+                    Ok(Err(error)) => form.error = Some(error.to_string()),
+                    Err(error) => form.error = Some(error.to_string()),
                 }
-                cx.notify();
-            });
+            }
+            cx.notify();
         })
         .detach();
     }
 }
 
-pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let style = Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
-    let mut content =
-        div()
-            .flex()
-            .flex_col()
-            .gap(model.metrics.spacing3())
-            .child(controls::segmented(
-                style,
-                "worktree-location",
-                &tr!("Location"),
-                &[
-                    Choice::new("default", tr!("Default")),
-                    Choice::new("template", tr!("Template")),
-                    Choice::new("folder", tr!("Folder")),
-                ],
-                form.location_mode,
-                cx.listener(|model, value: &gpui::SharedString, _, cx| {
-                    if let Some(Overlay::GitForm(form)) = &mut model.overlay {
-                        form.location_mode = match value.as_ref() {
-                            "template" => "template",
-                            "folder" => "folder",
-                            _ => "default",
-                        };
-                        form.error = None;
-                    }
-                    cx.notify();
-                }),
-            ));
+fn location_hint(form: &Form) -> Option<runtime::SharedString> {
+    match form.location_mode {
+        "template" => Some(tr!(
+            "Templates must include {branch}. Relative paths start from the project folder."
+        )),
+        "folder" => Some(tr!("Relative paths start from the project folder.")),
+        _ => None,
+    }
+}
+
+pub(super) fn location(
+    form: &Form,
+    directory: Result<std::path::PathBuf, String>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let style = &model.style();
+    let mut content = Stack::new(style)
+        .direction(Direction::Column)
+        .gap(Space::S3)
+        .child(controls::segmented(
+            style,
+            controls::ControlSize::Small,
+            "worktree-location",
+            &tr!("Location"),
+            &[
+                Choice::new("default", tr!("Default")),
+                Choice::new("template", tr!("Template")),
+                Choice::new("folder", tr!("Folder")),
+            ],
+            form.location_mode,
+            cx.listener(|model, value: &runtime::SharedString, _, cx| {
+                if let Some(Overlay::GitForm(form)) = &mut model.overlay {
+                    form.location_mode = match value.as_ref() {
+                        "template" => "template",
+                        "folder" => "folder",
+                        _ => "default",
+                    };
+                    form.error = None;
+                }
+                cx.notify();
+            }),
+        ));
     match form.location_mode {
         "template" => {
             content = content.child(controls::text_field(
@@ -293,90 +285,77 @@ pub(super) fn location(form: &Form, model: &AppModel, cx: &mut Context<AppModel>
                     None,
                 ))
                 .when(model.project_is_local(form.project), |content| {
-                    content.child(controls::button(
-                        style,
-                        "worktree-choose-folder",
-                        controls::Button::secondary(&tr!("Choose Folder…")),
-                        cx.listener(|model, _, _, cx| model.choose_worktree_folder(cx)),
-                    ))
+                    content.child(
+                        controls::Button::new(
+                            style,
+                            "settings-button-worktree-choose-folder",
+                            &tr!("Choose Folder…"),
+                        )
+                        .on_activate(
+                            cx.listener(|model, _, _, cx| model.choose_worktree_folder(cx)),
+                        ),
+                    )
                 });
         }
         _ => {
             let default = &model.settings.worktrees.default_location;
             let description = if !default.path_template.is_empty() {
-                tr!("Global template: %@", &default.path_template)
+                Some(tr!("Global template: %@", &default.path_template))
             } else if !default.parent_path.is_empty() {
-                tr!("Global folder: %@", &default.parent_path)
+                Some(tr!("Global folder: %@", &default.parent_path))
             } else {
-                DEFAULT_WORKTREE_FOLDER.into()
+                None
             };
-            content = content.child(
-                div()
-                    .text_size(model.metrics.font_caption())
-                    .child(accessibility::label("git-location-default", description)),
-            );
+            content = content.children(description.map(|description| {
+                Stack::block(style)
+                    .text_style(TextStyle::FOOTNOTE)
+                    .child(accessibility::label("git-location-default", description))
+            }));
         }
     }
-    content = content.child(location_preview(form, model, cx)).child(
-        div()
-            .text_size(model.metrics.font_caption())
-            .text_color(model.theme.fg_muted)
-            .child(accessibility::label(
-                "git-location-hint",
-                tr!(
-                    "Templates must include {branch}. Relative paths start from the project folder."
-                ),
-            )),
-    );
-    field(&tr!("Location"), content.into_any_element(), model).into_any_element()
-}
-
-fn location_preview(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let preview = div().text_size(model.metrics.font_caption());
-    match model.worktree_directory(form, cx) {
-        Ok(path) => preview
-            .text_color(model.theme.fg_muted)
+    let preview = match directory {
+        Ok(path) => Stack::block(style)
+            .text_style(TextStyle::FOOTNOTE)
+            .text_paint(Paint::FgMuted)
             .child(accessibility::label(
                 "git-location-preview",
                 path.to_string_lossy().into_owned(),
             ))
             .into_any_element(),
-        Err(error) => accessibility::announced(
-            preview
-                .text_color(model.theme.danger)
-                .id("git-location-error")
-                .accessibility_id("git-location-error"),
-            error.clone(),
-            true,
-        )
-        .child(error)
-        .into_any_element(),
-    }
+        Err(error) => FormLayout::new(style)
+            .message("git-location-error", error, model.theme.danger, true)
+            .into_any_element(),
+    };
+    content = content
+        .child(preview)
+        .children(location_hint(form).map(|hint| {
+            Stack::block(style)
+                .text_style(TextStyle::FOOTNOTE)
+                .text_paint(Paint::FgMuted)
+                .child(accessibility::label("git-location-hint", hint))
+        }));
+    FormLayout::new(style)
+        .labeled(&tr!("Location"), content.into_any_element())
+        .into_any_element()
 }
 
 pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let style = Style {
-        theme: &model.theme,
-        metrics: &model.metrics,
-    };
-    let mut content = div()
-        .flex()
-        .flex_col()
-        .gap(model.metrics.spacing3())
-        .text_size(model.metrics.font_caption());
+    let style = &model.style();
+    let mut content = Stack::new(style)
+        .direction(Direction::Column)
+        .gap(Space::S3)
+        .text_style(TextStyle::FOOTNOTE);
     if let Some(error) = &form.hooks_error {
         let error = tr!(
             "Setup hooks unavailable: %@. You can create without hooks.",
             error
         );
-        content = content.child(
-            accessibility::announced(
-                div().text_color(model.theme.danger).id("git-hooks-error"),
-                error.clone(),
-                true,
-            )
-            .child(error),
-        );
+        content = content.child(FormLayout::new(style).message(
+            "git-hooks-error",
+            error,
+            model.theme.danger,
+            true,
+        ));
     } else if let Some(hooks) = &form.hooks {
         if hooks.is_empty() {
             content = content.child(accessibility::label(
@@ -405,21 +384,22 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
                 ));
             }
             content = content.child(
-                div()
-                    .flex()
-                    .gap(model.metrics.spacing3())
-                    .child(controls::toggle(
-                        style,
-                        "worktree-setup",
-                        &tr!("Run these commands after creating the worktree"),
-                        form.run_setup,
-                        cx.listener(|model, _, _, cx| {
+                Stack::new(style)
+                    .gap(Space::S3)
+                    .child(
+                        controls::Switch::new(
+                            style,
+                            "settings-toggle-worktree-setup",
+                            &tr!("Run these commands after creating the worktree"),
+                            form.run_setup,
+                        )
+                        .on_activate(cx.listener(|model, _, _, cx| {
                             if let Some(Overlay::GitForm(form)) = &mut model.overlay {
                                 form.run_setup = !form.run_setup;
                             }
                             cx.notify();
-                        }),
-                    ))
+                        })),
+                    )
                     .child(tr!("Run these commands after creating the worktree")),
             );
         }
@@ -429,5 +409,7 @@ pub(super) fn hooks(form: &Form, model: &AppModel, cx: &mut Context<AppModel>) -
             tr!("Loading setup commands…"),
         ));
     }
-    field(&tr!("Setup commands"), content.into_any_element(), model).into_any_element()
+    FormLayout::new(style)
+        .labeled(&tr!("Setup commands"), content.into_any_element())
+        .into_any_element()
 }

@@ -1,9 +1,8 @@
-use gpui::{Context, Window};
 use muxy_app_core::ServerId;
-use muxy_ui::l10n::tr_key;
-use muxy_ui::tr;
+use muxy_ui::runtime::{Context, Window};
 
 use super::{AppModel, ConnectionState, Quitting};
+use crate::l10n::{tr, tr_key};
 use crate::views::overlays::Overlay;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -29,14 +28,15 @@ impl ServerStatus {
 
 impl AppModel {
     pub(crate) fn status_server(&self) -> ServerId {
-        self.state.current_project().server_id
+        self.state
+            .current_project()
+            .map_or_else(ServerId::local, |project| project.server_id)
     }
 
     pub(crate) fn server_label(&self, server: ServerId) -> String {
         match self.server_name(server) {
             Some(name) if !server.is_local() => name.to_owned(),
-            _ if cfg!(target_os = "macos") => tr!("This Mac").to_string(),
-            _ => tr!("This Computer").to_string(),
+            _ => tr!("Local Server").to_string(),
         }
     }
 
@@ -92,7 +92,7 @@ impl AppModel {
         }
         self.dismiss_overlay(cx);
         self.open_overlay(Overlay::Server, cx);
-        self.overlay_focus.focus(window);
+        self.overlay_focus.focus(window, cx);
         cx.notify();
     }
 }

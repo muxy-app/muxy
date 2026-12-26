@@ -297,24 +297,14 @@ impl AppState {
     }
 
     fn tab_project(&self, tab: TabId) -> Result<ProjectId, AppError> {
-        self.projects
-            .iter()
-            .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
-            .map(|project| project.id)
-            .ok_or_else(|| AppError::InvalidState("unknown tab".into()))
+        let (project, _) = self.tab_location(tab)?;
+        Ok(self.projects[project].id)
     }
 
     fn pane_project_id(&self, pane: PaneId) -> Result<(ProjectId, TabId), AppError> {
-        self.projects
-            .iter()
-            .find_map(|project| {
-                project
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.layout.contains(pane))
-                    .map(|tab| (project.id, tab.id))
-            })
-            .ok_or(AppError::UnknownPane(pane))
+        let (project, tab) = self.pane_location(pane)?;
+        let project = &self.projects[project];
+        Ok((project.id, project.tabs[tab].id))
     }
 
     fn check_move(&self, source: ProjectId, target: ProjectId) -> Result<(), AppError> {
@@ -560,7 +550,7 @@ impl AppState {
         if let Some(window) = &mut destination.window {
             window.activate(Some(pane));
         } else {
-            self.window.current_project = target;
+            self.window.current_project = Some(target);
             self.window.selected_tab.insert(target, into);
             self.window.activate(Some(pane));
             self.sync_groups(target);
@@ -602,6 +592,13 @@ impl AppState {
     }
 
     pub fn settle_session_moves(&mut self, server: ServerId, sessions: &[SessionInfo]) {
+        if server.is_local()
+            && let Some(id) = self.quick_terminal().and_then(crate::Pane::session)
+            && let Some(owner) = sessions.iter().find(|session| session.id == id)
+            && self.project_server(owner.project) == Some(server)
+        {
+            self.quick_terminal_project = Some(owner.project);
+        }
         self.session_moves.retain(|pending| {
             pending.server != server
                 || !sessions.iter().any(|session| {
@@ -751,7 +748,7 @@ impl AppState {
             groups.insert(id, group_near);
         }
         target.tabs.insert(index, tab);
-        self.window.current_project = place.project;
+        self.window.current_project = Some(place.project);
         self.window.selected_tab.insert(place.project, id);
         self.window.activate(shown);
         self.sync_groups(place.project);

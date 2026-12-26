@@ -1,5 +1,5 @@
-use gpui::Context;
 use muxy_app_core::{AppError, AppState, ProjectId, ProjectStatus, WorkspaceId};
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, Quitting};
 
@@ -71,17 +71,20 @@ impl AppModel {
     }
 
     pub(super) fn select_listed_project(&mut self, cx: &mut Context<Self>) {
-        if self.state.is_listed(self.state.current_project()) {
+        if self
+            .state
+            .current_project()
+            .is_none_or(|project| self.state.is_listed(project))
+        {
             return;
         }
-        let server = self.state.current_project().server_id;
-        let target = self
+        if let Some(target) = self
             .listed_parents()
             .into_iter()
-            .find(|project| !project.home && project.status() == ProjectStatus::Available)
+            .find(|project| project.status() == ProjectStatus::Available)
             .map(|project| self.preferred_worktree(project.id))
-            .or_else(|| self.state.server_home(server).map(|home| home.id))
-            .unwrap_or(self.state.home().id);
-        self.select_project(target, cx);
+        {
+            self.select_project(target, cx);
+        }
     }
 }

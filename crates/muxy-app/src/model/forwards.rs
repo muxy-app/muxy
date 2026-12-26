@@ -1,11 +1,11 @@
-use gpui::Context;
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::MAX_FORWARDS;
 use muxy_client::forward::ForwardStatus;
 use muxy_protocol::Feature;
-use muxy_ui::tr;
+use muxy_ui::runtime::Context;
 
 use super::{AppModel, ConnectionState};
+use crate::l10n::tr;
 
 pub(crate) fn parse_port(text: &str) -> Result<u16, String> {
     text.trim()
@@ -22,8 +22,7 @@ impl AppModel {
         }
         self.servers
             .get(server)
-            .map(|runtime| runtime.forwards.status())
-            .unwrap_or_default()
+            .map_or_default(|runtime| runtime.forwards.status())
     }
 
     pub(crate) fn forwards_unsupported(&self, server: ServerId) -> bool {

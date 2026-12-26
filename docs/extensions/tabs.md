@@ -69,7 +69,7 @@ Each tab has its own `data`, saved with the tab.
 render(muxy.data);
 muxy.onDataChange(render);
 muxy.tabs.setTitle("Report");
-muxy.tabs.setIcon({ symbol: "doc.text" });   // or { svg: "..." }, or null
+muxy.tabs.setIcon({ symbol: "file-text" });  // or { svg: "..." }, or null
 ```
 
 ## Theme

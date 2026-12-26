@@ -27,6 +27,22 @@ def wait_for(check, message, timeout=30):
         time.sleep(0.05)
 
 
+def server_running(binaries):
+    server = str(binaries.resolve() / "muxy-server")
+    for executable in Path("/proc").glob("[0-9]*/exe"):
+        try:
+            if os.readlink(executable) == server:
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def stop_server(stop, binaries):
+    stop()
+    wait_for(lambda: not server_running(binaries), "Server did not finish stopping")
+
+
 def environment(home):
     env = {key: value for key, value in os.environ.items() if not key.startswith("MUXY_")}
     env.update(HOME=str(home), XDG_DATA_HOME=str(home / "data"), MUXY_DIR=str(home / "profile"),
@@ -34,10 +50,24 @@ def environment(home):
     return env
 
 
+def open_browser(cli, project):
+    def ready():
+        try:
+            cli("browser", "list", "--project", project, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as error:
+            if "no project named" not in error.stderr:
+                raise RuntimeError(error.stderr) from error
+            return False
+        return True
+
+    wait_for(ready, f"AppImage did not load project {project}")
+    return cli("browser", "open", "about:blank", "--project", project).strip()
+
+
 def appimage(archive, version, desktop, fuse):
     if os.getuid() == 0:
         raise ValueError("Run the AppImage check as a non-root test user")
-    with tempfile.TemporaryDirectory(prefix="muxy-appimage-check-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="muxy-appimage-check-", ignore_cleanup_errors=True) as temporary:
         home = Path(temporary)
         env = environment(home)
         command = [str(archive)] + ([] if fuse else ["--appimage-extract-and-run"])
@@ -58,10 +88,12 @@ def appimage(archive, version, desktop, fuse):
             binaries = bundles[0]
             for binary in ("muxy-app", "muxy", "muxy-server"):
                 check_build(version, binaries / binary)
-            def cli(*args):
-                return subprocess.check_output([str(binaries / "muxy"), *args], env=env, text=True, timeout=15)
+            assert server_running(binaries), "AppImage server is not running from its bundle"
+            def cli(*args, stderr=None):
+                return subprocess.check_output([str(binaries / "muxy"), *args], env=env, text=True, timeout=15, stderr=stderr)
+            project = json.loads(cli("project", "add", str(home), "--name", "Package check", "--reuse", "--json"))["id"]
             shell_env = home / "shell-environment"
-            session = json.loads(cli("session", "create", "Home", "--json", "--directory", str(home), "--",
+            session = json.loads(cli("session", "create", project, "--json", "--directory", str(home), "--",
                                      f"env > {shlex.quote(str(shell_env))}"))["id"]
             wait_for(shell_env.exists, "Packaged terminal did not run its command")
             assert shell_env.stat().st_mode & 0o777 == 0o640, "AppImage changed the terminal's inherited umask"
@@ -70,7 +102,7 @@ def appimage(archive, version, desktop, fuse):
                                             "GIO_EXTRA_MODULES=", "LD_LIBRARY_PATH=")) for line in inherited), inherited
             if gui is not None:
                 wait_for(lambda: (home / "profile/app.sock").exists(), "AppImage browser API did not start")
-                tab = cli("browser", "open", "about:blank", "--project", "Home").strip()
+                tab = open_browser(cli, project)
                 assert json.loads(cli("browser", "wait", tab, "--function", "document.readyState === 'complete'",
                                       "--timeout-ms", "10000")), "Packaged browser did not finish loading"
                 cli("browser", "eval", tab, "document.title = 'Muxy package check'")
@@ -95,7 +127,8 @@ def appimage(archive, version, desktop, fuse):
                 os.killpg(gui.pid, signal.SIGTERM)
                 gui.wait(timeout=15)
             for cli in (home / "data/muxy-appimage").glob("*/usr/bin/muxy"):
-                subprocess.run([str(cli), "server", "stop", "--force"], env=env, check=True, timeout=15)
+                stop_server(lambda: subprocess.run([str(cli), "server", "stop", "--force"], env=env, check=True,
+                                                   timeout=15), cli.parent)
 
 
 def deb(archive, version, user):
@@ -129,7 +162,8 @@ def deb(archive, version, user):
                 assert blocked.returncode != 0 and b"stop its server" in blocked.stderr, blocked
                 assert before == {binary: digest(binaries / binary) for binary in before}
                 run(binaries / "muxy", "project", "list", check=True)
-            run(binaries / "muxy", "server", "stop", "--force", check=True)
+            assert server_running(binaries), "Packaged server is not running"
+            stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=True), binaries)
             subprocess.run(["apt-get", "install", "--reinstall", "-y", str(archive)], check=True)
             retained = {path: path.read_bytes() for path in (home / "profile").rglob("*")
                         if path.is_file() and not path.is_symlink()}
@@ -140,7 +174,7 @@ def deb(archive, version, user):
             print("Verified Debian package: APT dependencies, helpers, live-server upgrade/removal guard, reinstall and retained data")
         finally:
             if installed:
-                run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15)
+                stop_server(lambda: run(binaries / "muxy", "server", "stop", "--force", check=False, timeout=15), binaries)
                 subprocess.run(["dpkg", "--remove", package], check=True)
 
 

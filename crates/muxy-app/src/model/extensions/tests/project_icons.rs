@@ -57,7 +57,7 @@ fn files_client() -> (muxy_client::Client, Arc<AtomicUsize>) {
     )
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
     cx: &mut TestAppContext,
 ) {
@@ -72,22 +72,15 @@ fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
     let local = state
         .add_project(ServerId::local(), root.path().into())
         .expect("local project");
-    let mut home = state
-        .server_home(ServerId::local())
-        .expect("home")
-        .descriptor();
-    home.id = ProjectId::new();
-    home.directory = muxy_protocol::ServerPath(b"/home/dev".to_vec());
     state
         .apply_catalog(
             remote,
             &muxy_protocol::CatalogPage {
                 server: muxy_protocol::ServerIdentity::from_u128(2),
-                home: home.id,
+                home_directory: muxy_protocol::ServerPath(b"/home/dev".to_vec()),
                 revision: 1,
-                projects: vec![home],
+                projects: Vec::new(),
                 next: None,
-                legacy_home: None,
             },
         )
         .expect("remote catalog");
@@ -106,7 +99,7 @@ fn project_icons_wait_for_remote_creation_and_retry_after_file_reconnection(
         forwards: Vec::new(),
     };
     let (boot, _requests, _remotes) = crate::model::tests::remote_boot(state, vec![server]);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let (client, requests) = files_client();
     view.update(cx, |model, cx| {
         let runtime = model.servers.get_mut(remote).expect("server");

@@ -3,9 +3,13 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use gpui::{Context, ObjectFit, ParentElement, Pixels, RenderImage, Styled, StyledImage, div, img};
 use muxy_app_core::extensions::Extension;
-use muxy_ui::components::SymbolGlyph;
+use muxy_ui::components::IconGlyph;
+use muxy_ui::controls::collection;
+use muxy_ui::icon::Icon;
+use muxy_ui::runtime::{self, Context, Pixels, RenderImage};
+use muxy_ui::task::then;
+use muxy_ui::{Align, BorderWidth, Justify, Paint, Radius, Sides, Stack};
 
 use super::ExtensionsView;
 use crate::extensions::pictures::{self, Size, Source};
@@ -52,7 +56,7 @@ impl Art {
     }
 }
 
-fn drop_later(images: Vec<Arc<RenderImage>>, cx: &mut gpui::App) {
+fn drop_later(images: Vec<Arc<RenderImage>>, cx: &mut runtime::App) {
     if !images.is_empty() {
         cx.defer(move |cx| {
             for image in images {
@@ -70,24 +74,24 @@ pub(super) struct Pictures {
 }
 
 impl Pictures {
-    pub(super) fn release(&self, cx: &mut gpui::App) {
+    pub(super) fn release(&self, cx: &mut runtime::App) {
         self.installed.borrow_mut().clear();
         self.forget(|_, _| true, cx);
     }
 
-    pub(super) fn forget_files(&self, cx: &mut gpui::App) {
+    pub(super) fn forget_files(&self, cx: &mut runtime::App) {
         self.installed.borrow_mut().clear();
         self.forget(|source, _| matches!(source, Source::File(_)), cx);
     }
 
-    pub(super) fn forget_listed_screenshots(&self, cx: &mut gpui::App) {
+    pub(super) fn forget_listed_screenshots(&self, cx: &mut runtime::App) {
         self.forget(
             |source, size| matches!(source, Source::Marketplace(_)) && *size != Size::Icon,
             cx,
         );
     }
 
-    fn forget(&self, matches: impl Fn(&Source, &Size) -> bool, cx: &mut gpui::App) {
+    fn forget(&self, matches: impl Fn(&Source, &Size) -> bool, cx: &mut runtime::App) {
         let mut images = Vec::new();
         self.loaded.borrow_mut().retain(|(source, size), state| {
             if !matches(source, size) {
@@ -131,10 +135,15 @@ impl ExtensionsView {
             }
         }
         let source = source.clone();
-        cx.spawn(async move |view, cx| {
-            let result =
-                crate::extensions::io::pictures(move || pictures::load(&source, size)).await;
-            let _ = view.update(cx, |view, cx| {
+        then(
+            cx,
+            async move {
+                crate::extensions::io::pictures(move || {
+                    pictures::load(&source, size).map(crate::views::render_image)
+                })
+                .await
+            },
+            move |view, result, cx| {
                 let state = match result {
                     Ok(image) => State::Ready(Arc::new(image)),
                     Err(error) => {
@@ -155,8 +164,8 @@ impl ExtensionsView {
                     drop_later(vec![image], cx);
                 }
                 cx.notify();
-            });
-        })
+            },
+        )
         .detach();
         None
     }
@@ -166,28 +175,26 @@ impl ExtensionsView {
         source: Option<&Source>,
         side: Pixels,
         cx: &Context<Self>,
-    ) -> gpui::Div {
+    ) -> Stack {
         let radius = side * 0.22;
-        let tile = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .justify_center()
+        let tile = Stack::new(&self.style())
+            .align(Align::Center)
+            .fixed()
+            .justify(Justify::Center)
             .size(side)
-            .rounded(radius);
+            .radius(Radius::px(f32::from(radius)));
         match source.and_then(|source| self.picture(source, Size::Icon, cx)) {
             Some(image) => tile.child(
-                img(image)
-                    .size_full()
-                    .rounded(radius)
-                    .object_fit(ObjectFit::Contain),
+                muxy_ui::Image::bitmap(&self.style(), image)
+                    .fill()
+                    .radius(Radius::px(f32::from(radius)))
+                    .fit(muxy_ui::ImageFit::Contain),
             ),
-            None => tile
-                .bg(self.theme.hover)
-                .border_1()
-                .border_color(self.theme.border)
-                .child(SymbolGlyph::new(
-                    "puzzlepiece.extension.fill",
+            None => collection::artwork_well(tile)
+                .border_width(Sides::ALL, BorderWidth::Hairline)
+                .border_paint(Paint::Border)
+                .child(IconGlyph::new(
+                    Icon::Puzzle,
                     side * 0.5,
                     self.theme.fg_muted,
                 )),
@@ -198,23 +205,26 @@ impl ExtensionsView {
         &self,
         source: Option<&Source>,
         size: Size,
-        rounding: impl Fn(gpui::Img) -> gpui::Img,
+        rounding: impl Fn(muxy_ui::Image) -> muxy_ui::Image,
         cx: &Context<Self>,
-    ) -> gpui::AnyElement {
-        use gpui::IntoElement;
+    ) -> runtime::AnyElement {
+        use muxy_ui::runtime::IntoElement;
         match source.and_then(|source| self.picture(source, size, cx)) {
-            Some(image) => {
-                rounding(img(image).size_full().object_fit(ObjectFit::Cover)).into_any_element()
-            }
-            None => div()
-                .size_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(
-                    SymbolGlyph::new("photo", self.metrics.icon_xxl(), self.theme.fg_dim)
-                        .or("puzzlepiece.extension"),
-                )
+            Some(image) => rounding(
+                muxy_ui::Image::bitmap(&self.style(), image)
+                    .fill()
+                    .fit(muxy_ui::ImageFit::Cover),
+            )
+            .into_any_element(),
+            None => Stack::new(&self.style())
+                .align(Align::Center)
+                .fill()
+                .justify(Justify::Center)
+                .child(IconGlyph::new(
+                    Icon::Image,
+                    self.metrics.icon_xxl(),
+                    self.theme.fg_dim,
+                ))
                 .into_any_element(),
         }
     }

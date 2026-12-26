@@ -1,18 +1,20 @@
 use std::hash::{BuildHasher, RandomState};
 use std::time::Duration;
 
-use gpui::{Context, Task, Window};
-use muxy_ui::l10n::{tr_key, translate};
 use muxy_ui::motion::VisibilityMotion;
-use muxy_ui::tr;
+use muxy_ui::runtime::{self, Context, Task, Window};
+use muxy_ui::task::after;
 
 use super::AppModel;
 use super::banners::TOAST_TRANSITION;
+use crate::l10n::{tr, tr_key, translate};
 
-pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_secs(10 * 60);
-pub(crate) const TIP_INTERVAL: Duration = Duration::from_secs(2 * 60 * 60);
+pub(crate) const FIRST_TIP_DELAY: Duration = Duration::from_mins(10);
+pub(crate) const TIP_INTERVAL: Duration = Duration::from_hours(2);
 pub(crate) const TIP_RETRY: Duration = Duration::from_secs(60);
 pub(crate) const TIP_DURATION: Duration = Duration::from_secs(30);
+pub(crate) const TIP_WIDTH: f32 = 300.0;
+const ROOM_FOR_TIP: (f32, f32) = (TIP_WIDTH * 2.5, 600.0);
 
 pub(crate) const TIPS: &[&str] = &[
     tr_key!(
@@ -28,10 +30,7 @@ pub(crate) const TIPS: &[&str] = &[
         "By default, ⌘⇧P opens the command palette. Choose Switch Project… to jump to any project or worktree by name."
     ),
     tr_key!(
-        "Use the filter at the top of the expanded sidebar to show one workspace or Focus Current Project. Right-click a project → Workspaces to add it to one."
-    ),
-    tr_key!(
-        "Choose Tab Focused from the layout menu at the top of the expanded sidebar to list every project's tabs there. By default, ⌘1–⌘9 then select tabs across projects."
+        "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one."
     ),
     tr_key!(
         "In a Git project, right-click the project and choose Worktrees → Show Worktrees, then New Worktree…, to work on a branch in its own folder with its own tabs."
@@ -43,7 +42,7 @@ pub(crate) const TIPS: &[&str] = &[
         "Record a shortcut in Settings → Quick Terminal → Shortcut to open a floating Home shell over any app."
     ),
     tr_key!(
-        "To pair a phone or another computer, open Settings → Servers, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair."
+        "To pair a phone or another computer, open Settings → Clients, turn on Allow clients, and click Show Pairing Code, or run muxy mobile enable and then muxy mobile pair."
     ),
     tr_key!(
         "Working over SSH? Run muxy on that machine for tabs and splits in the terminal, and press Ctrl-B then ? to see its keys."
@@ -84,7 +83,7 @@ impl Default for Tips {
 }
 
 impl Tips {
-    fn starting_at(seed: u64) -> Self {
+    pub(super) fn starting_at(seed: u64) -> Self {
         Self {
             index: usize::try_from(seed % TIPS.len() as u64).unwrap_or_default(),
             toast: None,
@@ -93,7 +92,7 @@ impl Tips {
         }
     }
 
-    pub(crate) fn current(&self) -> gpui::SharedString {
+    pub(crate) fn current(&self) -> runtime::SharedString {
         translate(TIPS[self.index])
     }
 }
@@ -117,7 +116,10 @@ impl AppModel {
         if !self.appearance.tips_visible {
             return TIP_INTERVAL;
         }
+        let viewport = window.viewport_size();
         if !window.is_window_active()
+            || viewport.width < self.metrics.scaled(ROOM_FOR_TIP.0)
+            || viewport.height < self.metrics.scaled(ROOM_FOR_TIP.1)
             || self.dialogs.is_open()
             || self.overlay.is_some()
             || self.problem_toast.is_some()
@@ -140,10 +142,7 @@ impl AppModel {
     }
 
     fn start_tip_timer(&mut self, cx: &mut Context<Self>) {
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TIP_DURATION).await;
-            let _ = model.update(cx, Self::hide_tip);
-        }));
+        self.tips.hide = Some(after(cx, TIP_DURATION, Self::hide_tip));
     }
 
     pub(crate) fn hover_tip(&mut self, hovered: bool, cx: &mut Context<Self>) {
@@ -163,12 +162,9 @@ impl AppModel {
         };
         toast.motion.hide();
         toast.leaving = true;
-        self.tips.hide = Some(cx.spawn(async move |model, cx| {
-            cx.background_executor().timer(TOAST_TRANSITION).await;
-            let _ = model.update(cx, |model, cx| {
-                model.tips.toast = None;
-                cx.notify();
-            });
+        self.tips.hide = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
+            model.tips.toast = None;
+            cx.notify();
         }));
         cx.notify();
     }

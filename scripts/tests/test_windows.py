@@ -50,7 +50,7 @@ class WindowsTests(unittest.TestCase):
                 self.doCleanups()
 
     def test_any_failed_check_stops_the_run(self):
-        for failed_step in range(3):
+        for failed_step in range(4):
             with self.subTest(failed_step=failed_step):
                 run = self.environment()
                 run.side_effect = [None] * failed_step + [subprocess.CalledProcessError(1, "check")]
@@ -120,6 +120,22 @@ class WindowsPackageTests(unittest.TestCase):
                 for notice in ("LICENSE", "NOTICE", "crates/muxy-server/src/detection/THIRD_PARTY.md",
                                "crates/muxy-server/src/detection/LICENSE-herdr"):
                     self.assertIn((ROOT / notice).read_bytes(), license)
+
+    def test_a_program_windows_still_holds_after_its_check_does_not_fail_the_release(self):
+        unlink = os.unlink
+
+        def held(path, *args, **kwargs):
+            if os.path.basename(path) == "muxy-server.exe":
+                raise PermissionError(5, "Access is denied", path)
+            unlink(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            binaries = Path(directory)
+            for name in PACKAGE.BINARIES:
+                (binaries / name).write_bytes(name.encode())
+            with patch.object(PACKAGE.release, "check_build"), patch.object(os, "unlink", held):
+                archive = PACKAGE.package("2.6.0", "x86_64", binaries, binaries / "out")
+            self.assertTrue(zipfile.is_zipfile(archive))
 
     def test_a_failed_check_preserves_the_previous_archive(self):
         with tempfile.TemporaryDirectory() as directory:

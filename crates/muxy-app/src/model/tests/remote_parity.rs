@@ -1,24 +1,23 @@
-use super::servers::{connect_remote, entry, work};
+use super::servers::{connect_remote, entry};
 use super::*;
 
-#[gpui::test]
+#[muxy_ui::test]
 fn remotes_stopped_by_the_user_or_needing_a_password_wait_for_connect(cx: &mut TestAppContext) {
     let remote = ServerId::new();
     let (boot, _, remotes) = remote_boot(
         AppState::bootstrap().expect("state"),
         vec![entry(remote, "box")],
     );
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     let connects = |worker: &std::sync::mpsc::Receiver<(u64, Work)>| {
-        work(worker)
+        drain_work(worker)
             .iter()
             .filter(|work| matches!(work, Work::Connect))
             .count()
     };
     view.update(cx, |model, cx| {
-        model.receive((ServerId::local(), 1, Update::Connected(vec![])), cx);
-        acknowledge_catalog(model, cx);
+        connect_local(model, cx);
         connect_remote(model, remote, vec![], &[], cx);
     });
     connects(&worker);

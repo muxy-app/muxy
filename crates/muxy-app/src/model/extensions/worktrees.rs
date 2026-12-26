@@ -1,7 +1,7 @@
-use gpui::Context;
 use muxy_app_core::extensions::api;
 use muxy_client::Client;
 use muxy_protocol::{ProjectId, ServerPath, WorktreeAction, WorktreeIntent};
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call};
@@ -11,6 +11,8 @@ pub(super) fn handles(verb: &str) -> bool {
         verb,
         "worktrees.refresh"
             | "worktrees.switch"
+            | "worktrees.hide"
+            | "worktrees.unhide"
             | "git.worktree.switch"
             | "git.worktree.add"
             | "git.worktree.remove"
@@ -19,6 +21,13 @@ pub(super) fn handles(verb: &str) -> bool {
 }
 
 pub(super) async fn call(client: &Client, call: &Call, local: bool) -> Result<Value, String> {
+    if matches!(call.verb.as_str(), "worktrees.hide" | "worktrees.unhide") {
+        return client
+            .set_worktree_hidden_async(call.project, call.verb == "worktrees.hide")
+            .await
+            .map(|_| Value::Null)
+            .map_err(|error| error.to_string());
+    }
     let catalog = client
         .catalog_async()
         .await
@@ -48,15 +57,10 @@ pub(super) async fn call(client: &Client, call: &Call, local: bool) -> Result<Va
         return Ok(json!({"count":worktrees.len()}));
     }
     let requested = api::text(&call.args, "path")?;
-    let home = catalog
-        .projects
-        .iter()
-        .find(|project| project.id == catalog.home)
-        .ok_or("the server's Home is unavailable")?;
     let directory = resolve_path(
         requested,
         api::path_text(&origin.directory)?,
-        api::path_text(&home.directory)?,
+        api::path_text(&catalog.home_directory)?,
     )?;
     if call.verb == "git.worktree.remove" {
         let target = catalog
@@ -149,19 +153,14 @@ fn resolve_path(path: &str, origin: &str, home: &str) -> Result<ServerPath, Stri
 }
 
 impl AppModel {
-    pub(super) fn switch_extension_worktree(
-        &mut self,
-        call: &Call,
-        cx: &mut Context<Self>,
-    ) -> Result<Value, String> {
+    pub(super) fn extension_worktree(&self, call: &Call) -> Result<ProjectId, String> {
         let identifier = api::text(&call.args, "identifier")?;
         let origin = self
             .state
             .project(call.project)
             .ok_or("project was not found")?;
-        let root = origin.parent_id.unwrap_or(origin.id);
-        let target = self
-            .state
+        let root = origin.root_id();
+        self.state
             .projects()
             .iter()
             .filter(|p| p.id == root || p.parent_id == Some(root))
@@ -178,7 +177,15 @@ impl AppModel {
                         == Some(identifier)
             })
             .map(|p| p.id)
-            .ok_or("worktree was not found; refresh worktrees first")?;
+            .ok_or_else(|| "worktree was not found; refresh worktrees first".into())
+    }
+
+    pub(super) fn switch_extension_worktree(
+        &mut self,
+        call: &Call,
+        cx: &mut Context<Self>,
+    ) -> Result<Value, String> {
+        let target = self.extension_worktree(call)?;
         self.state
             .select_project(target)
             .map_err(|error| error.to_string())?;

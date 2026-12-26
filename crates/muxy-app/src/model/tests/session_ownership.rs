@@ -15,15 +15,14 @@ fn session(project: ProjectId, id: u64) -> ProjectSession {
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
     cx: &mut TestAppContext,
 ) {
-    let state = AppState::bootstrap().expect("state");
-    let project = state.home().id;
+    let state = state_with_project();
+    let project = project_id(&state);
     let (boot, requests) = stub_boot(state);
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.servers.local.connection = ConnectionState::Ready;
         model.refresh_existing_sessions(cx);
@@ -61,6 +60,23 @@ fn session_availability_coalesces_refreshes_and_retries_changes_during_a_fetch(
         model.receive_session_page(ProjectId::new(), Ok(page(6, vec![session(project, 2)])), cx);
         assert_eq!(model.existing_terminal_count(), 0);
         model.disconnect(ServerId::local(), cx);
+        assert_eq!(model.existing_terminal_count(), 0);
+    });
+}
+
+#[muxy_ui::test]
+fn terminals_from_before_a_failed_listing_are_not_offered(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let project = project_id(&state);
+    state.open_terminal_tab(project).expect("tab");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.receive_session_page(project, Ok(page(5, vec![session(project, 1)])), cx);
+        assert_eq!(model.existing_terminal_count(), 1);
+        let failed = Err(muxy_client::ClientError::VersionUnsupported);
+        model.receive_session_page(project, failed, cx);
         assert_eq!(model.existing_terminal_count(), 0);
     });
 }

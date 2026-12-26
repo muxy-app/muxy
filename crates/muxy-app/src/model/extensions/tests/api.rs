@@ -1,18 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::mpsc::Receiver;
-use std::time::Duration;
 
 use super::*;
-use gpui::{Entity, VisualTestContext};
+use muxy_app_core::settings::{CustomCommand, RunIn};
 use muxy_app_core::{Direction, PaneId};
+use muxy_ui::runtime::{Entity, VisualTestContext};
 use serde_json::Map;
 
-fn open(state: AppState, cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (boot, _requests) = stub_boot(state);
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
-    cx.run_until_parked();
-    (view, cx)
-}
+use crate::model::tests::pump_until;
 
 fn answer(replies: &Receiver<String>) -> Result<Value, String> {
     let reply: Value =
@@ -37,7 +32,7 @@ fn send(
             owner: owner.into(),
             epoch: model.extensions.epoch_for(owner),
             generation: model.servers.local.generation,
-            project: model.state.current_project().id,
+            project: model.state.current_project_id().expect("project"),
             verb: verb.into(),
             args,
             reply: Reply::Script(1, reply),
@@ -57,20 +52,9 @@ fn call(
     answer(&send(view, cx, "tester", verb, args))
 }
 
-fn pump_until(cx: &mut VisualTestContext, mut done: impl FnMut(&mut VisualTestContext) -> bool) {
-    for _ in 0..2000 {
-        cx.run_until_parked();
-        if done(cx) {
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    panic!("the extension work did not finish");
-}
-
 fn three_tabs() -> (AppState, [TabId; 3]) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tabs = [0, 1, 2].map(|_| state.open_terminal_tab(home).expect("tab"));
     state.select_tab(home, tabs[0]).expect("select");
     (state, tabs)
@@ -82,15 +66,72 @@ fn sent_since(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> Vec<String
     })
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn deleting_the_last_project_notifies_subscribers_but_required_home_rejects_consent(
+    cx: &mut TestAppContext,
+) {
+    use crate::model::tests::state_with_home;
+    use muxy_app_core::ServerId;
+    for required in [true, false] {
+        let mut state = state_with_home();
+        let id = project_id(&state);
+        let mut home = first_project(&state).descriptor();
+        home.home = required;
+        let page = muxy_protocol::CatalogPage {
+            server: muxy_protocol::ServerIdentity::new(),
+            home_directory: home.directory.clone(),
+            revision: 1,
+            projects: vec![home],
+            next: None,
+        };
+        state
+            .apply_catalog(ServerId::local(), &page)
+            .expect("catalog");
+        let (boot, _requests) = stub_boot(state);
+        let (view, cx) = launch(boot, cx);
+        let args = json!({"identifier":id.to_string()});
+        view.update(cx, |model, cx| {
+            model.sync_extension_events(cx);
+            let (reply, _replies) = std::sync::mpsc::sync_channel(1);
+            let request = model.consent_request(&Call {
+                owner: "tester".into(),
+                epoch: model.extensions.epoch_for("tester"),
+                generation: model.servers.local.generation,
+                project: id,
+                verb: "projects.delete".into(),
+                args: args.clone(),
+                reply: Reply::Script(1, reply),
+                approved: false,
+            });
+            if required {
+                assert!(request.is_err());
+            } else {
+                assert!(matches!(request, Ok(Some(_))));
+            }
+        });
+        sent_since(&view, cx);
+        assert_eq!(call(&view, cx, "projects.delete", args).is_err(), required);
+        view.update(cx, |model, cx| {
+            assert_eq!(model.state.project(id).is_some(), required);
+            model.sync_extension_events(cx);
+            model.sync_extension_events(cx);
+        });
+        let changes = sent_since(&view, cx)
+            .iter()
+            .filter(|event| *event == "projects.changed")
+            .count();
+        assert_eq!(changes, usize::from(!required));
+    }
+}
+
+#[muxy_ui::test]
 fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     let (state, [a, b, c]) = three_tabs();
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     let order = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| {
-            model
-                .state
-                .home()
+            first_project(&model.state)
                 .tabs
                 .iter()
                 .map(|tab| tab.id)
@@ -188,10 +229,11 @@ fn extensions_rename_color_pin_and_move_any_tab(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn tab_controls_reject_bad_input_and_leave_tabs_alone(cx: &mut TestAppContext) {
     let (state, [a, ..]) = three_tabs();
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     let tab = |id: TabId| json!(id.to_string());
     let before = view.read_with(cx, |model, _| model.state.clone());
     assert_eq!(
@@ -232,10 +274,11 @@ fn tab_controls_reject_bad_input_and_leave_tabs_alone(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert_eq!(model.state, before));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     let (state, [a, b, _]) = three_tabs();
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     let created = call(
         &view,
         cx,
@@ -244,9 +287,7 @@ fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     )
     .expect("new tab");
     view.read_with(cx, |model, _| {
-        let tabs: Vec<_> = model
-            .state
-            .home()
+        let tabs: Vec<_> = first_project(&model.state)
             .tabs
             .iter()
             .map(|tab| tab.id.to_string())
@@ -265,15 +306,16 @@ fn extensions_open_a_tab_beside_another(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
-    let mut state = AppState::bootstrap().expect("state");
-    let home = state.home().id;
+    let mut state = state_with_project();
+    let home = project_id(&state);
     let tab = state.open_terminal_tab(home).expect("tab");
     let first = state.window().active_pane.expect("pane");
     let second = state.split_pane(first, Direction::Right).expect("split");
     state.select_tab(home, tab).expect("select");
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     let pane = |id: PaneId| json!({"paneID": id.to_string()});
     let zoomed = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
         view.read_with(cx, |model, _| model.tab(tab).and_then(|tab| tab.zoomed))
@@ -355,9 +397,10 @@ fn extensions_zoom_focus_and_check_panes(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     assert_eq!(
         call(
             &view,
@@ -397,23 +440,22 @@ fn extensions_sort_and_restore_projects(cx: &mut TestAppContext) {
     assert_eq!(call(&view, cx, "projects.next", json!({})), Ok(Value::Null));
 }
 
-#[gpui::test]
-fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+#[muxy_ui::test]
+fn extensions_drive_the_window_and_report_it(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("a tab");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 
+    let shown = call(&view, cx, "ui.state", json!({})).expect("state")["sidebar"] == true;
     assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "agents"})),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        call(&view, cx, "ui.setSidebar", json!({"visible": false})),
+        call(&view, cx, "ui.setSidebar", json!({"visible": !shown})),
         Ok(Value::Null)
     );
     let state = call(&view, cx, "ui.state", json!({})).expect("state");
-    assert_eq!(state["layout"], "agents");
-    assert_eq!(state["sidebar"], false);
+    assert_eq!(state["sidebar"], !shown);
     assert!(sent_since(&view, cx).contains(&"ui.changed".to_owned()));
 
     assert_eq!(
@@ -422,19 +464,16 @@ fn extensions_drive_the_window_layout_and_report_it(cx: &mut TestAppContext) {
     );
     view.read_with(cx, |model, _| assert!(!model.appearance.sidebar_expanded));
     assert_eq!(
-        call(&view, cx, "ui.setLayout", json!({"layout": "grid"})),
-        Err("invalid layout 'grid'".into())
-    );
-    assert_eq!(
         call(&view, cx, "ui.openSettings", json!({"section": "secrets"})),
         Err("unknown settings section 'secrets'".into())
     );
     assert_eq!(call(&view, cx, "ui.back", json!({})), Ok(json!(false)));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.appearance.sidebar_expanded = true;
         model.appearance.sidebar_auto_hide = true;
@@ -473,10 +512,39 @@ fn extensions_show_and_hide_an_auto_hiding_sidebar(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
+fn extensions_cannot_run_a_command_that_leads_nowhere(cx: &mut TestAppContext) {
+    let (state, _) = three_tabs();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let next = |cx: &mut VisualTestContext| {
+        let listed = call(&view, cx, "commands.list", json!({})).expect("list");
+        let enabled = listed
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|command| command["id"] == "next_tab")
+            .expect("next tab")["enabled"]
+            .clone();
+        let run = call(&view, cx, "commands.run", json!({"id": "next_tab"}));
+        (enabled, run.is_ok())
+    };
+    assert_eq!(next(cx), (json!(true), true));
+    view.update(cx, |model, _| {
+        let project = first_project(&model.state);
+        let (id, tabs) = (project.id, project.tabs.iter().map(|tab| tab.id));
+        for tab in tabs.skip(1).collect::<Vec<_>>() {
+            model.state.close_tab(id, tab).expect("close");
+        }
+    });
+    assert_eq!(next(cx), (json!(false), false));
+}
+
+#[muxy_ui::test]
 fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppContext) {
     let (state, _) = three_tabs();
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     let listed = call(&view, cx, "commands.list", json!({})).expect("list");
     let ids: Vec<_> = listed
         .as_array()
@@ -504,7 +572,7 @@ fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppCont
     }
 
     let count = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
-        view.read_with(cx, |model, _| model.state.home().tabs.len())
+        view.read_with(cx, |model, _| first_project(&model.state).tabs.len())
     };
     let before = count(&view, cx);
     assert_eq!(
@@ -523,24 +591,21 @@ fn extensions_list_and_run_built_in_commands_but_never_quit(cx: &mut TestAppCont
     assert_eq!(count(&view, cx), before + 1);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, _| {
-        model
-            .settings
-            .commands
-            .push(muxy_app_core::settings::CustomCommand {
-                id: "deploy".into(),
-                name: "Deploy".into(),
-                command: "make deploy".into(),
-            });
+        model.settings.commands.push(CustomCommand {
+            id: "deploy".into(),
+            ..CustomCommand::new("Deploy".into(), "make deploy".into())
+        });
         let (reply, _replies) = std::sync::mpsc::sync_channel(1);
         let mut call = Call {
             owner: "tester".into(),
             epoch: 0,
             generation: model.servers.local.generation,
-            project: model.state.home().id,
+            project: project_id(&model.state),
             verb: "commands.run".into(),
             args: json!({"id": "command.deploy"}),
             reply: Reply::Script(1, reply),
@@ -586,9 +651,120 @@ fn running_a_custom_command_asks_first(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+fn typed_input(requests: &Receiver<(u64, crate::boot::Work)>) -> Vec<(u32, Vec<u8>)> {
+    crate::model::tests::drain_work(requests)
+        .into_iter()
+        .filter_map(|work| match work {
+            crate::boot::Work::Input(channel, bytes) => Some((channel.0, bytes)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[muxy_ui::test]
+fn an_approval_to_type_a_command_covers_only_what_the_prompt_described(cx: &mut TestAppContext) {
+    use crate::model::tests::attach_panes;
+    use muxy_app_core::extensions::Gate;
+
+    let mut state = state_with_project();
+    state.open_terminal_tab(project_id(&state)).expect("tab");
+    let other = state.window().active_pane.expect("pane");
+    let focused = state.split_pane(other, Direction::Right).expect("split");
+    for (id, pane) in (1..).zip([other, focused]) {
+        state
+            .set_pane_session(pane, muxy_protocol::SessionId::new(id))
+            .expect("session");
+    }
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| attach_panes(model, &[other, focused], cx));
+    cx.run_until_parked();
+    let typed_command = CustomCommand {
+        id: "voice".into(),
+        run_in: RunIn::CurrentTerminal,
+        press_enter: false,
+        ..CustomCommand::new("Voice".into(), "/voice call".into())
+    };
+    let approve = |command: &CustomCommand, cx: &mut VisualTestContext| {
+        view.update(cx, |model, _| {
+            model.settings.commands = vec![command.clone()];
+            let (reply, _replies) = std::sync::mpsc::sync_channel(1);
+            let call = model.bind_custom_command(Call {
+                owner: "tester".into(),
+                epoch: 0,
+                generation: model.servers.local.generation,
+                project: project_id(&model.state),
+                verb: "commands.run".into(),
+                args: json!({
+                    "id": "command.voice",
+                    "runIn": "new_tab",
+                    "pressEnter": true,
+                    "paneID": other.to_string(),
+                }),
+                reply: Reply::Script(1, reply),
+                approved: false,
+            });
+            let request = model.consent_request(&call).expect("valid").expect("asks");
+            (call.args, request)
+        })
+    };
+    let (approved, request) = approve(&typed_command, cx);
+    let pressing_enter = CustomCommand {
+        press_enter: true,
+        ..typed_command.clone()
+    };
+    let (_, enter_request) = approve(&pressing_enter, cx);
+    assert_eq!(request.gate, Gate::PanesSend);
+    assert_eq!(enter_request.gate, Gate::PanesSend);
+    assert_ne!(
+        request.pattern, enter_request.pattern,
+        "remembering the text alone does not allow Enter"
+    );
+    assert!(
+        request
+            .details
+            .iter()
+            .any(|line| line.contains(&focused.to_string())),
+        "the prompt names the focused terminal: {:?}",
+        request.details
+    );
+
+    let new_tab = CustomCommand {
+        run_in: RunIn::NewTab,
+        ..typed_command.clone()
+    };
+    for changed in [pressing_enter, new_tab] {
+        view.update(cx, |model, _| model.settings.commands = vec![changed]);
+        assert_eq!(
+            call(&view, cx, "commands.run", approved.clone()),
+            Err("command command.voice changed; run it again".into())
+        );
+    }
+
+    view.update(cx, |model, cx| {
+        model.settings.commands = vec![typed_command];
+        model.focus_pane(other, cx);
+        assert_eq!(model.active_pane(), Some(other));
+    });
+    let mut closed = approved.clone();
+    closed["paneID"] = json!(PaneId::new().to_string());
+    assert_eq!(
+        call(&view, cx, "commands.run", closed),
+        Err("command command.voice is not available now".into())
+    );
+    assert_eq!(call(&view, cx, "commands.run", approved), Ok(Value::Null));
+    cx.run_until_parked();
+    assert_eq!(
+        typed_input(&requests),
+        [(2, b"/voice call".to_vec())],
+        "only the approved text reaches the terminal the prompt named"
+    );
+}
+
+#[muxy_ui::test]
 fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
 
@@ -655,9 +831,10 @@ fn extensions_read_and_change_preferences(cx: &mut TestAppContext) {
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     assert_eq!(
         call(&view, cx, "clipboard.writeText", json!({"text": "copied"})),
         Ok(Value::Null)
@@ -683,9 +860,10 @@ fn extensions_use_the_clipboard_and_open_only_web_links(cx: &mut TestAppContext)
     assert!(info["theme"]["colorScheme"].is_string());
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_edit_the_composer_draft(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     assert_eq!(
         call(&view, cx, "composer.submit", json!({})),
         Err("the composer is closed".into())
@@ -706,10 +884,11 @@ fn extensions_edit_the_composer_draft(cx: &mut TestAppContext) {
     view.read_with(cx, |model, _| assert!(model.composer.view.is_none()));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
     let (state, [a, ..]) = three_tabs();
-    let (view, cx) = open(state, cx);
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
     view.update(cx, AppModel::sync_extension_events);
     sent_since(&view, cx);
     assert_eq!(
@@ -719,9 +898,10 @@ fn pinning_a_tab_sends_tab_updated(cx: &mut TestAppContext) {
     assert_eq!(sent_since(&view, cx), ["tab.updated"]);
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
-    let (view, cx) = open(AppState::bootstrap().expect("state"), cx);
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     let directory = view.read_with(cx, |model, _| model.extensions.registry.directory());
     let root = directory.join("greeter");
     std::fs::create_dir_all(&root).expect("directory");
@@ -750,7 +930,9 @@ fn extensions_read_and_change_their_own_settings(cx: &mut TestAppContext) {
     let enabled = view.update(cx, |model, cx| {
         model.set_extension_enabled("greeter", true, cx)
     });
-    cx.background_executor.block_test(enabled).expect("enabled");
+    cx.foreground_executor()
+        .block_test(enabled)
+        .expect("enabled");
     pump_until(cx, |cx| {
         view.read_with(cx, |model, _| {
             model.extensions.registry.enabled("greeter").is_some()
@@ -835,4 +1017,22 @@ fn changed_settings_reports_each_stored_value_that_differs() {
             ("c".to_owned(), "w".to_owned()),
         ]
     );
+}
+
+#[muxy_ui::test]
+fn an_extension_can_move_a_tab_into_a_hidden_worktree(cx: &mut TestAppContext) {
+    let (mut state, root, [hidden, ..], _directory) =
+        crate::model::tests::worktrees::pruning_fixture();
+    let moved = state.open_terminal_tab(root).expect("tab");
+    state.select_project(root).expect("project");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.toggle_worktree_visibility(root, cx);
+        assert!(!model.worktrees_visible(root));
+    });
+    let arguments = json!({"tabId": moved.to_string(), "destination": hidden.to_string()});
+    assert_eq!(call(&view, cx, "tabs.move", arguments), Ok(Value::Null));
+    let owner = view.read_with(cx, |model, _| model.tab_project(moved).map(|tab| tab.id));
+    assert_eq!(owner, Some(hidden));
 }

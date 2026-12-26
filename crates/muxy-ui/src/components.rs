@@ -1,24 +1,26 @@
-use muxy_core::shortcuts::ShortcutId;
-
-gpui::actions!(button, [ActivateButton]);
-
-pub fn register_shortcuts(registry: &mut crate::shortcuts::Registry<'_>) {
-    registry.register(ShortcutId::ButtonActivate, &ActivateButton);
-}
-
 use crate::accessibility::OnPress;
 use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use gpui::{
-    App, AppContext, ClickEvent, Context, ElementId, FocusHandle, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, Render, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    App, AppContext, ClickEvent, Context, ElementId, Hsla, InteractiveElement, IntoElement,
+    ParentElement, Pixels, Render, RenderOnce, Role, SharedString, StatefulInteractiveElement,
+    Styled, Window, div, px,
 };
 
-type ClickHandler = Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>;
-type KeyHandler = Box<dyn Fn(&mut Window, &mut App) + 'static>;
+gpui::actions!(button, [ActivateButton]);
 
-pub trait ButtonInteraction: Sized {
+pub const BUTTON_CONTEXT: &str = "Button";
+pub(crate) const BUTTON_TAB_INDEX: isize = 0;
+
+pub(crate) fn h_flex() -> gpui::Div {
+    div().flex().items_center()
+}
+
+pub(crate) fn v_flex() -> gpui::Div {
+    div().flex().flex_col()
+}
+
+pub(crate) trait ButtonInteraction: Sized {
     #[must_use]
     fn button_interaction(
         self,
@@ -31,32 +33,41 @@ impl ButtonInteraction for gpui::Stateful<gpui::Div> {
         self,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        let on_click = std::rc::Rc::new(on_click);
-        let on_key = on_click.clone();
-        self.key_context("Button")
-            .tab_index(0)
-            .on_action(move |_: &ActivateButton, window, cx| {
-                on_key(&ClickEvent::default(), window, cx);
-                cx.stop_propagation();
-            })
-            .on_press(move |event, window, cx| on_click(event, window, cx))
+        activate(
+            self.key_context(BUTTON_CONTEXT).tab_index(BUTTON_TAB_INDEX),
+            on_click,
+        )
     }
+}
+
+pub(crate) fn activate(
+    button: gpui::Stateful<gpui::Div>,
+    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> gpui::Stateful<gpui::Div> {
+    let on_click = std::rc::Rc::new(on_click);
+    let on_key = on_click.clone();
+    button
+        .on_action(move |_: &ActivateButton, window, cx| {
+            on_key(&ClickEvent::default(), window, cx);
+            cx.stop_propagation();
+        })
+        .on_press(move |event, window, cx| on_click(event, window, cx))
 }
 
 #[derive(IntoElement, Debug)]
 #[must_use]
 pub struct IconGlyph {
     icon: Icon,
-    size: Pixels,
+    size: gpui::Length,
     color: Hsla,
     hover: Option<(SharedString, Hsla)>,
 }
 
 impl IconGlyph {
-    pub fn new(icon: Icon, size: Pixels, color: Hsla) -> Self {
+    pub fn new(icon: Icon, size: impl Into<gpui::Length>, color: Hsla) -> Self {
         Self {
             icon,
-            size,
+            size: size.into(),
             color,
             hover: None,
         }
@@ -69,24 +80,21 @@ impl IconGlyph {
 }
 
 impl RenderOnce for IconGlyph {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        let scale = window.scale_factor();
-        let (width, height) = natural_size(self.icon, self.size, scale);
+    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
         match self.hover {
-            None => layer(self.icon, self.size, self.color, scale).into_any_element(),
+            None => svg_layer(self.icon, self.size, self.color).into_any_element(),
             Some((group, hover_color)) => div()
                 .relative()
                 .flex()
                 .flex_none()
-                .w(width)
-                .h(height)
+                .size(self.size)
                 .child(
-                    layer(self.icon, self.size, self.color, scale)
+                    svg_layer(self.icon, gpui::relative(1.).into(), self.color)
                         .absolute()
                         .group_hover(group.clone(), |style| style.opacity(0.0)),
                 )
                 .child(
-                    layer(self.icon, self.size, hover_color, scale)
+                    svg_layer(self.icon, gpui::relative(1.).into(), hover_color)
                         .absolute()
                         .opacity(0.0)
                         .group_hover(group, |style| style.opacity(1.0)),
@@ -96,82 +104,46 @@ impl RenderOnce for IconGlyph {
     }
 }
 
-#[cfg(target_os = "macos")]
-fn natural_size(icon: Icon, size: Pixels, scale: f32) -> (Pixels, Pixels) {
-    crate::icon::tinted(icon, size, gpui::black(), scale)
-        .map_or((size, size), |glyph| (glyph.width, glyph.height))
+fn svg_layer(icon: Icon, size: gpui::Length, color: Hsla) -> gpui::Div {
+    svg_path_layer(icon.path(), size, color)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn natural_size(_icon: Icon, size: Pixels, _scale: f32) -> (Pixels, Pixels) {
-    (size, size)
-}
-
-#[cfg(target_os = "macos")]
-fn layer(icon: Icon, size: Pixels, color: Hsla, scale: f32) -> gpui::Div {
-    let Some(glyph) = crate::icon::tinted(icon, size, color, scale) else {
-        return svg_layer(icon, size, color);
-    };
-    div().flex_none().w(glyph.width).h(glyph.height).child(
-        gpui::img(glyph.image)
-            .w(glyph.width)
-            .h(glyph.height)
-            .flex_none(),
-    )
-}
-
-#[cfg(not(target_os = "macos"))]
-fn layer(icon: Icon, size: Pixels, color: Hsla, _scale: f32) -> gpui::Div {
-    svg_layer(icon, size, color)
-}
-
-fn svg_layer(icon: Icon, size: Pixels, color: Hsla) -> gpui::Div {
+fn svg_path_layer(path: SharedString, size: gpui::Length, color: Hsla) -> gpui::Div {
     div().flex_none().size(size).child(
         gpui::svg()
-            .path(icon.path())
-            .size(size)
+            .path(path)
+            .size_full()
             .flex_none()
             .text_color(color),
     )
 }
 
-#[derive(IntoElement)]
 #[must_use]
-pub struct IconButton {
+pub(crate) struct IconButton<S: Into<gpui::Length> + 'static = Pixels> {
     id: ElementId,
     name: SharedString,
-    accessible_name: Option<SharedString>,
-    accessibility_id: Option<SharedString>,
-    expanded: Option<bool>,
     icon: Icon,
-    glyph_size: Pixels,
-    box_size: Pixels,
+    glyph_size: S,
+    box_size: S,
     color: Hsla,
     hover_color: Hsla,
     tooltip: Option<Tooltip>,
     shortcut: Option<SharedString>,
-    focus_handle: Option<FocusHandle>,
-    selected: Option<(bool, Hsla, Pixels)>,
-    on_click: Option<ClickHandler>,
-    on_key: Option<KeyHandler>,
 }
 
-impl IconButton {
-    pub fn new(
+impl<S: Into<gpui::Length> + 'static> IconButton<S> {
+    pub(crate) fn new(
         id: impl Into<ElementId>,
         name: impl Into<SharedString>,
         icon: Icon,
-        glyph_size: Pixels,
-        box_size: Pixels,
+        glyph_size: S,
+        box_size: S,
         color: Hsla,
         hover_color: Hsla,
     ) -> Self {
         Self {
             id: id.into(),
             name: name.into(),
-            accessible_name: None,
-            accessibility_id: None,
-            expanded: None,
             icon,
             glyph_size,
             box_size,
@@ -179,120 +151,47 @@ impl IconButton {
             hover_color,
             tooltip: None,
             shortcut: None,
-            focus_handle: None,
-            selected: None,
-            on_click: None,
-            on_key: None,
         }
     }
 
-    pub fn tooltip(mut self, theme: &Theme) -> Self {
+    pub(crate) fn tooltip(mut self, theme: &Theme) -> Self {
         self.tooltip = Some(Tooltip::themed(self.name.clone(), theme));
         self
     }
 
-    pub fn shortcut(mut self, key: Option<SharedString>) -> Self {
+    pub(crate) fn shortcut(mut self, key: Option<SharedString>) -> Self {
         self.shortcut = key;
         self
     }
 
-    pub fn named(mut self, name: impl Into<SharedString>) -> Self {
-        self.accessible_name = Some(name.into());
-        self
-    }
-
-    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
-        self.accessibility_id = Some(id.into());
-        self
-    }
-
-    pub fn expanded(mut self, expanded: bool) -> Self {
-        self.expanded = Some(expanded);
-        self
-    }
-
-    pub fn focus_handle(mut self, focus_handle: FocusHandle) -> Self {
-        self.focus_handle = Some(focus_handle);
-        self
-    }
-
-    pub fn selected(mut self, selected: bool, background: Hsla, radius: Pixels) -> Self {
-        self.selected = Some((selected, background, radius));
-        self
-    }
-
-    pub fn on_click(
-        mut self,
-        handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-    ) -> Self {
-        self.on_click = Some(Box::new(handler));
-        self
-    }
-
-    pub fn on_key(mut self, handler: impl Fn(&mut Window, &mut App) + 'static) -> Self {
-        self.on_key = Some(Box::new(handler));
-        self
-    }
-}
-
-impl RenderOnce for IconButton {
-    fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    pub(crate) fn into_button(
+        self,
+        style: &crate::Style,
+        radius: crate::Radius,
+        enabled: bool,
+        selected: Option<Hsla>,
+    ) -> gpui::Stateful<gpui::Div> {
         let group = SharedString::from(format!("icon-button-{}", self.id));
-        let focused = self
-            .focus_handle
-            .as_ref()
-            .is_some_and(|focus_handle| focus_handle.is_focused(window));
-        let accessibility_id = self
-            .accessibility_id
-            .unwrap_or_else(|| SharedString::from(self.id.to_string()));
-        let name = self.name;
-        let mut button = div()
+        let accessibility_id = self.id.to_string();
+        let mut button = h_flex()
             .id(self.id)
             .role(Role::Button)
             .accessibility_id(accessibility_id)
-            .aria_label(self.accessible_name.unwrap_or_else(|| name.clone()))
+            .aria_label(self.name)
             .group(group.clone())
-            .flex()
             .flex_none()
-            .items_center()
             .justify_center()
-            .size(self.box_size)
-            .cursor_pointer()
-            .child(
-                IconGlyph::new(self.icon, self.glyph_size, self.color)
-                    .hover_in_group(group, self.hover_color),
-            );
-        if let Some(expanded) = self.expanded {
-            button = button.aria_expanded(expanded);
-        }
-        if let Some((selected, background, radius)) = self.selected {
-            button = button.aria_selected(selected);
-            if selected || focused {
-                button = button.rounded(radius).bg(background);
-            }
-        }
-        if let Some(focus_handle) = self.focus_handle {
-            let focus_for_mouse = focus_handle.clone();
-            button = button.track_focus(&focus_handle).on_mouse_down(
-                MouseButton::Left,
-                move |_, window, cx| {
-                    window.focus(&focus_for_mouse);
-                    cx.stop_propagation();
-                },
-            );
-        }
-        if let Some(handler) = self.on_click {
-            button = button.on_press(move |event, window, cx| handler(event, window, cx));
-        }
-        if let Some(handler) = self.on_key {
-            button =
-                button
-                    .key_context("Button")
-                    .on_action(move |_: &ActivateButton, window, cx| {
-                        handler(window, cx);
-                        cx.stop_propagation();
-                    });
-        }
+            .size(self.box_size.into());
+        let icon = IconGlyph::new(self.icon, self.glyph_size, self.color);
+        button = if enabled {
+            crate::controls::ghost_surface(style, button, radius, selected)
+                .child(icon.hover_in_group(group, self.hover_color))
+        } else {
+            button
+                .aria_disabled(true)
+                .opacity(crate::controls::DISABLED)
+                .child(icon)
+        };
         if let Some(mut tooltip) = self.tooltip {
             if let Some(key) = self.shortcut {
                 tooltip.text = crate::shortcuts::with_key(&tooltip.text, &key);
@@ -314,7 +213,7 @@ pub struct Tooltip {
 
 impl Tooltip {
     pub fn themed(text: impl Into<SharedString>, theme: &Theme) -> Self {
-        Self::new(text, theme.raised(), theme.fg, theme.border, theme.bg)
+        Self::new(text, theme.fg, theme.bg, theme.fg, theme.bg)
     }
 
     pub fn new(
@@ -339,13 +238,14 @@ impl Tooltip {
             .debug_selector(move || format!("tooltip:{text}"))
             .max_w(metrics.scaled(320.0))
             .line_clamp(4)
-            .px(metrics.scaled(8.0))
-            .py(metrics.scaled(4.0))
-            .rounded(metrics.scaled(5.0))
+            .px(metrics.spacing4())
+            .py(metrics.spacing2())
+            .rounded(metrics.radius_sm())
             .bg(self.background)
             .border_1()
             .border_color(self.border)
-            .text_size(metrics.scaled(11.0))
+            .text_size(metrics.font_emphasis())
+            .line_height(metrics.line_height_field())
             .text_color(self.foreground)
             .shadow(crate::theme::Elevation::Elevated.shadow(self.theme_background))
             .child(self.text.clone())
@@ -407,11 +307,19 @@ impl Separator {
     pub fn new(color: Hsla) -> Self {
         Self { color }
     }
+
+    pub fn themed(style: &crate::Style) -> crate::Stack {
+        crate::Stack::from_element(style, Self::new(style.theme.border_solid()).surface())
+    }
+
+    fn surface(self) -> gpui::Div {
+        div().w(px(1.0)).h_full().flex_none().bg(self.color)
+    }
 }
 
 impl RenderOnce for Separator {
     fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
-        div().w(px(1.0)).h_full().flex_none().bg(self.color)
+        self.surface()
     }
 }
 
@@ -421,8 +329,8 @@ pub struct SymbolGlyph {
     fallback: Option<SharedString>,
     size: Pixels,
     color: Hsla,
-    weight: f32,
     hover: Option<(SharedString, Hsla)>,
+    cut: bool,
 }
 
 impl SymbolGlyph {
@@ -432,9 +340,15 @@ impl SymbolGlyph {
             fallback: None,
             size,
             color,
-            weight: 0.3,
             hover: None,
+            cut: false,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn cut(mut self, cut: bool) -> Self {
+        self.cut = cut;
+        self
     }
 
     #[must_use]
@@ -448,33 +362,15 @@ impl SymbolGlyph {
         self.hover = Some((group.into(), color));
         self
     }
-
-    #[must_use]
-    pub fn bold(mut self) -> Self {
-        self.weight = 0.4;
-        self
-    }
-
-    #[must_use]
-    pub fn regular(mut self) -> Self {
-        self.weight = 0.0;
-        self
-    }
 }
 
 impl RenderOnce for SymbolGlyph {
     fn render(self, window: &mut Window, _cx: &mut App) -> impl IntoElement {
         let scale = window.scale_factor();
         let layer = |color| {
-            symbol_layer(&self.symbol, self.size, color, scale, self.weight)
+            symbol_layer(&self.symbol, self.size, color, scale, self.cut)
                 .or_else(|| {
-                    symbol_layer(
-                        self.fallback.as_ref()?,
-                        self.size,
-                        color,
-                        scale,
-                        self.weight,
-                    )
+                    symbol_layer(self.fallback.as_ref()?, self.size, color, scale, self.cut)
                 })
                 .unwrap_or_else(|| div().flex_none().size(self.size))
         };
@@ -545,10 +441,8 @@ impl RenderOnce for TemplateGlyph {
             window.scale_factor(),
             cx,
         ) {
-            return div()
-                .flex()
+            return h_flex()
                 .flex_none()
-                .items_center()
                 .justify_center()
                 .size(self.size)
                 .child(gpui::img(glyph.image).w(glyph.width).h(glyph.height))
@@ -559,24 +453,40 @@ impl RenderOnce for TemplateGlyph {
             self.size,
             self.color,
             window.scale_factor(),
-            0.3,
+            false,
         )
         .unwrap_or_else(|| div().flex_none().size(self.size))
         .into_any_element()
     }
 }
 
-#[cfg(target_os = "macos")]
 fn symbol_layer(
     symbol: &SharedString,
     size: Pixels,
     color: Hsla,
     scale: f32,
-    weight: f32,
+    cut: bool,
 ) -> Option<gpui::Div> {
-    let Some(glyph) = crate::icon::tinted_symbol_weight(symbol, size, color, scale, weight) else {
-        return bundled_layer(symbol, size, color);
-    };
+    if let Some(icon) = Icon::from_symbol(symbol) {
+        let path = if cut {
+            crate::icon::cut::path(&icon.path())
+        } else {
+            icon.path()
+        };
+        return Some(svg_path_layer(path, size.into(), color));
+    }
+    native_symbol_layer(symbol, size, color, scale, cut)
+}
+
+#[cfg(target_os = "macos")]
+fn native_symbol_layer(
+    symbol: &SharedString,
+    size: Pixels,
+    color: Hsla,
+    scale: f32,
+    cut: bool,
+) -> Option<gpui::Div> {
+    let glyph = crate::icon::tinted_symbol(symbol, size, color, scale, cut)?;
     Some(
         div().flex_none().w(glyph.width).h(glyph.height).child(
             gpui::img(glyph.image)
@@ -588,58 +498,84 @@ fn symbol_layer(
 }
 
 #[cfg(not(target_os = "macos"))]
-fn symbol_layer(
-    symbol: &SharedString,
-    size: Pixels,
-    color: Hsla,
+fn native_symbol_layer(
+    _symbol: &SharedString,
+    _size: Pixels,
+    _color: Hsla,
     _scale: f32,
-    _weight: f32,
+    _cut: bool,
 ) -> Option<gpui::Div> {
-    bundled_layer(symbol, size, color)
+    None
 }
 
-fn bundled_layer(symbol: &SharedString, size: Pixels, color: Hsla) -> Option<gpui::Div> {
-    Icon::from_symbol(symbol).map(|icon| svg_layer(icon, size, color))
+pub fn draws_symbol(symbol: &str) -> bool {
+    Icon::from_symbol(symbol).is_some() || cfg!(target_os = "macos")
 }
 
-impl std::fmt::Debug for IconButton {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("IconButton")
-            .field("id", &self.id)
-            .field("icon", &self.icon)
-            .field("glyph_size", &self.glyph_size)
-            .field("box_size", &self.box_size)
-            .finish_non_exhaustive()
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
     use crate::theme::ColorScheme;
+    use gpui::{Modifiers, TestAppContext};
+    use std::{cell::Cell, rc::Rc, time::Duration};
 
-    #[test]
-    fn themed_tooltips_keep_the_name_and_share_the_raised_colors() {
-        let theme = Theme::from_scheme(&ColorScheme::default());
-        let button = IconButton::new(
-            "find-previous",
-            "Previous match",
-            Icon::ChevronUp,
-            px(12.0),
-            px(20.0),
-            theme.fg_muted,
-            theme.fg,
-        )
-        .named("Previous match in terminal")
-        .tooltip(&theme);
-        let tooltip = button.tooltip.as_ref().unwrap();
-        assert_eq!(tooltip.text.as_ref(), "Previous match");
-        assert_eq!(tooltip.background, theme.raised());
-        assert_eq!(tooltip.foreground, theme.fg);
-        assert_eq!(tooltip.border, theme.border);
-        assert_eq!(tooltip.theme_background, theme.bg);
-        assert_eq!(button.glyph_size, px(12.0));
-        assert_eq!(button.box_size, px(20.0));
+    #[gpui::test]
+    #[allow(clippy::expect_used)]
+    fn moving_between_buttons_releases_the_previous_tooltip_cover(cx: &mut TestAppContext) {
+        struct Buttons(Rc<Cell<bool>>);
+
+        impl Render for Buttons {
+            fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                let theme = Theme::from_scheme(&ColorScheme::default());
+                let style = crate::Style::new(Rc::new(theme), Metrics::of_window(window));
+                let covered = self.0.clone();
+                let button = |id, icon| {
+                    IconButton::new(
+                        id,
+                        id,
+                        icon,
+                        px(12.),
+                        px(20.),
+                        style.theme.fg_muted,
+                        style.theme.fg,
+                    )
+                };
+                h_flex()
+                    .child(
+                        button("previous", Icon::ChevronUp)
+                            .into_button(&style, crate::Radius::SM, true, None)
+                            .debug_selector(|| "previous".into())
+                            .tooltip(covering_tooltip(
+                                "previous",
+                                &style.theme,
+                                Rc::new(move |_| covered.set(true)),
+                            )),
+                    )
+                    .child(
+                        button("next", Icon::ChevronDown)
+                            .tooltip(&style.theme)
+                            .into_button(&style, crate::Radius::SM, true, None)
+                            .debug_selector(|| "next".into()),
+                    )
+            }
+        }
+
+        let covered = Rc::new(Cell::new(false));
+        let (_, cx) = cx.add_window_view(|_, _| Buttons(covered.clone()));
+        cx.run_until_parked();
+        for id in ["previous", "next"] {
+            let at = cx.debug_bounds(id).expect("button").center();
+            cx.simulate_mouse_move(at, None, Modifiers::none());
+            cx.executor().advance_clock(Duration::from_millis(700));
+            cx.run_until_parked();
+            covered.set(false);
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            assert_eq!(covered.get(), id == "previous");
+        }
+        assert!(cx.debug_bounds("tooltip:next").is_some());
+        cx.simulate_mouse_move(gpui::point(px(100.), px(100.)), None, Modifiers::none());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("tooltip:next").is_none());
     }
 }

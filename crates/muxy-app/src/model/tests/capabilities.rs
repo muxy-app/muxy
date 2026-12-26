@@ -16,7 +16,35 @@ fn reason(feature: Feature) -> String {
     feature.unsupported_reason().into_owned()
 }
 
-#[gpui::test]
+#[test]
+fn a_cached_webkit_failure_is_translated_when_the_app_receives_it() {
+    use std::collections::HashMap;
+    use std::sync::Arc;
+
+    use crate::model::capabilities::{from_ui, service_error};
+    use muxy_core::l10n::{Language, PluralCategory, set_language};
+    use muxy_ui::ServiceError;
+    use muxy_ui::webview::Failure;
+
+    let detail = "libwebkit2gtk-4.1.so: missing symbol";
+    let failure = ServiceError::Unavailable(Failure::MissingWebKit(detail.into()));
+    let english = service_error(Feature::BrowserPanes, failure.clone());
+    let key = english.replace(detail, "%@");
+    set_language(Some(Arc::new(Language::new(
+        HashMap::from([(key, "WebKit indisponible (%@)".into())]),
+        HashMap::new(),
+        |_| PluralCategory::Other,
+    ))));
+    let probe = from_ui(Err(failure.clone()));
+    let browser = service_error(Feature::BrowserPanes, failure);
+    set_language(None);
+
+    assert_ne!(browser, english);
+    assert!(browser.contains(detail));
+    assert_eq!(probe, Capability::Unavailable(browser));
+}
+
+#[muxy_ui::test]
 fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut TestAppContext) {
     use crate::views::settings::Category;
 
@@ -26,14 +54,14 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
         Capability::Unsupported,
         Capability::Unavailable("Updates need an installed release".into()),
     ] {
-        let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+        let (boot, _requests) = stub_boot(state_with_project());
         let (model, cx) = preferences::settings_tab(boot, cx);
         let has_backend = capability != Capability::Unsupported;
         model.update(cx, |model, cx| {
             model.capabilities.set(Feature::Updates, capability);
             model.sync_preferences(cx);
         });
-        preferences::click_preference(cx, "settings-category-About");
+        click(cx, "settings-category-About");
         for selector in [
             "settings-about-name",
             "settings-about-version",
@@ -49,11 +77,11 @@ fn about_shows_build_details_and_only_offers_updates_with_a_backend(cx: &mut Tes
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_version_is_searchable(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (_model, cx) = preferences::settings_tab(boot, cx);
-    preferences::click_preference(cx, "settings-search");
+    click(cx, "settings-search");
     cx.simulate_input("version");
     cx.run_until_parked();
     assert!(cx.debug_bounds("settings-about-version").is_some());
@@ -64,9 +92,9 @@ fn about_version_is_searchable(cx: &mut TestAppContext) {
     );
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (boot, _requests) = stub_boot(state_with_project());
     let (model, cx) = preferences::settings_tab(boot, cx);
     model.update(cx, |model, cx| {
         model.capabilities.set(
@@ -75,24 +103,24 @@ fn about_checks_for_updates_like_the_menu_action(cx: &mut TestAppContext) {
         );
         model.sync_preferences(cx);
     });
-    preferences::click_preference(cx, "settings-category-About");
-    preferences::click_preference(cx, "settings-about-check-for-updates");
+    click(cx, "settings-category-About");
+    click(cx, "settings-about-check-for-updates");
     let prompt = cx.pending_prompt().expect("manual update result");
     assert_eq!(prompt.1, "Updates need an installed release");
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
     cx.dispatch_action(crate::views::workspace::CheckForUpdates);
     cx.run_until_parked();
     assert_eq!(cx.pending_prompt(), Some(prompt));
-    cx.simulate_prompt_answer("Ok");
+    cx.simulate_prompt_answer("OK");
     cx.run_until_parked();
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppContext) {
-    let (mut boot, requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (mut boot, requests) = stub_boot(state_with_project());
     boot.settings.quick_terminal.enabled = true;
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         model.new_tab(cx);
         without(
@@ -103,7 +131,7 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
                 Feature::ExtensionWebviews,
             ],
         );
-        let tabs = model.state.home().tabs.len();
+        let tabs = first_project(&model.state).tabs.len();
         let _ = requests.try_iter().count();
 
         model.toggle_quick_terminal(cx);
@@ -129,21 +157,21 @@ fn commands_without_a_backend_report_why_and_start_nothing(cx: &mut TestAppConte
                 .err(),
             Some(reason(Feature::ExtensionWebviews))
         );
-        assert_eq!(model.state.home().tabs.len(), tabs);
+        assert_eq!(first_project(&model.state).tabs.len(), tabs);
         assert_eq!(requests.try_iter().count(), 0);
     });
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         without(model, &[Feature::BrowserPanes, Feature::SshRemotes]);
-        let tabs = model.state.home().tabs.len();
+        let tabs = first_project(&model.state).tabs.len();
         model.new_browser_tab(cx);
         assert_eq!(model.error, Some(reason(Feature::BrowserPanes)));
-        assert_eq!(model.state.home().tabs.len(), tabs);
+        assert_eq!(first_project(&model.state).tabs.len(), tabs);
         assert!(!model.browser_enabled(), "browser commands are hidden");
         let form = ServerFields {
             name: "box".into(),
@@ -154,7 +182,7 @@ fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestApp
             model.save_remote_server(None, &form, cx),
             Err(reason(Feature::SshRemotes))
         );
-        assert!(model.settings.servers.is_empty());
+        assert_eq!(model.settings.servers, []);
     });
 }
 
@@ -181,11 +209,10 @@ fn windows_reports_why_each_missing_feature_is_unavailable() {
     assert!(backends.has_backend(Feature::Notifications));
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) {
-    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
-    cx.update(|cx| crate::views::workspace::bind_keys(&boot.settings.keymap, cx));
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
     view.update(cx, |model, cx| {
         model.new_tab(cx);
         without(model, &[Feature::AppHiding]);
@@ -202,9 +229,9 @@ fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) 
     }
 }
 
-#[gpui::test]
+#[muxy_ui::test]
 fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut TestAppContext) {
-    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (mut boot, _requests) = stub_boot(state_with_project());
     let path = boot.state_path.with_file_name("settings.toml");
     boot.settings.composer.image_strategy = ImageSubmissionStrategy::Clipboard;
     boot.settings.quick_terminal.enabled = true;
@@ -216,7 +243,7 @@ fn preferences_for_features_without_a_backend_survive_use_and_edits(cx: &mut Tes
         .save(&path)
         .expect("quick terminal");
     let imported = Settings::load(&path).expect("imported settings");
-    let (view, cx) = cx.add_window_view(|window, cx| AppModel::new(boot, window, cx));
+    let (view, cx) = launch(boot, cx);
     view.update_in(cx, |model, _, cx| {
         without(model, &[Feature::ClipboardImages, Feature::QuickTerminal]);
         model.toggle_quick_terminal(cx);

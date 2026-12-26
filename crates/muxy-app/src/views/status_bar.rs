@@ -1,48 +1,46 @@
-use gpui::prelude::FluentBuilder;
-use gpui::{
-    AccessibleAction, AnyElement, Context, FontWeight, Hsla, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, Role, SharedString, StatefulInteractiveElement, Styled, canvas,
-    div, px,
-};
 use muxy_app_core::extensions::Side;
 use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
-use muxy_ui::accessibility;
-use muxy_ui::components::{ButtonInteraction, IconGlyph, SymbolGlyph};
+use muxy_ui::bars::{StatusItem, split_status, status_text};
+use muxy_ui::components::Separator;
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
-use muxy_ui::tr;
+use muxy_ui::runtime::{
+    AnyElement, Color, Context, FluentBuilder, IntoElement, Role, SharedString,
+};
+use muxy_ui::{Align, BorderWidth, Length, LiveRegion, Paint, PressInfo, Sides, Space, Stack};
 
 use super::git::Kind;
 use super::menu::{Command, Item};
+use super::overlays::Overlay;
+use crate::l10n::{tr, translate};
 use crate::model::{AppModel, ai::Availability, git::Presence};
-use crate::repository_actions::Action as AiAction;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;
-    let theme = &model.theme;
-    div()
+
+    Stack::new(&model.style())
+        .align(Align::Center)
         .id("project-status-bar")
         .role(Role::Group)
         .accessibility_id("project-status-bar")
-        .aria_label(tr!("Status Bar"))
-        .debug_selector(|| "project-status-bar".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(m.status_bar_height())
-        .bg(theme.bg)
-        .border_t_1()
-        .border_color(theme.border)
+        .label(tr!("Status Bar"))
+        .test_selector(|| "project-status-bar".into())
+        .fixed()
+        .height(m.status_bar_height())
+        .background(Paint::Bg)
+        .border_width(Sides::TOP, BorderWidth::Hairline)
+        .border_paint(Paint::Border)
         .child(
-            div()
-                .flex()
-                .flex_grow()
-                .min_w(px(0.0))
-                .items_center()
-                .gap(m.scaled(8.0))
-                .h_full()
-                .px(m.scaled(10.0))
-                .child(path_chip(model, cx))
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .grow(1.)
+                .min_width(Length::ZERO)
+                .clip(true)
+                .gap(Space::S1)
+                .height(Length::FULL)
+                .padding_on(Sides::HORIZONTAL, Space::S2)
+                .children(path_chip(model, cx))
                 .children(path_actions(model, cx))
                 .children(git_controls(model, cx))
                 .children(
@@ -53,16 +51,20 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
                 ),
         )
         .child(
-            div()
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(m.scaled(8.0))
-                .h_full()
-                .px(m.scaled(10.0))
-                .children(update_control(model, cx))
-                .children(super::disconnected::status(model, cx))
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .fixed()
+                .gap(Space::S1)
+                .height(Length::FULL)
+                .padding_on(Sides::HORIZONTAL, Space::S2)
+                .children(update_control(model, cx).into_iter().flatten())
+                .children(
+                    super::disconnected::status(model, cx)
+                        .map(|status| status.fixed().padding_on(Sides::RIGHT, Space::S3)),
+                )
+                .child(item_separator(model))
                 .child(super::proxy::control(model, cx))
+                .child(item_separator(model))
                 .child(super::server_status::control(model, cx))
                 .children(
                     model
@@ -74,77 +76,33 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
 }
 
 fn item_separator(model: &AppModel) -> AnyElement {
-    div()
-        .w(px(1.0))
-        .h_full()
-        .flex_none()
-        .bg(model.theme.border)
-        .into_any_element()
+    Separator::themed(&model.style()).into_any_element()
 }
 
-fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<AnyElement> {
+fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<[AnyElement; 2]> {
     let details = model.update_details();
-    if details.is_none() && !matches!(model.overlay, Some(super::overlays::Overlay::Updates)) {
+    let open = matches!(model.overlay, Some(Overlay::Updates));
+    if details.is_none() && !open {
         model.update_anchor().set(None);
         return None;
     }
-    let m = model.metrics;
-    let theme = &model.theme;
+
     let color = if details.as_ref().is_some_and(|details| details.failed) {
-        theme.warning
+        model.theme.warning
     } else {
-        theme.accent
+        model.theme.accent
     };
     let label = SharedString::from(
         details.map_or_else(|| tr!("Updates").to_string(), |details| details.label),
     );
-    let anchor = model.update_anchor();
-    Some(
-        div()
-            .id("beta-update-status")
-            .role(Role::Button)
-            .accessibility_id("beta-update-status")
-            .aria_label(label.clone())
-            .debug_selector(|| "beta-update-status".into())
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h_full()
-            .gap(m.scaled(6.0))
-            .pl(m.scaled(8.0))
-            .border_l_1()
-            .border_color(theme.border)
-            .text_color(theme.fg_muted)
-            .cursor_pointer()
-            .hover(|style| style.text_color(theme.fg))
-            .focus(|style| style.bg(theme.hover))
-            .button_interaction(
-                cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)),
-            )
-            .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
-            .child(
-                div()
-                    .size(m.scaled(5.0))
-                    .flex_none()
-                    .rounded_full()
-                    .bg(color),
-            )
-            .child(
-                div()
-                    .text_size(m.font_footnote())
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(label),
-            )
-            .into_any_element(),
-    )
+    let item = StatusItem::new(&model.style(), "beta-update-status", label.clone())
+        .anchor(model.update_anchor())
+        .mark(super::remote_servers::dot(color, model))
+        .label(label)
+        .gap(Space::S3)
+        .open(open)
+        .on_activate(cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)));
+    Some([item_separator(model), item.into_any_element()])
 }
 
 fn folder_name(path: &str) -> SharedString {
@@ -168,17 +126,17 @@ fn pull_request_name(number: u64, checks: Option<SharedString>) -> SharedString 
 }
 
 fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> {
-    let project = model.state.current_project();
+    let project = model.state.current_project()?;
     let id = project.id;
     let local = project.server_id.is_local();
     (project.status() == muxy_app_core::ProjectStatus::Available).then(|| {
-        super::sidebar::client_button(
+        muxy_ui::accessibility::action(
+            &model.style(),
             "status-path-actions",
             tr!("Actions for %@", tr!("Folder").as_ref()),
-            cx,
-            move |model, position, window, cx| {
-                model.open_menu(path_items(id, local), position, window, cx);
-            },
+            cx.listener(move |model, position, window, cx| {
+                model.open_menu(path_items(id, local), *position, window, cx);
+            }),
         )
         .into_any_element()
     })
@@ -195,8 +153,8 @@ fn path_items(project: muxy_app_core::ProjectId, local: bool) -> Vec<Item> {
     items
 }
 
-fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
-    let project = model.state.current_project();
+fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoElement> {
+    let project = model.state.current_project()?;
     let id = project.id;
     let available = project.status() == muxy_app_core::ProjectStatus::Available;
     let local = project.server_id.is_local();
@@ -208,70 +166,40 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     } else {
         display
     };
-    div()
-        .id("status-path")
-        .role(Role::Button)
-        .accessibility_id("status-path")
-        .aria_label(name)
-        .aria_disabled(!(available && local))
-        .debug_selector(|| "status-path".into())
-        .flex()
-        .flex_initial()
-        .min_w(px(0.0))
-        .items_center()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(model.theme.fg_muted)
-        .when(available, |path| {
-            path.when(local, Styled::cursor_pointer)
-                .on_click(cx.listener(move |model, _, _, cx| {
-                    if let Some(project) = model.state.project(id)
-                        && local
-                    {
-                        cx.reveal_path(&project.directory);
-                    }
-                }))
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(move |model, event: &gpui::MouseDownEvent, window, cx| {
-                        model.open_menu(path_items(id, local), event.position, window, cx);
-                    }),
-                )
-        })
-        .child(IconGlyph::new(
-            Icon::Folder,
-            model.metrics.font_caption(),
-            model.theme.fg_muted,
-        ))
-        .child(
-            div()
-                .min_w(px(0.0))
-                .truncate()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
-                .child(display),
-        )
+    let mut item = StatusItem::new(&model.style(), "status-path", name)
+        .icon(Icon::Folder)
+        .label(display)
+        .shrinks()
+        .passive(!(available && local));
+    if available {
+        item = item
+            .on_click(cx.listener(move |model, _, _, cx| {
+                if let Some(project) = model.state.project(id) {
+                    cx.reveal_path(&project.directory);
+                }
+            }))
+            .on_menu(cx.listener(move |model, event: &PressInfo, window, cx| {
+                model.open_menu(path_items(id, local), event.position, window, cx);
+            }));
+    }
+    Some(item)
 }
 
 fn separator(model: &AppModel) -> AnyElement {
-    div()
-        .debug_selector(|| "git-status-separator".into())
-        .w(px(1.0))
-        .h_full()
-        .flex_none()
-        .bg(model.theme.border)
+    Separator::themed(&model.style())
+        .test_selector(|| "git-status-separator".into())
         .into_any_element()
 }
 
 fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement> {
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return vec![];
+    };
     let repository = model.git.projects.get(&project);
     let Some(summary) = repository.and_then(|r| r.summary.as_ref()) else {
         return vec![];
     };
-    let enabled = model.session_listing_ready()
-        && repository.is_some_and(|r| !r.busy())
-        && !model.ai.running(project);
+    let enabled = model.session_listing_ready() && !model.ai.running(project);
     let branch = summary.branch.clone().unwrap_or_else(|| {
         summary.head.as_ref().map_or_else(
             || tr!("Unborn HEAD").to_string(),
@@ -292,16 +220,9 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
     };
     let mut controls = vec![
         separator(model),
-        repository_chip(
-            Kind::Branches,
-            branch,
-            model.theme.fg_muted,
-            enabled,
-            model,
-            cx,
-        ),
+        repository_chip(Kind::Branches, branch, None, enabled, model, cx),
         separator(model),
-        repository_chip(Kind::Changes, changes, color, enabled, model, cx),
+        repository_chip(Kind::Changes, changes, Some(color), enabled, model, cx),
     ];
     if let Some(chip) = ai_action_chip(AiAction::Commit, model, cx) {
         controls.push(separator(model));
@@ -337,7 +258,8 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
         }
         Presence::Unavailable => {
             controls.push(separator(model));
-            controls.push(pull_request_unavailable(model, cx));
+            let reason = repository.and_then(crate::model::git::Repository::pull_request_error);
+            controls.push(pull_request_unavailable(reason, model, cx));
         }
         Presence::None => {
             if let Some(chip) = ai_action_chip(AiAction::CreatePullRequest, model, cx) {
@@ -349,16 +271,12 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
     controls
 }
 
-#[allow(
-    clippy::too_many_lines,
-    reason = "Split action button with independent hover targets"
-)]
 fn ai_action_chip(
     action: AiAction,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
-    let project = model.state.current_project().id;
+    let project = model.state.current_project_id()?;
     let step = model
         .ai
         .running_step(project)
@@ -369,116 +287,46 @@ fn ai_action_chip(
         Availability::Available(_) => true,
         Availability::Disabled(_) => false,
     };
-    let m = model.metrics;
-    let theme = &model.theme;
-    let label =
-        muxy_ui::l10n::translate(step.map_or_else(|| action.title(), |step| step.title(action)));
-    let title = muxy_ui::l10n::translate(action.title());
-    let id = match action {
-        AiAction::Commit => "ai-commit-status",
-        AiAction::CreatePullRequest => "ai-create-pr-status",
+    let style = &model.style();
+    let label = translate(step.map_or_else(|| action.title(), |step| step.title(action)));
+    let title = translate(action.title());
+    let (id, menu_id, icon) = match action {
+        AiAction::Commit => ("ai-commit-status", "ai-commit-provider", Icon::Commit),
+        AiAction::CreatePullRequest => (
+            "ai-create-pr-status",
+            "ai-create-pr-provider",
+            Icon::PullRequest,
+        ),
     };
-    let menu_id = match action {
-        AiAction::Commit => "ai-commit-provider",
-        AiAction::CreatePullRequest => "ai-create-pr-provider",
-    };
-    let color = if can_run || running {
-        theme.fg_muted
+    let open = matches!(&model.overlay, Some(Overlay::AiProvider(menu)) if menu.action == action);
+    let primary = StatusItem::new(style, id, label.clone())
+        .label(label)
+        .enabled(can_run || running)
+        .passive(!can_run)
+        .on_activate(cx.listener(move |model, _, window, cx| {
+            model.open_ai_action(action, window, cx);
+        }));
+    let primary = if running {
+        primary.mark(super::tab_activity::spinner(
+            format!("{id}-progress"),
+            model.metrics.icon_xs(),
+            model,
+        ))
     } else {
-        theme.fg_dim
+        primary.icon(icon)
     };
-    let menu_enabled = !model.ai.running(project);
-    let menu_color = if menu_enabled {
-        theme.fg_muted
-    } else {
-        theme.fg_dim
-    };
-    let chevron = IconGlyph::new(Icon::ChevronDown, m.font_caption(), menu_color);
-    let anchor = model.ai.anchors[action.index()].clone();
-    Some(
-        div()
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h_full()
-            .gap(m.scaled(4.0))
-            .child(
-                canvas(
-                    move |bounds, _, _| anchor.set(Some(bounds)),
-                    |_, (), _, _| {},
-                )
-                .absolute()
-                .size_full(),
-            )
-            .child(
-                div()
-                    .id(id)
-                    .role(Role::Button)
-                    .accessibility_id(id)
-                    .aria_label(label.clone())
-                    .aria_disabled(!can_run)
-                    .debug_selector(move || id.into())
-                    .flex()
-                    .items_center()
-                    .h_full()
-                    .gap(m.scaled(4.0))
-                    .text_color(color)
-                    .when(can_run, |button| {
-                        button
-                            .cursor_pointer()
-                            .hover(|style| style.text_color(theme.fg))
-                            .button_interaction(cx.listener(move |model, _, window, cx| {
-                                model.open_ai_action(action, window, cx);
-                            }))
-                    })
-                    .child(if running {
-                        super::tab_activity::spinner(
-                            format!("{id}-progress"),
-                            m.font_caption(),
-                            model,
-                        )
-                    } else {
-                        SymbolGlyph::new(action.symbol(), m.font_caption(), color)
-                            .into_any_element()
-                    })
-                    .child(
-                        div()
-                            .text_size(m.font_footnote())
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(label),
-                    ),
-            )
-            .child(
-                div()
-                    .id(menu_id)
-                    .role(Role::Button)
-                    .accessibility_id(menu_id)
-                    .aria_label(tr!("Choose Provider for %@", title.as_ref()))
-                    .aria_disabled(!menu_enabled)
-                    .debug_selector(move || menu_id.into())
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .h_full()
-                    .px(m.scaled(2.0))
-                    .text_color(menu_color)
-                    .when(menu_enabled, |button| {
-                        button
-                            .group(menu_id)
-                            .cursor_pointer()
-                            .button_interaction(cx.listener(move |model, _, window, cx| {
-                                model.open_ai_provider_menu(action, window, cx);
-                            }))
-                    })
-                    .child(if menu_enabled {
-                        chevron.hover_in_group(menu_id, theme.fg)
-                    } else {
-                        chevron
-                    }),
-            )
-            .into_any_element(),
+    let menu = StatusItem::new(
+        style,
+        menu_id,
+        tr!("Choose Provider for %@", title.as_ref()),
     )
+    .enabled(!model.ai.running(project))
+    .open(open)
+    .on_activate(cx.listener(move |model, _, window, cx| {
+        model.open_ai_provider_menu(action, window, cx);
+    }));
+    let anchor = model.ai.anchors[action.index()].clone();
+    Some(split_status(style, anchor, primary, menu).into_any_element())
 }
 
 fn progress_label(action: &GitAction) -> Option<SharedString> {
@@ -506,28 +354,18 @@ fn progress_label(action: &GitAction) -> Option<SharedString> {
 }
 
 fn progress(label: SharedString, model: &AppModel) -> AnyElement {
-    let region = div()
+    status_text(&model.style())
         .id("git-progress-status")
         .accessibility_id("git-progress")
-        .debug_selector(|| "git-progress".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(model.theme.fg_muted);
-    accessibility::announced(region, label.clone(), false)
+        .test_selector(|| "git-progress".into())
+        .label(label.clone())
+        .live_region(LiveRegion::Polite)
         .child(super::tab_activity::spinner(
             "git-progress",
-            model.metrics.font_caption(),
+            model.metrics.icon_xs(),
             model,
         ))
-        .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
-                .child(label),
-        )
+        .child(label)
         .into_any_element()
 }
 
@@ -539,8 +377,9 @@ fn pull_request_chip(
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
-    let anchor = model.git.pull_request_anchor.clone();
-    let project = model.state.current_project().id;
+    let Some(project) = model.state.current_project_id() else {
+        return muxy_ui::empty();
+    };
     let color = if state == "OPEN" {
         if checks.failing > 0 {
             model.theme.danger
@@ -561,89 +400,57 @@ fn pull_request_chip(
     } else {
         None
     };
-    div()
-        .id("git-pr-status")
-        .role(Role::Button)
-        .accessibility_id("git-pr-status")
-        .aria_label(pull_request_name(number, checks_label.clone()))
-        .aria_disabled(!enabled)
-        .debug_selector(|| "git-pr-status".into())
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(color)
-        .when(enabled, |chip| {
-            chip.cursor_pointer()
-                .hover(|style| style.text_color(model.theme.fg))
-                .button_interaction(
-                    cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)),
-                )
-        })
-        .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
-        )
-        .child(IconGlyph::new(
-            Icon::GitBranch,
-            model.metrics.font_caption(),
-            color,
-        ))
-        .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
-                .child(tr!("PR #%lld", number)),
-        )
-        .children(checks_label.map(|label| {
-            div()
-                .text_size(model.metrics.font_caption())
-                .child(format!("· {label}"))
-        }))
-        .into_any_element()
+    let item = StatusItem::new(
+        &model.style(),
+        "git-pr-status",
+        pull_request_name(number, checks_label.clone()),
+    )
+    .anchor(model.git.pull_request_anchor.clone())
+    .icon(Icon::Branch)
+    .label(tr!("PR #%lld", number))
+    .tone(color)
+    .enabled(enabled)
+    .open(matches!(model.overlay, Some(Overlay::PullRequest(_))))
+    .on_activate(cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)));
+    match checks_label {
+        Some(checks) => item.detail(format!("· {checks}")),
+        None => item,
+    }
+    .into_any_element()
 }
 
-fn pull_request_unavailable(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
-    let project = model.state.current_project().id;
-    div()
-        .id("git-pr-unavailable")
-        .role(Role::Button)
-        .accessibility_id("git-pr-unavailable")
-        .aria_label(tr!("Retry Pull Request Status"))
-        .aria_description(tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."))
-        .debug_selector(|| "git-pr-unavailable".into())
-        .flex()
-        .flex_none()
-        .items_center()
-        .h_full()
-        .px(model.metrics.scaled(2.0))
-        .cursor_pointer()
-        .hover(|style| style.text_color(model.theme.fg))
-        .tooltip(muxy_ui::components::tooltip(
-            tr!("Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI.").to_string(),
-            &model.theme,
-        ))
-        .button_interaction(
-            cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)),
-        )
-        .child(IconGlyph::new(
-            Icon::GitBranch,
-            model.metrics.font_caption(),
-            model.theme.fg_dim,
-        ))
-        .into_any_element()
+fn pull_request_unavailable(
+    reason: Option<&str>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let Some(project) = model.state.current_project_id() else {
+        return muxy_ui::empty();
+    };
+    let help = tr!(
+        "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI."
+    );
+    let help: SharedString = match reason.map(str::trim).filter(|reason| !reason.is_empty()) {
+        Some(reason) => format!("{help}\n\n{reason}").into(),
+        None => help,
+    };
+    StatusItem::new(
+        &model.style(),
+        "git-pr-unavailable",
+        tr!("Retry Pull Request Status"),
+    )
+    .icon(Icon::Branch)
+    .label(tr!("PR unavailable"))
+    .description(help.clone())
+    .tooltip(help)
+    .on_activate(cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)))
+    .into_any_element()
 }
 
 fn repository_chip(
     kind: Kind,
     label: String,
-    color: Hsla,
+    color: Option<Color>,
     enabled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
@@ -651,7 +458,7 @@ fn repository_chip(
     let (id, icon, anchor): (_, _, PopoverAnchor) = match kind {
         Kind::Branches => (
             "git-branch-status",
-            Icon::GitBranch,
+            Icon::Branch,
             model.git.branch_anchor.clone(),
         ),
         Kind::Changes => (
@@ -660,57 +467,24 @@ fn repository_chip(
             model.git.changes_anchor.clone(),
         ),
     };
-    let project = model.state.current_project().id;
-    let color = if enabled { color } else { model.theme.fg_dim };
+    let Some(project) = model.state.current_project_id() else {
+        return muxy_ui::empty();
+    };
     let name = match kind {
         Kind::Branches => branch_name(&label),
         Kind::Changes => changes_name(&label),
     };
-    div()
-        .id(id)
-        .role(Role::Button)
-        .accessibility_id(id)
-        .aria_label(name)
-        .aria_disabled(!enabled)
-        .debug_selector(move || id.into())
-        .relative()
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(model.metrics.scaled(4.0))
-        .h_full()
-        .text_color(color)
-        .when(enabled, |chip| {
-            chip.cursor_pointer()
-                .hover(|style| style.text_color(model.theme.fg))
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |model, _, window, cx| {
-                        model.open_git_picker(project, kind, window, cx);
-                    }),
-                )
-                .on_a11y_action(
-                    AccessibleAction::Click,
-                    super::sidebar::client_press(cx, move |model, window, cx| {
-                        model.open_git_picker(project, kind, window, cx);
-                    }),
-                )
-        })
-        .child(
-            canvas(
-                move |bounds, _, _| anchor.set(Some(bounds)),
-                |_, (), _, _| {},
-            )
-            .absolute()
-            .size_full(),
-        )
-        .child(IconGlyph::new(icon, model.metrics.font_caption(), color))
-        .child(
-            div()
-                .text_size(model.metrics.font_footnote())
-                .font_weight(FontWeight::MEDIUM)
-                .child(label),
-        )
+    let open = matches!(&model.overlay, Some(Overlay::Git(picker)) if picker.kind == kind);
+    StatusItem::new(&model.style(), id, name)
+        .anchor(anchor)
+        .icon(icon)
+        .label(label)
+        .when_some(color, StatusItem::tone)
+        .enabled(enabled)
+        .open(open)
+        .on_press(cx.listener(move |model, (): &(), _, cx| {
+            model.open_git_picker(project, kind, cx);
+        }))
         .into_any_element()
 }
 

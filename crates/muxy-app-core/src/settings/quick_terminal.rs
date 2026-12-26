@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::settings::{Error, Result};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields)]
+#[serde(default)]
 pub struct QuickTerminalSettings {
     pub enabled: bool,
     pub width: u16,

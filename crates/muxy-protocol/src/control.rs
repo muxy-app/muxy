@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use minicbor::{Decode, Encode};
 use serde::{Deserialize, Serialize};
 
@@ -237,12 +239,26 @@ pub enum RequestBody {
     #[n(56)]
     ShareImages,
     #[n(57)]
-    OpenTunnel(#[n(0)] u16),
+    ReportWorktreeTabs {
+        #[n(0)]
+        app: crate::OperationId,
+        #[n(1)]
+        worktrees: Vec<crate::ProjectId>,
+    },
     #[n(58)]
-    TunnelRead(#[n(0)] crate::TunnelId),
+    SetWorktreeHidden {
+        #[n(0)]
+        project: crate::ProjectId,
+        #[n(1)]
+        hidden: bool,
+    },
     #[n(59)]
-    TunnelWrite(#[n(0)] crate::TunnelWrite),
+    OpenTunnel(#[n(0)] u16),
     #[n(60)]
+    TunnelRead(#[n(0)] crate::TunnelId),
+    #[n(61)]
+    TunnelWrite(#[n(0)] crate::TunnelWrite),
+    #[n(62)]
     CloseTunnel(#[n(0)] crate::TunnelId),
 }
 
@@ -272,7 +288,7 @@ pub enum ReplyBody {
     #[n(0)]
     Sessions(#[n(0)] Vec<SessionInfo>),
     #[n(1)]
-    Catalog(#[n(0)] crate::CatalogPage),
+    Catalog(#[n(0)] crate::WireCatalogPage),
     #[n(2)]
     ProjectMutated {
         #[n(0)]
@@ -378,12 +394,14 @@ pub enum ReplyBody {
     #[n(49)]
     ImagesShared,
     #[n(50)]
-    TunnelOpened(#[n(0)] crate::TunnelId),
+    WorktreeTabsReported,
     #[n(51)]
-    TunnelData(#[n(0)] crate::TunnelData),
+    TunnelOpened(#[n(0)] crate::TunnelId),
     #[n(52)]
-    TunnelWritten,
+    TunnelData(#[n(0)] crate::TunnelData),
     #[n(53)]
+    TunnelWritten,
+    #[n(54)]
     TunnelClosed,
 }
 
@@ -434,6 +452,38 @@ pub struct ServerSettingsDoc {
 }
 
 pub const MAX_RESUME_ALLOWLIST: usize = 64;
+
+pub const DEFAULT_HISTORY_BUDGET_BYTES: u64 = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ServerSettingsFile {
+    pub default_shell: Option<PathBuf>,
+    pub history_budget_bytes: u64,
+    pub shell_integration: bool,
+}
+
+impl Default for ServerSettingsFile {
+    fn default() -> Self {
+        Self {
+            default_shell: None,
+            history_budget_bytes: DEFAULT_HISTORY_BUDGET_BYTES,
+            shell_integration: true,
+        }
+    }
+}
+
+impl ServerSettingsFile {
+    pub fn document(&self) -> ServerSettingsDoc {
+        ServerSettingsDoc {
+            default_shell: self.default_shell.as_ref().map(ServerPath::from),
+            history_budget_bytes: self.history_budget_bytes,
+            shell_integration: self.shell_integration,
+            resume_programs: None,
+            resume_allowlist: None,
+        }
+    }
+}
 
 pub fn valid_program_name(name: &str) -> bool {
     !name.is_empty()

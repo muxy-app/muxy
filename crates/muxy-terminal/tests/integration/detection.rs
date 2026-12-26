@@ -19,9 +19,9 @@ fn detection_reads_live_tail_without_consuming_frame_changes()
     assert!(!text.contains("old approval"));
     assert_eq!(text.lines().count(), 80);
     assert_eq!(terminal.take_changed_rows()?, screen);
-    assert!(terminal.take_changed_rows()?.is_empty());
+    assert_eq!(terminal.take_changed_rows()?, []);
     terminal.feed(b"\x1b[2J\x1b[Hnew prompt");
     assert!(!terminal.detection_text()?.contains("new prompt"));
-    assert!(!terminal.take_changed_rows()?.is_empty());
+    assert_ne!(terminal.take_changed_rows()?, []);
     Ok(())
 }

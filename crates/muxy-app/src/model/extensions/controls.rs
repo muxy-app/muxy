@@ -1,9 +1,9 @@
-use gpui::Context;
 use muxy_app_core::settings::ProjectOrder;
 use muxy_app_core::{
-    Direction, FloatScope, PaneContent, PaneId, ProjectId, ProjectStatus, TabCloseScope, TabId,
-    TabPlace, TabSide,
+    Direction, FloatScope, PaneContent, PaneId, Project, ProjectId, ProjectStatus, TabCloseScope,
+    TabId, TabPlace, TabSide,
 };
+use muxy_ui::runtime::Context;
 use serde_json::{Value, json};
 
 use super::{AppModel, Call, workspace::parse_color};
@@ -47,7 +47,7 @@ impl AppModel {
             .ok_or_else(|| format!("tab not found {identifier}"))
     }
 
-    fn pane_arg(&self, args: &Value) -> Result<PaneId, String> {
+    pub(super) fn pane_arg(&self, args: &Value) -> Result<PaneId, String> {
         let identifier = args["paneID"].as_str().unwrap_or("");
         identifier
             .parse::<PaneId>()
@@ -76,9 +76,9 @@ impl AppModel {
             self.preferred_worktree(project.id)
         };
         if !self
-            .move_destinations(source)
-            .iter()
-            .any(|(id, _)| *id == target)
+            .state
+            .project(target)
+            .is_some_and(|target| self.accepts_tabs_from(source, target))
         {
             return Err(format!("cannot move into project {identifier}"));
         }
@@ -370,7 +370,7 @@ impl AppModel {
                     None => None,
                     Some(identifier) => Some(
                         self.find_project(identifier)
-                            .map(super::events::root_of)
+                            .map(Project::root_id)
                             .ok_or_else(|| format!("project not found {identifier}"))?,
                     ),
                 };
