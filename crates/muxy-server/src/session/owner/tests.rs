@@ -242,18 +242,20 @@ fn output_after_a_quiet_spell_is_sent_once_it_settles() -> Result<(), Fault> {
     let mut fixture = Fixture::new()?;
     let before = Instant::now();
     fixture.owner.feed(b"first")?;
+    let after = Instant::now();
     let first = fixture.owner.next_tick.ok_or("missing first tick")?;
-    assert!(first <= Instant::now() + SETTLE);
+    assert!(first <= after + SETTLE);
+    let deadline = fixture.owner.settle_deadline.ok_or("missing deadline")?;
+    assert!((before + TICK..=after + TICK).contains(&deadline));
 
     thread::sleep(Duration::from_millis(1));
     fixture.owner.feed(b" second")?;
     let second = fixture.owner.next_tick.ok_or("missing second tick")?;
     assert!(second > first);
 
-    let deadline = fixture.owner.settle_deadline.ok_or("missing deadline")?;
-    assert!(deadline <= before + TICK + Duration::from_millis(5));
     while Instant::now() < deadline {
         fixture.owner.feed(b".")?;
+        assert_eq!(fixture.owner.settle_deadline, Some(deadline));
         assert!(fixture.owner.next_tick <= Some(deadline));
     }
     assert!(matches!(fixture.owner.next_wake(), Wake::Tick));
