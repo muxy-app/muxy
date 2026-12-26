@@ -16,6 +16,7 @@ use gpui::{
 };
 
 const SPELLED_OUT_WIDTH: f32 = 200.0;
+const PATH_ROOM: f32 = 20.0;
 
 pub struct ToolbarButton<'a> {
     style: &'a Style,
@@ -325,6 +326,7 @@ fn site_line(style: &Style, site: Site) -> Responsive {
                     .child(warning)
             });
             let host = Stack::block(style)
+                .test_selector(|| "address-site".into())
                 .min_width(Length::ZERO)
                 .no_wrap()
                 .clip(true)
@@ -335,11 +337,9 @@ fn site_line(style: &Style, site: Site) -> Responsive {
             let rest = (!site.rest.is_empty()).then(|| {
                 Stack::block(style)
                     .flexible()
-                    .min_width(Length::scaled(20.0))
-                    .truncate()
-                    .text_style(TextStyle::COMPACT)
-                    .text_paint(Paint::FgMuted)
-                    .child(site.rest)
+                    .min_width(Length::ZERO)
+                    .height(style.metrics.line_height_compact())
+                    .child(path_line(style, site.rest))
             });
             Stack::new(style)
                 .align(Align::Center)
@@ -353,6 +353,27 @@ fn site_line(style: &Style, site: Site) -> Responsive {
                         .child(host)
                         .children(rest),
                 )
+                .into_any_element()
+        },
+        || {},
+    )
+}
+
+fn path_line(style: &Style, path: SharedString) -> Responsive {
+    let content = style.clone();
+    Responsive::new(
+        style,
+        move |size, _| {
+            let style = &content;
+            if size.width < style.metrics.scaled(PATH_ROOM) {
+                return crate::empty().into_any_element();
+            }
+            Stack::block(style)
+                .test_selector(|| "address-path".into())
+                .truncate()
+                .text_style(TextStyle::COMPACT)
+                .text_paint(Paint::FgMuted)
+                .child(path)
                 .into_any_element()
         },
         || {},
@@ -595,6 +616,66 @@ mod tests {
         view.update_in(cx, |page, window, cx| {
             assert!(!page.input.focus_handle(cx).is_focused(window));
         });
+    }
+
+    struct Address {
+        style: Style,
+        input: Entity<TextInput>,
+        width: gpui::Pixels,
+    }
+
+    impl Render for Address {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let site = Site {
+                host: "docs.example.org".into(),
+                rest: "/reference".into(),
+                warning: None,
+            };
+            Stack::new(&self.style)
+                .direction(Direction::Column)
+                .width(self.width)
+                .child(
+                    address(
+                        &self.style,
+                        "address",
+                        &self.input,
+                        crate::empty(),
+                        Some(site),
+                    )
+                    .test_selector(|| "address".into()),
+                )
+        }
+    }
+
+    #[gpui::test]
+    #[allow(clippy::expect_used)]
+    fn the_path_never_takes_room_from_the_name_of_the_site(cx: &mut TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let style = Style::new(
+                Theme::from_scheme(&ColorScheme::default()).into(),
+                Metrics::new(1.0),
+            );
+            let input = cx.new(|cx| TextInput::new(input_style(&style.theme, &style.metrics), cx));
+            Address {
+                style,
+                input,
+                width: px(600.0),
+            }
+        });
+        cx.run_until_parked();
+        let area = cx.debug_bounds("address").expect("address");
+        let site = cx.debug_bounds("address-site").expect("site");
+        let path = cx.debug_bounds("address-path").expect("path");
+        let around = (site.left() - area.left()) + (area.right() - path.right());
+
+        view.update(cx, |view, cx| {
+            view.width = around + site.size.width + px(5.0);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let narrow = cx.debug_bounds("address-site").expect("site");
+        assert!(narrow.size.width >= site.size.width, "{narrow:?} {site:?}");
+        assert_eq!(cx.debug_bounds("address-path"), None);
     }
 
     #[test]
