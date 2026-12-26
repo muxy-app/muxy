@@ -83,6 +83,7 @@ impl Fixture {
             prompts: Vec::new(),
             frame_state: None,
             next_tick: None,
+            settle_deadline: None,
             tick_deferred: false,
             synchronized_since: None,
             output_state: OutputState::Open,
@@ -233,6 +234,31 @@ fn ordinary_output_keeps_a_frame_budget_and_stops_ticking_when_idle() -> Result<
     assert!(!fixture.owner.has_pending_work());
     assert!(fixture.owner.next_tick.is_none());
     assert_eq!(fixture.frames(), []);
+    Ok(())
+}
+
+#[test]
+fn output_after_a_quiet_spell_is_sent_once_it_settles() -> Result<(), Fault> {
+    let mut fixture = Fixture::new()?;
+    let before = Instant::now();
+    fixture.owner.feed(b"first")?;
+    let first = fixture.owner.next_tick.ok_or("missing first tick")?;
+    assert!(first <= Instant::now() + SETTLE);
+
+    thread::sleep(Duration::from_millis(1));
+    fixture.owner.feed(b" second")?;
+    let second = fixture.owner.next_tick.ok_or("missing second tick")?;
+    assert!(second > first);
+
+    let deadline = fixture.owner.settle_deadline.ok_or("missing deadline")?;
+    assert!(deadline <= before + TICK + Duration::from_millis(5));
+    while Instant::now() < deadline {
+        fixture.owner.feed(b".")?;
+        assert!(fixture.owner.next_tick <= Some(deadline));
+    }
+    assert!(matches!(fixture.owner.next_wake(), Wake::Tick));
+    fixture.owner.tick()?;
+    assert_eq!(fixture.frames().len(), 1);
     Ok(())
 }
 

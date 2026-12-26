@@ -9,6 +9,7 @@ pub(super) mod images;
 mod layers;
 mod padding;
 pub(super) mod shade;
+mod words;
 
 use std::{rc::Rc, sync::Arc};
 
@@ -21,17 +22,12 @@ use super::{
 };
 use crate::color::rgb;
 use crate::runtime::{
-    self, App, Bounds, Color, Entity, FontWeight, IntoElement, Pixels, Point, Window, point, px,
-    size,
+    self, Bounds, Color, Entity, FontWeight, IntoElement, Pixels, Point, Window, point, px, size,
 };
-use gpui::{
-    FontFeatures, FontStyle, LineLayout, Styled, TextRun, WrappedLine, WrappedLineLayout, canvas,
-    fill, font,
-};
+use gpui::{FontFeatures, FontStyle, Styled, TextRun, canvas, fill, font};
 
 #[derive(Default)]
 struct RowPainting {
-    lines: Vec<(Point<Pixels>, WrappedLine)>,
     glyphs: Vec<PaintGlyph>,
     shades: Vec<shade::Shade>,
     backgrounds: Vec<(Bounds<Pixels>, Color)>,
@@ -41,9 +37,15 @@ struct RowPainting {
     decorations: Vec<(Bounds<Pixels>, Color)>,
 }
 
+struct PlacedRow {
+    painting: Rc<RowPainting>,
+    top: Pixels,
+    offset: Pixels,
+}
+
 #[derive(Default)]
 struct Painting {
-    rows: Vec<Rc<RowPainting>>,
+    rows: Vec<PlacedRow>,
     thicken: f32,
     shade_sprites: Vec<shade::Sprite>,
     images: Vec<images::Placement>,
@@ -56,17 +58,32 @@ struct Painting {
     cursor_color: Color,
     cursor_text: Color,
     background_opacity: f32,
-    cell: runtime::Size<Pixels>,
 }
 
 struct PaintGlyph {
     origin: Point<Pixels>,
-    row_top: Pixels,
     font: gpui::FontId,
     id: gpui::GlyphId,
     size: Pixels,
     color: Color,
     emoji: bool,
+}
+
+impl PaintGlyph {
+    fn paint(&self, lower: Pixels, color: Option<Color>, window: &mut Window) -> gpui::Result<()> {
+        let origin = self.origin + point(px(0.0), lower);
+        if self.emoji {
+            window.paint_emoji(origin, self.font, self.id, self.size)
+        } else {
+            window.paint_glyph(
+                origin,
+                self.font,
+                self.id,
+                self.size,
+                color.unwrap_or(self.color),
+            )
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -174,7 +191,12 @@ pub(super) fn terminal<H: TerminalHost>(view: Entity<H>, palette: &Palette) -> i
                 let shades: Vec<_> = painting
                     .rows
                     .iter()
-                    .flat_map(|row| row.shades.iter().copied())
+                    .flat_map(|row| {
+                        row.painting.shades.iter().map(|shade| shade::Shade {
+                            bounds: layers::lowered(shade.bounds, row.offset),
+                            ..*shade
+                        })
+                    })
                     .collect();
                 let mut textures = state.0.shades.borrow_mut();
                 painting.shade_sprites =
@@ -211,8 +233,13 @@ pub(super) fn terminal<H: TerminalHost>(view: Entity<H>, palette: &Palette) -> i
                 let colored = painting
                     .rows
                     .iter()
-                    .flat_map(|row| &row.backgrounds)
-                    .map(|(bounds, _)| bounds.intersect(&clip))
+                    .flat_map(|row| {
+                        row.painting
+                            .backgrounds
+                            .iter()
+                            .map(|(bounds, _)| layers::lowered(*bounds, row.offset))
+                    })
+                    .map(|bounds| bounds.intersect(&clip))
                     .chain(padding.iter().map(|(bounds, _)| *bounds));
                 let mut color: Color = rgb(palette.background);
                 color.a = painting.background_opacity;
@@ -229,7 +256,7 @@ pub(super) fn terminal<H: TerminalHost>(view: Entity<H>, palette: &Palette) -> i
                     bounds: frame.grid.intersect(&frame.content),
                 }),
                 |window| {
-                    paint::<H::Profiler>(painting, &palette, window, cx);
+                    paint::<H::Profiler>(painting, &palette, window);
                     super::ime::paint(&mouse_view, window, cx);
                 },
             );
@@ -378,7 +405,6 @@ fn prepare<H: TerminalHost>(
     let state = &host.terminal_state().0;
     let mut rows = state.rows.borrow_mut();
     let mut painting = Painting {
-        cell,
         background_opacity: if style.background_opacity_cells {
             host.background_alpha()
         } else {
@@ -419,7 +445,7 @@ fn prepare<H: TerminalHost>(
     };
     let count = usize::from(height) + usize::from(remainder < 0.0);
 
-    rows.begin(&renderer, count + usize::from(frame.slide.visible()));
+    rows.begin(&renderer, count, usize::from(frame.slide.visible()));
     let mut ghost = origin;
     let mut cursor_style = None;
     let cursor_index = frame
@@ -495,6 +521,7 @@ fn prepare<H: TerminalHost>(
             }
         }
     }
+    rows.finish();
     let measured = usize::from(surface.layout.viewport.rows);
     let partial = remainder < 0.0 && style.padding_color != super::PaddingColor::Background;
     for offset in count..measured + usize::from(partial) {
@@ -641,6 +668,7 @@ fn segments<'a>(
 #[cfg(test)]
 thread_local! {
     static VARIANTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static SHAPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 impl RowRenderer<'_> {
@@ -670,12 +698,9 @@ impl RowRenderer<'_> {
         selected: Option<&std::ops::Range<u16>>,
         position: Point<Pixels>,
         painting: &mut RowPainting,
-        collect_glyphs: bool,
+        words: &words::Words,
     ) {
         let mut column = 0_u16;
-        let mut text = String::new();
-        let mut styles = Vec::new();
-        let mut columns = Vec::new();
         for run in runs {
             let background = self.palette.style(run.style).1;
             let foreground_color = text_color(self.palette, &run, column, selected);
@@ -737,17 +762,7 @@ impl RowRenderer<'_> {
             } else {
                 let mut next_column = column;
                 for part in font_parts(run, self.settings) {
-                    let mut font = self.face(part.style).clone();
-                    configure_codepoint(&mut font, &part, self.settings);
-                    append_run(
-                        &part,
-                        next_column,
-                        &mut text,
-                        &mut styles,
-                        &mut columns,
-                        foreground_color,
-                        &font,
-                    );
+                    self.text(&part, next_column, position, foreground, painting, words);
                     next_column += part.width;
                 }
             }
@@ -756,70 +771,33 @@ impl RowRenderer<'_> {
                 .append_cell(&painting.blocks, first_block);
             column = column.saturating_add(run.width);
         }
-
-        self.shape(
-            text,
-            &styles,
-            &columns,
-            column,
-            position,
-            painting,
-            collect_glyphs,
-        );
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn shape(
-        &mut self,
-        text: String,
-        styles: &[TextRun],
-        columns: &[u16],
+    fn text(
+        &self,
+        run: &Run<'_>,
         column: u16,
         position: Point<Pixels>,
+        color: Color,
         painting: &mut RowPainting,
-        collect_glyphs: bool,
+        words: &words::Words,
     ) {
-        if !text.is_empty() {
-            let Ok(mut lines) = self.window.text_system().shape_text(
-                text.into(),
-                self.font_size,
-                styles,
-                None,
-                None,
-            ) else {
-                return;
-            };
-            let Some(mut line) = lines.pop() else {
-                return;
-            };
-            align_to_cells(&mut line, columns, self.cell.width, column, self.metrics);
-            let baseline = position
-                + point(
-                    px(0.0),
-                    (self.cell.height - line.ascent() - line.descent()) / 2.0 + line.ascent(),
+        for (start, word) in words::split(run) {
+            for glyph in words.shaped(word, run.style, self).iter() {
+                let offset = u16::try_from(start + glyph.index).unwrap_or(u16::MAX);
+                let cell = point(
+                    self.cell.width * f32::from(column.saturating_add(offset)),
+                    self.metrics.0,
                 );
-            for shaped in line.runs().iter().filter(|_| collect_glyphs) {
-                for glyph in &shaped.glyphs {
-                    let mut end = 0;
-                    let color = styles
-                        .iter()
-                        .find_map(|style| {
-                            end += style.len;
-                            (glyph.index < end).then_some(style.color)
-                        })
-                        .unwrap_or_else(|| rgb(self.palette.foreground));
-                    painting.glyphs.push(PaintGlyph {
-                        origin: baseline + glyph.position,
-                        row_top: position.y,
-                        font: shaped.font_id,
-                        id: glyph.id,
-                        size: self.font_size,
-                        color,
-                        emoji: glyph.is_emoji,
-                    });
-                }
+                painting.glyphs.push(PaintGlyph {
+                    origin: position + cell + glyph.position,
+                    font: glyph.font,
+                    id: glyph.id,
+                    size: self.font_size,
+                    color,
+                    emoji: glyph.emoji,
+                });
             }
-            painting.lines.push((position, line));
         }
     }
 }
@@ -842,73 +820,6 @@ fn search_highlights(
             current,
         ));
     }
-}
-
-fn align_to_cells(
-    line: &mut WrappedLine,
-    columns: &[u16],
-    cell_width: Pixels,
-    width: u16,
-    metrics: (Pixels, Pixels),
-) {
-    let mut runs = line.runs().to_vec();
-    let last = columns.iter().copied().max().unwrap_or_default();
-    let mut anchors = vec![None; usize::from(last) + 1];
-    for run in &mut runs {
-        let mut glyphs = std::mem::take(&mut run.glyphs).into_vec();
-        for glyph in &mut glyphs {
-            if let Some(column) = columns.get(glyph.index) {
-                let anchor = anchors[usize::from(*column)].get_or_insert(glyph.position.x);
-                glyph.position.x = cell_width * f32::from(*column) + glyph.position.x - *anchor;
-            }
-        }
-        run.glyphs = gpui::ShapedGlyphs::from_vec(glyphs);
-    }
-    **line = Arc::new(WrappedLineLayout {
-        unwrapped_layout: Arc::new(LineLayout {
-            font_size: line.font_size(),
-            width: cell_width * f32::from(width),
-            ascent: metrics.0,
-            descent: metrics.1,
-            runs,
-            len: line.len(),
-        }),
-        wrap_boundaries: line.wrap_boundaries.clone(),
-        wrap_width: None,
-    });
-}
-
-fn append_run(
-    run: &Run<'_>,
-    column: u16,
-    text: &mut String,
-    styles: &mut Vec<TextRun>,
-    columns: &mut Vec<u16>,
-    foreground: u32,
-    base_font: &gpui::Font,
-) {
-    if run.text.bytes().all(|byte| byte == b' ') {
-        return;
-    }
-    let start = text.len();
-    text.push_str(run.text);
-    text.push('\u{200c}');
-    let ascii = run.text.is_ascii();
-    columns.extend(run.text.bytes().enumerate().map(|(index, _)| {
-        let offset = if ascii {
-            u16::try_from(index).unwrap_or(u16::MAX)
-        } else {
-            0
-        };
-        column.saturating_add(offset)
-    }));
-    columns.extend(std::iter::repeat_n(column, '\u{200c}'.len_utf8()));
-    styles.push(text_run(
-        text.len() - start,
-        run.style,
-        foreground,
-        base_font,
-    ));
 }
 
 fn font_parts<'a>(run: Run<'a>, settings: &FontOptions) -> impl Iterator<Item = Run<'a>> {
@@ -941,16 +852,6 @@ fn font_parts<'a>(run: Run<'a>, settings: &FontOptions) -> impl Iterator<Item = 
             style: run.style,
         })
     })
-}
-
-fn configure_codepoint(font: &mut gpui::Font, run: &Run<'_>, settings: &FontOptions) {
-    if let Some(mapping) = settings.codepoints.iter().rev().find(|mapping| {
-        run.text
-            .chars()
-            .any(|ch| (mapping.start..=mapping.end).contains(&u32::from(ch)))
-    }) {
-        font.family = mapping.family.clone();
-    }
 }
 
 fn text_run(len: usize, style: Style, color: u32, base_font: &gpui::Font) -> TextRun {
@@ -996,17 +897,13 @@ fn push_quad(quads: &mut Vec<(Bounds<Pixels>, Color)>, bounds: Bounds<Pixels>, c
     clippy::too_many_lines,
     reason = "Keep the terminal paint order explicit"
 )]
-fn paint<P: TerminalProfiler>(
-    painting: Painting,
-    palette: &Palette,
-    window: &mut Window,
-    cx: &mut App,
-) {
+fn paint<P: TerminalProfiler>(painting: Painting, palette: &Palette, window: &mut Window) {
     let layered = true;
     images::paint(&painting.images, i64::MIN..i64::from(i32::MIN / 2), window);
     for row in &painting.rows {
         layers::quads::<P>(
-            &row.backgrounds,
+            &row.painting.backgrounds,
+            row.offset,
             painting.background_opacity,
             layered,
             window,
@@ -1021,32 +918,40 @@ fn paint<P: TerminalProfiler>(
     for (bounds, color) in painting.selections {
         window.paint_quad(fill(bounds, color));
     }
-    for &(bounds, color) in painting
-        .decorations
-        .iter()
-        .chain(painting.rows.iter().flat_map(|row| &row.decorations))
-    {
+    for &(bounds, color) in &painting.decorations {
         window.paint_quad(fill(bounds, color));
     }
     for row in &painting.rows {
-        row.block_layers
-            .paint::<P>(&row.blocks, None, layered, window);
+        for &(bounds, color) in &row.painting.decorations {
+            window.paint_quad(fill(layers::lowered(bounds, row.offset), color));
+        }
+    }
+    for row in &painting.rows {
+        row.painting.block_layers.paint::<P>(
+            &row.painting.blocks,
+            row.offset,
+            None,
+            layered,
+            window,
+        );
     }
     shade::paint(&painting.shade_sprites, window);
     for row in &painting.rows {
-        row.paths.paint::<P>(None, layered, window);
+        row.painting
+            .paths
+            .paint::<P>(row.offset, None, layered, window);
     }
     if painting.thicken > 0.0 {
         let amount = px(0.5 / window.scale_factor());
-        for glyph in painting
+        for (glyph, lower) in painting
             .rows
             .iter()
-            .flat_map(|row| &row.glyphs)
-            .filter(|glyph| !glyph.emoji)
+            .flat_map(|row| row.painting.glyphs.iter().map(|glyph| (glyph, row.offset)))
+            .filter(|(glyph, _)| !glyph.emoji)
         {
             let mut color = glyph.color;
             color.a *= painting.thicken * 0.5;
-            for offset in [point(-amount, px(0.0)), point(amount, px(0.0))] {
+            for offset in [point(-amount, lower), point(amount, lower)] {
                 let _ = window.paint_glyph(
                     glyph.origin + offset,
                     glyph.font,
@@ -1057,18 +962,15 @@ fn paint<P: TerminalProfiler>(
             }
         }
     }
-    for (origin, line) in painting.rows.iter().flat_map(|row| &row.lines) {
-        if let Err(error) = line.paint(
-            *origin,
-            painting.cell.height,
-            runtime::TextAlign::Left,
-            None,
-            window,
-            cx,
-        ) {
-            use std::io::Write;
-            let _ = writeln!(std::io::stderr(), "could not paint terminal text: {error}");
-        }
+    for row in &painting.rows {
+        window.paint_layer(|window| {
+            for glyph in &row.painting.glyphs {
+                if let Err(error) = glyph.paint(row.offset, None, window) {
+                    use std::io::Write;
+                    let _ = writeln!(std::io::stderr(), "could not paint terminal text: {error}");
+                }
+            }
+        });
     }
     images::paint(&painting.images, 0..i64::MAX, window);
     if let Some(cursor) = painting.cursor {
@@ -1103,32 +1005,26 @@ fn paint<P: TerminalProfiler>(
             CursorShape::Block | CursorShape::Unrecognized(_) => {
                 window.paint_quad(fill(cursor, color));
                 window.with_content_mask(Some(gpui::ContentMask { bounds: cursor }), |window| {
-                    for glyph in painting
+                    for (glyph, lower) in painting
                         .rows
                         .iter()
-                        .flat_map(|row| &row.glyphs)
-                        .filter(|glyph| glyph.row_top == cursor.top())
+                        .filter(|row| row.top == cursor.top())
+                        .flat_map(|row| row.painting.glyphs.iter().map(|glyph| (glyph, row.offset)))
                     {
-                        if glyph.emoji {
-                            let _ =
-                                window.paint_emoji(glyph.origin, glyph.font, glyph.id, glyph.size);
-                            continue;
-                        }
-                        let _ = window.paint_glyph(
-                            glyph.origin,
-                            glyph.font,
-                            glyph.id,
-                            glyph.size,
-                            painting.cursor_text,
+                        let _ = glyph.paint(lower, Some(painting.cursor_text), window);
+                    }
+                    for row in &painting.rows {
+                        row.painting.paths.paint::<P>(
+                            row.offset,
+                            Some(painting.cursor_text),
+                            layered,
+                            window,
                         );
                     }
                     for row in &painting.rows {
-                        row.paths
-                            .paint::<P>(Some(painting.cursor_text), layered, window);
-                    }
-                    for row in &painting.rows {
-                        row.block_layers.paint::<P>(
-                            &row.blocks,
+                        row.painting.block_layers.paint::<P>(
+                            &row.painting.blocks,
+                            row.offset,
                             Some(painting.cursor_text),
                             layered,
                             window,
@@ -1167,46 +1063,6 @@ fn link_highlight(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn shaping_preserves_server_cell_boundaries_and_clusters() {
-        for runs in [
-            vec![("ل", 1), ("ا", 1), ("x", 1)],
-            vec![("👩‍", 2), ("💻", 2), ("x", 1)],
-            vec![("👩‍💻", 2), ("x", 1)],
-            vec![("❤️", 1), ("x", 1)],
-            vec![("❤️", 2), ("x", 1)],
-            vec![("e\u{301}", 1), ("x", 1)],
-        ] {
-            let mut text = String::new();
-            let mut styles = Vec::new();
-            let mut columns = Vec::new();
-            let mut column = 0;
-            for (value, width) in runs {
-                let start = text.len();
-                append_run(
-                    &Run {
-                        text: value,
-                        width,
-                        style: Style::default(),
-                    },
-                    column,
-                    &mut text,
-                    &mut styles,
-                    &mut columns,
-                    Palette::new(true).foreground,
-                    &font("Menlo"),
-                );
-                assert_eq!(&text[start..], format!("{value}\u{200c}"));
-                assert_eq!(columns[start], column);
-                column += width;
-            }
-            assert_eq!(text.len(), columns.len());
-            assert_eq!(styles.iter().map(|run| run.len).sum::<usize>(), text.len());
-            let last = text.find('x').map(|index| columns[index]);
-            assert_eq!(last, Some(column - 1));
-        }
-    }
 
     #[test]
     fn selected_text_is_readable_against_the_selection_it_is_drawn_on() {

@@ -2,9 +2,7 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use libghostty_vt::render::{
-    CellIteration, CellIterator, Dirty, RenderState, RowIteration, RowIterator,
-};
+use libghostty_vt::render::{CellIterator, Dirty, RenderState, RowIteration, RowIterator};
 use libghostty_vt::screen::{CellContentTag, CellWide, Screen, TrackedGridRef};
 use libghostty_vt::style::{PaletteIndex, RgbColor, StyleColor, Underline as EngineUnderline};
 use libghostty_vt::terminal::{
@@ -1081,39 +1079,64 @@ fn row_runs(
     text: &mut String,
 ) -> EngineResult<Vec<Run>> {
     let mut builder = RunBuilder::default();
+    let mut previous = None;
+    let mut styled = None;
     let mut iteration = cells.update(row)?;
-    while let Some(cell) = iteration.next() {
-        let raw = cell.raw_cell()?;
+    for (column, raw) in (0_u16..).zip(row.cells_raw()?) {
+        if previous == Some(raw) {
+            builder.repeat();
+            continue;
+        }
+        previous = None;
         let width = match raw.wide()? {
             CellWide::Narrow => 1,
             CellWide::Wide => 2,
             CellWide::SpacerTail | CellWide::SpacerHead => continue,
         };
+        let tag = raw.content_tag()?;
+        let id = raw.style_id()?;
+        let mut style = match styled {
+            Some((last, style)) if last == id => style,
+            _ => {
+                iteration.select(column)?;
+                let style = cell_style(&iteration.style()?);
+                styled = Some((id, style));
+                style
+            }
+        };
         text.clear();
-        cell.graphemes_utf8(text)?;
-        if text.is_empty() || text.starts_with(crate::graphics::PLACEHOLDER) {
+        match tag {
+            CellContentTag::Codepoint => {
+                text.push(char::from_u32(raw.codepoint()?).unwrap_or(char::REPLACEMENT_CHARACTER));
+            }
+            CellContentTag::CodepointGrapheme => {
+                iteration.select(column)?;
+                iteration.graphemes_utf8(text)?;
+            }
+            CellContentTag::BgColorPalette => {
+                style.bg = Color::Indexed(raw.bg_color_palette()?.0);
+            }
+            CellContentTag::BgColorRgb => {
+                let rgb = raw.bg_color_rgb()?;
+                style.bg = Color::Rgb(rgb.r, rgb.g, rgb.b);
+            }
+        }
+        if text.is_empty() || text.starts_with(['\0', crate::graphics::PLACEHOLDER]) {
             text.clear();
             text.push(' ');
         }
-        builder.push(text, width, cell_style(cell)?);
+        builder.push(text, width, style);
+        if tag != CellContentTag::CodepointGrapheme {
+            previous = Some(raw);
+        }
     }
     Ok(builder.finish())
 }
 
-fn cell_style(cell: &CellIteration<'static, '_>) -> EngineResult<Style> {
-    let raw = cell.raw_cell()?;
-    let style = cell.style()?;
-    let bg = match raw.content_tag()? {
-        CellContentTag::BgColorPalette => Color::Indexed(raw.bg_color_palette()?.0),
-        CellContentTag::BgColorRgb => {
-            let rgb = raw.bg_color_rgb()?;
-            Color::Rgb(rgb.r, rgb.g, rgb.b)
-        }
-        CellContentTag::Codepoint | CellContentTag::CodepointGrapheme => color(style.bg_color),
-    };
-    Ok(Style {
+fn cell_style(style: &libghostty_vt::style::Style) -> Style {
+    Style {
         fg: color(style.fg_color),
-        bg,
+        bg: color(style.bg_color),
         bold: style.bold,
         italic: style.italic,
         underline: match style.underline {
@@ -1130,7 +1153,7 @@ fn cell_style(cell: &CellIteration<'static, '_>) -> EngineResult<Style> {
         inverse: style.inverse,
         strikethrough: style.strikethrough,
         faint: style.faint,
-    })
+    }
 }
 
 fn color_scheme(background: RgbColor) -> ColorScheme {
