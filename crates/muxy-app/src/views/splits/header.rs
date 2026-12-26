@@ -294,7 +294,7 @@ fn handle(
                     .min_width(Length::ZERO)
                     .shrink(1000.0)
                     .truncate()
-                    .text_paint(foreground.opacity(0.55))
+                    .text_paint(surface.muted(&model.theme))
                     .child(directory),
             )
         })

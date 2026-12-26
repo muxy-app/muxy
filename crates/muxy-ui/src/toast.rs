@@ -139,8 +139,8 @@ pub fn compact_status(
     kind: Option<ToastKind>,
 ) -> Stack {
     let theme = &style.theme;
-    let color = kind.map_or(theme.fg_alpha(0.8), |kind| {
-        emphasis(theme, kind.accent(theme).1, theme.bg)
+    let color = kind.map_or(theme.fg_at_least(0.8), |kind| {
+        theme.readable(kind.accent(theme).1)
     });
     Stack::block(style)
         .text_style(TextStyle::FOOTNOTE)

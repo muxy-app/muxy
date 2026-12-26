@@ -1,8 +1,6 @@
 use crate::components::{IconGlyph, TooltipCover, covering_tooltip, h_flex, tooltip};
 use crate::composer::input_area;
-use crate::controls::{
-    ControlSize, DISABLED, choice_surface, emphasis, field_surface, state_surface,
-};
+use crate::controls::{ControlSize, DISABLED, choice_surface, field_surface, state_surface};
 use crate::fills::{Fills, Strengths};
 use crate::icon::Icon;
 use crate::popover::surface_color;
@@ -220,14 +218,11 @@ impl IntoElement for ToolbarButton<'_> {
 }
 
 fn accent(theme: &Theme) -> Hsla {
-    emphasis(theme, theme.accent, theme.raised().blend(theme.accent_soft))
+    theme.readable_over(theme.accent, theme.raised().blend(theme.accent_soft))
 }
 
 pub fn input_style(theme: &Theme, metrics: &Metrics) -> InputStyle {
-    InputStyle {
-        selection: theme.accent.opacity(0.23),
-        ..InputStyle::compact(theme, metrics)
-    }
+    InputStyle::compact(theme, metrics)
 }
 
 pub fn toolbar(
@@ -345,7 +340,7 @@ pub fn result(style: &Style, text: impl IntoElement, missing: bool) -> Stack {
         .truncate()
         .text_style(TextStyle::CAPTION)
         .text_paint(if missing {
-            emphasis(theme, theme.warning, theme.raised())
+            theme.readable(theme.warning)
         } else {
             theme.fg_muted
         })

@@ -134,7 +134,7 @@ impl Popup<'_> {
             let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
                 .text_size(m.font_emphasis())
                 .when(item.destructive && !item.disabled, |row| {
-                    row.text_color(theme.danger)
+                    row.text_color(theme.readable(theme.danger))
                 })
                 .when(!anchored, Styled::truncate)
                 .when(!item.disabled && anchored, |row| {
@@ -407,7 +407,7 @@ impl<C: Copy + 'static> Item<C> {
                 .min_w(px(0.0))
                 .truncate()
                 .when(self.destructive && enabled, |label| {
-                    label.text_color(theme.danger)
+                    label.text_color(theme.readable(theme.danger))
                 })
                 .child(self.label.clone()),
         )
@@ -418,7 +418,7 @@ impl<C: Copy + 'static> Item<C> {
                     .whitespace_nowrap()
                     .text_size(m.font_body())
                     .text_color(if enabled {
-                        theme.fg_alpha(0.75)
+                        theme.fg_at_least(0.75)
                     } else {
                         theme.fg
                     })

@@ -70,7 +70,6 @@ impl ControlSize {
             input.font_size = metrics.font_headline();
             input.line_height = metrics.scaled(20.0);
         }
-        input.selection = theme.accent.opacity(0.23);
         input
     }
 }
@@ -187,7 +186,7 @@ impl ButtonColors {
             }
             ButtonKind::Danger => {
                 let pressed = theme.danger.opacity(0.26);
-                let label = emphasis(theme, theme.danger, theme.raised().blend(pressed));
+                let label = theme.readable_over(theme.danger, theme.raised().blend(pressed));
                 Self {
                     fill: theme.danger.opacity(0.13),
                     edge: clear,

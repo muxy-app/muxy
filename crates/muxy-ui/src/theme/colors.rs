@@ -1,5 +1,14 @@
 use super::palette::{ColorScheme, luminance, with_alpha};
+use crate::fills::Strengths;
+use crate::terminal::contrast::{ensure, pack};
 use gpui::{Hsla, Rgba, rgb};
+
+const TEXT_CONTRAST: f32 = 4.5;
+const EDGE_CONTRAST: f32 = 3.0;
+const ROUNDING_MARGIN: f32 = 0.05;
+const MUTED_PERCENT: u8 = 65;
+const SELECTION_PERCENT: std::ops::RangeInclusive<u8> = 10..=35;
+const INPUT_FILLS: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Appearance {
@@ -41,10 +50,10 @@ impl Theme {
         let diff_add = theme.palette_color(2).unwrap_or(rgb(0x22_c5_5e));
         let diff_hunk = theme.palette_color(6).unwrap_or(accent);
 
-        Self {
+        let mut theme = Self {
             bg: bg.into(),
             fg: fg.into(),
-            fg_muted: with_alpha(fg, 0.65).into(),
+            fg_muted: fg.into(),
             fg_dim: with_alpha(fg, 0.4).into(),
             surface: with_alpha(fg, 0.08).into(),
             border: blend(with_alpha(fg, 0.12).into(), bg.into()),
@@ -58,6 +67,18 @@ impl Theme {
             diff_add: diff_add.into(),
             diff_remove: danger.into(),
             diff_hunk: diff_hunk.into(),
+        };
+        theme.fg_muted = theme.muted_over(&theme.text_fills());
+        theme
+    }
+
+    pub fn popover(&self) -> Hsla {
+        if self.bg.l >= 0.5 {
+            self.bg.blend(self.fg_alpha(0.04))
+        } else if self.is_nearly_black() {
+            blend(self.fg_alpha(0.14), self.bg)
+        } else {
+            self.raised()
         }
     }
 
@@ -66,11 +87,17 @@ impl Theme {
     }
 
     pub fn sidebar(&self) -> Hsla {
+        if self.is_nearly_black() {
+            return blend(self.fg_alpha(0.05), self.bg);
+        }
         let alpha = if self.bg.l > 0.5 { 0.04 } else { 0.25 };
         blend(gpui::hsla(0.0, 0.0, 0.0, alpha), self.bg)
     }
 
     pub fn sunken(&self) -> Hsla {
+        if self.is_nearly_black() {
+            return blend(self.fg_alpha(0.04), self.bg);
+        }
         let alpha = if self.bg.l > 0.5 { 0.03 } else { 0.1 };
         blend(gpui::hsla(0.0, 0.0, 0.0, alpha), self.bg)
     }
@@ -79,11 +106,90 @@ impl Theme {
         self.border
     }
 
+    pub fn readable(&self, color: Hsla) -> Hsla {
+        self.adjusted(color, &self.text_fills(), TEXT_CONTRAST)
+    }
+
+    pub(crate) fn readable_over(&self, color: Hsla, fill: Hsla) -> Hsla {
+        self.adjusted(color, &[fill], TEXT_CONTRAST)
+    }
+
+    pub(crate) fn muted_over(&self, fills: &[Hsla]) -> Hsla {
+        (MUTED_PERCENT..100)
+            .map(|percent| self.fg_alpha(f32::from(percent) / 100.0))
+            .find(|text| reaches(*text, fills, TEXT_CONTRAST))
+            .unwrap_or(self.fg)
+    }
+
+    pub(crate) fn fg_at_least(&self, alpha: f32) -> Hsla {
+        self.fg_alpha(self.fg_muted.a.max(alpha))
+    }
+
+    pub fn selection(&self) -> Hsla {
+        let fills = &self.text_fills()[..INPUT_FILLS];
+        let keeps_text_readable = |selection: &Hsla| {
+            fills.iter().all(|fill| {
+                contrast_ratio(fill.blend(self.fg), fill.blend(*selection)) >= TEXT_CONTRAST
+            })
+        };
+        SELECTION_PERCENT
+            .rev()
+            .map(|percent| self.accent.opacity(f32::from(percent) / 100.0))
+            .find(keeps_text_readable)
+            .unwrap_or(self.accent_soft)
+    }
+
+    pub fn caret(&self) -> Hsla {
+        let fills = self.text_fills();
+        self.adjusted(self.accent, &fills[..INPUT_FILLS], EDGE_CONTRAST)
+    }
+
     pub fn fg_alpha(&self, alpha: f32) -> Hsla {
         let mut color = self.fg;
         color.a = alpha;
         color
     }
+
+    fn is_nearly_black(&self) -> bool {
+        contrast_ratio(self.bg, gpui::black()) < 1.11
+    }
+
+    fn text_fills(&self) -> [Hsla; 8] {
+        let popover = self.popover();
+        [
+            self.bg,
+            self.sunken(),
+            self.raised(),
+            popover,
+            self.sidebar(),
+            self.bg.blend(self.fg_alpha(Strengths::of(self).current)),
+            popover.blend(self.hover),
+            popover.blend(self.surface),
+        ]
+    }
+
+    fn adjusted(&self, color: Hsla, fills: &[Hsla], minimum: f32) -> Hsla {
+        if reaches(color, fills, minimum) {
+            return color;
+        }
+        let opaque = fills
+            .iter()
+            .fold(packed(self.bg.blend(color)), |color, fill| {
+                ensure(color, packed(*fill), minimum + ROUNDING_MARGIN)
+            });
+        rgb(opaque).into()
+    }
+}
+
+fn reaches(color: Hsla, fills: &[Hsla], minimum: f32) -> bool {
+    fills
+        .iter()
+        .all(|fill| contrast_ratio(fill.blend(color), *fill) >= minimum)
+}
+
+fn packed(color: Hsla) -> u32 {
+    let Rgba { r, g, b, .. } = color.into();
+    pack([r, g, b].map(f64::from))
 }
 
 fn blend(top: Hsla, bottom: Hsla) -> Hsla {
@@ -142,6 +248,26 @@ mod tests {
                 ..ColorScheme::default()
             })
         })
+    }
+
+    #[test]
+    fn surfaces_stay_apart_on_a_black_or_nearly_black_theme() {
+        for (background, foreground) in [
+            (0x00_00_00, 0xff_ff_ff),
+            (0x00_00_00, 0xc0_c0_c0),
+            (0x10_10_10, 0xff_ff_ff),
+            (0x10_0f_0f, 0xce_cd_c3),
+        ] {
+            let theme = Theme::from_scheme(&ColorScheme {
+                background: Some(rgb(background)),
+                foreground: Some(rgb(foreground)),
+                ..ColorScheme::default()
+            });
+            let apart = |surface| contrast_ratio(surface, theme.bg);
+            assert!(apart(theme.sidebar()) >= 1.05, "{background:06x} sidebar");
+            assert!(apart(theme.sunken()) >= 1.03, "{background:06x} field");
+            assert!(apart(theme.popover()) >= 1.2, "{background:06x} dialog");
+        }
     }
 
     #[test]

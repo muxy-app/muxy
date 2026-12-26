@@ -4,7 +4,6 @@ use crate::components::IconGlyph;
 use crate::controls::{Button, ButtonKind, ControlSize, emphasis};
 use crate::icon::Icon;
 use crate::text_input::TextInput;
-use crate::theme::{Theme, contrast_ratio};
 use crate::{
     Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, Paint, Radius, Sides,
     Space, Stack, Style, TextStyle,
@@ -13,25 +12,6 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     App, Entity, Focusable, FontWeight, Hsla, IntoElement, MouseButton, SharedString, Window,
 };
-
-pub const READABLE_CONTRAST: f32 = 4.5;
-
-pub fn backgrounds(theme: &Theme) -> [Hsla; 2] {
-    [theme.bg, crate::popover::surface_color(theme)]
-}
-
-pub fn muted_text(theme: &Theme) -> Hsla {
-    let fills = backgrounds(theme);
-    [0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95]
-        .into_iter()
-        .map(|alpha| theme.fg_alpha(alpha))
-        .find(|text| {
-            fills
-                .iter()
-                .all(|fill| contrast_ratio(fill.blend(*text), *fill) >= READABLE_CONTRAST)
-        })
-        .unwrap_or(theme.fg)
-}
 
 pub fn input_area(style: &Style, id: &'static str, input: &Entity<TextInput>) -> Stack<Identified> {
     let input = input.clone();
@@ -217,7 +197,7 @@ pub fn target(
         .min_width(Length::ZERO)
         .gap(Space::S3)
         .text_style(TextStyle::FOOTNOTE)
-        .text_paint(Paint::Color(muted_text(&style.theme)))
+        .text_paint(Paint::FgMuted)
         .child(lamp(style, LampSize::ExtraSmall, Paint::DiffAdd))
         .child(
             Stack::block(style)

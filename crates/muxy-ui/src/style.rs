@@ -69,6 +69,20 @@ impl Style {
         }
     }
 
+    pub(crate) fn ink(&self, paint: impl Into<Paint>) -> Color {
+        let paint = paint.into();
+        let color = self.paint(paint);
+        match paint {
+            Paint::Accent
+            | Paint::Warning
+            | Paint::Danger
+            | Paint::DiffAdd
+            | Paint::DiffRemove
+            | Paint::DiffHunk => self.theme.readable(color),
+            _ => color,
+        }
+    }
+
     pub(crate) fn apply_text<E: Styled>(&self, mut element: E, text: TextStyle) -> E {
         let target = element.text_style();
         if let gpui::Length::Definite(size) = self.length(text.size) {
@@ -89,7 +103,7 @@ impl Style {
             target.text_align = Some(align);
         }
         if let Some(paint) = text.paint {
-            target.color = Some(self.paint(paint));
+            target.color = Some(self.ink(paint));
         }
         element
     }
@@ -439,7 +453,7 @@ mod tests {
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_family(font::monospace())
                 .text_align(TextAlign::Center)
-                .text_color(style.theme.accent)
+                .text_color(style.theme.readable(style.theme.accent))
         );
     }
 

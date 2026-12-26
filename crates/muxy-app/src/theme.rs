@@ -191,6 +191,8 @@ pub(crate) fn is_dark(window: &Window) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use muxy_ui::runtime::Color;
+
     use super::*;
 
     #[test]
@@ -275,17 +277,111 @@ mod tests {
         Ok(())
     }
 
+    fn page_and_popover_fills(theme: &Theme) -> [(&'static str, Color); 6] {
+        let popover = muxy_ui::popover::surface_color(theme);
+        [
+            ("page", theme.bg),
+            ("sidebar", theme.sidebar()),
+            ("field", theme.sunken()),
+            ("popover", popover),
+            ("hovered row", popover.blend(theme.hover)),
+            ("highlighted row", popover.blend(theme.surface)),
+        ]
+    }
+
+    fn reached(text: Color, fill: Color) -> f32 {
+        muxy_ui::theme::contrast_ratio(fill.blend(text), fill)
+    }
+
+    fn themes() -> std::io::Result<impl Iterator<Item = (&'static str, Theme)>> {
+        Ok(assets::themes()?
+            .iter()
+            .map(|(name, scheme)| (name.as_str(), Theme::from_scheme(scheme))))
+    }
+
     #[test]
-    fn composer_secondary_text_is_readable_in_every_bundled_theme() -> std::io::Result<()> {
-        use muxy_ui::composer::{READABLE_CONTRAST, backgrounds, muted_text};
+    fn muted_text_is_readable_in_every_bundled_theme() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            for (surface, fill) in page_and_popover_fills(&theme) {
+                let reached = reached(theme.fg_muted, fill);
+                if reached < 4.5 {
+                    failures.push(format!("{name} {surface}: {reached:.2}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn status_words_are_readable_in_every_bundled_theme() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            let colors = [
+                ("accent", theme.accent),
+                ("warning", theme.warning),
+                ("error", theme.danger),
+                ("success", theme.diff_add),
+            ];
+            for (color_name, color) in colors {
+                for (surface, fill) in page_and_popover_fills(&theme) {
+                    let reached = reached(theme.readable(color), fill);
+                    if reached < 4.5 {
+                        failures.push(format!("{name} {color_name} on {surface}: {reached:.2}"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_pane_header_folder_is_readable_in_every_bundled_theme() -> std::io::Result<()> {
         let mut failures = Vec::new();
         for (name, scheme) in assets::themes()? {
             let theme = Theme::from_scheme(scheme);
-            let text = muted_text(&theme);
-            for fill in backgrounds(&theme) {
-                let reached = muxy_ui::theme::contrast_ratio(fill.blend(text), fill);
-                if reached < READABLE_CONTRAST {
-                    failures.push(format!("{name}: {reached:.2}"));
+            let dark =
+                muxy_ui::terminal::contrast::is_dark(Palette::from_scheme(scheme, true).background);
+            let palette = Palette::from_scheme(scheme, dark);
+            let header = muxy_ui::panel::PaneHeader {
+                background: muxy_ui::color::rgb(palette.background),
+                foreground: muxy_ui::color::rgb(palette.foreground),
+            };
+            let reached = reached(header.muted(&theme), header.background);
+            if reached < 4.5 {
+                failures.push(format!("{name}: {reached:.2}"));
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn selected_text_and_the_caret_show_in_every_bundled_theme() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            let inputs = [
+                ("page", theme.bg),
+                ("sidebar", theme.sidebar()),
+                ("field", theme.sunken()),
+                ("find bar", theme.raised()),
+                ("popover", muxy_ui::popover::surface_color(&theme)),
+            ];
+            for (surface, fill) in inputs {
+                let selected = fill.blend(theme.selection());
+                let visible = muxy_ui::theme::contrast_ratio(selected, fill);
+                if visible < 1.25 {
+                    failures.push(format!("{name} selection on {surface}: {visible:.2}"));
+                }
+                let text = reached(theme.fg, selected);
+                if text < 4.5 {
+                    failures.push(format!("{name} selected text on {surface}: {text:.2}"));
+                }
+                let caret = reached(theme.caret(), fill);
+                if caret < 3.0 {
+                    failures.push(format!("{name} caret on {surface}: {caret:.2}"));
                 }
             }
         }

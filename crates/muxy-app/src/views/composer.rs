@@ -240,7 +240,6 @@ impl Composer {
             cx,
         );
         style.cursor = self.theme.fg;
-        style.placeholder = muxy_ui::composer::muted_text(&self.theme);
         self.input_style = style;
         self.input.update(cx, |input, cx| {
             input.set_style(style, cx);

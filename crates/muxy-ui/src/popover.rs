@@ -203,11 +203,7 @@ impl<'a> Popover<'a> {
 }
 
 pub fn surface_color(theme: &Theme) -> gpui::Hsla {
-    if theme.bg.l >= 0.5 {
-        theme.bg.blend(theme.fg_alpha(0.04))
-    } else {
-        theme.raised()
-    }
+    theme.popover()
 }
 
 pub fn edge_color(theme: &Theme) -> gpui::Hsla {
@@ -342,7 +338,7 @@ pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {
         .gap(metrics.spacing3())
         .text_size(metrics.font_footnote())
         .font_weight(FontWeight::MEDIUM)
-        .text_color(theme.fg_alpha(0.75))
+        .text_color(theme.fg_at_least(0.75))
 }
 
 pub fn divider_color(theme: &Theme) -> gpui::Hsla {
