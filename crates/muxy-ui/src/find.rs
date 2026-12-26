@@ -7,13 +7,15 @@ use crate::popover::surface_color;
 use crate::text_input::{InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
-    Space, Stack, Style, TextStyle,
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Responsive,
+    Sides, Space, Stack, Style, TextAlign, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Entity, Hsla, InteractiveElement, IntoElement, MouseButton, Role, SharedString, Styled,
 };
+
+const SPELLED_OUT_WIDTH: f32 = 200.0;
 
 pub struct ToolbarButton<'a> {
     style: &'a Style,
@@ -257,11 +259,19 @@ pub fn toolbar(
         }))
 }
 
+#[derive(Debug)]
+pub struct Site {
+    pub host: SharedString,
+    pub rest: SharedString,
+    pub warning: Option<SharedString>,
+}
+
 pub fn address(
     style: &Style,
     id: &'static str,
     input: &Entity<TextInput>,
     mark: impl IntoElement,
+    site: Option<Site>,
 ) -> Stack<Identified> {
     let slot = ControlSize::Small.icon();
     input_area(style, id, input)
@@ -284,7 +294,69 @@ pub fn address(
                 .size(slot)
                 .child(mark),
         )
-        .child(text(style, input))
+        .child(match site {
+            Some(site) => Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .relative()
+                .child(Stack::block(style).opacity(0.0).child(input.clone()))
+                .child(
+                    Stack::new(style)
+                        .absolute()
+                        .inset(Sides::ALL, Length::ZERO)
+                        .child(site_line(style, site)),
+                ),
+            None => text(style, input),
+        })
+}
+
+fn site_line(style: &Style, site: Site) -> Responsive {
+    let content = style.clone();
+    Responsive::new(
+        style,
+        move |size, _| {
+            let style = &content;
+            let roomy = size.width >= style.metrics.scaled(SPELLED_OUT_WIDTH);
+            let warning = site.warning.filter(|_| roomy).map(|warning| {
+                Stack::block(style)
+                    .fixed()
+                    .text_style(TextStyle::CAPTION)
+                    .text_paint(style.theme.readable(style.theme.warning))
+                    .child(warning)
+            });
+            let host = Stack::block(style)
+                .min_width(Length::ZERO)
+                .no_wrap()
+                .clip(true)
+                .ellipsis_start()
+                .text_style(TextStyle::COMPACT.align(TextAlign::Right))
+                .text_paint(Paint::Fg)
+                .child(site.host);
+            let rest = (!site.rest.is_empty()).then(|| {
+                Stack::block(style)
+                    .flexible()
+                    .min_width(Length::scaled(20.0))
+                    .truncate()
+                    .text_style(TextStyle::COMPACT)
+                    .text_paint(Paint::FgMuted)
+                    .child(site.rest)
+            });
+            Stack::new(style)
+                .align(Align::Center)
+                .fill()
+                .gap(Space::S3)
+                .children(warning)
+                .child(
+                    Stack::new(style)
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .child(host)
+                        .children(rest),
+                )
+                .into_any_element()
+        },
+        || {},
+    )
 }
 
 fn text(style: &Style, input: &Entity<TextInput>) -> Stack {

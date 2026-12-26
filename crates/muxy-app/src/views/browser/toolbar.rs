@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
-use muxy_ui::components::IconGlyph;
+use muxy_app_core::browser;
+use muxy_ui::components::{IconGlyph, covering_tooltip};
 use muxy_ui::find::{self, ToolbarButton};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::Popover;
@@ -177,17 +178,50 @@ fn on_press(
         })
 }
 
+fn insecure_mark(view: &BrowserView, style: &Style, name: SharedString) -> AnyElement {
+    let native = view.native.clone();
+    let cover = Rc::new(move |bounds| native.occlude_also(bounds));
+    Stack::new(style)
+        .id("browser-not-secure")
+        .role(Role::Image)
+        .accessibility_id("browser-not-secure")
+        .label(name.clone())
+        .test_selector(|| "browser-not-secure".into())
+        .tooltip_view(covering_tooltip(name, &view.theme, cover))
+        .child(IconGlyph::new(
+            Icon::Alert,
+            view.metrics.icon_sm(),
+            view.theme.readable(view.theme.warning),
+        ))
+        .into_any_element()
+}
+
 fn address(view: &BrowserView, editing: bool, cx: &mut Context<BrowserView>) -> Stack<Identified> {
     let style = &view.style();
-    let mark = match view.favicon.clone().filter(|_| !editing) {
-        Some(favicon) => muxy_ui::Image::bitmap(style, favicon)
+    let failed = view.page.error.is_some();
+    let site = (!editing)
+        .then(|| browser::web_address(view.address.read(cx).text()))
+        .flatten();
+    let warning = site
+        .filter(|site| site.insecure && !failed)
+        .map(|_| tr!("Not secure"));
+    let favicon = view.favicon.clone().filter(|_| !editing && !failed);
+    let mark = if let Some(warning) = &warning {
+        insecure_mark(view, style, warning.clone())
+    } else if let Some(favicon) = favicon {
+        muxy_ui::Image::bitmap(style, favicon)
             .size(view.metrics.icon_md())
-            .into_any_element(),
-        None => IconGlyph::new(Icon::Globe, view.metrics.icon_sm(), view.theme.fg_dim)
-            .into_any_element(),
+            .into_any_element()
+    } else {
+        IconGlyph::new(Icon::Globe, view.metrics.icon_sm(), view.theme.fg_dim).into_any_element()
     };
+    let site = site.map(|site| find::Site {
+        host: site.site.to_owned().into(),
+        rest: site.rest.to_owned().into(),
+        warning,
+    });
     let anchor = view.address_bounds.clone();
-    find::address(style, "browser-address", &view.address, mark)
+    find::address(style, "browser-address", &view.address, mark, site)
         .child(muxy_ui::Measure::new(style, move |bounds| {
             anchor.set(bounds);
         }))

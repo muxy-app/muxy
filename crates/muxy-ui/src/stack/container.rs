@@ -20,6 +20,11 @@ macro_rules! layout {
             self
         }
 
+        pub fn ellipsis_start(mut self) -> Self {
+            self.element = self.element.text_ellipsis_start();
+            self
+        }
+
         pub fn line_clamp(mut self, lines: usize) -> Self {
             self.element = self.element.line_clamp(lines.max(1));
             self

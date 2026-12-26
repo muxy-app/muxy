@@ -15,6 +15,11 @@ so it opens in a tab or a split, and its page keeps running while hidden.
 Type an address or a search in the address bar. Matching history shows below
 it. Links to other apps, such as `mailto:`, open in those apps.
 
+While you aren't editing it, the address bar shows the site's name first and
+cuts a long address with `…`. A page on plain HTTP is marked **Not secure**,
+unless it comes from this computer. An address that fails to load stays in the
+bar, so you can correct it.
+
 ## In a page
 
 | Action | macOS | Linux |
