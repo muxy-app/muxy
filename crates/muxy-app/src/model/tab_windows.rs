@@ -41,6 +41,8 @@ pub(crate) enum Surface {
 
 const MIN_SIZE: (f32, f32) = (420.0, 280.0);
 const DEFAULT_SIZE: (f32, f32) = (900.0, 600.0);
+const CASCADE_STEP: f32 = 32.0;
+const CASCADE_LENGTH: usize = 8;
 
 #[derive(Default)]
 pub(crate) struct TabWindows {
@@ -597,6 +599,24 @@ impl AppModel {
         cx.defer(move |cx| {
             let _ = handle.update(cx, |_, window, _| window.activate_window());
         });
+    }
+
+    pub(crate) fn cascaded_window_bounds(&self, cx: &mut Context<Self>) -> Option<WindowBounds> {
+        let open = self
+            .state
+            .tab_windows()
+            .filter(|(_, _, window)| !window.is_floating())
+            .count();
+        let main = self.main_bounds(cx)?;
+        let step = px(CASCADE_STEP * f32::from(u8::try_from(open % CASCADE_LENGTH).ok()?));
+        let bounds = default_bounds(Some(main));
+        let origin = bounds.origin + point(step, step);
+        Some(WindowBounds {
+            x: f64::from(f32::from(origin.x)),
+            y: f64::from(f32::from(origin.y)),
+            width: f64::from(f32::from(bounds.size.width)),
+            height: f64::from(f32::from(bounds.size.height)),
+        })
     }
 
     pub(crate) fn move_tab_to_window(

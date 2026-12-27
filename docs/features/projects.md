@@ -19,6 +19,12 @@ workspaces, and project order are kept by each app.
 - `muxy <folder>` in a shell opens a terminal in that folder's project in the
   desktop app, adding the project if needed. On macOS, so does dropping a folder
   on the Dock icon or using **Open With**.
+- On macOS, the **Services** menu of a folder in Finder has **New Muxy Tab
+  Here**, which opens a terminal tab in the folder, and **New Muxy Window
+  Here**, which opens that tab in its own window. The folder's project is
+  selected, or added if needed, and each selected folder gets its own tab or
+  window. The beta's entries say **Muxy Beta**. Turn them on or off in **System
+  Settings → Keyboard → Keyboard Shortcuts → Services**.
 - Right-click a project to rename it, or change its icon, logo, or color.
 - Projects automatically use a favicon or logo from their folder when no custom
   icon or logo is set. Muxy checks the root first, then common folders such as

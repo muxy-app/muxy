@@ -656,6 +656,204 @@ fn a_project_whose_folder_name_is_not_text_opens_like_any_other(cx: &mut TestApp
     });
 }
 
+fn pending_paths(model: &AppModel) -> Vec<PathBuf> {
+    let folders = model.pending_folders.iter();
+    folders.map(|folder| folder.path.clone()).collect()
+}
+
+fn service(folders: &[&std::path::Path], own_window: bool) -> muxy_ui::services::Request {
+    muxy_ui::services::Request {
+        folders: folders.iter().map(|folder| folder.to_path_buf()).collect(),
+        own_window,
+    }
+}
+
+#[muxy_ui::test]
+fn services_open_every_folder_once_in_a_tab_or_a_window_of_its_own(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().expect("temporary folder");
+    let [alpha, beta, gamma, alias] =
+        ["Alpha", "Beta", "Gamma", "Alias"].map(|name| root.path().join(name));
+    for folder in [&alpha, &beta, &gamma] {
+        std::fs::create_dir(folder).expect("mkdir");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&alpha, &alias).expect("symlink");
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_dir(&alpha, &alias).expect("symlink");
+    let mut state = state_with_project();
+    let existing = state
+        .add_project(ServerId::local(), alpha.clone())
+        .expect("project");
+    state.select_project(project_id(&state)).expect("select");
+    let (boot, _requests) = stub_boot(state);
+    let (services, requests) = async_channel::unbounded();
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |_, cx| AppModel::open_services_from(requests, cx));
+    services
+        .try_send(service(&[&alpha, &beta], false))
+        .expect("send");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        assert_eq!(pending_paths(model), [alpha.clone(), beta.clone()]);
+        acknowledge_catalog(model, cx);
+        assert_eq!(model.state.projects().len(), 3);
+        assert_eq!(model.state.project(existing).expect("alpha").tabs.len(), 1);
+        let current = model.state.current_project().expect("beta");
+        assert_eq!((&current.directory, current.tabs.len()), (&beta, 1));
+        assert_eq!(model.state.tab_windows().count(), 0);
+    });
+    services
+        .try_send(service(&[&alias, &gamma], true))
+        .expect("send");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.projects().len(), 4);
+        let windows: Vec<_> = model
+            .state
+            .tab_windows()
+            .map(|(project, tab, window)| (project.directory.clone(), tab.id, window.id))
+            .collect();
+        assert_eq!(
+            windows
+                .iter()
+                .map(|(folder, ..)| folder)
+                .collect::<Vec<_>>(),
+            [&alpha, &gamma]
+        );
+        let alpha_tabs = &model.state.project(existing).expect("alpha").tabs;
+        assert_eq!(alpha_tabs.len(), 2);
+        assert!(!alpha_tabs[0].detached(), "the open tab stays where it was");
+        assert!(
+            windows
+                .iter()
+                .all(|(.., window)| model.tab_windows.handle(*window).is_some())
+        );
+    });
+}
+
+#[muxy_ui::test]
+fn a_service_folder_that_cannot_be_opened_shows_why_and_adds_nothing(cx: &mut TestAppContext) {
+    let root = tempfile::tempdir().expect("temporary folder");
+    let file = root.path().join("notes.txt");
+    std::fs::write(&file, "").expect("file");
+    let gone = root.path().join("Gone");
+    #[cfg_attr(not(unix), allow(unused_mut))]
+    let mut folders = vec![file, gone.clone()];
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = root.path().join("Locked");
+        std::fs::create_dir(&locked).expect("mkdir");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).expect("lock");
+        folders.push(locked);
+    }
+    let mut state = state_with_project();
+    state
+        .add_project(ServerId::local(), gone.parent().expect("parent").into())
+        .expect("project");
+    let (boot, _requests) = stub_boot(state);
+    let (services, requests) = async_channel::unbounded();
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        AppModel::open_services_from(requests, cx);
+        acknowledge_catalog(model, cx);
+    });
+    for folder in folders {
+        services.try_send(service(&[&folder], true)).expect("send");
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            let error = model.error.clone().unwrap_or_default();
+            assert!(
+                error.contains(&folder.display().to_string()),
+                "{folder:?}: {error}"
+            );
+            assert_eq!(model.state.projects().len(), 2);
+            assert_eq!(model.state.tab_windows().count(), 0);
+        });
+        view.update(cx, |model, _| {
+            model.dismiss_banner(banners::BannerKind::Error);
+            assert_eq!(model.visible_error(), None);
+        });
+        services.try_send(service(&[&folder], true)).expect("send");
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| assert!(model.visible_error().is_some()));
+    }
+}
+
+#[muxy_ui::test]
+fn a_service_folder_that_gets_no_window_brings_the_main_window_forward(cx: &mut TestAppContext) {
+    let (state, places) = sidebar_filter::places();
+    let folder = state
+        .project(places.docs)
+        .expect("worktree")
+        .directory
+        .clone();
+    std::fs::remove_file(folder.join(".git")).expect("marker");
+    let (boot, _requests) = stub_boot(state);
+    let (services, requests) = async_channel::unbounded();
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        AppModel::open_services_from(requests, cx);
+        acknowledge_catalog(model, cx);
+    });
+    cx.deactivate_window();
+    cx.run_until_parked();
+    assert!(!cx.update(|window, _| window.is_window_active()));
+    services.try_send(service(&[&folder], true)).expect("send");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.tab_windows().count(), 0);
+        assert!(model.visible_error().is_some());
+    });
+    assert!(cx.update(|window, _| window.is_window_active()));
+}
+
+#[muxy_ui::test]
+fn a_service_tab_starts_in_its_folder_rather_than_where_the_last_pane_is(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let folder = std::env::temp_dir().join(format!("muxy-service-{}", ProjectId::new()));
+    std::fs::create_dir_all(&folder).expect("mkdir");
+    let project = state
+        .add_project(ServerId::local(), folder.clone())
+        .expect("project");
+    state.open_terminal_tab(project).expect("tab");
+    let original = state.current_project().expect("project").tabs[0].panes[0].id;
+    state
+        .set_pane_session(original, SessionId::new(100))
+        .expect("session");
+    let (mut boot, requests) = stub_boot(state);
+    boot.settings.panes.new_pane_directory = muxy_app_core::settings::NewPaneDirectory::Current;
+    let (services, opened) = async_channel::unbounded();
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+        let mut data = attachment();
+        data.directory = muxy_protocol::ServerPath::from(std::env::temp_dir().as_path());
+        attach(model, original, data, cx);
+        AppModel::open_services_from(opened, cx);
+    });
+    requests.try_iter().for_each(drop);
+    services.try_send(service(&[&folder], false)).expect("send");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.finish_saves(cx);
+        let new = model.active_pane().expect("new tab");
+        assert_ne!(new, original);
+        let directory = requests.try_iter().find_map(|(_, work)| match work {
+            Work::Attach {
+                pane,
+                directory,
+                session: None,
+                ..
+            } if pane == new => Some(directory),
+            _ => None,
+        });
+        assert_eq!(directory, Some(folder.clone()));
+    });
+    std::fs::remove_dir_all(folder).expect("cleanup");
+}
+
 #[muxy_ui::test]
 fn folders_opened_at_launch_find_projects_added_while_the_app_was_closed(cx: &mut TestAppContext) {
     let root = std::env::temp_dir().join(format!("muxy-cli-launch-{}", ProjectId::new()));
@@ -743,7 +941,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
             model.state.current_project().expect("existing").tabs.len(),
             1
         );
-        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
+        assert_eq!(model.pending_folders, []);
     });
     assert!(
         requests
@@ -757,7 +955,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
             model.state.current_project().expect("existing").directory,
             existing
         );
-        assert_eq!(model.pending_folders, std::slice::from_ref(&new));
+        assert_eq!(pending_paths(model), std::slice::from_ref(&new));
         let generation = model.servers.local.generation;
         model.receive(
             local(generation, Update::ConnectFailed("offline".into(), None)),
@@ -765,7 +963,7 @@ fn folders_arriving_after_connection_failure_open_with_saved_projects(cx: &mut T
         );
         assert_eq!(model.state.current_project().expect("new").directory, new);
         assert_eq!(model.state.current_project().expect("new").tabs.len(), 1);
-        assert_eq!(model.pending_folders, Vec::<PathBuf>::new());
+        assert_eq!(model.pending_folders, []);
         assert_eq!(model.state.projects().len(), 3);
     });
 }
