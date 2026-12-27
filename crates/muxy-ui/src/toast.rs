@@ -1,8 +1,10 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    SharedString, Styled, div, px,
+    AnyElement, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, Pixels,
+    SharedString, Styled, canvas, div, px,
 };
+use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::{
     Align, BorderWidth, Direction, Identified, Length, LiveRegion, Paint, Radius, Scroll, Sides,
@@ -56,7 +58,7 @@ impl Banner {
         body: Option<&str>,
     ) -> Self {
         let text = passing(style, message, body).into_any_element();
-        Self::build(style, id.into(), kind, message, body, text, false)
+        Self::build(style, id.into(), kind, message, body, text, None)
     }
 
     pub fn lasting(
@@ -66,8 +68,9 @@ impl Banner {
         message: &str,
         body: Option<&str>,
     ) -> Self {
-        let text = lasting_text(style, message, body);
-        Self::build(style, id.into(), kind, message, body, text, true)
+        let edge = Rc::new(Cell::new(Pixels::ZERO));
+        let text = lasting_text(style, message, body, edge.clone());
+        Self::build(style, id.into(), kind, message, body, text, Some(edge))
     }
 
     fn build(
@@ -77,9 +80,10 @@ impl Banner {
         message: &str,
         body: Option<&str>,
         text: AnyElement,
-        lasting: bool,
+        scrollbar_edge: Option<Rc<Cell<Pixels>>>,
     ) -> Self {
         let (icon, color) = kind.accent(&style.theme);
+        let lasting = scrollbar_edge.is_some();
         let card = card(style)
             .test_selector(|| "workspace-toast".into())
             .relative()
@@ -91,6 +95,14 @@ impl Banner {
             .when(lasting, |panel| panel.width(Length::scaled(WIDTH)))
             .child(mark(style, icon, color))
             .child(text)
+            .children(scrollbar_edge.map(|edge| {
+                canvas(
+                    move |bounds, _, _| edge.set(bounds.right()),
+                    |_, (), _, _| (),
+                )
+                .absolute()
+                .inset_0()
+            }))
             .id(id)
             .label(announcement(message, body))
             .live_region(match kind {
@@ -158,7 +170,12 @@ fn passing(style: &Style, message: &str, body: Option<&str>) -> Div {
         })
 }
 
-fn lasting_text(style: &Style, message: &str, body: Option<&str>) -> AnyElement {
+fn lasting_text(
+    style: &Style,
+    message: &str,
+    body: Option<&str>,
+    scrollbar_edge: Rc<Cell<Pixels>>,
+) -> AnyElement {
     let m = &style.metrics;
     let region = v_flex()
         .flex_1()
@@ -166,7 +183,7 @@ fn lasting_text(style: &Style, message: &str, body: Option<&str>) -> AnyElement 
         .max_h(m.scaled(168.0))
         .gap(m.spacing1());
     Scroll::region(style, "workspace-toast-text".into(), region, None)
-        .indicator()
+        .indicator_at(scrollbar_edge)
         .child(title(style, message).flex_shrink_0())
         .children(body.map(|body| detail(style, body).flex_shrink_0()))
         .into_element()
