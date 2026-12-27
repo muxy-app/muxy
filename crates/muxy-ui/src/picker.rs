@@ -1595,7 +1595,8 @@ impl Picker {
                     }
                     content = content.child(preview);
                 }
-                if let Some(trailing) = row.trailing {
+                let shows_actions = highlighted && !row.actions.is_empty();
+                if let Some(trailing) = row.trailing.filter(|_| !shows_actions) {
                     content = content.child(
                         div()
                             .flex_none()
@@ -1606,7 +1607,7 @@ impl Picker {
                             .child(trailing),
                     );
                 }
-                if let Some(icon) = row.trailing_icon {
+                if let Some(icon) = row.trailing_icon.filter(|_| !shows_actions) {
                     content = content.child(
                         div()
                             .debug_selector({
@@ -1617,7 +1618,7 @@ impl Picker {
                             .child(IconGlyph::new(icon, metrics.icon_md(), secondary)),
                     );
                 }
-                if let Some(badge) = row.badge {
+                if let Some(badge) = row.badge.filter(|_| !shows_actions) {
                     content = content.child(
                         controls::badge(&style, false)
                             .test_selector({
@@ -1628,26 +1629,25 @@ impl Picker {
                             .child(div().min_w(px(0.)).truncate().child(badge)),
                     );
                 }
-                if checked {
-                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
-                }
                 let mut hidden_actions = Vec::new();
                 if !row.actions.is_empty() {
-                    let mut actions = h_flex()
-                        .absolute()
-                        .top_0()
-                        .right(if checked {
-                            row_inset + metrics.icon_md() + metrics.spacing3()
-                        } else {
-                            row_inset
-                        })
-                        .h_full()
-                        .pl(metrics.spacing2())
-                        .gap(metrics.spacing1())
-                        .bg(fill)
-                        .when(!highlighted, |actions| {
-                            actions.invisible().group_hover(group, Styled::visible)
-                        });
+                    let mut actions = h_flex().flex_none().h_full().gap(metrics.spacing1()).when(
+                        !highlighted,
+                        |actions| {
+                            actions
+                                .absolute()
+                                .top_0()
+                                .right(if checked {
+                                    row_inset + metrics.icon_md() + metrics.spacing3()
+                                } else {
+                                    row_inset
+                                })
+                                .pl(metrics.spacing2())
+                                .bg(fill)
+                                .invisible()
+                                .group_hover(group, Styled::visible)
+                        },
+                    );
                     let mut previous: Option<bool> = None;
                     for action in row.actions {
                         let apart = previous.is_some_and(|kind| kind != action.destructive);
@@ -1747,6 +1747,9 @@ impl Picker {
                         );
                     }
                     content = content.child(actions).children(hidden_actions);
+                }
+                if checked {
+                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
                 }
                 div()
                     .w_full()
@@ -2878,7 +2881,18 @@ mod gpui_regression_tests {
         let (host, _, cx) = open_with_controls(cx, false);
 
         cx.simulate_keystrokes("tab down enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
 
+        cx.simulate_keystrokes("shift-tab down enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("feature"))]
+        );
+
+        cx.simulate_keystrokes("shift-tab up enter");
         assert_eq!(
             ran(&host, cx),
             [PickerEvent::Confirmed(PickerSelection::new("topic"))]
@@ -2955,6 +2969,9 @@ mod gpui_regression_tests {
             ..Default::default()
         });
         cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
+        });
         cx.simulate_keystrokes("down enter");
 
         assert_eq!(
