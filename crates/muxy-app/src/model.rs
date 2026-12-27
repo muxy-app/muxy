@@ -85,6 +85,7 @@ use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
 use crate::l10n::tr;
 use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
+use crate::views::project_picker::PendingFolder;
 use crate::views::terminal::colors::Palette;
 use crate::views::terminal::pane::{PaneEvent, PaneState, Screen, TerminalPane};
 use close_check::CloseCheck;
@@ -181,7 +182,7 @@ pub(crate) struct AppModel {
     pub(crate) remote_selection_anchor: Option<ServerId>,
     pub(crate) servers_page: crate::views::servers_page::ServersPage,
     pub(crate) pending_remote: Option<PendingRemote>,
-    pub(crate) pending_folders: Vec<PathBuf>,
+    pub(crate) pending_folders: Vec<PendingFolder>,
     session_links: session_links::SessionLinks,
     pub(crate) remote_links: remote_files::RemoteLinks,
     pub(crate) tips: tips::Tips,
@@ -1492,7 +1493,7 @@ impl AppModel {
         self.open_home_tab_in(server, None, cx);
     }
 
-    fn open_new_tab(
+    pub(crate) fn open_new_tab(
         &mut self,
         project: ProjectId,
         directory: Option<&std::path::Path>,

@@ -72,6 +72,21 @@ class BetaVersionTests(unittest.TestCase):
                 release.bundle_info(version, build)
 
 
+class ServiceTests(unittest.TestCase):
+    def test_each_channel_offers_its_own_folder_services_that_the_app_answers(self):
+        provider = (ROOT / "crates/muxy-ui/src/services/macos.rs").read_text()
+        titles = []
+        for version in ("2.1.0", "2.1.0-beta.1"):
+            info = release.bundle_info(version, "1")
+            for entry in info["NSServices"]:
+                with self.subTest(version=version, message=entry["NSMessage"]):
+                    titles.append(entry["NSMenuItem"]["default"])
+                    self.assertEqual(entry["NSSendFileTypes"], ["public.folder"])
+                    self.assertEqual(entry["NSPortName"], info["CFBundleName"])
+                    self.assertIn(f"#[unsafe(method({entry['NSMessage']}:userData:error:))]", provider)
+        self.assertEqual(len(set(titles)), 4)
+
+
 class StampTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

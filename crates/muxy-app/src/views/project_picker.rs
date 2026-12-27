@@ -917,6 +917,15 @@ impl AppModel {
     }
 
     fn open_tab_in_project(&mut self, id: muxy_app_core::ProjectId, cx: &mut Context<Self>) {
+        self.open_project_tab(id, true, cx);
+    }
+
+    fn open_project_tab(
+        &mut self,
+        id: muxy_app_core::ProjectId,
+        inherit_directory: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.refresh_project_statuses(cx);
         if self
             .state
@@ -930,7 +939,11 @@ impl AppModel {
             return;
         }
         self.join_active_workspace(id, cx);
-        self.new_tab_in(id, cx);
+        if inherit_directory {
+            self.new_tab_in(id, cx);
+        } else {
+            self.open_new_tab(id, None, cx);
+        }
         self.dismiss_overlay(cx);
     }
 
@@ -1147,21 +1160,76 @@ impl AppModel {
             if let Some(link) = urls.iter().rev().find_map(|url| ExtensionLink::parse(url)) {
                 model.open_extension_link(link.name, cx);
             }
-            model
-                .pending_folders
-                .extend(urls.iter().filter_map(|url| folder_from_url(url)));
-            if model.can_open_local_folders() {
-                model.resume_folders(ServerId::local(), cx);
-            }
+            let folders = urls.iter().filter_map(|url| folder_from_url(url));
+            model.queue_folders(folders.map(PendingFolder::tab), cx);
         })
         .detach();
+    }
+
+    pub(crate) fn open_services_from(
+        requests: async_channel::Receiver<muxy_ui::services::Request>,
+        cx: &mut Context<Self>,
+    ) {
+        each(cx, requests, |_, request, cx| {
+            cx.activate(true);
+            let folders = cx
+                .background_executor()
+                .spawn(async move { check_folders(request) });
+            cx.spawn(async move |model, cx| {
+                let folders = folders.await;
+                let _ = model.update(cx, |model, cx| {
+                    if folders
+                        .iter()
+                        .any(|folder| !folder.own_window || folder.unreadable.is_some())
+                    {
+                        model.raise_main_window(cx);
+                    }
+                    model.queue_folders(folders, cx);
+                });
+            })
+            .detach();
+        })
+        .detach();
+    }
+
+    fn queue_folders(
+        &mut self,
+        folders: impl IntoIterator<Item = PendingFolder>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_folders.extend(folders);
+        if self.can_open_local_folders() {
+            self.resume_folders(ServerId::local(), cx);
+        }
     }
 
     pub(crate) fn resume_folders(&mut self, server: ServerId, cx: &mut Context<Self>) {
         if server.is_local() {
             for folder in std::mem::take(&mut self.pending_folders) {
-                self.open_folder(folder, cx);
+                if let Some(error) = folder.unreadable {
+                    let path = folder.path.display().to_string();
+                    self.fail(tr!("Could not open %@: %@", path, error).to_string(), cx);
+                } else if folder.own_window {
+                    self.open_folder_in_window(folder.path, cx);
+                } else {
+                    self.open_folder(folder.path, cx);
+                }
             }
+        }
+    }
+
+    fn open_folder_in_window(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        let tabs = |model: &Self| {
+            let projects = model.state.projects().iter();
+            projects
+                .flat_map(|project| project.tabs.iter().map(|tab| tab.id))
+                .collect::<Vec<_>>()
+        };
+        let before = tabs(self);
+        self.open_folder(folder, cx);
+        if let Some(tab) = tabs(self).into_iter().find(|tab| !before.contains(tab)) {
+            let bounds = self.cascaded_window_bounds(cx);
+            self.move_tab_to_window(tab, None, bounds, cx);
         }
     }
 
@@ -1178,7 +1246,7 @@ impl AppModel {
             })
             .map(|project| project.id);
         match existing {
-            Some(id) => self.open_tab_in_project(id, cx),
+            Some(id) => self.open_project_tab(id, false, cx),
             None => self.open_project_path(folder, true, cx),
         }
     }
@@ -1280,6 +1348,38 @@ fn current_picker(
 ) -> bool {
     matches!(&model.overlay, Some(Overlay::Projects { picker: current, .. }) if current == picker)
         && picker.read(cx).generation == generation
+}
+
+#[derive(Debug, Eq, PartialEq)]
+pub(crate) struct PendingFolder {
+    pub(crate) path: PathBuf,
+    own_window: bool,
+    unreadable: Option<String>,
+}
+
+impl PendingFolder {
+    fn tab(path: PathBuf) -> Self {
+        Self {
+            path,
+            own_window: false,
+            unreadable: None,
+        }
+    }
+}
+
+fn check_folders(request: muxy_ui::services::Request) -> Vec<PendingFolder> {
+    let own_window = request.own_window;
+    request
+        .folders
+        .into_iter()
+        .map(|folder| PendingFolder {
+            unreadable: std::fs::read_dir(&folder)
+                .err()
+                .map(|error| error.to_string()),
+            path: folder.components().collect(),
+            own_window,
+        })
+        .collect()
 }
 
 fn folder_from_url(url: &str) -> Option<PathBuf> {

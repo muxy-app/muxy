@@ -58,6 +58,7 @@ mod region;
 pub mod runtime;
 pub mod screen;
 pub mod scrollbar;
+pub mod services;
 pub mod setup;
 pub mod shortcuts;
 #[cfg(target_os = "macos")]

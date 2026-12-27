@@ -248,6 +248,7 @@ fn run() -> ExitCode {
         cx.on_action(|_: &HideOthers, cx| cx.hide_other_apps());
         cx.on_action(|_: &ShowAll, cx| cx.unhide_other_apps());
         cx.set_menus(menus());
+        let services = muxy_ui::services::requests();
         let bounds = restored_bounds(&boot, cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -268,6 +269,7 @@ fn run() -> ExitCode {
             window.set_window_title(app_name());
             let model = cx.new(|cx| AppModel::new(boot, window, cx));
             model.update(cx, |_, cx| AppModel::open_urls_from(opened_urls, cx));
+            model.update(cx, |_, cx| AppModel::open_services_from(services, cx));
             model.update(cx, |model, cx| model.start_app_socket(window, cx));
             let configuration = model.downgrade();
             cx.on_action(move |_: &views::workspace::ReloadConfiguration, cx| {

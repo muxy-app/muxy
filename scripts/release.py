@@ -122,6 +122,19 @@ def stamp_version(root, version):
             file.write(text)
 
 
+def services(name):
+    return [
+        {
+            "NSMenuItem": {"default": f"New {name} {place} Here"},
+            "NSMessage": f"open{place}",
+            "NSPortName": name,
+            "NSRequiredContext": {},
+            "NSSendFileTypes": ["public.folder"],
+        }
+        for place in ("Tab", "Window")
+    ]
+
+
 def bundle_info(version, build):
     """Info.plist of the app. Its bundle version is the commit count it was built from."""
     name, identifier = APPS[channel(version)]
@@ -157,6 +170,7 @@ def bundle_info(version, build):
             "LSHandlerRank": "Alternate",
             "LSItemContentTypes": ["public.folder"],
         }],
+        "NSServices": services(name),
         "CFBundleURLTypes": [{
             "CFBundleURLName": identifier,
             "CFBundleURLSchemes": [URL_SCHEMES[channel(version)]],
