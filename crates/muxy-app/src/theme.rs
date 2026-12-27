@@ -416,7 +416,7 @@ mod tests {
                 ];
                 for (surface, fill) in button_surfaces(&theme)
                     .into_iter()
-                    .chain([("selection bar", theme.selected_fill())])
+                    .chain([("selection bar", theme.selection_bar_fill())])
                 {
                     for (state, button) in states {
                         let reached = reached(colors.label, fill.blend(button));

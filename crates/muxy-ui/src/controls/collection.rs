@@ -102,7 +102,9 @@ pub fn selectable_row(style: &Style, selected: bool) -> Stack {
 pub fn selection_bar(style: &Style, selected: bool, checkbox: impl IntoElement) -> Stack {
     Form::new(style)
         .action_row()
-        .when(selected, |bar| bar.background(selection_fill(style)))
+        .when(selected, |bar| {
+            bar.background(style.theme.selection_bar_fill())
+        })
         .child(
             Stack::new(style)
                 .fixed()

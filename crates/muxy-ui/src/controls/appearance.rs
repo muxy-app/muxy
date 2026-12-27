@@ -127,7 +127,7 @@ fn danger_label(theme: &Theme) -> Hsla {
         theme.raised(),
         theme.popover(),
         theme.footer(),
-        theme.selected_fill(),
+        theme.selection_bar_fill(),
     ];
     let tint = theme.danger.opacity(0.26);
     let fills: Vec<_> = surfaces
@@ -328,14 +328,17 @@ mod tests {
     use crate::assets::Assets;
 
     #[test]
-    fn a_plain_button_stands_apart_from_a_popover_in_every_dark_bundled_theme() -> gpui::Result<()>
-    {
+    fn a_plain_button_stands_apart_from_what_holds_it_in_every_dark_bundled_theme()
+    -> gpui::Result<()> {
         let vanishing: Vec<_> = Assets::default()
             .themes()?
             .into_iter()
             .filter_map(|(name, scheme)| {
                 let theme = Theme::from_scheme(&scheme);
-                let ratio = contrast_ratio(button_fill(&theme), theme.popover());
+                let ratio = [theme.popover(), theme.selection_bar_fill()]
+                    .map(|surface| contrast_ratio(button_fill(&theme), surface))
+                    .into_iter()
+                    .fold(f32::MAX, f32::min);
                 (theme.bg.l < 0.5 && ratio < 1.1).then_some((name, ratio))
             })
             .collect();

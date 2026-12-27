@@ -133,6 +133,10 @@ impl Theme {
         self.bg.blend(self.fg_alpha(Strengths::of(self).current))
     }
 
+    pub fn selection_bar_fill(&self) -> Hsla {
+        self.bg.blend(self.hover)
+    }
+
     pub fn control_edge(&self) -> Hsla {
         let fills = self.control_fills();
         (EDGE_PERCENT..100)
