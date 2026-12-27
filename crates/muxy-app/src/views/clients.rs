@@ -297,7 +297,6 @@ fn pairing(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                         "settings-button-clients-cancel-code",
                         &tr!("Cancel"),
                     )
-                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|model, _, _, cx| model.cancel_pairing(cx))),
                 ),
         )
@@ -387,7 +386,6 @@ fn clients(state: &RemoteAccessState, model: &AppModel, cx: &Context<AppModel>) 
                                         format!("settings-button-clients-reset-push-{id}"),
                                         &tr!("Reset Notifications"),
                                     )
-                                    .kind(ButtonKind::Ghost)
                                     .named(&tr!("Reset notifications for %@", device.name.as_str()))
                                     .enabled(!busy)
                                     .on_activate(cx.listener(move |model, _, window, cx| {

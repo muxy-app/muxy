@@ -454,15 +454,25 @@ mod tests {
     }
 
     #[test]
-    fn a_primary_button_visibly_reacts_to_the_pointer_in_every_bundled_theme() -> std::io::Result<()>
-    {
+    fn a_primary_button_visibly_reacts_to_the_pointer_with_any_accent() -> std::io::Result<()> {
         let mut failures = Vec::new();
-        for (name, theme) in themes()? {
+        let dark_accents = ["#000000", "#101014", "#2a2a2a"].map(|accent| {
+            let scheme =
+                format!("background = #ffffff\nforeground = #000000\npalette = 4={accent}");
+            (accent, Theme::from_scheme(&ColorScheme::parse(&scheme)))
+        });
+        for (name, theme) in themes()?.chain(dark_accents) {
             let colors = ButtonColors::new(&theme, ButtonKind::Primary);
             let hovered = muxy_ui::theme::contrast_ratio(colors.hover, colors.fill);
             let pressed = muxy_ui::theme::contrast_ratio(colors.pressed, colors.hover);
-            if hovered < 1.1 || pressed < 1.05 {
-                failures.push(format!("{name}: hover {hovered:.2}, pressed {pressed:.2}"));
+            let label = [colors.fill, colors.hover, colors.pressed]
+                .into_iter()
+                .map(|fill| reached(colors.label, fill))
+                .fold(f32::MAX, f32::min);
+            if hovered < 1.1 || pressed < 1.05 || label < 4.5 {
+                failures.push(format!(
+                    "{name}: hover {hovered:.2}, pressed {pressed:.2}, label {label:.2}"
+                ));
             }
         }
         assert!(failures.is_empty(), "{failures:#?}");

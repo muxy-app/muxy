@@ -325,7 +325,7 @@ pub(crate) fn menu_row(
         .when(!enabled, |row| row.opacity(DISABLED))
         .when(enabled, |row| {
             row.cursor_pointer()
-                .when(highlighted, |row| row.bg(theme.surface))
+                .when(highlighted, |row| row.bg(theme.hover))
                 .active(|active| active.bg(pressed(theme)))
         })
 }

@@ -223,7 +223,7 @@ fn profile_title(view: &SettingsView, profile: &Profile) -> Stack {
                 Stack::block(&view.style())
                     .padding_on(Sides::HORIZONTAL, gap)
                     .radius(Radius::SM)
-                    .background(Paint::AccentSoft)
+                    .background(Paint::Surface)
                     .text_style(TextStyle::CAPTION)
                     .text_paint(Paint::Fg)
                     .child(muxy_ui::accessibility::label(

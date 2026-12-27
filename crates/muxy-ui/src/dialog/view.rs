@@ -272,8 +272,6 @@ impl Render for Dialog {
                     controls::Button::danger(button.label())
                 } else if self.request.default == Some(index) {
                     controls::Button::primary(button.label())
-                } else if self.request.cancel == Some(index) {
-                    controls::Button::ghost(button.label())
                 } else {
                     controls::Button::secondary(button.label())
                 },

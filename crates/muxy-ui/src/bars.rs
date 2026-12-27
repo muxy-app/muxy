@@ -1,5 +1,5 @@
 use crate::components::{IconGlyph, h_flex};
-use crate::controls::{ControlSize, DISABLED, focus_ring, state_surface};
+use crate::controls::{ControlSize, DISABLED, focus_ring, layered, state_surface};
 use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::popover::PopoverAnchor;
@@ -411,8 +411,9 @@ impl RenderOnce for StatusItem {
             .when(!enabled, |fill| fill.opacity(DISABLED))
             .when(raised, |fill| fill.bg(fills.hover))
             .when_some(lifts, |fill, group| {
-                fill.group_hover(group.clone(), |fill| fill.bg(fills.hover))
-                    .group_active(group, |fill| fill.bg(fills.pressed))
+                let (hover, pressed) = lifted_fills(&fills, raised);
+                fill.group_hover(group.clone(), move |fill| fill.bg(hover))
+                    .group_active(group, move |fill| fill.bg(pressed))
             })
             .when(focused, |fill| fill.shadow(focus_ring(&style, true)))
             .children(icon)
@@ -454,6 +455,17 @@ impl RenderOnce for StatusItem {
             .when_some(menu, |item, menu| item.on_press(MouseButton::Right, menu))
             .children(anchor.map(|anchor| measure(&style, anchor)))
             .child(fill)
+    }
+}
+
+fn lifted_fills(fills: &Fills, raised: bool) -> (Hsla, Hsla) {
+    if raised {
+        (
+            layered(fills.hover, fills.hover),
+            layered(fills.hover, fills.pressed),
+        )
+    } else {
+        (fills.hover, fills.pressed)
     }
 }
 

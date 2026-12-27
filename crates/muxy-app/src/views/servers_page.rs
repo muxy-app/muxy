@@ -591,7 +591,6 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
                         format!("settings-button-servers-group-connect-{key}"),
                         &connect,
                     )
-                    .kind(ButtonKind::Ghost)
                     .named(&connect_name)
                     .enabled(!section.whole.is_empty())
                     .on_activate(cx.listener(move |model, _, window, cx| {

@@ -110,7 +110,6 @@ pub(crate) fn render(
             .pinned_footer()
             .child(
                 controls::Button::new(style, "settings-button-git-cancel", &tr!("Cancel"))
-                    .kind(controls::ButtonKind::Ghost)
                     .on_activate(cx.listener(move |model, _, _, cx| cancel(model, cx)))
                     .test_selector(|| "git-cancel".into()),
             )

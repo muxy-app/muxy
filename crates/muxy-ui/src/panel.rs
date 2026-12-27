@@ -2,7 +2,7 @@ use crate::bars::{BarState, bar_face, bar_surface};
 use crate::components::{IconGlyph, h_flex, v_flex};
 use crate::controls::state_surface;
 use crate::drag::{Pointer, capture_drag};
-use crate::fills::{Fills, Strengths};
+use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::popover::edge_color;
 use crate::theme::{Elevation, Metrics, Theme};
@@ -657,10 +657,10 @@ impl PaneHeader {
         let fills = Fills::new(&theme);
         let face = state_surface(
             style,
-            h_flex().id(id).bg(fills.hover),
+            h_flex().id(id),
             Radius::SM,
-            None,
-            theme.fg_alpha(Strengths::of(&theme).current),
+            Some(fills.hover),
+            fills.hover,
             fills.pressed,
         );
         Stack::from_element(style, face)

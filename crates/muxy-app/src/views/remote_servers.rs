@@ -1397,7 +1397,6 @@ fn form_actions(
         .child(Spacer::new(style))
         .child(
             controls::Button::new(style, "settings-button-server-cancel", &tr!("Cancel"))
-                .kind(controls::ButtonKind::Ghost)
                 .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
         )
         .child(
@@ -1488,7 +1487,6 @@ pub(crate) fn render_password(
                     "settings-button-server-password-cancel",
                     &tr!("Cancel"),
                 )
-                .kind(controls::ButtonKind::Ghost)
                 .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
             )
             .child(

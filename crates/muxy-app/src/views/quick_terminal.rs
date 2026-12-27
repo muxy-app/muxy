@@ -592,7 +592,6 @@ fn confirmation_dialog(
                                 "settings-button-quick-terminal-confirm-cancel",
                                 &tr!("Cancel"),
                             )
-                            .kind(muxy_ui::controls::ButtonKind::Ghost)
                             .on_activate(move |_, _, cx| {
                                 resolve_confirmation(&cancel_click, false, cx);
                             }),

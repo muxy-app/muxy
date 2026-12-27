@@ -307,7 +307,7 @@ impl ExtensionsView {
             .map(|item| {
                 let mut badges = Vec::new();
                 if item.about.official {
-                    badges.push((tr!("Official"), true));
+                    badges.push((tr!("Official"), false));
                 }
                 if !item.source.is_official() {
                     badges.push((tr!("from %@", item.source.to_string()), false));

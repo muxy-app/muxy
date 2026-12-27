@@ -43,7 +43,6 @@ pub(super) fn body(
             "settings-button-add-file-rule",
             &tr!("Add Rule"),
         )
-        .kind(ButtonKind::Ghost)
         .enabled(pane.file_rule_editor.is_none())
         .on_activate(cx.listener(|pane, _, window, cx| pane.edit_file_rule(None, window, cx)))
         .test_selector(|| "settings-add-file-rule".into())
@@ -134,7 +133,6 @@ fn editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
                         "settings-button-cancel-file-rule",
                         &tr!("Cancel"),
                     )
-                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|pane, _, _, cx| pane.cancel_file_rule(cx))),
                 ),
         )
@@ -169,7 +167,6 @@ fn rule_row(
                 format!("settings-button-file-rule-{action}-{index}"),
                 &label,
             )
-            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("%@: %@", &rule.pattern, &label))
             .enabled(enabled && allowed)

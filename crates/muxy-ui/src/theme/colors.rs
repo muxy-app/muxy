@@ -1,5 +1,5 @@
 use super::palette::{ColorScheme, luminance, with_alpha};
-use crate::fills::Strengths;
+use crate::fills::{HOVER, Strengths};
 use crate::terminal::contrast::{ensure, pack};
 use gpui::{Hsla, Rgba, rgb};
 
@@ -57,7 +57,7 @@ impl Theme {
             fg_dim: with_alpha(fg, 0.4).into(),
             surface: with_alpha(fg, 0.08).into(),
             border: blend(with_alpha(fg, 0.12).into(), bg.into()),
-            hover: with_alpha(fg, 0.06).into(),
+            hover: with_alpha(fg, HOVER).into(),
             accent: accent.into(),
             accent_soft: with_alpha(accent, 0.1).into(),
             accent_foreground: contrasting_foreground(accent).into(),
@@ -130,7 +130,7 @@ impl Theme {
     }
 
     pub fn selected_fill(&self) -> Hsla {
-        self.bg.blend(self.accent_soft)
+        self.bg.blend(self.fg_alpha(Strengths::of(self).current))
     }
 
     pub fn control_edge(&self) -> Hsla {

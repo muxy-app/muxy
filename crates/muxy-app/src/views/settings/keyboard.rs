@@ -58,7 +58,6 @@ pub(super) fn extension_row(
         )
         .child(
             controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
-                .kind(ButtonKind::Ghost)
                 .size(controls::ControlSize::Small)
                 .named(&tr!("Reset %@", &shortcut.title))
                 .on_activate(cx.listener(move |pane, _, _, cx| {
@@ -73,7 +72,6 @@ pub(super) fn extension_row(
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
-            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &shortcut.title))
             .on_activate(cx.listener(move |pane, _, _, cx| {
@@ -126,7 +124,6 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
         )
         .child(
             controls::Button::new(style, format!("settings-button-reset-{id}"), &tr!("Reset"))
-                .kind(ButtonKind::Ghost)
                 .size(controls::ControlSize::Small)
                 .named(&tr!("Reset %@", name))
                 .on_activate(cx.listener(move |pane, _, _, cx| {

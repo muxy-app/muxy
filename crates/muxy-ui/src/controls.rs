@@ -15,8 +15,8 @@ use gpui::prelude::FluentBuilder;
 use gpui::{
     AccessibleAction, AnyElement, App, Bounds, ClickEvent, ElementId, Entity, Focusable,
     FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    Pixels, Point, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled, Toggled,
-    Window, div, px, relative,
+    Pixels, Point, RenderOnce, Rgba, Role, SharedString, StatefulInteractiveElement, Styled,
+    Toggled, Window, div, px, relative,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -50,6 +50,7 @@ pub(crate) fn field_surface(
     size: ControlSize,
     focused: bool,
     invalid: bool,
+    hovered: Option<Hsla>,
 ) -> gpui::Stateful<gpui::Div> {
     let theme = &style.theme;
     let edge = theme.control_edge();
@@ -69,7 +70,13 @@ pub(crate) fn field_surface(
         .border_1()
         .border_color(if focused || invalid { highlight } else { edge })
         .when(!focused && !invalid, |field| {
-            field.hover(|hover| hover.border_color(edge.blend(theme.fg_alpha(0.35))))
+            field.hover(|hover| {
+                let hover = hover.border_color(edge.blend(theme.fg_alpha(0.35)));
+                match hovered {
+                    Some(fill) => hover.bg(fill),
+                    None => hover,
+                }
+            })
         })
 }
 
@@ -172,11 +179,10 @@ pub fn card(style: &Style) -> Stack {
 pub fn badge(style: &Style, active: bool) -> Stack {
     let theme = &style.theme;
     let (fill, edge, label) = if active {
-        let surface = theme.raised().blend(theme.accent_soft);
         (
             theme.accent_soft,
             theme.accent.opacity(0.32),
-            appearance::tint(theme, theme.accent, surface, 4.5),
+            appearance::accent_badge_label(theme),
         )
     } else {
         (theme.surface, theme.border, theme.fg_at_least(0.85))
@@ -396,10 +402,6 @@ impl<'a> Button<'a> {
         Self::config(ButtonKind::RowDanger, label)
     }
 
-    pub fn ghost(label: &'a str) -> Self {
-        Self::config(ButtonKind::Ghost, label)
-    }
-
     fn config(kind: ButtonKind, label: &'a str) -> Self {
         Self {
             target: (),
@@ -607,7 +609,11 @@ fn button_surface(
                         _ => hover,
                     }
                 })
-                .active(|active| active.bg(colors.pressed))
+                .active(|active| {
+                    active
+                        .bg(colors.pressed)
+                        .border_color(colors.edge.blend(theme.fg_alpha(0.18)))
+                })
                 .focus_visible(|focus| {
                     if matches!(button.kind, ButtonKind::Recorder { .. }) {
                         focus.border_color(theme.focus())
@@ -721,11 +727,28 @@ pub(crate) fn state_surface(
     hover: Hsla,
     pressed: Hsla,
 ) -> gpui::Stateful<gpui::Div> {
-    let overlay = |color| base.map_or(color, |fill| fill.blend(color));
+    let overlay = |color| base.map_or(color, |fill| layered(fill, color));
     interactive_surface(style, button, radius)
         .when_some(base, Styled::bg)
         .hover(|surface| surface.bg(overlay(hover)).text_color(style.theme.fg))
         .active(|active| active.bg(overlay(pressed)))
+}
+
+pub(crate) fn layered(base: Hsla, over: Hsla) -> Hsla {
+    let (base, over) = (Rgba::from(base), Rgba::from(over));
+    let kept = base.a * (1.0 - over.a);
+    let alpha = over.a + kept;
+    if alpha <= 0.0 {
+        return over.into();
+    }
+    let mix = |base: f32, over_channel: f32| (over_channel * over.a + base * kept) / alpha;
+    Rgba {
+        r: mix(base.r, over.r),
+        g: mix(base.g, over.g),
+        b: mix(base.b, over.b),
+        a: alpha,
+    }
+    .into()
 }
 
 pub(crate) fn choice_surface(
@@ -966,7 +989,9 @@ impl<'a> PickerTrigger<'a> {
                 .aria_expanded(open),
             label.to_owned(),
         );
-        let field = field_surface(field, style, size, open, false)
+        let hovered = field_fill(theme).blend(theme.hover);
+        let field = field_surface(field, style, size, open, false, Some(hovered))
+            .when(open, |field| field.bg(hovered))
             .justify_between()
             .gap(metrics.spacing3())
             .min_w(px(0.0))
@@ -1107,7 +1132,7 @@ fn segments(
                         .cursor_pointer()
                         .when(!is_selected, |element| {
                             element
-                                .hover(|hover| hover.text_color(theme.fg))
+                                .hover(|hover| hover.bg(theme.hover).text_color(theme.fg))
                                 .active(|active| active.bg(selected_fill))
                         })
                         .focus_visible(|focus| {
@@ -1373,6 +1398,7 @@ impl RenderOnce for TextField {
             size,
             focus.is_focused(window),
             invalid,
+            None,
         );
         if let FieldKind::Area(height) = kind {
             return field
@@ -1459,7 +1485,7 @@ mod tests {
                 Button::primary("Save"),
                 Button::secondary("Cancel"),
                 Button::danger("Delete"),
-                Button::ghost("Skip"),
+                Button::config(ButtonKind::Ghost, "Skip"),
                 Button::config(ButtonKind::Link, "Details"),
                 Button::config(ButtonKind::Recorder { recording: false }, "Shortcut"),
             ];

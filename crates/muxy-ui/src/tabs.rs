@@ -374,14 +374,17 @@ pub fn title_button(
     } else {
         glyph
     };
-    title_surface(style, id, enabled).label(name).child(glyph)
+    title_surface(style, id, enabled, false)
+        .label(name)
+        .child(glyph)
 }
 
-fn title_surface(style: &Style, id: &'static str, enabled: bool) -> Stack<Identified> {
+fn title_surface(style: &Style, id: &'static str, enabled: bool, open: bool) -> Stack<Identified> {
     let fills = Fills::new(&style.theme);
     let element = h_flex().id(id).group(id);
     let element = if enabled {
-        state_surface(style, element, Radius::SM, None, fills.hover, fills.pressed)
+        let rest = open.then_some(fills.hover);
+        state_surface(style, element, Radius::SM, rest, fills.hover, fills.pressed)
     } else {
         element.opacity(DISABLED)
     };
@@ -412,12 +415,7 @@ pub fn title_menu_button(
         };
         IconGlyph::new(icon, size, color).hover_in_group(id, style.theme.fg)
     };
-    let button = title_surface(style, id, true).child(glyph(style));
-    let button = if open {
-        button.background(Fills::new(&style.theme).hover)
-    } else {
-        button
-    };
+    let button = title_surface(style, id, true, open).child(glyph(style));
     button.label(name).expanded(open)
 }
 

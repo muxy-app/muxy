@@ -3,7 +3,7 @@ use muxy_ui::form::Form;
 use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
 use muxy_ui::{
     Direction, Space, Stack,
-    controls::{self, ButtonKind, collection},
+    controls::{self, collection},
 };
 
 use super::pickers::FontSlot;
@@ -126,7 +126,6 @@ fn editor_buttons(
                 format!("settings-button-{field}-cancel"),
                 &tr!("Cancel"),
             )
-            .kind(ButtonKind::Ghost)
             .on_activate(cx.listener(move |pane, _, _, cx| pane.cancel_terminal_editor(field, cx))),
         )
 }
@@ -174,7 +173,7 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-up-{index}"),
-                        controls::Button::ghost("↑")
+                        controls::Button::secondary("↑")
                             .named(&tr!("Move %@ Up", name))
                             .enabled(index > 0)
                             .size(controls::ControlSize::Small),
@@ -184,7 +183,7 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-down-{index}"),
-                        controls::Button::ghost("↓")
+                        controls::Button::secondary("↓")
                             .named(&tr!("Move %@ Down", name))
                             .enabled(index < last)
                             .size(controls::ControlSize::Small),
@@ -292,7 +291,6 @@ pub(super) fn codepoint_maps(
         "settings-button-codepoint-add",
         &tr!("Add Map"),
     )
-    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_codepoint_map(None, window, cx)))
     .into_any_element();
@@ -395,7 +393,6 @@ pub(super) fn bindings(
         "settings-button-keybind-add",
         &tr!("Add Binding"),
     )
-    .kind(ButtonKind::Ghost)
     .enabled(!editing)
     .on_activate(cx.listener(|pane, _, window, cx| pane.edit_binding(None, window, cx)))
     .into_any_element();

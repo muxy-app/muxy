@@ -5,6 +5,7 @@ pub(crate) use filters::ProvidersMenu;
 pub(crate) use rows::age_label;
 
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::bars::{BarState, bar_button};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::floating::FloatingCard;
 use muxy_ui::grouped_list::{self, ActionState};
@@ -29,12 +30,19 @@ use crate::model::agent_sessions::PANEL;
 
 pub(crate) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let toggle = model.agent_sessions.toggle.clone();
-    controls::IconButton::toolbar(
+    let open = model.appearance.agent_sessions_visible;
+    bar_button(
         &model.style(),
         "toggle-agent-sessions",
         model.tooltip(tr!("Agent Sessions"), ShortcutId::ToggleAgentSessions),
-        Icon::History,
+        if open {
+            BarState::Current
+        } else {
+            BarState::Rest
+        },
+        |size, color| IconGlyph::new(Icon::History, size, color),
     )
+    .expanded(open)
     .label(tr!("Agent Sessions"))
     .test_selector(|| "toggle-agent-sessions".into())
     .child(Measure::new(&model.style(), move |bounds| {

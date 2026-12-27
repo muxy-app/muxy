@@ -511,7 +511,7 @@ pub fn search_link(
     let size = ControlSize::Medium;
     Stack::from_element(
         style,
-        field_surface(h_flex().id(id), style, size, false, false),
+        field_surface(h_flex().id(id), style, size, false, false, None),
     )
     .role(Role::Button)
     .accessibility_id(id)

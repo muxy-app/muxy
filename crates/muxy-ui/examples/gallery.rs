@@ -622,7 +622,6 @@ impl Gallery {
                     )
                     .child(
                         Button::new(style, "reset-preview", "Reset")
-                            .kind(ButtonKind::Ghost)
                             .enabled(recording)
                             .on_activate(cx.listener(|gallery, _, _, cx| {
                                 gallery.recording = false;
@@ -1427,48 +1426,47 @@ impl Gallery {
         let focus = self.dialog.as_ref()?;
         let panel = Popover::new(style);
         let title = "Close active terminal?";
-        let dialog = panel
-            .modal(
-                window.viewport_size(),
-                "confirmation",
-                title,
-                Length::scaled(420.0),
-            )
-            .contain_focus(focus)
-            .on_key_down(
-                cx.listener(|gallery, event: &runtime::KeyDownEvent, window, cx| {
-                    if event.keystroke.key == "escape" {
-                        gallery.close_dialog(window, cx);
-                        cx.stop_propagation();
-                    }
-                }),
-            )
-            .child(panel.modal_title(title))
-            .child(
-                Stack::block(style)
-                    .text_style(TextStyle::HEADLINE)
-                    .text_paint(Paint::FgMuted)
-                    .child("A process is still running in this terminal."),
-            )
-            .child(
-                panel
-                    .modal_footer()
-                    .child(
-                        Button::new(style, "cancel-close", "Cancel")
-                            .kind(ButtonKind::Ghost)
-                            .on_activate(cx.listener(|gallery, _, window, cx| {
+        let dialog =
+            panel
+                .modal(
+                    window.viewport_size(),
+                    "confirmation",
+                    title,
+                    Length::scaled(420.0),
+                )
+                .contain_focus(focus)
+                .on_key_down(
+                    cx.listener(|gallery, event: &runtime::KeyDownEvent, window, cx| {
+                        if event.keystroke.key == "escape" {
+                            gallery.close_dialog(window, cx);
+                            cx.stop_propagation();
+                        }
+                    }),
+                )
+                .child(panel.modal_title(title))
+                .child(
+                    Stack::block(style)
+                        .text_style(TextStyle::HEADLINE)
+                        .text_paint(Paint::FgMuted)
+                        .child("A process is still running in this terminal."),
+                )
+                .child(
+                    panel
+                        .modal_footer()
+                        .child(Button::new(style, "cancel-close", "Cancel").on_activate(
+                            cx.listener(|gallery, _, window, cx| {
                                 gallery.close_dialog(window, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new(style, "confirm-close", "Close")
-                            .kind(ButtonKind::Danger)
-                            .on_activate(cx.listener(|gallery, _, window, cx| {
-                                gallery.step = 0;
-                                gallery.close_dialog(window, cx);
-                            })),
-                    ),
-            );
+                            }),
+                        ))
+                        .child(
+                            Button::new(style, "confirm-close", "Close")
+                                .kind(ButtonKind::Danger)
+                                .on_activate(cx.listener(|gallery, _, window, cx| {
+                                    gallery.step = 0;
+                                    gallery.close_dialog(window, cx);
+                                })),
+                        ),
+                );
         Some(panel.backdrop(dialog).occlude(true))
     }
 

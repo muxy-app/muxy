@@ -234,7 +234,6 @@ fn header(step: Step, model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Ide
         .when(step.next().is_some(), |header| {
             header.child(
                 controls::Button::new(&model.style(), "onboarding-skip", &tr!("Skip Tour"))
-                    .kind(controls::ButtonKind::Ghost)
                     .size(controls::ControlSize::Small)
                     .test_selector(|| "onboarding-skip".into())
                     .on_activate(cx.listener(|model, _, _, cx| model.finish_onboarding(cx)))
