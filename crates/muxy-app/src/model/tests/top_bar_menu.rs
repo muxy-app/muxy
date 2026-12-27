@@ -305,6 +305,53 @@ fn a_narrow_top_header_keeps_its_handle_and_close(cx: &mut TestAppContext) {
     assert!(split.is_none_or(|split| !actions.contains(&split.center())));
 }
 
+#[cfg(target_os = "macos")]
+#[muxy_ui::test]
+fn more_actions_stays_whole_beside_the_window_controls(cx: &mut TestAppContext) {
+    let (view, cx, _requests) = open(false, cx);
+    let window = 800.0;
+    cx.simulate_resize(size(px(window), px(600.0)));
+    let pane = view.update(cx, |model, cx| {
+        model.appearance.sidebar_expanded = false;
+        let tab = model.active_tab().expect("tab");
+        let pane = model.tab(tab).expect("tab").layout.leaves()[0];
+        model.focus_pane(pane, cx);
+        pane
+    });
+    let controls = view.read_with(cx, |model, _| {
+        px(crate::views::titlebar::navigation_width(model))
+    });
+    let button = view.read_with(cx, |model, _| model.metrics.control_small());
+    for room in [32.0, 48.0, 56.0, 64.0, 80.0, 120.0] {
+        view.update(cx, |model, _| {
+            let tab = model.active_tab().expect("tab");
+            let ratio = (f32::from(controls) + room) / window;
+            model.state.set_ratio(tab, &[], ratio).expect("ratio");
+        });
+        refresh(&view, cx);
+        let mut bounds = |name: String| cx.debug_bounds(name.leak());
+        let header = bounds(format!("pane-header-{pane}")).expect("header");
+        let actions = bounds(format!("pane-header-actions-{pane}")).expect("actions");
+        let more = bounds(format!("pane-more-{pane}")).expect("more");
+        assert_eq!(more.size.width, button, "{room}");
+        assert!(more.left() >= controls, "{room}: {more:?}");
+        assert!(more.right() <= header.right(), "{room}: {more:?}");
+        assert!(
+            actions.contains(&more.origin) && more.bottom() <= actions.bottom(),
+            "{room}: {more:?} {actions:?}"
+        );
+        if let Some(handle) = bounds(format!("pane-handle-{pane}")) {
+            assert!(handle.left() < more.left(), "{room}: {handle:?} {more:?}");
+        }
+        if bounds(format!("pane-close-{pane}")).is_none() {
+            click(cx, format!("pane-more-{pane}").leak());
+            redraw(cx);
+            assert!(cx.debug_bounds("menu-icon-Close Pane").is_some(), "{room}");
+            view.update(cx, AppModel::dismiss_overlay);
+        }
+    }
+}
+
 #[muxy_ui::test]
 fn an_entry_acts_after_the_menu_closed(cx: &mut TestAppContext) {
     let (view, cx, _requests) = open(true, cx);

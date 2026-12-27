@@ -1,8 +1,4 @@
-use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
-
-use muxy_app_core::{AppState, Direction, Pane, PaneContent, PaneId, Tab};
+use muxy_app_core::{Direction, Pane, PaneContent, PaneId, Tab};
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
@@ -12,8 +8,8 @@ use muxy_ui::runtime::{
     Window, px,
 };
 use muxy_ui::{
-    Align, ClickInfo, Identified, Justify, Length, Measure, PressInfo, Radius, Sides, Space, Stack,
-    TextStyle,
+    Align, ClickInfo, Identified, Justify, Length, PressInfo, Radius, Responsive, Sides, Space,
+    Stack, TextStyle,
 };
 
 use crate::l10n::tr;
@@ -22,26 +18,6 @@ use crate::model::tab_windows::{Carrier, HeaderEdges};
 use crate::views::menu::{Command, Item, MenuIcon};
 
 const NAME_ROOM: f32 = 90.0;
-
-#[derive(Default)]
-pub(crate) struct HeaderWidths(RefCell<HashMap<PaneId, Rc<Cell<Pixels>>>>);
-
-impl HeaderWidths {
-    fn of(&self, pane: PaneId) -> Rc<Cell<Pixels>> {
-        self.0.borrow_mut().entry(pane).or_default().clone()
-    }
-
-    pub(crate) fn retain(&self, state: &AppState) {
-        let panes: HashSet<_> = state
-            .projects()
-            .iter()
-            .flat_map(|project| &project.tabs)
-            .flat_map(|tab| &tab.panes)
-            .map(|pane| pane.id)
-            .collect();
-        self.0.borrow_mut().retain(|pane, _| panes.contains(pane));
-    }
-}
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Perform {
@@ -84,12 +60,44 @@ pub(super) fn surface(pane: PaneId, model: &AppModel, cx: &App) -> PaneHeader {
 
 pub(super) fn header(
     pane: &Pane,
-    tab: &Tab,
     group: SharedString,
     model: &AppModel,
     cx: &Context<AppModel>,
 ) -> AnyElement {
     let id = pane.id;
+    let window = model.surface();
+    let owner = cx.entity();
+    Stack::block(&model.style())
+        .fixed()
+        .width(Length::FULL)
+        .height(model.metrics.title_bar_height())
+        .child(Responsive::new(
+            &model.style(),
+            move |size, cx| {
+                owner.update(cx, |model, cx| {
+                    model.drawing(window, |model| fitted(id, size.width, group, model, cx))
+                })
+            },
+            || (),
+        ))
+        .into_any_element()
+}
+
+fn fitted(
+    id: PaneId,
+    width: Pixels,
+    group: SharedString,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
+    let Some((tab, pane)) = model
+        .state
+        .pane_tab(id)
+        .and_then(|tab| model.tab(tab))
+        .and_then(|tab| Some((tab, tab.panes.iter().find(|pane| pane.id == id)?)))
+    else {
+        return Stack::block(&model.style()).into_any_element();
+    };
     let m = model.metrics;
     let surface = surface(id, model, cx);
     let active = model.active_pane() == Some(id);
@@ -98,12 +106,14 @@ pub(super) fn header(
         .is_some_and(|terminal| terminal.view.read(cx).bell_flashing);
     let zoomed = tab.zoomed == Some(id);
     let edges = model.header_edges(id, tab);
-    let width = model.header_widths.of(id);
-    let mut actions = actions(pane, tab, model);
-    let hidden = overflow(&mut actions, width.get(), edges, model);
-    let count = u16::try_from(actions.len() + usize::from(!hidden.is_empty())).unwrap_or(u16::MAX);
     let narrows = matches!(edges.carries, Some(Carrier::Main));
-    let glyph_end = if narrows { m.scaled(19.0) } else { px(0.0) };
+    let Fit {
+        actions,
+        hidden,
+        start,
+        covers_handle,
+    } = fit(actions(pane, tab, model), width, edges, model);
+    let count = u16::try_from(actions.len() + usize::from(!hidden.is_empty())).unwrap_or(u16::MAX);
     let shown = m.spacing4()
         + m.spacing4()
         + edges.trailing
@@ -113,10 +123,9 @@ pub(super) fn header(
         .align(Align::Center)
         .id(SharedString::from(format!("pane-header-{id}")))
         .test_selector(move || format!("pane-header-{id}"))
-        .fixed()
         .gap(Space::S3)
         .relative()
-        .min_width(Length::ZERO)
+        .width(Length::FULL)
         .clip(true)
         .height(m.title_bar_height())
         .padding_on(
@@ -154,13 +163,14 @@ pub(super) fn header(
                 }
             }))
         })
-        .child(Measure::width_changes(
-            &model.style(),
-            width,
-            px(0.5),
-            cx.entity_id(),
-        ))
-        .child(handle(pane, tab, bell, narrows, surface, model, cx))
+        .when(!(covers_handle && active), |header| {
+            let handle = handle(pane, tab, bell, narrows, surface, model, cx);
+            header.child(if covers_handle {
+                handle.group_hover(group.clone(), |style| style.opacity(0.0))
+            } else {
+                handle
+            })
+        })
         .when(active && narrows, |header| {
             header.child(
                 Stack::block(&model.style())
@@ -170,22 +180,27 @@ pub(super) fn header(
             )
         })
         .child(
-            Stack::new(&model.style())
-                .test_selector(move || format!("pane-header-actions-{id}"))
-                .absolute()
-                .top(((m.title_bar_height() - m.control_small()) / 2.0).max(px(0.0)))
-                .left(m.spacing6() + edges.leading + glyph_end)
-                .right(m.spacing4() + edges.trailing)
-                .height(m.control_small())
-                .clip(true)
-                .direction(muxy_ui::Direction::RowReverse)
-                .wrap(true)
-                .gap(Space::S2)
+            action_row(id, start, edges, model)
                 .opacity(if active { 1.0 } else { 0.0 })
                 .group_hover(group, |style| style.opacity(1.0))
                 .children(buttons(id, actions, hidden, surface, model, cx)),
         )
         .into_any_element()
+}
+
+fn action_row(id: PaneId, start: Pixels, edges: HeaderEdges, model: &AppModel) -> Stack {
+    let m = model.metrics;
+    Stack::new(&model.style())
+        .test_selector(move || format!("pane-header-actions-{id}"))
+        .absolute()
+        .top(((m.title_bar_height() - m.control_small()) / 2.0).max(px(0.0)))
+        .left(start)
+        .right(m.spacing4() + edges.trailing)
+        .height(m.control_small())
+        .clip(true)
+        .direction(muxy_ui::Direction::RowReverse)
+        .wrap(true)
+        .gap(Space::S2)
 }
 
 fn buttons(
@@ -207,18 +222,46 @@ fn buttons(
     buttons
 }
 
-fn overflow(
-    actions: &mut Vec<Action>,
-    width: Pixels,
-    edges: HeaderEdges,
-    model: &AppModel,
-) -> Vec<Action> {
-    if width <= px(0.0) {
-        return Vec::new();
-    }
+struct Fit {
+    actions: Vec<Action>,
+    hidden: Vec<Action>,
+    start: Pixels,
+    covers_handle: bool,
+}
+
+fn fit(mut actions: Vec<Action>, width: Pixels, edges: HeaderEdges, model: &AppModel) -> Fit {
     let m = model.metrics;
-    let room =
-        width - m.spacing6() - m.spacing4() - edges.leading - edges.trailing - m.scaled(NAME_ROOM);
+    let glyph_room = m.scaled(19.0);
+    let glyph_end = if matches!(edges.carries, Some(Carrier::Main)) {
+        glyph_room
+    } else {
+        px(0.0)
+    };
+    let beside_controls = edges.leading + edges.trailing > px(0.0);
+    let room = width - m.spacing6() - m.spacing4() - edges.leading - edges.trailing;
+    let one_button = beside_controls && room - glyph_end < m.control_small() * 2.0 + m.spacing2();
+    let covers_handle = one_button && room - glyph_room < m.control_small();
+    let hidden = if one_button {
+        std::mem::take(&mut actions)
+    } else {
+        overflow(&mut actions, room, model)
+    };
+    let start = if covers_handle {
+        edges.leading.max(m.spacing4())
+    } else {
+        m.spacing6() + edges.leading + glyph_end
+    };
+    Fit {
+        actions,
+        hidden,
+        start,
+        covers_handle,
+    }
+}
+
+fn overflow(actions: &mut Vec<Action>, room: Pixels, model: &AppModel) -> Vec<Action> {
+    let m = model.metrics;
+    let room = room - m.scaled(NAME_ROOM);
     let button = m.control_small();
     let stride = button + m.spacing2();
     let mut slots = 2;
@@ -333,7 +376,7 @@ fn handle(
     surface: PaneHeader,
     model: &AppModel,
     cx: &Context<AppModel>,
-) -> AnyElement {
+) -> Stack<Identified> {
     let id = pane.id;
     let m = model.metrics;
     let foreground = surface.foreground;
@@ -404,7 +447,6 @@ fn handle(
                     .text_paint(surface.muted(&model.theme)),
             )
         })
-        .into_any_element()
 }
 
 fn readable(id: String, text: String, model: &AppModel, cx: &App) -> Stack<Identified> {

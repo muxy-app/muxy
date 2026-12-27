@@ -2,7 +2,7 @@ use muxy_ui::{CachedRegion, Drawing, Measure, SplitAxis, SplitPane};
 pub(crate) mod drag;
 mod header;
 
-pub(crate) use header::{HeaderWidths, Perform};
+pub(crate) use header::Perform;
 
 use muxy_ui::{
     Align, BorderWidth, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
@@ -342,7 +342,7 @@ fn zoomed_frame(
             tab.panes
                 .iter()
                 .find(|candidate| candidate.id == pane)
-                .map(|pane| header::header(pane, tab, group, model, cx)),
+                .map(|pane| header::header(pane, group, model, cx)),
         )
         .child(
             Stack::new(&model.style())
@@ -578,7 +578,7 @@ fn pane_element(
         .min_height(Length::ZERO)
         .children(actions)
         .when_some(header, |element, pane| {
-            element.child(header::header(pane, tab, group, model, cx))
+            element.child(header::header(pane, group, model, cx))
         })
         .child(
             Stack::new(&model.style())
