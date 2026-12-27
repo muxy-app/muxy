@@ -2452,6 +2452,9 @@ impl AppModel {
             PaneEvent::SelectionCopied => {
                 model.show_notice(tr!("Copied to clipboard").to_string(), cx);
             }
+            PaneEvent::ScrolledToTop if model.is_quick_terminal(id) => {
+                model.refresh_quick_terminal(cx);
+            }
             PaneEvent::Bell | PaneEvent::HeaderBackground | PaneEvent::ScrolledToTop => cx.notify(),
             PaneEvent::Focused => {
                 model.blur_webviews(cx);
@@ -2549,9 +2552,10 @@ impl AppModel {
         sessions: &[SessionInfo],
         cx: &mut Context<Self>,
     ) {
-        if server.is_local() {
-            self.restore_quick_terminal(sessions, cx);
-        }
+        let ended_quick = server
+            .is_local()
+            .then(|| self.restore_quick_terminal(sessions, cx))
+            .flatten();
         self.state.settle_session_moves(server, sessions);
         let mut plan = restore::plan(&self.state, server, sessions);
         if !self.server_supports(server, muxy_protocol::Feature::SESSION_MOVE) {
@@ -2580,7 +2584,7 @@ impl AppModel {
         self.discard_pending(server, cx);
         self.forget_pane_loads(server);
         self.pending.retain(|_, owner| *owner != server);
-        for (pane, session) in plan.restart {
+        for (pane, session) in plan.restart.into_iter().chain(ended_quick) {
             self.pending.insert(pane, server);
             self.send(server, Work::ReadEndReason { pane, session }, cx);
         }
@@ -3288,7 +3292,9 @@ impl AppModel {
             let Some((_, session)) = self.state.pane_session(pane) else {
                 return;
             };
-            if !self.pane_retained(pane) {
+            if self.pane_retained(pane) {
+                self.ensure_visible(cx);
+            } else {
                 self.set_pane_vanished(pane);
                 self.pending.insert(pane, server);
                 self.send(server, Work::ReadEndReason { pane, session }, cx);
@@ -3370,7 +3376,9 @@ impl AppModel {
             Ok(Some(ExitReason::Exited(_) | ExitReason::Ended)) => {
                 self.close_ended_session(server, session, cx);
             }
-            _ if vanished => self.close_ended_session(server, session, cx),
+            _ if vanished || self.is_quick_terminal(pane) => {
+                self.close_ended_session(server, session, cx);
+            }
             _ => self.renew_ended_pane(server, pane, true, cx),
         }
     }

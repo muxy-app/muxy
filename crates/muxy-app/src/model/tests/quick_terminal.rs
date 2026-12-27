@@ -365,6 +365,17 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             .set_pane_session(pane, Some(stale))
             .expect("session");
         connect_local(model, cx);
+        model.receive(
+            local(
+                1,
+                Update::EndReason {
+                    pane,
+                    session: stale,
+                    result: Ok(Some(ExitReason::Exited(0))),
+                },
+            ),
+            cx,
+        );
         assert!(model.state.quick_terminal().is_none());
 
         let pane = model.state.ensure_quick_terminal();

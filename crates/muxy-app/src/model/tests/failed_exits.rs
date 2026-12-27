@@ -198,6 +198,51 @@ fn a_program_that_fails_before_it_is_shown_keeps_its_pane(cx: &mut TestAppContex
 }
 
 #[muxy_ui::test]
+fn a_program_that_fails_while_its_pane_attaches_shows_its_output(cx: &mut TestAppContext) {
+    let session = SessionId::new(42).expect("ID");
+    let (state, pane) = one_pane(session);
+    let home = project_id(&state);
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        let info = SessionInfo {
+            project: home,
+            id: session,
+            directory: muxy_protocol::ServerPath(b"/tmp".to_vec()),
+        };
+        model.receive(local(1, Update::Connected(vec![info])), cx);
+        acknowledge_catalog(model, cx);
+        model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        assert!(
+            drain_work(&requests)
+                .iter()
+                .any(|work| matches!(work, Work::Attach { .. }))
+        );
+        let reason = ExitReason::Exited(1);
+        model.receive(
+            local(
+                1,
+                Update::Event(ClientEvent::SessionEnded { session, reason }),
+            ),
+            cx,
+        );
+        model.receive(
+            local(
+                1,
+                Update::AttachFailed {
+                    pane,
+                    session: Some(session),
+                    created: false,
+                    error: missing_session_error(),
+                },
+            ),
+            cx,
+        );
+        assert_shows_output(model, pane, reason, &requests, cx);
+    });
+}
+
+#[muxy_ui::test]
 fn a_failed_quick_terminal_stays_through_a_reconnect(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -224,5 +269,42 @@ fn a_failed_quick_terminal_stays_through_a_reconnect(cx: &mut TestAppContext) {
         model.connect(cx);
         connect_local(model, cx);
         assert_eq!(model.state.quick_terminal().map(|pane| pane.id), Some(pane));
+    });
+}
+
+#[muxy_ui::test]
+fn a_quick_terminal_that_failed_while_the_app_was_closed_stays(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let pane = state.ensure_quick_terminal();
+    let session = SessionId::new(42).expect("ID");
+    state
+        .set_pane_session(pane, Some(session))
+        .expect("session");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        assert!(
+            drain_work(&requests).iter().any(
+                |work| matches!(work, Work::ReadEndReason { pane: asked, .. } if *asked == pane)
+            )
+        );
+        let reason = ExitReason::Exited(1);
+        model.receive(
+            local(
+                1,
+                Update::EndReason {
+                    pane,
+                    session,
+                    result: Ok(Some(reason)),
+                },
+            ),
+            cx,
+        );
+        assert_eq!(
+            model.state.quick_terminal().and_then(|pane| pane.failure),
+            Some(reason)
+        );
+        assert_eq!(model.unowned_quick_session(), None);
     });
 }

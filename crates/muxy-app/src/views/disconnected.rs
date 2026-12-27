@@ -19,8 +19,26 @@ pub(crate) fn label(state: PaneState) -> Option<String> {
         PaneState::Connecting => Some(tr!("Connecting…").to_string()),
         PaneState::Disconnected => Some(tr!("Disconnected").to_string()),
         PaneState::Exited {
-            unavailable: true, ..
-        } => Some(tr!("Session exited · Saved output unavailable").to_string()),
+            reason,
+            unavailable: true,
+        } => Some(
+            match reason {
+                Some(ExitReason::Exited(code)) => {
+                    tr!(
+                        "Session exited · Exit code %lld · Saved output unavailable",
+                        code
+                    )
+                }
+                Some(ExitReason::Signaled(signal)) => {
+                    tr!(
+                        "Session exited · Signal %lld · Saved output unavailable",
+                        signal
+                    )
+                }
+                _ => tr!("Session exited · Saved output unavailable"),
+            }
+            .to_string(),
+        ),
         PaneState::Exited { reason, .. } => Some(
             match reason {
                 Some(ExitReason::Exited(code)) => tr!("Session exited · Exit code %lld", code),
@@ -66,6 +84,11 @@ pub(crate) fn status(model: &AppModel, cx: &mut Context<AppModel>) -> Option<Sta
 }
 
 const LINE_HEIGHT: Length = Length::relative(1.2);
+const STRIP_ROWS: u16 = 4;
+
+fn clear_below(cursor: u16, rows: u16) -> bool {
+    cursor.saturating_add(STRIP_ROWS) < rows
+}
 
 pub(crate) struct PaneNotice {
     id: String,
@@ -106,7 +129,7 @@ impl PaneNotice {
         };
         let strip = pane.displayed_grid().map(|screen| {
             let rows = pane.viewport().unwrap_or(screen.size).rows;
-            if pane.find.is_some() || pane.scrolled_to_top || screen.cursor.row < rows / 2 {
+            if pane.find.is_some() || pane.scrolled_to_top || clear_below(screen.cursor.row, rows) {
                 Strip::Bottom
             } else {
                 Strip::Top
