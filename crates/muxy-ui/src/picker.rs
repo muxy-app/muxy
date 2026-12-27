@@ -1132,9 +1132,6 @@ impl Picker {
         };
         if let Some(index) = next {
             let control = controls.swap_remove(index);
-            if matches!(control, Control::Row { .. }) {
-                self.scroll_to_selection(true);
-            }
             window.focus(self.control_focus(control, cx), cx);
         } else {
             window.focus(&self.input.focus_handle(cx), cx);
@@ -1145,15 +1142,14 @@ impl Picker {
 
     fn sync_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let reachable = self.reachable_controls();
-        if self
-            .focused_control(window)
-            .is_some_and(|focused| !reachable.contains(focused))
-        {
-            let input = self.input.focus_handle(cx);
-            window.defer(cx, move |window, cx| window.focus(&input, cx));
+        match self.focused_control(window) {
+            Some(focused) if !reachable.contains(focused) => {
+                let input = self.input.focus_handle(cx);
+                window.defer(cx, move |window, cx| window.focus(&input, cx));
+            }
+            Some(Control::Row { .. }) => self.scroll_to_selection(true),
+            _ => {}
         }
-        self.controls
-            .retain(|control, _| reachable.contains(control));
         for control in reachable {
             self.control_focus(control, cx);
         }
@@ -2115,7 +2111,7 @@ impl Picker {
     fn begin_scrollbar_drag(
         &mut self,
         event: &MouseDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(geometry) = self.scrollbar_geometry() else {
@@ -2128,6 +2124,7 @@ impl Picker {
         } else {
             geometry.thumb_length / 2.0
         };
+        self.leave_controls(window, cx);
         self.scroll.scrollbar_drag_started();
         self.scrollbar_drag = Some(grab);
         self.drag_scrollbar_to(event.position.y, geometry);
@@ -2303,6 +2300,9 @@ impl Render for Picker {
             .relative()
             .min_h(px(0.0))
             .flex_grow(1.)
+            .on_scroll(cx.listener(|picker, _, window, cx| {
+                picker.leave_controls(window, cx);
+            }))
             .child(list)
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
@@ -2798,8 +2798,9 @@ mod gpui_regression_tests {
         );
     }
 
-    fn row_with_actions(id: &'static str, actions: &[&'static str]) -> PickerItem {
-        let mut row = PickerRow::new(id, id);
+    fn row_with_actions(id: impl Into<SharedString>, actions: &[&'static str]) -> PickerItem {
+        let id = id.into();
+        let mut row = PickerRow::new(id.clone(), id);
         row.actions = actions
             .iter()
             .map(|action| PickerAction::new(*action, *action))
@@ -2933,5 +2934,71 @@ mod gpui_regression_tests {
         cx.update(|window, cx| {
             assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
         });
+    }
+
+    #[gpui::test]
+    fn scrolling_a_focused_row_action_away_keeps_the_keyboard(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        picker.update(cx, |picker, cx| {
+            let rows = (0..80)
+                .map(|index| row_with_actions(format!("row-{index}"), &["delete"]))
+                .collect();
+            picker.set_items(rows, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("tab");
+
+        let title = cx.debug_bounds("tested-popover").expect("panel");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: title.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-4000.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("down enter");
+
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("row-1"))]
+        );
+    }
+
+    #[gpui::test]
+    fn a_refresh_keeps_the_focused_row_action_reachable(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        cx.simulate_keystrokes("tab");
+
+        picker.update(cx, |picker, cx| {
+            let rows = (0..80)
+                .map(|index| row_with_actions(format!("row-{index}"), &["delete"]))
+                .chain([row_with_actions("feature", &["delete"])])
+                .collect();
+            picker.set_items(rows, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(ran(&host, cx), [row_action("feature", "delete")]);
+    }
+
+    #[gpui::test]
+    fn focus_handed_back_to_a_removed_action_returns_to_the_search_field(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        cx.simulate_keystrokes("tab");
+        let action = cx.update(|window, cx| window.focused(cx).expect("focused action"));
+
+        cx.update(Window::blur);
+        picker.update(cx, |picker, cx| {
+            picker.set_items(vec![row_with_actions("topic", &["delete"])], cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focus(&action, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
     }
 }
