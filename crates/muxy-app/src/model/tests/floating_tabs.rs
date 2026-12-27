@@ -1,3 +1,4 @@
+use super::active::hovering_shows;
 use super::*;
 use muxy_app_core::{Direction, FloatScope, TabWindowId};
 use muxy_ui::runtime::{self, MouseButton, point};
@@ -775,4 +776,22 @@ fn minimized_panes_keep_keyboard_focus_across_redraws_and_restore_with_enter_or_
             );
         });
     }
+}
+
+#[muxy_ui::test]
+fn a_cut_off_name_on_a_minimized_float_shows_in_a_tooltip(cx: &mut TestAppContext) {
+    let (view, cx, _, _, _, pane) = floated(cx);
+    let name = "migrate-database-statements-to-the-new-schema";
+    let id = view.update(cx, |model, cx| {
+        let id = float_of(model, pane);
+        let tab = model.window_tab(id).expect("tab");
+        model
+            .state
+            .set_tab_title(tab, Some(name.into()))
+            .expect("title");
+        model.minimize_float(id, cx);
+        id
+    });
+    redraw(cx);
+    assert!(hovering_shows(cx, format!("minimized-float-{id}"), name));
 }

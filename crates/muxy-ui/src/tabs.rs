@@ -7,7 +7,7 @@ use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
 use crate::{
     Align, BorderWidth, Cursor, Drawing, Gradient, Identified, Image, Justify, Length, Paint,
-    Radius, ScrollState, Sides, Space, Stack, Style, TextStyle,
+    Radius, ScrollState, Sides, Space, Stack, Style, TextStyle, Truncation,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -35,10 +35,10 @@ pub struct TabState {
 impl TabState {
     #[must_use]
     pub fn foreground(self) -> Paint {
-        if self.current && !self.inactive_group {
-            Paint::Fg
-        } else {
-            Paint::FgMuted
+        match (self.current, self.inactive_group) {
+            (true, false) => Paint::Fg,
+            (true, true) => Paint::FgSoft,
+            (false, _) => Paint::FgMuted,
         }
     }
 }
@@ -197,7 +197,12 @@ pub fn pane_stack(style: &Style, front: impl IntoElement, behind: Behind) -> Sta
     )
 }
 
-pub fn tab_label(style: &Style, glyph: impl IntoElement, title: Option<SharedString>) -> Stack {
+pub fn tab_label(
+    style: &Style,
+    glyph: impl IntoElement,
+    title: Option<SharedString>,
+    truncation: &Truncation,
+) -> Stack {
     let titled = title.is_some();
     Stack::new(style)
         .align(Align::Center)
@@ -217,10 +222,12 @@ pub fn tab_label(style: &Style, glyph: impl IntoElement, title: Option<SharedStr
         .child(Stack::new(style).fixed().child(glyph))
         .children(title.map(|title| {
             Stack::block(style)
+                .relative()
                 .flexible()
                 .min_width(Length::ZERO)
                 .truncate()
-                .child(title)
+                .child(title.clone())
+                .child(truncation.watch(style, title))
         }))
 }
 

@@ -244,6 +244,10 @@ fn minimized_pill(
         title = tr!("Terminal").to_string();
     }
     let label = SharedString::from(format!("{}: {title}", tr!("Restore Pane")));
+    let title = SharedString::from(title);
+    let truncation = model.truncations.of(format!("pill-{id}"));
+    let tooltip =
+        (!model.hides_name_tooltips(cx)).then(|| truncation.tooltip(title.clone(), &model.style()));
     let icon = super::tab_activity::icon(
         tab,
         model,
@@ -253,6 +257,7 @@ fn minimized_pill(
     );
     Some(
         minimized(&model.style(), format!("minimized-float-{id}"))
+            .when_some(tooltip, Stack::tooltip_view)
             .test_selector(move || format!("minimized-float-{id}"))
             .label(label)
             .relative()
@@ -271,9 +276,11 @@ fn minimized_pill(
             .child(icon)
             .child(
                 Stack::block(&model.style())
+                    .relative()
                     .min_width(Length::ZERO)
                     .truncate()
-                    .child(title),
+                    .child(title.clone())
+                    .child(truncation.watch(&model.style(), title)),
             )
             .child(model.webview_occlusion())
             .into_any_element(),

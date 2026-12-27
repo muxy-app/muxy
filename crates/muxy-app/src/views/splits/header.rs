@@ -12,7 +12,8 @@ use muxy_ui::runtime::{
     Window, px,
 };
 use muxy_ui::{
-    Align, ClickInfo, Justify, Length, Measure, PressInfo, Radius, Sides, Space, Stack, TextStyle,
+    Align, ClickInfo, Identified, Justify, Length, Measure, PressInfo, Radius, Sides, Space, Stack,
+    TextStyle,
 };
 
 use crate::l10n::tr;
@@ -391,25 +392,34 @@ fn handle(
         )
         .child({
             let selector = format!("pane-title-{id}-{title}");
-            Stack::block(&model.style())
+            readable(format!("pane-title-{id}"), title, model, cx)
                 .test_selector(move || selector.clone())
-                .min_width(Length::ZERO)
-                .truncate()
-                .child(title)
         })
         .when_some(directory, |handle, directory| {
             let selector = format!("pane-directory-{id}-{directory}");
             handle.child(
-                Stack::block(&model.style())
+                readable(format!("pane-directory-{id}"), directory, model, cx)
                     .test_selector(move || selector.clone())
-                    .min_width(Length::ZERO)
                     .shrink(1000.0)
-                    .truncate()
-                    .text_paint(surface.muted(&model.theme))
-                    .child(directory),
+                    .text_paint(surface.muted(&model.theme)),
             )
         })
         .into_any_element()
+}
+
+fn readable(id: String, text: String, model: &AppModel, cx: &App) -> Stack<Identified> {
+    let style = &model.style();
+    let truncation = model.truncations.of(id.clone());
+    let tooltip =
+        (!model.hides_name_tooltips(cx)).then(|| truncation.tooltip(text.clone().into(), style));
+    Stack::block(style)
+        .id(SharedString::from(id))
+        .relative()
+        .min_width(Length::ZERO)
+        .truncate()
+        .when_some(tooltip, Stack::tooltip_view)
+        .child(text.clone())
+        .child(truncation.watch(style, text))
 }
 
 fn directory(pane: &Pane, title: &str, model: &AppModel, cx: &App) -> Option<String> {

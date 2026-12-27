@@ -396,7 +396,7 @@ fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     });
 }
 
-fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) -> bool {
+pub(super) fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) -> bool {
     let selector: &'static str = selector.leak();
     let expected: &'static str = format!("tooltip:{expected}").leak();
     let position = cx.debug_bounds(selector).expect(selector).center();
@@ -408,7 +408,7 @@ fn hovering_shows(cx: &mut VisualTestContext, selector: String, expected: &str) 
 }
 
 #[muxy_ui::test]
-fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut TestAppContext) {
+fn project_names_appear_in_tooltips_when_they_are_not_fully_shown(cx: &mut TestAppContext) {
     use muxy_app_core::settings::SidebarCollapsedStyle;
 
     let mut state = state_with_home();
@@ -431,7 +431,7 @@ fn project_names_only_appear_in_tooltips_when_the_sidebar_is_collapsed(cx: &mut 
         for (id, expected) in [(home, "Home"), (project, name)] {
             assert_eq!(
                 hovering_shows(cx, format!("project-tile-{id}"), expected),
-                !expanded,
+                !expanded || id == project,
                 "{expected}, sidebar expanded: {expanded}"
             );
         }

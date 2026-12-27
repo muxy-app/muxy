@@ -292,7 +292,11 @@ fn row(
         disabled: unavailable,
         ..State::default()
     };
+    let truncation = model.truncations.of(format!("worktree-{id}"));
+    let tooltip = (!state.open && !model.hides_name_tooltips(cx))
+        .then(|| truncation.tooltip(project.name.clone().into(), &model.style()));
     navigation::tree_child_row(&model.style(), source.clone(), state)
+        .when_some(tooltip, Stack::tooltip_view)
         .accessibility_id(format!("worktree-row-{}", project.name))
         .map(|row| filter::held(row, focus.holds(ListRow::Worktree(id)), model))
         .label(project.name.clone())
@@ -362,9 +366,11 @@ fn row(
                 .gap(Space::S2)
                 .child(
                     Stack::block(&model.style())
+                        .relative()
                         .min_width(Length::ZERO)
                         .truncate()
-                        .child(filter::matched_text(&project.name, model)),
+                        .child(filter::matched_text(&project.name, model))
+                        .child(truncation.watch(&model.style(), project.name.clone())),
                 )
                 .when(primary, |label| {
                     label.child(controls::compact_tag(&model.style(), tr!("PRIMARY")))

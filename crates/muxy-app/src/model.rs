@@ -174,6 +174,7 @@ pub(crate) struct AppModel {
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
+    pub(crate) truncations: crate::views::truncation::Truncations,
     pub(crate) top_bar_compact: std::cell::Cell<bool>,
     pub(crate) tab_strips: crate::views::tab_strip::TabStrips,
     pub(crate) sidebar_filter: crate::views::sidebar::filter::SidebarFilter,
@@ -801,6 +802,7 @@ impl AppModel {
             host_filter_anchor: Rc::default(),
             new_tab_anchor: Rc::default(),
             top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
+            truncations: crate::views::truncation::Truncations::default(),
             top_bar_compact: std::cell::Cell::new(false),
             tab_strips: crate::views::tab_strip::TabStrips::default(),
             sidebar_filter: crate::views::sidebar::filter::SidebarFilter::new(cx),
@@ -3742,6 +3744,7 @@ pub(crate) mod tests {
     #[cfg(unix)]
     mod manage_servers;
     mod menu_bar;
+    mod names;
     mod navigation;
     mod new_tab;
     mod new_tab_list;

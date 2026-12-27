@@ -912,7 +912,12 @@ impl Gallery {
                 let icon = glyph(style.paint(state.foreground()));
                 tabs::tab(style, id.clone(), name, 132.0, state)
                     .on_activate(cx.listener(Self::count))
-                    .child(tabs::tab_label(style, icon, Some(name.into())))
+                    .child(tabs::tab_label(
+                        style,
+                        icon,
+                        Some(name.into()),
+                        &muxy_ui::Truncation::default(),
+                    ))
                     .child(
                         tabs::close_button(style, format!("close-{id}"), id, state.current)
                             .on_click(cx.listener(|gallery, press, window, cx| {

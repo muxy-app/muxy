@@ -1395,7 +1395,7 @@ impl Measure {
         })
     }
 
-    fn during_layout(
+    pub(crate) fn during_layout(
         style: &Style,
         report: impl FnOnce(Bounds<Pixels>, &mut Window, &mut App) + 'static,
     ) -> Self {

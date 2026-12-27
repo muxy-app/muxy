@@ -76,6 +76,8 @@ pub mod testing;
 pub mod text_input;
 pub mod theme;
 pub mod toast;
+mod truncation;
+pub use truncation::Truncation;
 #[cfg(target_os = "macos")]
 pub mod traffic_lights;
 #[cfg(target_os = "macos")]
