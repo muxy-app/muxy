@@ -14,6 +14,8 @@ use crate::{
     theme::Theme,
 };
 
+const WIDTH: f32 = 380.0;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ToastKind {
     Success,
@@ -81,8 +83,12 @@ impl Banner {
         let card = card(style)
             .test_selector(|| "workspace-toast".into())
             .relative()
-            .max_width(Length::FULL)
-            .when(lasting, |panel| panel.width(Length::scaled(380.0)))
+            .max_width(if lasting {
+                Length::FULL
+            } else {
+                Length::scaled(WIDTH)
+            })
+            .when(lasting, |panel| panel.width(Length::scaled(WIDTH)))
             .child(mark(style, icon, color))
             .child(text)
             .id(id)
@@ -146,7 +152,6 @@ fn passing(style: &Style, message: &str, body: Option<&str>) -> Div {
     v_flex()
         .min_w(px(0.0))
         .gap(m.spacing1())
-        .max_w(m.scaled(360.0))
         .child(title(style, &message.replace(['\r', '\n'], " ")).line_clamp(3))
         .when_some(body, |content, body| {
             content.child(detail(style, body).line_clamp(6))

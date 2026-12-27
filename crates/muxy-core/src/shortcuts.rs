@@ -1931,7 +1931,7 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "dismiss_notice",
-        keys: platform_keys!(&["cmd-escape"], &["ctrl-shift-backspace"]),
+        keys: platform_keys!(&["cmd-shift-backspace"], &["ctrl-shift-backspace"]),
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[&[Some("WorkspaceTabs")]],
     },
