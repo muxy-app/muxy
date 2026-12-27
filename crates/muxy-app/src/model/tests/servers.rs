@@ -536,24 +536,21 @@ fn a_replaced_catalog_brings_the_servers_fresh_projects_with_one_notice(cx: &mut
         assert!(model.state.project(fresh).is_some());
         assert!(model.state.project(project).is_none());
         assert_eq!(model.error_detail, None);
-        assert_eq!(
-            model.notice.as_deref(),
-            Some("The server started with a fresh project list")
-        );
-        assert!(
-            model
-                .notice_body
-                .as_deref()
-                .is_some_and(|body| body.ends_with("/state/catalog.json.unreadable-1"))
-        );
+        let fresh_list = "The server started with a fresh project list";
+        assert!(model.problems().any(|problem| {
+            problem.title == fresh_list
+                && problem
+                    .detail
+                    .is_some_and(|detail| detail.ends_with("/state/catalog.json.unreadable-1"))
+        }));
 
-        model.notice = None;
+        model.kept_problems.clear();
         model.receive(local(1, Update::Connected(Vec::new())), cx);
         model.receive(
             local(1, Update::Catalog(Ok(page(2, &[(fresh, "fresh")])))),
             cx,
         );
-        assert_eq!(model.notice, None);
+        assert!(!model.problems().any(|problem| problem.title == fresh_list));
         assert!(model.state.project(fresh).is_some());
     });
 }
@@ -578,11 +575,10 @@ fn a_first_catalog_names_the_catalog_the_server_kept(cx: &mut TestAppContext) {
             cx,
         );
         assert!(model.state.project(project).is_some());
-        assert!(
-            model
-                .notice_body
-                .as_deref()
-                .is_some_and(|body| body.ends_with("/state/catalog.json.unreadable-1"))
-        );
+        assert!(model.problems().any(|problem| {
+            problem
+                .detail
+                .is_some_and(|detail| detail.ends_with("/state/catalog.json.unreadable-1"))
+        }));
     });
 }

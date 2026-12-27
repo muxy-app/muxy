@@ -882,7 +882,36 @@ impl Screens<'_> {
         self.capture("dismiss-tooltip");
         self.visual
             .simulate_mouse_move(point(px(0.), px(0.)), None, Modifiers::default());
-        self.update(|model, _, cx| model.dismiss_problem(cx));
+        self.update(|model, _, cx| {
+            model.fail_detail(
+                "Couldn't commit".into(),
+                &"! [rejected]        main -> main (fetch first)\nerror: failed to push some refs to 'github.com:muxy-app/website.git'\nhint: Updates were rejected because the remote contains work that you do not have locally.\n".repeat(4),
+                cx,
+            );
+            model.keep_warning(
+                "The server started with a fresh project list".into(),
+                Some("Your previous projects are kept in /Users/demo/Library/Application Support/Muxy/catalog.json.unreadable-1".into()),
+                cx,
+            );
+            model.show_refusal(
+                "The draft changed while it was being rewritten, so it was left as you wrote it.".into(),
+                cx,
+            );
+        });
+        self.capture("stacked-toasts");
+        self.update(|model, _, cx| {
+            model.dismiss_problem(cx);
+            model.dismiss_problem(cx);
+            model.dismiss_problem(cx);
+            model.show_toast_as(
+                muxy_ui::toast::ToastKind::Info,
+                "Connecting to build-box…".into(),
+                None,
+                cx,
+            );
+        });
+        self.capture("info-toast");
+        self.update(|model, _, cx| model.dismiss_notice(cx));
     }
 
     fn client_pairing(&mut self) {

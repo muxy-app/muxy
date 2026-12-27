@@ -880,6 +880,7 @@
 "Dismiss" = "Dismiss";
 "Dismiss %@" = "Dismiss %@";
 "Dismiss Error" = "Dismiss Error";
+"Dismiss Notice" = "Dismiss Notice";
 "Distribute unused cell space equally around the terminal grid." = "Distribute unused cell space equally around the terminal grid.";
 "Dock Floating Terminal" = "Dock Floating Terminal";
 "Dock Panel" = "Dock Panel";

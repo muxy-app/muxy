@@ -286,7 +286,12 @@ impl AppModel {
         if title.trim().is_empty() && body.trim().is_empty() {
             return Err("notification requires title or body".into());
         }
-        self.show_toast(title.clone(), Some(body.clone()), cx);
+        self.show_toast_as(
+            muxy_ui::toast::ToastKind::Info,
+            title.clone(),
+            Some(body.clone()),
+            cx,
+        );
         if self.supports(muxy_core::capability::Feature::Notifications) {
             self.extensions.next += 1;
             self.notifications.inform(

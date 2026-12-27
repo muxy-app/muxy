@@ -770,9 +770,10 @@ fn a_service_folder_that_cannot_be_opened_shows_why_and_adds_nothing(cx: &mut Te
             assert_eq!(model.state.projects().len(), 2);
             assert_eq!(model.state.tab_windows().count(), 0);
         });
-        view.update(cx, |model, _| {
-            model.dismiss_banner(banners::BannerKind::Error);
-            assert_eq!(model.visible_error(), None);
+        view.update(cx, |model, cx| {
+            while model.visible_error().is_some() {
+                model.dismiss_problem(cx);
+            }
         });
         services.try_send(service(&[&folder], true)).expect("send");
         cx.run_until_parked();

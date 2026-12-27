@@ -122,7 +122,7 @@ impl AppModel {
             || viewport.height < self.metrics.scaled(ROOM_FOR_TIP.1)
             || self.dialogs.is_open()
             || self.overlay.is_some()
-            || self.problem_toast.is_some()
+            || !self.problem_toasts.is_empty()
             || self.tips.toast.is_some()
         {
             return TIP_RETRY;

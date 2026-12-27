@@ -1,12 +1,12 @@
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, px,
+    AnyElement, Div, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
+    SharedString, Styled, div, px,
 };
 
 use crate::{
-    Align, BorderWidth, Direction, Identified, Length, LiveRegion, Paint, Radius, Sides, Space,
-    Stack, Style, TextStyle,
+    Align, BorderWidth, Direction, Identified, Length, LiveRegion, Paint, Radius, Scroll, Sides,
+    Space, Stack, Style, TextStyle,
     components::{IconGlyph, v_flex},
     controls::emphasis,
     icon::Icon,
@@ -17,6 +17,7 @@ use crate::{
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ToastKind {
     Success,
+    Info,
     Warning,
     Error,
 }
@@ -26,6 +27,7 @@ impl ToastKind {
     pub fn accent(self, theme: &Theme) -> (Icon, Hsla) {
         match self {
             Self::Success => (Icon::CheckCircle, theme.diff_add),
+            Self::Info => (Icon::Info, theme.accent),
             Self::Warning => (Icon::Alert, theme.warning),
             Self::Error => (Icon::OctagonX, theme.danger),
         }
@@ -51,21 +53,43 @@ impl Banner {
         message: &str,
         body: Option<&str>,
     ) -> Self {
-        let notice = kind == ToastKind::Success;
+        let text = passing(style, message, body).into_any_element();
+        Self::build(style, id.into(), kind, message, body, text, false)
+    }
+
+    pub fn lasting(
+        style: &Style,
+        id: impl Into<gpui::ElementId>,
+        kind: ToastKind,
+        message: &str,
+        body: Option<&str>,
+    ) -> Self {
+        let text = lasting_text(style, message, body);
+        Self::build(style, id.into(), kind, message, body, text, true)
+    }
+
+    fn build(
+        style: &Style,
+        id: gpui::ElementId,
+        kind: ToastKind,
+        message: &str,
+        body: Option<&str>,
+        text: AnyElement,
+        lasting: bool,
+    ) -> Self {
         let (icon, color) = kind.accent(&style.theme);
         let card = card(style)
             .test_selector(|| "workspace-toast".into())
             .relative()
             .max_width(Length::FULL)
-            .when(!notice, |panel| panel.width(Length::scaled(380.0)))
+            .when(lasting, |panel| panel.width(Length::scaled(380.0)))
             .child(mark(style, icon, color))
-            .child(content(style, message, body, notice))
+            .child(text)
             .id(id)
             .label(announcement(message, body))
-            .live_region(if notice {
-                LiveRegion::Polite
-            } else {
-                LiveRegion::Assertive
+            .live_region(match kind {
+                ToastKind::Success | ToastKind::Info => LiveRegion::Polite,
+                ToastKind::Warning | ToastKind::Error => LiveRegion::Assertive,
             });
         Self(card)
     }
@@ -97,41 +121,51 @@ fn mark(style: &Style, icon: Icon, color: Hsla) -> Stack {
         .child(IconGlyph::new(icon, style.metrics.icon_lg(), ink))
 }
 
-fn content(style: &Style, message: &str, body: Option<&str>, notice: bool) -> Div {
+fn title(style: &Style, message: &str) -> Div {
+    let m = &style.metrics;
+    div()
+        .debug_selector(|| "workspace-toast-message".into())
+        .text_size(m.font_headline())
+        .font_weight(FontWeight::MEDIUM)
+        .line_height(m.spacing8())
+        .child(message.to_owned())
+}
+
+fn detail(style: &Style, body: &str) -> Div {
     let Style { theme, metrics: m } = style;
+    div()
+        .debug_selector(|| "workspace-toast-body".into())
+        .text_size(m.font_emphasis())
+        .line_height(m.line_height_field())
+        .text_color(theme.fg_muted)
+        .child(body.to_owned())
+}
+
+fn passing(style: &Style, message: &str, body: Option<&str>) -> Div {
+    let m = &style.metrics;
     v_flex()
         .min_w(px(0.0))
         .gap(m.spacing1())
-        .when(notice, |text| text.max_w(m.scaled(360.0)))
-        .when(!notice, Styled::flex_1)
-        .child(
-            div()
-                .debug_selector(|| "workspace-toast-message".into())
-                .text_size(m.font_headline())
-                .font_weight(FontWeight::MEDIUM)
-                .line_height(m.spacing8())
-                .when(notice, Styled::truncate)
-                .line_clamp(if notice { 1 } else { 3 })
-                .child(message.replace(['\r', '\n'], " ")),
-        )
+        .max_w(m.scaled(360.0))
+        .child(title(style, &message.replace(['\r', '\n'], " ")).line_clamp(3))
         .when_some(body, |content, body| {
-            let detail = div()
-                .debug_selector(|| "workspace-toast-body".into())
-                .text_size(m.font_emphasis())
-                .line_height(m.line_height_field())
-                .text_color(theme.fg_muted);
-            if notice {
-                content.child(detail.line_clamp(2).child(body.replace(['\r', '\n'], " ")))
-            } else {
-                content.child(
-                    detail
-                        .id("workspace-toast-body")
-                        .max_h(m.scaled(120.0))
-                        .overflow_y_scroll()
-                        .child(body.to_owned()),
-                )
-            }
+            content.child(detail(style, body).line_clamp(6))
         })
+}
+
+fn lasting_text(style: &Style, message: &str, body: Option<&str>) -> AnyElement {
+    let m = &style.metrics;
+    let region = v_flex()
+        .flex_1()
+        .min_w(px(0.0))
+        .max_h(m.scaled(168.0))
+        .gap(m.spacing1());
+    Scroll::region(style, "workspace-toast-text".into(), region, None)
+        .indicator()
+        .child(title(style, message).flex_shrink_0())
+        .children(body.map(|body| detail(style, body).flex_shrink_0()))
+        .into_element()
+        .into_any_element()
 }
 
 pub fn compact_status(

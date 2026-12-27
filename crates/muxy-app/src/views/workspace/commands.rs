@@ -16,10 +16,10 @@ use super::{
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
     CloseTabsToTheLeft, CloseTabsToTheRight, CommitChanges, CopyProjectPath, CopySessionId,
     CreateCustomCommand, CreateExtension, CreatePullRequest, DecreaseFontSize, DetachTerminal,
-    DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt, EqualizeSplits, ExistingTerminals,
-    FilterSidebar, Find, FindNext, FindPrevious, FloatPane, FocusNextPane, FocusPaneDown,
-    FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HiddenWorktrees, HideApp,
-    HideOthers, HideWorktree, IncreaseFontSize, InsertPath, InstallCommandLineTool,
+    DismissNotice, DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt, EqualizeSplits,
+    ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious, FloatPane, FocusNextPane,
+    FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HiddenWorktrees,
+    HideApp, HideOthers, HideWorktree, IncreaseFontSize, InsertPath, InstallCommandLineTool,
     ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight,
     MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack, NavigateForward, NewBranch,
     NewBrowserTab, NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft, NewTabToTheRight,
@@ -424,6 +424,13 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Server Status Connect Stop Restart Update")
     .run(AppModel::toggle_server_popover),
+    row::<DismissNotice>(
+        ShortcutId::DismissNotice,
+        Label::Key(tr_key!("Dismiss Notice")),
+    )
+    .keywords("Dismiss Notice Error Warning Close")
+    .available(AppModel::has_toast)
+    .run(|model, _, cx| model.dismiss_top_toast(cx)),
     row::<RestartServer>(
         ShortcutId::RestartServer,
         Label::Key(tr_key!("Restart Server…")),

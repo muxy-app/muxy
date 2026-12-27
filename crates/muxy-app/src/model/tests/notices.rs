@@ -1,0 +1,115 @@
+use std::time::Duration;
+
+use muxy_ui::runtime::{Modifiers, TestAppContext, VisualTestContext, point, px};
+
+use super::*;
+
+fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    (view, cx)
+}
+
+fn advance(cx: &mut VisualTestContext, by: Duration) {
+    cx.executor().advance_clock(by);
+    cx.run_until_parked();
+}
+
+fn visible_error(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<String> {
+    view.read_with(cx, |model, _| model.visible_error().map(str::to_owned))
+}
+
+fn notice(view: &Entity<AppModel>, cx: &VisualTestContext) -> Option<String> {
+    view.read_with(cx, |model, _| model.notice.clone())
+}
+
+#[muxy_ui::test]
+fn a_second_error_does_not_replace_the_first(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.fail("first".into(), cx);
+        model.fail("second".into(), cx);
+    });
+    assert_eq!(visible_error(&view, cx).as_deref(), Some("second"));
+    view.update(cx, AppModel::dismiss_problem);
+    assert_eq!(visible_error(&view, cx).as_deref(), Some("first"));
+    view.update(cx, AppModel::dismiss_problem);
+    assert_eq!(visible_error(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn a_long_notice_stays_long_enough_to_read(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let long = "Wait until the other computer has finished. ".repeat(3);
+    view.update(cx, |model, cx| model.show_notice(long.clone(), cx));
+    cx.run_until_parked();
+    advance(cx, Duration::from_secs(4));
+    assert_eq!(notice(&view, cx), Some(long));
+    advance(cx, Duration::from_secs(30));
+    assert_eq!(notice(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn a_notice_stays_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| model.show_notice("Saved".into(), cx));
+    cx.run_until_parked();
+    advance(cx, Duration::from_secs(1));
+    let toast = cx.debug_bounds("workspace-toast").expect("toast");
+    cx.simulate_mouse_move(toast.center(), None, Modifiers::default());
+    advance(cx, Duration::from_secs(30));
+    assert_eq!(notice(&view, cx).as_deref(), Some("Saved"));
+    cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
+    advance(cx, Duration::from_secs(30));
+    assert_eq!(notice(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn a_pairing_that_fails_after_its_form_closed_is_an_error(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.finish_pair_form(Err("the code has expired".into()), cx);
+    });
+    assert_eq!(
+        visible_error(&view, cx).as_deref(),
+        Some("the code has expired")
+    );
+}
+
+#[muxy_ui::test]
+fn copying_an_error_takes_all_of_it(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let detail = "! [rejected] main -> main (fetch first)\n".repeat(40);
+    view.update(cx, |model, cx| {
+        model.fail_detail("Could not push".into(), &detail, cx);
+    });
+    cx.run_until_parked();
+    let copy = cx
+        .debug_bounds("copy-workspace-toast")
+        .expect("copy button");
+    cx.simulate_click(copy.center(), Modifiers::default());
+    assert_eq!(
+        cx.read_from_clipboard().and_then(|item| item.text()),
+        Some(format!("Could not push\n{}", detail.trim()))
+    );
+}
+
+#[muxy_ui::test]
+fn the_dismiss_shortcut_closes_one_message_at_a_time(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let keys = muxy_core::shortcuts::ShortcutId::DismissNotice
+        .definition()
+        .keys[0];
+    view.update(cx, |model, cx| {
+        model.show_notice("Saved".into(), cx);
+        model.fail("broken".into(), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes(keys);
+    assert_eq!(visible_error(&view, cx), None);
+    assert_eq!(notice(&view, cx).as_deref(), Some("Saved"));
+    cx.simulate_keystrokes(keys);
+    assert_eq!(notice(&view, cx), None);
+}

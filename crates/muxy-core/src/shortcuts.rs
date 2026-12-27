@@ -300,6 +300,7 @@ pub enum ShortcutId {
     ShowProxySettings,
     ShowServerStatus,
     RestartServer,
+    DismissNotice,
 }
 
 impl ShortcutId {
@@ -1927,6 +1928,12 @@ pub const ALL: &[Shortcut] = &[
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],
+    },
+    Shortcut {
+        id: "dismiss_notice",
+        keys: platform_keys!(&["cmd-escape"], &["ctrl-shift-backspace"]),
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[&[Some("WorkspaceTabs")]],
     },
 ];
 

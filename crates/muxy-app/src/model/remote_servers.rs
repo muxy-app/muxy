@@ -6,6 +6,7 @@ use muxy_client::SshTarget;
 use muxy_core::capability::Feature;
 use muxy_ui::runtime::{self, AnyWindowHandle, Context};
 use muxy_ui::task::then;
+use muxy_ui::toast::ToastKind;
 
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
 use crate::l10n::tr;
@@ -706,7 +707,12 @@ impl AppModel {
         self.connect_remote_server(server, cx);
         if !waiting && self.connection(server) == ConnectionState::Connecting {
             let name = self.server_label(server);
-            self.show_notice(tr!("Connecting to %@…", name).to_string(), cx);
+            self.show_toast_as(
+                ToastKind::Info,
+                tr!("Connecting to %@…", name).to_string(),
+                None,
+                cx,
+            );
         }
     }
 

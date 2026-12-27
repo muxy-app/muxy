@@ -636,7 +636,7 @@ impl SettingsTab {
                 self.open_configuration(filename, cx);
             }
             SettingsEvent::DismissProblem => {
-                let _ = self.model.update(cx, AppModel::dismiss_problem);
+                let _ = self.model.update(cx, AppModel::dismiss_error);
             }
             SettingsEvent::Fail(error) => {
                 let _ = self

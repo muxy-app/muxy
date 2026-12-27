@@ -350,7 +350,7 @@ impl AppModel {
         if applied == LocalCatalog::Fresh || (first && kept.is_some()) {
             let kept =
                 kept.map(|kept| tr!("Your previous projects are kept in %@", kept).to_string());
-            self.show_toast(
+            self.keep_warning(
                 tr!("The server started with a fresh project list").to_string(),
                 kept,
                 cx,
@@ -443,10 +443,8 @@ impl AppModel {
         else {
             return;
         };
-        if self.error.as_deref() == Some(message.as_str()) {
-            self.set_banner_error(None);
-            cx.notify();
-        }
+        self.resolve_error(&message);
+        cx.notify();
     }
     pub(super) fn receive_discarded(
         &mut self,
