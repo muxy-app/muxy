@@ -386,10 +386,9 @@ impl AppModel {
         let opens = |project: &Project| available(project) && !self.worktree_removing(project.id);
         self.list_rows(cx).into_iter().find(|row| match row {
             ListRow::Project(_) if self.tab_view() => false,
-            ListRow::Project(id) => self
-                .state
-                .project(*id)
-                .is_some_and(|project| opens(project) && self.project_matches(project)),
+            ListRow::Project(id) => self.state.project(*id).is_some_and(|project| {
+                !self.worktree_removing(project.id) && self.project_matches(project)
+            }),
             ListRow::Worktree(id) => self.state.project(*id).is_some_and(opens),
             ListRow::Tab(id) => self.tab_project(*id).is_some_and(available),
         })

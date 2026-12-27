@@ -21,6 +21,7 @@ pub(crate) struct Creation {
     operation: OperationId,
     location: WorktreeLocation,
     from: ProjectId,
+    reveal: bool,
 }
 
 pub(crate) fn removes_worktree(action: &GitAction) -> bool {
@@ -134,6 +135,7 @@ impl AppModel {
             operation,
             location,
             from: self.state.current_project_id().unwrap_or(parent),
+            reveal: self.appearance.worktrees_off.contains(&parent),
         });
     }
 
@@ -157,7 +159,7 @@ impl AppModel {
     ) {
         self.save_worktree_preference(creation.parent, creation.location, cx);
         self.git.unchecked_worktrees.remove(&creation.parent);
-        if self.appearance.worktrees_off.remove(&creation.parent) {
+        if creation.reveal && self.appearance.worktrees_off.remove(&creation.parent) {
             self.save_appearance(cx);
         }
         if self.state.current_project_id() == Some(creation.from) {

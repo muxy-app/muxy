@@ -14,6 +14,7 @@ use muxy_ui::{
 };
 use std::sync::Arc;
 
+use super::extension_items::item_name;
 use super::git::Kind;
 use super::menu::{Command, Item, MenuIcon};
 use super::overlays::Overlay;
@@ -815,13 +816,9 @@ fn menu_items(model: &AppModel, branch_folded: bool, extensions: &[ExtensionItem
         .iter()
         .enumerate()
         .map(|(index, item)| {
-            let name = match &item.text {
-                Some(text) => format!("{} · {text}", item.tooltip),
-                None => item.tooltip.clone(),
-            };
-            Item::action(name, Command::ExtensionItem(index)).icon(MenuIcon::Drawn(Arc::new(
-                model.extension_glyph(&item.root, &item.icon),
-            )))
+            Item::action(item_name(item), Command::ExtensionItem(index)).icon(MenuIcon::Drawn(
+                Arc::new(model.extension_glyph(&item.root, &item.icon)),
+            ))
         })
         .collect();
     let mut items = Vec::new();

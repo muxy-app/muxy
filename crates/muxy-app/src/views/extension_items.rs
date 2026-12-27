@@ -12,8 +12,15 @@ use crate::model::{
 
 const FALLBACK: &str = "puzzle";
 
-fn item_tooltip(item: &Item, cx: &runtime::App) -> runtime::SharedString {
-    let name = runtime::SharedString::from(item.tooltip.clone());
+pub(super) fn item_name(item: &Item) -> String {
+    match &item.text {
+        Some(text) => format!("{} · {text}", item.tooltip),
+        None => item.tooltip.clone(),
+    }
+}
+
+fn item_tooltip(item: &Item, name: String, cx: &runtime::App) -> runtime::SharedString {
+    let name = runtime::SharedString::from(name);
     match RunCommand::key(&item.owner, &item.command, cx) {
         Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
         None => name,
@@ -83,7 +90,7 @@ impl AppModel {
         let anchor = self.extensions.items.anchor(&item.key);
         let rail = item.placement == Placement::Rail;
         let element_id = runtime::SharedString::from(format!("extension-item-{}", item.key));
-        let tooltip = item_tooltip(&item, cx);
+        let tooltip = item_tooltip(&item, item.tooltip.clone(), cx);
         let style = self.style();
         let open = self.extension_item_open(&item);
         let state = if open { BarState::Open } else { BarState::Rest };
@@ -131,9 +138,14 @@ impl AppModel {
                 );
                 let id = format!("extension-status-{}-{}", item.owner, item.id);
                 let open = self.extension_item_open(&item);
-                StatusItem::new(style, id, item.tooltip.clone())
+                let name = if labelled {
+                    item.tooltip.clone()
+                } else {
+                    item_name(&item)
+                };
+                StatusItem::new(style, id, name.clone())
                     .test_selector("extension-status-item")
-                    .tooltip(item_tooltip(&item, cx))
+                    .tooltip(item_tooltip(&item, name, cx))
                     .anchor(self.extensions.items.anchor(&item.key))
                     .template(icon)
                     .when_some(item.text.clone().filter(|_| labelled), StatusItem::label)

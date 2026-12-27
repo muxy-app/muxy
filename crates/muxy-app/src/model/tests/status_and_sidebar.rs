@@ -198,6 +198,7 @@ fn a_missing_project_opens_while_one_of_its_worktrees_is_current(cx: &mut TestAp
             let mut descriptor = project.descriptor();
             if project.id == root {
                 descriptor.directory = directory.path().join("gone").into();
+                descriptor.name = "vanished".into();
             }
             descriptor
         })
@@ -226,6 +227,16 @@ fn a_missing_project_opens_while_one_of_its_worktrees_is_current(cx: &mut TestAp
             .expect("listed")
     });
     click(cx, format!("project-row-{index}").leak());
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project_id(), Some(root));
+    });
+    view.update(cx, |model, cx| {
+        model.select_project(worktree, cx);
+        assert_eq!(model.state.current_project_id(), Some(worktree));
+    });
+    sidebar_filter::filter(cx);
+    sidebar_filter::write("vanished", cx);
+    sidebar_filter::press("enter", cx);
     view.read_with(cx, |model, _| {
         assert_eq!(model.state.current_project_id(), Some(root));
     });

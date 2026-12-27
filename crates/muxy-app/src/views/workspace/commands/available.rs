@@ -237,7 +237,7 @@ pub(super) fn has_repository(model: &AppModel) -> bool {
 }
 
 fn repository_idle(model: &AppModel) -> bool {
-    has_repository(model)
+    repository(model).is_some_and(|repository| !repository.busy())
         && model.session_listing_ready()
         && model
             .state
@@ -246,7 +246,7 @@ fn repository_idle(model: &AppModel) -> bool {
 }
 
 pub(super) fn can_create_branch(model: &AppModel) -> bool {
-    repository_idle(model) && repository(model).is_some_and(|repository| !repository.busy())
+    repository_idle(model)
 }
 
 pub(super) fn can_commit(model: &AppModel) -> bool {
