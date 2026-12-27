@@ -970,7 +970,9 @@
 "Extension %@ is not loaded" = "Extension %@ is not loaded";
 "Extension log writer is unavailable." = "Extension log writer is unavailable.";
 "Extension pages need WebKitGTK 4.1, which could not be loaded: %@" = "Extension pages need WebKitGTK 4.1, which could not be loaded: %@";
+"Extension pages need Windows screen capture, which this computer does not offer." = "Extension pages need Windows screen capture, which this computer does not offer.";
 "Extension pages need a desktop session to render in." = "Extension pages need a desktop session to render in.";
+"Extension pages need the Microsoft Edge WebView2 Runtime. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and restart Muxy." = "Extension pages need the Microsoft Edge WebView2 Runtime. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and restart Muxy.";
 "Extension scripts are not available on this platform yet." = "Extension scripts are not available on this platform yet.";
 "Extension scripts need WebKitGTK 4.1, which could not be loaded: %@" = "Extension scripts need WebKitGTK 4.1, which could not be loaded: %@";
 "Extension scripts need the Microsoft Edge WebView2 Runtime. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and restart Muxy." = "Extension scripts need the Microsoft Edge WebView2 Runtime. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and restart Muxy.";
@@ -2270,6 +2272,7 @@
 "The SVG icon must be at most 512 KB." = "The SVG icon must be at most 512 KB.";
 "The Servers section at the bottom of the sidebar manages every server." = "The Servers section at the bottom of the sidebar manages every server.";
 "The WebView2 process running this extension script stopped." = "The WebView2 process running this extension script stopped.";
+"The WebView2 process showing this page stopped." = "The WebView2 process showing this page stopped.";
 "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions." = "The app is updated. The server will update when all terminal sessions end, or you can restart it now. Restarting ends all sessions, including idle and detached sessions.";
 "The backup does not contain settings.toml" = "The backup does not contain settings.toml";
 "The branch changed. Try again." = "The branch changed. Try again.";
@@ -2383,6 +2386,7 @@
 "This desktop has no file chooser service. Install xdg-desktop-portal and its backend for your desktop." = "This desktop has no file chooser service. Install xdg-desktop-portal and its backend for your desktop.";
 "This extension is up to date." = "This extension is up to date.";
 "This extension isn't in the marketplace." = "This extension isn't in the marketplace.";
+"This extension page could not be loaded." = "This extension page could not be loaded.";
 "This folder's path has characters that can't be typed into a terminal safely. Rename it and try again." = "This folder's path has characters that can't be typed into a terminal safely. Rename it and try again.";
 "This is not a released version" = "This is not a released version";
 "This link has expired or was already used. Copy a new one from the other computer." = "This link has expired or was already used. Copy a new one from the other computer.";

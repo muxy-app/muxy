@@ -1,4 +1,4 @@
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -11,7 +11,7 @@ use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
 use crate::browser::{Event, Options, ProfileError};
 use crate::sync::Unpoison;
-use crate::webview::{Failure, Pointer};
+use crate::webview::{Failure, Pointer, gate::Gate};
 
 pub(super) type Done<T> = Box<dyn FnOnce(Result<T>) + Send>;
 
@@ -76,10 +76,7 @@ impl NativeBrowser {
                     events: output,
                     shared,
                     modal: Cell::new(false),
-                    passthrough: Cell::new(false),
-                    hit_regions: RefCell::new(None),
-                    pressed_inside: Cell::new(0),
-                    last_click: Cell::new(None),
+                    gate: Gate::default(),
                     placed: Cell::new(None),
                     shown: Cell::new(None),
                     background: Cell::new(None),
@@ -145,7 +142,7 @@ impl NativeBrowser {
         self.page.accept_snapshot(id, generation)
     }
     pub fn pointer(&self, event: Pointer) {
-        if self.page.shown.get() != Some(true) || self.page.passthrough.get() {
+        if self.page.shown.get() != Some(true) || self.page.gate.passthrough() {
             return;
         }
         if matches!(event, Pointer::Pressed { .. }) {

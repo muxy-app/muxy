@@ -191,7 +191,6 @@ fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestApp
 fn windows_reports_why_each_missing_feature_is_unavailable() {
     let backends = crate::model::capabilities::backends();
     for feature in [
-        Feature::ExtensionWebviews,
         Feature::QuickTerminal,
         Feature::ClipboardImages,
         Feature::CommandLineTool,

@@ -43,17 +43,28 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(windows)'.dependencies]
 gpui = { workspace = true, features = ["windows-manifest"] }
+webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",
     "Foundation",
+    "Graphics_Capture",
+    "Graphics_DirectX_Direct3D11",
+    "System",
+    "UI_Composition",
     "UI_Notifications",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi_Common",
     "Win32_System_Com",
     "Win32_System_Registry",
-    "Win32_System_WinRT",
+    "Win32_System_WinRT_Direct3D11",
+    "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Notifications",
     "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = "0.62"
+windows-numerics = "0.3"
 polybrowser = { git = "https://github.com/saeedvaziry/polybrowser", branch = "main", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]

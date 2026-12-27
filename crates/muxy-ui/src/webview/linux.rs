@@ -2,7 +2,7 @@ pub(crate) mod browser;
 mod ffi;
 mod page;
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -13,7 +13,7 @@ use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Rgba, Window};
 use raw_window_handle::HasWindowHandle;
 
 use self::page::{Key, Runtime, Setup};
-use super::{AssetResult, Event, Failure, Pointer, assets::Source};
+use super::{AssetResult, Event, Failure, Pointer, assets::Source, gate::Gate};
 use crate::sync::Unpoison;
 use crate::{ServiceError, Support};
 
@@ -119,10 +119,7 @@ pub(super) struct NativeWebview {
     events: Events,
     shared: Arc<Shared>,
     modal: Cell<bool>,
-    passthrough: Cell<bool>,
-    hit_regions: RefCell<Option<Vec<Bounds<Pixels>>>>,
-    pressed_inside: Cell<u8>,
-    last_click: Cell<Option<std::time::Instant>>,
+    gate: Gate,
     placed: Cell<Option<(u32, u32, f32)>>,
     shown: Cell<Option<bool>>,
     background: Cell<Option<Rgba>>,
@@ -171,10 +168,7 @@ impl NativeWebview {
                 events: Events::Extension(events),
                 shared,
                 modal: Cell::new(false),
-                passthrough: Cell::new(false),
-                hit_regions: RefCell::new(None),
-                pressed_inside: Cell::new(0),
-                last_click: Cell::new(None),
+                gate: Gate::default(),
                 placed: Cell::new(None),
                 shown: Cell::new(None),
                 background: Cell::new(Some(background)),
@@ -202,7 +196,7 @@ impl NativeWebview {
     pub(super) fn set_focused(&self, _focused: bool) {}
 
     pub(super) fn take_click(&self) -> bool {
-        super::rules::take_click(&self.last_click)
+        self.gate.take_click()
     }
 
     #[allow(clippy::unused_self)]
@@ -215,14 +209,11 @@ impl NativeWebview {
     pub(super) fn occlude_also(&self, _cover: super::Cover) {}
 
     pub(super) fn set_mouse_passthrough(&self, enabled: bool) {
-        self.passthrough.set(enabled);
+        self.gate.set_passthrough(enabled);
     }
 
     pub(super) fn set_hit_regions(&self, regions: Option<&[Bounds<Pixels>]>) {
-        let regions = regions.map(<[_]>::to_vec);
-        if *self.hit_regions.borrow() != regions {
-            *self.hit_regions.borrow_mut() = regions;
-        }
+        self.gate.set_regions(regions);
     }
 
     #[allow(clippy::unused_self, clippy::unnecessary_wraps)]
@@ -231,42 +222,6 @@ impl NativeWebview {
     }
 
     pub(super) fn order_front(_views: &[&Self]) {}
-
-    fn admit(&self, event: Pointer) -> Option<Pointer> {
-        let regions = self.hit_regions.borrow();
-        let inside = |position: gpui::Point<Pixels>| {
-            regions
-                .as_ref()
-                .is_none_or(|regions| regions.iter().any(|region| region.contains(&position)))
-        };
-        let held = self.pressed_inside.get();
-        match event {
-            Pointer::Pressed {
-                position, button, ..
-            } => {
-                if !inside(position) {
-                    return None;
-                }
-                self.pressed_inside.set(held | button_bit(button));
-                self.last_click.set(Some(std::time::Instant::now()));
-                Some(event)
-            }
-            Pointer::Released { button, .. } => {
-                let bit = button_bit(button);
-                self.pressed_inside.set(held & !bit);
-                (held & bit != 0 || regions.is_none()).then_some(event)
-            }
-            Pointer::Moved { position, .. } => {
-                if held != 0 || inside(position) {
-                    Some(event)
-                } else {
-                    Some(Pointer::Left)
-                }
-            }
-            Pointer::Scrolled { position, .. } => inside(position).then_some(event),
-            Pointer::Left => Some(event),
-        }
-    }
 
     pub(super) fn generation(&self) -> u64 {
         self.shared.generation.load(Ordering::Acquire)
@@ -340,10 +295,7 @@ impl NativeWebview {
     }
 
     pub(super) fn pointer(&self, event: Pointer) {
-        if self.passthrough.get() {
-            return;
-        }
-        let Some(event) = self.admit(event) else {
+        let Some(event) = self.gate.admit(event) else {
             return;
         };
         self.with(move |runtime, page| page.pointer(runtime, event));
@@ -433,14 +385,5 @@ impl Events {
         if let Self::Browser(_, navigation) = self {
             navigation.store(id, Ordering::Release);
         }
-    }
-}
-
-fn button_bit(button: gpui::MouseButton) -> u8 {
-    match button {
-        gpui::MouseButton::Left => 1,
-        gpui::MouseButton::Right => 2,
-        gpui::MouseButton::Middle => 4,
-        gpui::MouseButton::Navigate(_) => 8,
     }
 }

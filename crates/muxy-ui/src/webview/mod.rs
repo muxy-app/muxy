@@ -4,11 +4,11 @@ pub use crate::stack::Cutout;
 pub use input::{NativeSurface, PointerState};
 pub use regions::{Covers, Grips, SurfaceRegions};
 pub mod assets;
+#[cfg(any(target_os = "linux", windows))]
+mod gate;
 #[cfg(target_os = "macos")]
 pub(crate) mod host;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod queue;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod rules;
 
 use std::path::Path;
@@ -24,14 +24,14 @@ use assets::Source;
 pub(crate) mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-mod unsupported;
+#[cfg(windows)]
+mod webview2;
 #[cfg(target_os = "linux")]
 use linux as backend;
 #[cfg(target_os = "macos")]
 use macos as backend;
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-use unsupported as backend;
+#[cfg(windows)]
+use webview2 as backend;
 
 pub use backend::CAPABILITY;
 
