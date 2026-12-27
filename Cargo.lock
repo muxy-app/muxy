@@ -4732,6 +4732,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "webview2-com",
  "windows 0.62.2",
  "zbus 5.19.0",
  "zed-reqwest",

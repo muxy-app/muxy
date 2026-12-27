@@ -733,6 +733,10 @@ impl AppModel {
         Self::follow_notifications(opened, cx);
         Self::follow_menu_bar(menu_bar_actions, cx);
         muxy_ui::webview::set_data_directory(&boot.state_path.with_file_name("webviews"));
+        #[cfg(not(test))]
+        muxy_desktop_core::javascript::set_data_directory(
+            &boot.state_path.with_file_name("webviews").join("scripts"),
+        );
         let mut capabilities = capabilities::backends();
         #[cfg(not(test))]
         capabilities.set(

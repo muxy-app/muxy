@@ -112,7 +112,8 @@ Most 1.x extensions work unchanged. The differences:
   **Create Extension…** to [build with an agent](agents.md).
 - **Lowercase names.** Pages only load for names made of `a-z`, `0-9`, `.`,
   and `-`.
-- **Background scripts run in-process,** in JavaScriptCore on their own thread.
+- **Background scripts run on their own thread:** in-process in JavaScriptCore
+  on macOS and Linux, and in a hidden Edge WebView2 page on Windows.
 - **Not supported yet:** remote methods for the phone app, home views, and the
   `worktree.offline` event.
 - **Bar items** go where the extension declares them: `topbarItems`,
