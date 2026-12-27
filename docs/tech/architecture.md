@@ -46,6 +46,7 @@ flowchart TB
     APP --> APPCORE["muxy-app-core"]
     APP --> CLIENT["muxy-client"]
     UI --> MACROS["muxy-ui-macros"]
+    UI --> CORE["muxy-core"]
     DESKTOP --> APPCORE
     DESKTOP --> CLIENT
     CLI["muxy-cli"] --> APPCORE
@@ -174,8 +175,9 @@ flowchart LR
 
 ## Extensions and web views
 
-- Web views are native WebKit views and stay alive while hidden. They have no
-  terminal or server state.
+- Web views are native WebKit views or, on Windows, Edge WebView2 pages that
+  render off screen for the app to draw. They stay alive while hidden and have
+  no terminal or server state.
 - The app loads extensions, enforces their permissions, and asks before
   sensitive actions. Their scripts run on their own threads, in
   JavaScriptCore or, on Windows, in hidden Edge WebView2 pages.

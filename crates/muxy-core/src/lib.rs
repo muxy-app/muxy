@@ -17,6 +17,8 @@ pub mod sha256;
 pub mod shell;
 pub mod shortcuts;
 pub mod sync;
+#[cfg(windows)]
+pub mod webview2;
 pub mod worker;
 
 pub mod quick_terminal;

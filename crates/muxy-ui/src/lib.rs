@@ -91,7 +91,6 @@ pub mod vibrancy;
 #[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 pub mod window_drag;
-#[cfg(any(target_os = "macos", target_os = "linux"))]
 mod worker;
 
 #[allow(unsafe_code)]
