@@ -1968,6 +1968,7 @@
 "SSH command" = "SSH command";
 "SSH connected. Install muxy-server to finish setting up this server." = "SSH connected. Install muxy-server to finish setting up this server.";
 "SSH host" = "SSH host";
+"SSH refused the login to %@. Check the password and try again." = "SSH refused the login to %@. Check the password and try again.";
 "Sailboat" = "Sailboat";
 "Same as App" = "Same as App";
 "Save" = "Save";

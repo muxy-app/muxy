@@ -1067,7 +1067,7 @@ impl AppModel {
         if !self.accepts_prompts() {
             return;
         }
-        if matches!(&self.overlay, Some(Overlay::Password(prompt)) if prompt.server == server) {
+        if self.asking_password_for(server) {
             return;
         }
         let input = form::input(
@@ -1096,11 +1096,33 @@ impl AppModel {
         };
         let server = prompt.server;
         let password = prompt.input.read(cx).text().to_owned();
-        if password.is_empty() {
+        if password.is_empty() || self.status_of(server) == ServerStatus::Connecting {
             return;
         }
-        self.close_overlay(cx);
         self.remember_password(server, password, cx);
+    }
+
+    pub(crate) fn asking_password_for(&self, server: ServerId) -> bool {
+        matches!(&self.overlay, Some(Overlay::Password(prompt)) if prompt.server == server)
+    }
+
+    pub(crate) fn close_password_prompt(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        if self.asking_password_for(server) {
+            self.restart_patience(server);
+            self.close_overlay(cx);
+        }
+    }
+
+    pub(crate) fn retype_password(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        let Some(Overlay::Password(prompt)) = &self.overlay else {
+            return;
+        };
+        if prompt.server != server {
+            return;
+        }
+        let input = prompt.input.clone();
+        input.update(cx, TextInput::select_all_text);
+        self.focus_owner.request(&input.focus_handle(cx));
     }
 }
 
@@ -1425,8 +1447,15 @@ impl OverlayView for PasswordPrompt {
     }
 
     fn on_dismiss(&self, model: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
-        model.pending_remote = None;
+        if !model.can_disconnect_remote(self.server) {
+            model.pending_remote = None;
+            model.forget_session_link(self.server);
+        }
         Dismissal::Close
+    }
+
+    fn on_cancel(&self, model: &mut AppModel, cx: &mut Context<AppModel>) {
+        model.cancel_password_login(self.server, cx);
     }
 
     fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {
@@ -1449,9 +1478,12 @@ pub(crate) fn render_password(
     let (name, destination) = server.as_ref().map_or_else(Default::default, |server| {
         (server.entry.name.clone(), server.entry.ssh.clone())
     });
+    let connecting = server
+        .as_ref()
+        .is_some_and(|server| server.status == ServerStatus::Connecting);
     let error = server
         .and_then(|server| server.error)
-        .filter(|_| model.server_failed_login(prompt.server));
+        .filter(|_| !connecting);
     let heading = tr!("Password for %@", &name);
     let body = form::body(model, "server-password", heading.clone())
         .child(
@@ -1469,6 +1501,14 @@ pub(crate) fn render_password(
             &prompt.input,
             None,
         ))
+        .children(connecting.then(|| {
+            Form::new(style).message(
+                "server-password-status",
+                tr!("Connecting…"),
+                theme.fg_muted,
+                false,
+            )
+        }))
         .children(error.map(|error| {
             Form::new(style).message("server-password-error", error, theme.danger, true)
         }));
@@ -1487,7 +1527,7 @@ pub(crate) fn render_password(
                     "settings-button-server-password-cancel",
                     &tr!("Cancel"),
                 )
-                .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
+                .on_activate(cx.listener(|model, _, _, cx| model.cancel_overlay(cx))),
             )
             .child(
                 controls::Button::new(
@@ -1496,6 +1536,7 @@ pub(crate) fn render_password(
                     &tr!("Connect"),
                 )
                 .kind(controls::ButtonKind::Primary)
+                .enabled(!connecting)
                 .on_activate(cx.listener(|model, _, _, cx| model.submit_password(cx)))
                 .test_selector(|| "server-password-connect".into()),
             ),

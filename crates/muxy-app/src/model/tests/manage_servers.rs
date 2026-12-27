@@ -642,7 +642,7 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     let remote = ServerId::new();
     let mut server = entry(remote, "box");
     server.password_login = true;
-    let (boot, _, remotes) = boot_with(vec![server]);
+    let (boot, _local, remotes) = boot_with(vec![server]);
     let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     assert!(
@@ -651,6 +651,7 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     );
     view.update(cx, |model, cx| {
         model.servers.passwords.set_socket(socket);
+        connect_local(model, cx);
         assert!(model.overlay.is_none());
         assert!(model.remote_servers()[0].needs_password);
         model.connect_remote_server(remote, cx);
@@ -672,31 +673,157 @@ fn passwords_are_asked_when_connecting_and_forgotten_when_refused(cx: &mut TestA
     cx.simulate_keystrokes("enter enter");
     cx.run_until_parked();
     view.update(cx, |model, cx| {
-        assert!(model.overlay.is_none());
+        assert!(
+            matches!(model.overlay, Some(Overlay::Password(_))),
+            "the prompt waits for the answer"
+        );
         assert!(!model.remote_servers()[0].needs_password);
         assert_eq!(model.connection(remote), ConnectionState::Connecting);
-        let refused = Update::ConnectFailed(
-            "Permission denied".into(),
-            Some(muxy_client::RemoteReason::AuthenticationFailed),
-        );
-        model.receive((remote, 1, refused), cx);
+        model.receive((remote, 1, refused_login()), cx);
         assert!(
             model.remote_servers()[0].needs_password,
             "a refused password is forgotten"
         );
-        assert!(model.server_failed_login(remote));
         assert_eq!(model.error, None);
-        model.connect_remote_server(remote, cx);
+        let shown = model.server_error(remote).expect("reason");
+        assert!(!shown.contains("ssh-agent"), "{shown}");
         assert!(
             matches!(model.overlay, Some(Overlay::Password(_))),
-            "connecting asks again"
+            "a refused password can be typed again"
         );
+    });
+    cx.run_until_parked();
+    cx.simulate_input("hunter3");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        let entry = model.settings.server(remote).expect("entry").clone();
+        assert_eq!(
+            model.servers.passwords.password(&entry).as_deref(),
+            Some("hunter3"),
+            "typing replaces the refused password"
+        );
+        connect_remote(model, remote, vec![], &[], cx);
+        assert!(model.overlay.is_none(), "a login closes the prompt");
     });
     let connects = drain_work(&worker)
         .iter()
         .filter(|work| matches!(work, Work::Connect))
         .count();
-    assert_eq!(connects, 1, "only the typed password connected");
+    assert_eq!(connects, 2, "each typed password connected once");
+}
+
+fn refused_login() -> Update {
+    let error = muxy_client::ClientError::Remote {
+        reason: muxy_client::RemoteReason::AuthenticationFailed,
+        destination: "box".into(),
+        detail: "box: Permission denied (publickey,password).".into(),
+    };
+    Update::ConnectFailed(error.to_string(), error.remote_reason())
+}
+
+#[muxy_ui::test]
+fn a_login_goes_on_when_something_else_closes_the_prompt(cx: &mut TestAppContext) {
+    let (_directory, socket) = short_socket();
+    let remote = ServerId::new();
+    let mut server = entry(remote, "box");
+    server.password_login = true;
+    let (boot, _local, remotes) = boot_with(vec![server]);
+    let (view, cx) = launch(boot, cx);
+    let worker = remotes.borrow_mut().remove(&remote).expect("worker");
+    view.update(cx, |model, cx| {
+        model.servers.passwords.set_socket(socket);
+        connect_local(model, cx);
+        model.new_home_tab(remote, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("hunter2");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.dismiss_overlay(cx);
+        assert_eq!(model.connection(remote), ConnectionState::Connecting);
+        connect_remote(model, remote, vec![], &[], cx);
+        let current = model.state.current_project().expect("current");
+        let home = model.state.home_project(remote).expect("remote Home").id;
+        assert_eq!((current.id, current.tabs.len()), (home, 1));
+    });
+    assert!(
+        !drain_work(&worker)
+            .iter()
+            .any(|work| matches!(work, Work::Disconnect))
+    );
+}
+
+#[muxy_ui::test]
+fn cancelling_the_password_prompt_stops_the_login(cx: &mut TestAppContext) {
+    let (_directory, socket) = short_socket();
+    let remote = ServerId::new();
+    let mut server = entry(remote, "box");
+    server.password_login = true;
+    let (boot, _local, remotes) = boot_with(vec![server]);
+    let (view, cx) = launch(boot, cx);
+    let worker = remotes.borrow_mut().remove(&remote).expect("worker");
+    view.update(cx, |model, cx| {
+        model.servers.passwords.set_socket(socket);
+        connect_local(model, cx);
+        model.new_home_tab(remote, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("hunter2");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("escape");
+    cx.run_until_parked();
+    assert!(
+        drain_work(&worker)
+            .iter()
+            .any(|work| matches!(work, Work::Disconnect))
+    );
+    view.update(cx, |model, cx| {
+        assert!(model.overlay.is_none());
+        assert_eq!(model.connection(remote), ConnectionState::Disconnected);
+        assert!(model.remote_servers()[0].needs_password);
+        model.receive((remote, 1, Update::Connected(vec![])), cx);
+        assert_eq!(model.connection(remote), ConnectionState::Disconnected);
+        model.connect_remote_server(remote, cx);
+        assert!(matches!(model.overlay, Some(Overlay::Password(_))));
+    });
+}
+
+#[muxy_ui::test]
+fn a_session_link_is_dropped_with_a_refused_password_prompt(cx: &mut TestAppContext) {
+    let (_directory, socket) = short_socket();
+    let remote = ServerId::new();
+    let mut server = entry(remote, "box");
+    server.password_login = true;
+    let (boot, _local, _remotes) = boot_with(vec![server]);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.passwords.set_socket(socket);
+        connect_local(model, cx);
+        model
+            .state
+            .apply_catalog(remote, &page(2, &[]))
+            .expect("cached remote catalog");
+        let link = muxy_app_core::session_link::SessionLink {
+            session: SessionId::new(7).expect("session"),
+            server: model.state.server_identity(remote),
+            split: None,
+        };
+        model.open_session_link(link, cx);
+        assert!(matches!(model.overlay, Some(Overlay::Password(_))));
+    });
+    cx.run_until_parked();
+    cx.simulate_input("wrong");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.receive((remote, model.generation(remote), refused_login()), cx);
+        model.dismiss_overlay(cx);
+        acknowledge_catalog(model, cx);
+        assert!(model.overlay.is_none(), "the prompt doesn't come back");
+    });
 }
 
 #[muxy_ui::test]
@@ -705,7 +832,7 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
     let remote = ServerId::new();
     let mut server = entry(remote, "box");
     server.password_login = true;
-    let (boot, _, remotes) = boot_with(vec![server]);
+    let (boot, _local, remotes) = boot_with(vec![server]);
     let (view, cx) = launch(boot, cx);
     let worker = remotes.borrow_mut().remove(&remote).expect("worker");
     view.update(cx, |model, cx| {
@@ -713,6 +840,14 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
         connect_local(model, cx);
         model.new_home_tab(remote, cx);
         assert!(matches!(model.overlay, Some(Overlay::Password(_))));
+    });
+    cx.run_until_parked();
+    cx.simulate_input("wrong");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.receive((remote, 1, refused_login()), cx);
+        assert_eq!(model.error, None, "the prompt says why, not a notice");
     });
     cx.run_until_parked();
     cx.simulate_input("hunter2");
@@ -724,7 +859,13 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
             .any(|work| matches!(work, Work::Connect))
     );
     view.update(cx, |model, cx| {
+        let pending = model.pending_remote.as_mut().expect("waiting tab");
+        pending.asked = pending
+            .asked
+            .checked_sub(Duration::from_secs(120))
+            .expect("earlier");
         connect_remote(model, remote, vec![], &[], cx);
+        assert!(model.overlay.is_none());
         let current = model.state.current_project().expect("current");
         let home = model.state.home_project(remote).expect("remote Home").id;
         assert_eq!((current.id, current.tabs.len()), (home, 1));
@@ -735,7 +876,8 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
             revision: 2,
             ..page(2, &[(home, "Home")])
         };
-        model.receive((remote, 1, Update::Catalog(Ok(later))), cx);
+        let generation = model.generation(remote);
+        model.receive((remote, generation, Update::Catalog(Ok(later))), cx);
         let tabs = model.state.project(home).expect("Home").tabs.len();
         assert_eq!(tabs, 1, "a later catalog opens no other tab");
 

@@ -2876,6 +2876,7 @@ impl AppModel {
         runtime.sessions_revision = 0;
         runtime.last_channel = 0;
         self.forget_server_sessions(server, cx);
+        self.close_password_prompt(server, cx);
         self.sync_preferences(cx);
         if server.is_local() || (failure.is_some() && self.error == failure) {
             self.set_banner_error(None);
@@ -3017,7 +3018,10 @@ impl AppModel {
                     self.update_connect_failed();
                 }
                 self.disconnect(server, cx);
-                let error = self.name_unpaired(server, reason).unwrap_or(error);
+                let error = self
+                    .name_unpaired(server, reason)
+                    .or_else(|| self.name_refused_password(server, reason))
+                    .unwrap_or(error);
                 if let Some(runtime) = self.servers.get_mut(server) {
                     runtime.failure = reason;
                     runtime.error = Some(error.clone());
@@ -3029,15 +3033,21 @@ impl AppModel {
                     self.explain_incompatible(server, cx);
                 }
                 self.schedule_reconnect(server, reason, cx);
-                if let Some(pending) = self
-                    .pending_remote
-                    .filter(|pending| pending.server == server)
-                {
-                    self.pending_remote = None;
-                    self.report_dropped_request(pending, &error, cx);
+                if self.asking_password_for(server) {
+                    if reason == Some(muxy_client::RemoteReason::AuthenticationFailed) {
+                        self.retype_password(server, cx);
+                    }
+                } else {
+                    if let Some(pending) = self
+                        .pending_remote
+                        .filter(|pending| pending.server == server)
+                    {
+                        self.pending_remote = None;
+                        self.report_dropped_request(pending, &error, cx);
+                    }
+                    self.forget_session_link(server);
                 }
                 self.resume_folders(server, cx);
-                self.forget_session_link(server);
                 self.sync_preferences(cx);
                 if local {
                     self.fail(error, cx);

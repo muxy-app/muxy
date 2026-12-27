@@ -79,6 +79,8 @@ pub(crate) trait OverlayView {
         false
     }
 
+    fn on_cancel(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
+
     fn on_close(&self, _model: &mut AppModel, _cx: &mut Context<AppModel>) {}
 }
 
@@ -236,6 +238,14 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn cancel_overlay(&mut self, cx: &mut Context<Self>) {
+        if let Some(overlay) = self.overlay.take() {
+            overlay.view().on_cancel(self, cx);
+            self.overlay = Some(overlay);
+        }
+        self.dismiss_overlay(cx);
+    }
+
     pub(crate) fn press_outside_overlay(&mut self, cx: &mut Context<Self>) {
         if self
             .overlay
@@ -244,7 +254,7 @@ impl AppModel {
         {
             return;
         }
-        self.dismiss_overlay(cx);
+        self.cancel_overlay(cx);
     }
 
     pub(crate) fn window_can_move(&self) -> bool {

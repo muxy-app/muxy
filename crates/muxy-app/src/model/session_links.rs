@@ -39,8 +39,10 @@ impl AppModel {
             return;
         };
         if !self.link_server_loaded(server) {
-            self.reveal_server(server, cx);
-            self.connect_on_demand(server, cx);
+            if !self.asking_password_for(server) {
+                self.reveal_server(server, cx);
+                self.connect_on_demand(server, cx);
+            }
             return;
         }
         self.session_links.waiting = None;
@@ -52,7 +54,7 @@ impl AppModel {
         }
     }
 
-    pub(super) fn forget_session_link(&mut self, server: ServerId) {
+    pub(crate) fn forget_session_link(&mut self, server: ServerId) {
         if self
             .session_links
             .waiting

@@ -56,7 +56,7 @@ pub(super) fn bind(
 ) -> Subscription {
     cx.subscribe(input, move |model, input, event, cx| match event {
         InputEvent::Submitted => submit(model, cx),
-        InputEvent::Cancelled => model.dismiss_overlay(cx),
+        InputEvent::Cancelled => model.cancel_overlay(cx),
         InputEvent::Changed => changed(model, &input, cx),
     })
 }
@@ -78,7 +78,7 @@ pub(super) fn traversal(
         .on_key_down(cx.listener(|model, event: &runtime::KeyDownEvent, _, cx| {
             if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                 cx.stop_propagation();
-                model.dismiss_overlay(cx);
+                model.cancel_overlay(cx);
             }
         }))
 }
