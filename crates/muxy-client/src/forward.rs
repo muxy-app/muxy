@@ -1,9 +1,12 @@
+use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
+
+use muxy_protocol::TunnelId;
 
 use crate::{Client, ClientError};
 
@@ -45,6 +48,75 @@ struct Entry {
 struct EntryState {
     error: Mutex<Option<String>>,
     connections: AtomicUsize,
+    accepted: Mutex<Accepted>,
+}
+
+#[derive(Default)]
+struct Accepted {
+    removed: bool,
+    last: u64,
+    open: HashMap<u64, Open>,
+}
+
+struct Open {
+    socket: TcpStream,
+    client: Client,
+    tunnel: Option<TunnelId>,
+}
+
+impl EntryState {
+    fn admit(&self, local: &TcpStream, client: &Client) -> Option<u64> {
+        let socket = local.try_clone().ok()?;
+        let mut accepted = lock(&self.accepted);
+        if accepted.removed {
+            return None;
+        }
+        accepted.last += 1;
+        let id = accepted.last;
+        let open = Open {
+            socket,
+            client: client.clone(),
+            tunnel: None,
+        };
+        accepted.open.insert(id, open);
+        Some(id)
+    }
+
+    fn opened(&self, id: u64, tunnel: TunnelId) -> bool {
+        lock(&self.accepted)
+            .open
+            .get_mut(&id)
+            .map(|open| open.tunnel = Some(tunnel))
+            .is_some()
+    }
+
+    fn leave(&self, id: u64) {
+        lock(&self.accepted).open.remove(&id);
+    }
+
+    fn cut(&self) {
+        let open = {
+            let mut accepted = lock(&self.accepted);
+            accepted.removed = true;
+            std::mem::take(&mut accepted.open)
+        };
+        let mut tunnels = Vec::new();
+        for connection in open.into_values() {
+            let _ = connection.socket.shutdown(Shutdown::Both);
+            if let Some(tunnel) = connection.tunnel {
+                tunnels.push((connection.client, tunnel));
+            }
+        }
+        if !tunnels.is_empty() {
+            let _ = thread::Builder::new()
+                .name("muxy-forward-close".into())
+                .spawn(move || {
+                    for (client, tunnel) in tunnels {
+                        let _ = client.close_tunnel(tunnel);
+                    }
+                });
+        }
+    }
 }
 
 struct Listener {
@@ -74,7 +146,7 @@ impl Forwards {
     pub fn set_ports(&self, ports: &[u16]) {
         let mut state = lock(&self.state);
         let before = state.entries.len();
-        state.entries.retain(|entry| ports.contains(&entry.port));
+        remove_entries(&mut state, |port| !ports.contains(&port));
         let mut changed = state.entries.len() != before;
         for &port in ports {
             changed |= self.insert(&mut state, port);
@@ -99,7 +171,7 @@ impl Forwards {
     }
 
     pub fn remove(&self, port: u16) {
-        lock(&self.state).entries.retain(|entry| entry.port != port);
+        remove_entries(&mut lock(&self.state), |removed| removed == port);
         (self.changed)();
     }
 
@@ -218,6 +290,16 @@ impl Drop for Forwards {
     }
 }
 
+fn remove_entries(state: &mut State, removed: impl Fn(u16) -> bool) {
+    state.entries.retain(|entry| {
+        let keep = !removed(entry.port);
+        if !keep {
+            entry.shared.cut();
+        }
+        keep
+    });
+}
+
 fn listen(port: u16) -> io::Result<Vec<TcpListener>> {
     let mut listening = if answers_on_loopback(port) {
         Err(io::ErrorKind::AddrInUse.into())
@@ -278,20 +360,28 @@ impl Accepting {
             let Ok(local) = incoming else { continue };
             let client = lock(&self.client).clone().filter(Client::is_connected);
             let Some(client) = client else { continue };
+            let Some(id) = self.shared.admit(&local, &client) else {
+                continue;
+            };
             let connection = Connection {
+                id,
                 remote: self.remote,
                 client,
                 shared: Arc::clone(&self.shared),
                 changed: Arc::clone(&self.changed),
             };
-            let _ = thread::Builder::new()
+            let spawned = thread::Builder::new()
                 .name("muxy-forward-connection".into())
                 .spawn(move || connection.run(&local));
+            if spawned.is_err() {
+                self.shared.leave(id);
+            }
         }
     }
 }
 
 struct Connection {
+    id: u64,
     remote: u16,
     client: Client,
     shared: Arc<EntryState>,
@@ -299,7 +389,12 @@ struct Connection {
 }
 
 impl Connection {
-    fn run(self, local: &TcpStream) {
+    fn run(&self, local: &TcpStream) {
+        self.forward(local);
+        self.shared.leave(self.id);
+    }
+
+    fn forward(&self, local: &TcpStream) {
         let _ = local.set_nodelay(true);
         let tunnel = match self.client.open_tunnel(self.remote) {
             Ok(tunnel) => {
@@ -311,6 +406,10 @@ impl Connection {
                 return;
             }
         };
+        if !self.shared.opened(self.id, tunnel) {
+            let _ = self.client.close_tunnel(tunnel);
+            return;
+        }
         self.shared.connections.fetch_add(1, Ordering::Relaxed);
         (self.changed)();
         let uplink = local.try_clone().and_then(|source| {
@@ -332,7 +431,7 @@ impl Connection {
         (self.changed)();
     }
 
-    fn downlink(&self, tunnel: muxy_protocol::TunnelId, local: &TcpStream) -> bool {
+    fn downlink(&self, tunnel: TunnelId, local: &TcpStream) -> bool {
         let mut local = local;
         loop {
             let Ok(data) = self.client.read_tunnel(tunnel) else {
@@ -358,7 +457,7 @@ impl Connection {
     }
 }
 
-fn uplink(client: &Client, tunnel: muxy_protocol::TunnelId, mut source: TcpStream) {
+fn uplink(client: &Client, tunnel: TunnelId, mut source: TcpStream) {
     let mut buffer = vec![0; UPLINK_CHUNK];
     loop {
         match source.read(&mut buffer) {
@@ -366,15 +465,17 @@ fn uplink(client: &Client, tunnel: muxy_protocol::TunnelId, mut source: TcpStrea
                 let _ = client.write_tunnel(tunnel, Vec::new(), true);
                 return;
             }
-            Ok(count) => {
-                if client
-                    .write_tunnel(tunnel, buffer[..count].to_vec(), false)
-                    .is_err()
-                {
+            Ok(count) => match client.write_tunnel(tunnel, buffer[..count].to_vec(), false) {
+                Ok(()) => {}
+                Err(ClientError::Server(_)) => {
+                    let _ = io::copy(&mut source, &mut io::sink());
+                    return;
+                }
+                Err(_) => {
                     let _ = source.shutdown(Shutdown::Both);
                     return;
                 }
-            }
+            },
             Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
             Err(_) => {
                 let _ = client.close_tunnel(tunnel);

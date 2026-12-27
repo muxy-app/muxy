@@ -194,8 +194,9 @@ addresses.
   same port here when it's free on both, and another port when it isn't. The
   menu and the popover show each forward as
   `localhost:<port here> → <port there>`.
-- **Open in Browser Pane** opens `http://localhost:<port here>` next to your
-  terminal. **Stop Forwarding** removes a forward and frees its port here.
+- **Open in Browser Pane** opens `http://localhost:<port here>` in a new tab.
+  **Stop Forwarding** removes a forward, closes its open connections and frees
+  its port here.
 - Forwards belong to the server. They are saved in `settings.toml` and come
   back when the server connects after you open Muxy. When the connection drops,
   for example after you switch Wi-Fi networks, the forwards keep their ports

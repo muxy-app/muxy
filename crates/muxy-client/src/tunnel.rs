@@ -6,7 +6,7 @@ use muxy_protocol::{
 
 use crate::{Client, ClientError};
 
-const READ_TIMEOUT: Duration = Duration::from_secs(TUNNEL_IDLE_SECONDS + 40);
+const REPLY_TIMEOUT: Duration = Duration::from_secs(TUNNEL_IDLE_SECONDS + 40);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(600);
 
 impl Client {
@@ -15,14 +15,14 @@ impl Client {
     }
 
     pub fn open_tunnel(&self, port: u16) -> Result<TunnelId, ClientError> {
-        match self.request(RequestBody::OpenTunnel(port))? {
+        match self.request_with_timeout(RequestBody::OpenTunnel(port), REPLY_TIMEOUT)? {
             ReplyBody::TunnelOpened(tunnel) => Ok(tunnel),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
         }
     }
 
     pub fn read_tunnel(&self, tunnel: TunnelId) -> Result<TunnelData, ClientError> {
-        match self.request_with_timeout(RequestBody::TunnelRead(tunnel), READ_TIMEOUT)? {
+        match self.request_with_timeout(RequestBody::TunnelRead(tunnel), REPLY_TIMEOUT)? {
             ReplyBody::TunnelData(data) => Ok(data),
             other => Err(ClientError::UnexpectedReply(Box::new(other))),
         }

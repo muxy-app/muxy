@@ -338,35 +338,34 @@ impl Tunnel {
 
     fn drain(&self, writes: &mpsc::Receiver<Pending>) {
         let mut socket = &self.socket;
+        let mut failure = None;
         for pending in writes {
-            let written = if pending.bytes.is_empty() {
-                Ok(())
-            } else {
-                socket.write_all(&pending.bytes)
-            };
-            let finished = written.and_then(|()| {
-                if pending.end {
-                    self.socket.shutdown(Shutdown::Write)
-                } else {
+            if failure.is_none() {
+                let written = if pending.bytes.is_empty() {
                     Ok(())
-                }
-            });
-            match finished {
-                Ok(()) => self.output.push_control(Message::Reply {
-                    id: pending.request,
-                    body: ReplyBody::TunnelWritten,
-                }),
-                Err(error) => {
-                    self.output.push_control(Message::Reply {
-                        id: pending.request,
-                        body: ReplyBody::Error(
-                            ServerError::new(ErrorCode::BadRequest, error.to_string()).to_reply(),
-                        ),
-                    });
-                    self.close();
-                    return;
-                }
+                } else {
+                    socket.write_all(&pending.bytes)
+                };
+                failure = written
+                    .and_then(|()| {
+                        if pending.end {
+                            self.socket.shutdown(Shutdown::Write)
+                        } else {
+                            Ok(())
+                        }
+                    })
+                    .err();
             }
+            let body = match &failure {
+                None => ReplyBody::TunnelWritten,
+                Some(error) => ReplyBody::Error(
+                    ServerError::new(ErrorCode::BadRequest, error.to_string()).to_reply(),
+                ),
+            };
+            self.output.push_control(Message::Reply {
+                id: pending.request,
+                body,
+            });
         }
     }
 

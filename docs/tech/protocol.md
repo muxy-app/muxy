@@ -162,7 +162,9 @@ servers reply "unsupported" and servers advertise `PORT_FORWARDING`.
   sends it after other replies and in turn with terminal output.
 - `TunnelWrite` replies once the bytes were written to the socket, and can end
   the app's side of the stream. The app sends one at a time.
-- `CloseTunnel`, a closed connection, or a failed write closes the socket.
+- A failed write ends only the app's side: the tunnel stays, so the app can
+  still read what the service sent.
+- `CloseTunnel` or a closed connection closes the socket.
 
 ## Flow control
 

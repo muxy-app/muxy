@@ -1,13 +1,14 @@
 use std::error::Error;
 use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use muxy_client::Client;
 use muxy_client::forward::Forwards;
 use muxy_core::sha256;
+use muxy_protocol::transport::ByteStream;
 use muxy_server::{Registry, ServerEvent, ServerSettings};
 
 type Result<T = ()> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -39,6 +40,36 @@ fn server() -> Result<Server> {
         client: Client::from_stream(Box::new(client))?,
         _events: events,
     })
+}
+
+fn held_server() -> Result<(Server, Arc<Mutex<()>>)> {
+    let (sender, events) = mpsc::channel();
+    let registry = Arc::new(Registry::new(ServerSettings::default(), sender));
+    let (client, near) = muxy_protocol::transport::socket_pair()?;
+    let (far, server) = muxy_protocol::transport::socket_pair()?;
+    std::thread::spawn(move || muxy_server::connection::serve(Box::new(server), registry));
+    let (mut requests, mut to_client) = Box::new(near).split()?;
+    let (mut replies, mut to_server) = Box::new(far).split()?;
+    std::thread::spawn(move || std::io::copy(&mut requests, &mut to_server));
+    let gate = Arc::new(Mutex::new(()));
+    let held = Arc::clone(&gate);
+    std::thread::spawn(move || {
+        let mut buffer = vec![0; 64 * 1024];
+        while let Ok(count) = replies.read(&mut buffer) {
+            if count == 0 {
+                break;
+            }
+            let _open = held.lock().unwrap_or_else(PoisonError::into_inner);
+            if to_client.write_all(&buffer[..count]).is_err() {
+                break;
+            }
+        }
+    });
+    let server = Server {
+        client: Client::from_stream(Box::new(client))?,
+        _events: events,
+    };
+    Ok((server, gate))
 }
 
 fn echo() -> Result<u16> {
@@ -280,5 +311,93 @@ fn a_local_client_that_resets_hangs_up_on_the_service() -> Result {
     drop(stream);
     served.set_read_timeout(Some(WAIT))?;
     assert!(hung_up(&mut served));
+    Ok(())
+}
+
+#[test]
+fn stopping_a_forward_closes_its_open_connections() -> Result {
+    let muxy = server()?;
+    let forwards = forwards();
+    forwards.attach(muxy.client.clone());
+    let stops: [fn(&Forwards, u16); 2] = [
+        |forwards, port| forwards.remove(port),
+        |forwards, _| forwards.set_ports(&[]),
+    ];
+    for stop in stops {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let local = forward_past_the_probe(&forwards, &listener)?;
+        let mut stream = reach(local)?;
+        let (mut served, _) = listener.accept()?;
+        served.set_read_timeout(Some(WAIT))?;
+        served.write_all(b"open")?;
+        stream.read_exact(&mut [0; 4])?;
+        stop(&forwards, listener.local_addr()?.port());
+        assert!(hung_up(&mut stream), "the local connection stayed open");
+        assert!(hung_up(&mut served), "the service connection stayed open");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_connection_still_opening_is_closed_with_its_forward() -> Result {
+    let (muxy, replies) = held_server()?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let forwards = forwards();
+    forwards.attach(muxy.client.clone());
+    let local = forward_past_the_probe(&forwards, &listener)?;
+    let held = replies.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut stream = reach(local)?;
+    let (mut served, _) = listener.accept()?;
+    served.set_read_timeout(Some(WAIT))?;
+    forwards.remove(listener.local_addr()?.port());
+    assert!(hung_up(&mut stream), "the local connection stayed open");
+    drop(held);
+    assert!(hung_up(&mut served), "the service connection stayed open");
+    Ok(())
+}
+
+#[test]
+fn a_tunnel_that_is_slow_to_open_is_still_used() -> Result {
+    let (muxy, replies) = held_server()?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let forwards = forwards();
+    forwards.attach(muxy.client.clone());
+    let local = forward_past_the_probe(&forwards, &listener)?;
+    let held = replies.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut stream = reach(local)?;
+    let (mut served, _) = listener.accept()?;
+    std::thread::sleep(Duration::from_secs(6));
+    drop(held);
+    served.write_all(b"late")?;
+    let mut received = [0; 4];
+    stream.read_exact(&mut received)?;
+    assert_eq!(&received, b"late");
+    Ok(())
+}
+
+#[test]
+fn an_early_reply_survives_an_upload_the_service_stops_reading() -> Result {
+    let muxy = server()?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+    let forwards = forwards();
+    forwards.attach(muxy.client.clone());
+    let local = forward_past_the_probe(&forwards, &listener)?;
+    let reply: Vec<u8> = (0..=250).cycle().take(1024 * 1024).collect();
+    let answer = reply.clone();
+    let service = std::thread::spawn(move || -> std::io::Result<()> {
+        let (mut stream, _) = listener.accept()?;
+        stream.read_exact(&mut [0; 1024])?;
+        stream.write_all(&answer)?;
+        std::thread::sleep(Duration::from_millis(500));
+        Ok(())
+    });
+    let mut stream = reach(local)?;
+    stream.write_all(&vec![0; 32 * 1024 * 1024])?;
+    stream.shutdown(Shutdown::Write)?;
+    let mut received = Vec::new();
+    stream.read_to_end(&mut received)?;
+    service.join().map_err(|_| "the service panicked")??;
+    assert_eq!(received.len(), reply.len());
+    assert!(received == reply, "the reply arrived changed");
     Ok(())
 }
