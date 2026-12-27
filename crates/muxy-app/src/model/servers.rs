@@ -454,7 +454,7 @@ impl AppModel {
         runtime.retry.connecting();
         runtime.discarding.clear();
         runtime.catalog.cancelling.clear();
-        runtime.catalog.cleanup_failure = None;
+        let cleanup_failure = runtime.catalog.cleanup_failure.take();
         runtime.ssh_override = match &work {
             Work::ConnectWithSsh(ssh) => Some(ssh.clone()),
             _ => None,
@@ -463,6 +463,9 @@ impl AppModel {
             .work
             .as_ref()
             .is_some_and(|worker| worker.send((generation, work)).is_ok());
+        if let Some(message) = cleanup_failure {
+            self.resolve_error(&message);
+        }
         self.forget_requests(server);
         self.sync_preferences(cx);
         self.set_server_panes(server, PaneState::Connecting, cx);

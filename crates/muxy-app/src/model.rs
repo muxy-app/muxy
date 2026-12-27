@@ -157,6 +157,7 @@ pub(crate) struct AppModel {
     pub(crate) error: Option<String>,
     error_detail: Option<String>,
     error_serial: u64,
+    error_outage: bool,
     kept_problems: Vec<banners::KeptProblem>,
     problem_serial: u64,
     pub(crate) notice: Option<String>,
@@ -441,10 +442,12 @@ impl AppModel {
     pub(crate) fn reload_themes(&mut self, cx: &mut Context<Self>) {
         let previous = self.themes.errors.join("; ");
         self.themes = crate::theme::Catalog::load(&self.path.with_file_name("themes"));
-        if self.themes.errors.is_empty() {
+        let errors = self.themes.errors.join("; ");
+        if errors != previous {
             self.resolve_error(&previous);
-        } else {
-            self.fail(self.themes.errors.join("; "), cx);
+        }
+        if !errors.is_empty() {
+            self.fail(errors, cx);
         }
         self.refresh_theme(cx);
     }
@@ -786,6 +789,7 @@ impl AppModel {
             error: theme_error,
             error_detail: None,
             error_serial: 0,
+            error_outage: false,
             kept_problems: Vec::new(),
             problem_serial: 0,
             notice: None,
@@ -2890,7 +2894,7 @@ impl AppModel {
             self.resolve_error(failure);
         }
         if server.is_local() {
-            self.set_banner_error(None);
+            self.resolve_outage_errors();
         }
         if let Some(message) = self.unreadable_message(server) {
             self.server_problem(server, message, cx);

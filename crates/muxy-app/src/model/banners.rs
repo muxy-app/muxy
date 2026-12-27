@@ -1,4 +1,4 @@
-use super::AppModel;
+use super::{AppModel, ConnectionState};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime;
 use muxy_ui::task::after;
@@ -35,6 +35,7 @@ pub(crate) struct KeptProblem {
     title: String,
     detail: Option<String>,
     serial: u64,
+    outage: bool,
 }
 
 pub(crate) struct Toast {
@@ -333,7 +334,9 @@ impl AppModel {
     }
 
     fn replace_error(&mut self, error: Option<String>, detail: Option<String>) {
+        let outage = self.servers.local.connection != ConnectionState::Ready;
         if self.error == error && self.error_detail == detail {
+            self.error_outage = outage;
             return;
         }
         if let Some(title) = &error {
@@ -342,6 +345,7 @@ impl AppModel {
                 title: problem.title.to_owned(),
                 detail: problem.detail.map(str::to_owned),
                 serial: self.error_serial,
+                outage: self.error_outage,
             });
             self.kept_problems
                 .retain(|kept| kept.title != *title || kept.detail != detail);
@@ -354,11 +358,19 @@ impl AppModel {
         }
         self.error = error;
         self.error_detail = detail;
+        self.error_outage = outage;
         self.error_serial = self.next_problem_serial();
     }
 
     pub(super) fn set_banner_error(&mut self, error: Option<String>) {
         self.replace_error(error, None);
+    }
+
+    pub(super) fn resolve_outage_errors(&mut self) {
+        self.kept_problems.retain(|kept| !kept.outage);
+        if self.error_outage {
+            self.set_banner_error(None);
+        }
     }
 
     pub(super) fn resolve_error(&mut self, message: &str) {
@@ -394,6 +406,7 @@ impl AppModel {
             title,
             detail,
             serial,
+            outage: false,
         });
         cx.notify();
     }

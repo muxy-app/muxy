@@ -60,7 +60,7 @@ fn problem(
     let style = &model.style();
     let key = match toast.source {
         ToastSource::Error(serial) | ToastSource::Notice(serial) => serial,
-        ToastSource::Configuration => 0,
+        ToastSource::Configuration => u64::MAX,
     };
     let id = "workspace-problem-toast";
     let card = Banner::lasting(

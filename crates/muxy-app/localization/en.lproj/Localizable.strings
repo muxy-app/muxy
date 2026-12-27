@@ -2705,6 +2705,7 @@
 "decrease font size" = "decrease font size";
 "deny" = "deny";
 "detach terminal" = "detach terminal";
+"dismiss notice" = "dismiss notice";
 "dock floating terminal" = "dock floating terminal";
 "end all sessions and quit" = "end all sessions and quit";
 "enhance prompt" = "enhance prompt";

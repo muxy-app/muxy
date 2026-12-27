@@ -3,6 +3,7 @@ use std::time::Duration;
 use muxy_ui::runtime::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
+use crate::model::tests::support::{connect_local, local};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -36,6 +37,43 @@ fn a_second_error_does_not_replace_the_first(cx: &mut TestAppContext) {
     view.update(cx, AppModel::dismiss_problem);
     assert_eq!(visible_error(&view, cx).as_deref(), Some("first"));
     view.update(cx, AppModel::dismiss_problem);
+    assert_eq!(visible_error(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn reconnecting_clears_what_the_outage_reported_and_keeps_the_rest(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.fail("link".into(), cx);
+        let generation = model.generation(ServerId::local());
+        model.receive(
+            local(generation, Update::ConnectFailed("offline".into(), None)),
+            cx,
+        );
+        model.fail("disconnected".into(), cx);
+        model.connect(cx);
+        connect_local(model, cx);
+    });
+    assert_eq!(visible_error(&view, cx).as_deref(), Some("link"));
+    view.update(cx, AppModel::dismiss_problem);
+    assert_eq!(visible_error(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn a_theme_error_goes_once_its_files_are_fixed(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    let themes = view.read_with(cx, |model, _| model.path.with_file_name("themes"));
+    std::fs::create_dir_all(&themes).expect("themes");
+    for name in ["First", "Second"] {
+        std::fs::write(themes.join(name), "").expect("theme");
+    }
+    view.update(cx, AppModel::reload_themes);
+    for name in ["First", "Second"] {
+        std::fs::remove_file(themes.join(name)).expect("remove");
+        view.update(cx, AppModel::reload_themes);
+    }
     assert_eq!(visible_error(&view, cx), None);
 }
 
