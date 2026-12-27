@@ -24,6 +24,9 @@ flowchart LR
   update, the desktop app replaces this computer's server once no terminals are
   running. It does the same for a remote server once a newer Muxy is installed
   there, see [Updating](remote-servers.md#updating).
+- When the desktop app loses its connection, terminals keep their last screen
+  and say so over it, with **Connect**. What you type isn't sent until the app
+  is connected again.
 
 ## Sessions
 

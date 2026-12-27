@@ -1367,6 +1367,7 @@ impl Screens<'_> {
             theme,
             metrics,
             status: "Ready".into(),
+            server: "Local Server".into(),
             shortcut: "⌃`".into(),
             pinned: true,
         };

@@ -1,7 +1,9 @@
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::capabilities::service_error;
+use crate::views::disconnected::Offline;
 use crate::views::terminal::pane::TerminalPane;
+use muxy_app_core::ServerId;
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
 use muxy_ui::activity::{LampSize, lamp};
@@ -10,8 +12,8 @@ use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::panel::PaneHeader;
 use muxy_ui::runtime::{
-    self, AnyElement, App, Context, Entity, FluentBuilder, FontWeight, IntoElement, Render, Role,
-    Subscription, WeakEntity, Window,
+    self, AnyElement, App, Context, Entity, FluentBuilder, FontWeight, IntoElement, MouseButton,
+    Render, Role, Subscription, WeakEntity, Window,
 };
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
@@ -33,6 +35,7 @@ pub(crate) struct QuickTerminalViewModel {
     pub theme: Rc<Theme>,
     pub metrics: Metrics,
     pub status: String,
+    pub server: String,
     pub shortcut: String,
     pub pinned: bool,
 }
@@ -236,6 +239,26 @@ impl Render for QuickTerminalView {
         }
         let menu = self.render_menu(window, cx);
         let style = &muxy_ui::Style::new(self.model.theme.clone(), self.model.metrics);
+        let offline = terminal.as_ref().and_then(|terminal| {
+            Offline::of(&"quick", terminal.read(cx), self.model.server.clone(), true)
+        });
+        let offline = offline.map(|offline| {
+            offline
+                .render(
+                    style,
+                    cx.listener(|view, _, window, cx| {
+                        view.update_owner(
+                            |model, cx| model.connect_server(ServerId::local(), cx),
+                            cx,
+                        );
+                        view.focus_terminal(window, cx);
+                    }),
+                )
+                .on_press(
+                    MouseButton::Left,
+                    cx.listener(|view, _, window, cx| view.focus_terminal(window, cx)),
+                )
+        });
         let accessibility_nodes = window
             .is_a11y_active()
             .then(|| accessibility_nodes(style, &self.model.status))
@@ -453,10 +476,12 @@ impl Render for QuickTerminalView {
             )
             .child(
                 Stack::block(style)
+                    .relative()
                     .flexible()
                     .min_height(Length::ZERO)
                     .clip(true)
-                    .children(terminal),
+                    .children(terminal)
+                    .children(offline),
             )
             .children(accessibility_nodes)
             .children(menu)

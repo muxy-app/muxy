@@ -188,3 +188,29 @@ fn find_buttons_leave_the_keyboard_in_the_query_and_closing_returns_it_to_the_sh
             .any(|work| matches!(work, Work::Input(_, bytes) if bytes == b"x"))
     );
 }
+
+#[muxy_ui::test]
+fn find_stays_reachable_when_the_server_is_lost(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    open_find(&view, cx);
+    let id = view.update(cx, |model, cx| {
+        let id = model.active_pane().expect("pane");
+        let terminal = model.terminal(&id).expect("terminal").view.clone();
+        terminal.update(cx, |pane, _| {
+            let rows = pane.viewport().expect("viewport").rows;
+            pane.grid.as_mut().expect("grid").cursor.row = rows - 1;
+        });
+        let offline = Update::Event(ClientEvent::Disconnected);
+        model.receive((ServerId::local(), 1, offline), cx);
+        id
+    });
+    redraw(cx);
+    assert!(
+        cx.debug_bounds(format!("pane-offline-{id}").leak())
+            .is_some()
+    );
+    click(cx, "find-close");
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |model, cx| pane(model, cx).find.is_none()));
+}
