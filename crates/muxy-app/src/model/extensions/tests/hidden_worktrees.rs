@@ -1,5 +1,6 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use muxy_core::capability::Feature;
 use muxy_protocol::wire::{Decoder, Encoder};
@@ -7,12 +8,31 @@ use muxy_protocol::{
     CONTROL, ErrorCode, ErrorReply, Message, ProjectDescriptor, ReplyBody, RequestBody,
     ServerIdentity, ServerInfo, WireCatalogPage,
 };
+use muxy_ui::runtime::{Entity, VisualTestContext};
 use serde_json::{Value, json};
 
 use super::pages::{call, sent_events};
 use super::*;
-use crate::model::tests::pump_until;
 use crate::model::tests::worktrees::pruning_fixture;
+
+const SCRIPT_LIMIT: Duration = Duration::from_secs(45);
+
+fn finish_script(view: &Entity<AppModel>, cx: &mut VisualTestContext) -> String {
+    let until = Instant::now() + SCRIPT_LIMIT;
+    loop {
+        cx.run_until_parked();
+        let log = view.read_with(cx, |model, _| {
+            let extensions = &model.extensions;
+            (extensions.loading_scripts == 0 && extensions.scripts.is_empty())
+                .then(|| extensions.logs.tail("hider").collect::<Vec<_>>().join("\n"))
+        });
+        if let Some(log) = log {
+            return log;
+        }
+        assert!(Instant::now() < until, "the script is still running");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
 
 fn catalog_client(
     mut projects: Vec<ProjectDescriptor>,
@@ -111,13 +131,10 @@ fn an_extension_hides_the_open_worktree_and_shows_it_again(cx: &mut TestAppConte
     for (verb, hidden) in [("hide", true), ("unhide", false)] {
         let run = json!({"name": "hider", "command": verb});
         call(&view, cx, "extension.run", run).expect("run");
-        pump_until(cx, |cx| {
-            view.read_with(cx, |model, _| {
-                model.state.project(open).expect("worktree").hidden == hidden
-                    && model.extensions.scripts.is_empty()
-            })
-        });
+        let log = finish_script(&view, cx);
         let listed = view.update(cx, |model, cx| {
+            let project = model.state.project(open).expect("worktree");
+            assert_eq!(project.hidden, hidden, "{verb}: {log}");
             model.sync_extension_events(cx);
             assert_eq!(model.state.current_project_id(), Some(root));
             model.worktree_list(root)
@@ -142,9 +159,8 @@ fn an_extension_hides_the_open_worktree_and_shows_it_again(cx: &mut TestAppConte
     view.update(cx, |model, cx| model.select_project(open, cx));
     let run = json!({"name": "hider", "command": "hide"});
     call(&view, cx, "extension.run", run).expect("run");
-    pump_until(cx, |cx| {
-        view.read_with(cx, |model, _| {
-            model.state.current_project_id() == Some(root)
-        })
+    let log = finish_script(&view, cx);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.current_project_id(), Some(root), "{log}");
     });
 }

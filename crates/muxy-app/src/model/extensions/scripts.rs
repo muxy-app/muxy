@@ -193,6 +193,17 @@ impl AppModel {
     ) -> Result<u64, String> {
         self.capabilities.check(Feature::ExtensionScripts)?;
         let (script, events) = Script::start(source).map_err(|e| e.to_string())?;
+        Ok(self.follow_script(owner, project, script, events, cx))
+    }
+
+    pub(super) fn follow_script(
+        &mut self,
+        owner: String,
+        project: Option<ProjectId>,
+        script: Script,
+        events: async_channel::Receiver<Event>,
+        cx: &mut Context<Self>,
+    ) -> u64 {
         self.extensions.next += 1;
         let id = self.extensions.next;
         self.extensions.scripts.insert(
@@ -216,9 +227,15 @@ impl AppModel {
                     break;
                 }
             }
+            let _ = model.update(cx, |model, cx| {
+                if model.extensions.scripts.remove(&id).is_some() {
+                    model.forget_expired_calls(cx);
+                    cx.notify();
+                }
+            });
         })
         .detach();
-        Ok(id)
+        id
     }
 
     fn script_event(
