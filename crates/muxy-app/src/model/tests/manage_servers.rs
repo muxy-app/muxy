@@ -876,7 +876,8 @@ fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut Te
             revision: 2,
             ..page(2, &[(home, "Home")])
         };
-        model.receive((remote, 1, Update::Catalog(Ok(later))), cx);
+        let generation = model.generation(remote);
+        model.receive((remote, generation, Update::Catalog(Ok(later))), cx);
         let tabs = model.state.project(home).expect("Home").tabs.len();
         assert_eq!(tabs, 1, "a later catalog opens no other tab");
 
