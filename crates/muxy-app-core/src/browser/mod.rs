@@ -261,6 +261,7 @@ impl AppState {
             title: "New Tab".into(),
             content: PaneContent::Browser(browser),
             proxy: false,
+            failure: None,
         };
         tab.layout.split(pane, new.id, Direction::Right);
         let id = new.id;

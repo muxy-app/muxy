@@ -31,6 +31,7 @@ pub fn plan(state: &AppState, server: ServerId, sessions: &[SessionInfo]) -> Res
         })
     {
         match pane.content {
+            PaneContent::Terminal { .. } if pane.failure.is_some() => {}
             PaneContent::Terminal { session: Some(id) } if live.get(&id) == Some(&project.id) => {
                 plan.attach.push((pane.id, id));
             }

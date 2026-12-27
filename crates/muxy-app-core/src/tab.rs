@@ -192,6 +192,7 @@ impl Tab {
             title: title.into(),
             content,
             proxy: false,
+            failure: None,
         };
         Self {
             id: TabId::new(),

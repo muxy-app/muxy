@@ -15,7 +15,7 @@ use muxy_ui::runtime::{
     Point, Role, SharedString, Size, Window, WindowId, px,
 };
 
-use super::disconnected::Offline;
+use super::disconnected::PaneNotice;
 use super::terminal::pane::PaneEvent;
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -746,7 +746,7 @@ fn terminal_content(
         .state
         .pane_server(id)
         .unwrap_or_else(muxy_app_core::ServerId::local);
-    let Some(offline) = Offline::of(
+    let Some(notice) = PaneNotice::of(
         &id,
         pane.view.read(cx),
         model.server_label(server),
@@ -754,11 +754,16 @@ fn terminal_content(
     ) else {
         return terminal;
     };
-    let notice = offline
+    let closes = notice.closes();
+    let notice = notice
         .render(
             &model.style(),
             cx.listener(move |model, _, _, cx| {
-                model.connect_server(server, cx);
+                if closes {
+                    model.close_pane(id, cx);
+                } else {
+                    model.connect_server(server, cx);
+                }
                 cx.notify();
             }),
         )

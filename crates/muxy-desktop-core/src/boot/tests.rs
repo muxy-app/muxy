@@ -286,6 +286,27 @@ fn a_deferred_server_stop_leaves_its_panes_for_the_next_restore() -> TestResult 
 }
 
 #[test]
+fn a_deferred_failed_exit_leaves_its_panes_to_show_the_output() -> TestResult {
+    for reason in [
+        muxy_protocol::ExitReason::Exited(1),
+        muxy_protocol::ExitReason::Signaled(9),
+    ] {
+        let mut delivery = delivery::Delivery::default();
+        delivery.pending = 1;
+        let session = SessionId::from(std::num::NonZeroU64::new(7).ok_or("zero session")?);
+        let failed = ClientEvent::SessionEnded { session, reason };
+        assert!(delivery.event(failed.clone())?.is_empty());
+        let ready = delivery.complete(None);
+        assert!(
+            ready
+                .iter()
+                .any(|update| matches!(update, Update::Event(event) if *event == failed))
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn a_full_event_buffer_preserves_the_only_disconnect_after_history_completion() -> TestResult {
     let mut delivery = delivery::Delivery::default();
     delivery.pending = 1;

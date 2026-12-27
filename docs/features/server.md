@@ -35,6 +35,11 @@ flowchart LR
 - It ends when its program exits, when someone ends it, or when the server
   stops. Closing the last pane that shows it ends it too.
 - Quitting an app, detaching, a crash, or sleep never ends it.
+- Its panes close when its shell exits cleanly or someone ends it. When the
+  shell fails, with an exit code other than 0 or by a signal, the desktop app
+  keeps the pane, with the last output and how it ended, until you close it.
+  The terminal UI closes it. A shell killed by a signal while the app isn't
+  connected is started again instead, as after a computer restart.
 - Any number of apps can show and type into a session at once. They share one
   size.
 - **Existing Terminals** lists a project's sessions that this app isn't

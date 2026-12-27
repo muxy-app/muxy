@@ -2064,8 +2064,10 @@
 "Session belongs to a different project" = "Session belongs to a different project";
 "Session exited" = "Session exited";
 "Session exited · Exit code %lld" = "Session exited · Exit code %lld";
+"Session exited · Exit code %lld · Saved output unavailable" = "Session exited · Exit code %lld · Saved output unavailable";
 "Session exited · Saved output unavailable" = "Session exited · Saved output unavailable";
 "Session exited · Signal %lld" = "Session exited · Signal %lld";
+"Session exited · Signal %lld · Saved output unavailable" = "Session exited · Signal %lld · Saved output unavailable";
 "Sessions" = "Sessions";
 "Set Logo…" = "Set Logo…";
 "Set Up Proxy…" = "Set Up Proxy…";

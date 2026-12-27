@@ -537,23 +537,22 @@ impl AppModel {
     pub(super) fn unowned_quick_session(&self) -> Option<SessionId> {
         let pane = self.state.quick_terminal()?;
         pane.session()
-            .filter(|_| self.state.pane_project(pane.id).is_none())
+            .filter(|_| pane.failure.is_none() && self.state.pane_project(pane.id).is_none())
     }
 
     pub(super) fn restore_quick_terminal(
         &mut self,
         sessions: &[muxy_protocol::SessionInfo],
         cx: &mut Context<Self>,
-    ) {
-        let stale = self.state.quick_terminal().is_some_and(|pane| {
-            pane.session()
-                .is_some_and(|id| !sessions.iter().any(|session| session.id == id))
-        });
-        if stale {
-            self.close_ended_quick_terminal(cx);
-        } else if !self.settings.quick_terminal.enabled {
+    ) -> Option<(PaneId, SessionId)> {
+        if !self.settings.quick_terminal.enabled {
             self.close_quick_terminal(cx);
+            return None;
         }
+        let pane = self.state.quick_terminal()?;
+        let session = pane.session()?;
+        (pane.failure.is_none() && !sessions.iter().any(|live| live.id == session))
+            .then_some((pane.id, session))
     }
 
     pub(crate) fn request_close_quick_terminal(&mut self, cx: &mut Context<Self>) {

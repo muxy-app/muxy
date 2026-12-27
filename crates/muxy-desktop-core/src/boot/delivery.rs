@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use muxy_app_core::PaneId;
 use muxy_protocol::{ChannelId, ExitReason, SessionId};
 
-use super::{ClientEvent, CloseCheckId, Update, Work};
+use super::{ClientEvent, CloseCheckId, Update, Work, failed_exit};
 
 const MAX_DEFERRED_EVENTS: usize = 1024;
 
@@ -86,7 +86,7 @@ impl Delivery {
         }
         let updates = match &event {
             ClientEvent::SessionEnded { session, reason }
-                if *reason != ExitReason::ServerStopped =>
+                if *reason != ExitReason::ServerStopped && !failed_exit(*reason) =>
             {
                 vec![Update::CloseSessionPanes(*session)]
             }

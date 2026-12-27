@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
-use muxy_protocol::SessionId;
+use muxy_protocol::{ExitReason, SessionId};
 use serde::{Deserialize, Serialize};
 
 use crate::servers::ServerState;
@@ -329,6 +329,7 @@ impl AppState {
                 title: "Quick Terminal".into(),
                 content: PaneContent::Terminal { session: None },
                 proxy: false,
+                failure: None,
             })
             .id
     }
@@ -928,6 +929,7 @@ impl AppState {
             title: String::new(),
             content: PaneContent::Terminal { session: None },
             proxy: false,
+            failure: None,
         };
         tab.layout.split(pane, new.id, edge);
         let id = new.id;
@@ -953,6 +955,7 @@ impl AppState {
             title: tab.panes[index].title.clone(),
             content: PaneContent::Terminal { session: None },
             proxy: false,
+            failure: None,
         };
         let id = new.id;
         tab.layout.replace(pane, id);
@@ -1030,6 +1033,11 @@ impl AppState {
         }
         self.starting_directories.insert(pane, directory.clone());
         true
+    }
+
+    pub fn set_pane_failure(&mut self, pane: PaneId, reason: ExitReason) -> Result<(), AppError> {
+        self.pane_mut(pane)?.failure = Some(reason);
+        Ok(())
     }
 
     pub fn set_pane_proxy(&mut self, pane: PaneId, proxy: bool) -> Result<(), AppError> {

@@ -46,6 +46,7 @@ impl AppState {
             if let PaneContent::Terminal { session } = &mut pane.content {
                 *session = None;
             }
+            pane.failure = None;
         }
         state
     }

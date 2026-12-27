@@ -75,13 +75,13 @@ use muxy_app_core::{
 };
 use muxy_client::ClientEvent;
 use muxy_desktop_core::picker::search::SearchService;
-use muxy_protocol::{ExitReason, SessionId, SessionInfo, Size};
+use muxy_protocol::{ExitReason, ProgressState, SessionId, SessionInfo, Size};
 use muxy_ui::runtime::{
     self, AppContext, Context, Entity, FocusHandle, Subscription, Task, Window,
 };
 use muxy_ui::task::{after, each};
 
-use crate::boot::{Boot, CloseCheckId, Update, Work, missing_session};
+use crate::boot::{Boot, CloseCheckId, Update, Work, failed_exit, missing_session};
 use crate::l10n::tr;
 use crate::navigation::{Location, Step};
 use crate::views::overlays::Overlay;
@@ -2452,7 +2452,10 @@ impl AppModel {
             PaneEvent::SelectionCopied => {
                 model.show_notice(tr!("Copied to clipboard").to_string(), cx);
             }
-            PaneEvent::Bell | PaneEvent::HeaderBackground => cx.notify(),
+            PaneEvent::ScrolledToTop if model.is_quick_terminal(id) => {
+                model.refresh_quick_terminal(cx);
+            }
+            PaneEvent::Bell | PaneEvent::HeaderBackground | PaneEvent::ScrolledToTop => cx.notify(),
             PaneEvent::Focused => {
                 model.blur_webviews(cx);
                 if !model.is_quick_terminal(id) {
@@ -2522,11 +2525,13 @@ impl AppModel {
         match self.connection(server) {
             ConnectionState::Connecting => PaneState::Connecting,
             ConnectionState::Disconnected => PaneState::Disconnected,
-            ConnectionState::Ready if self.pane_retained(id) => PaneState::Exited {
-                reason: None,
-                unavailable: false,
-            },
-            ConnectionState::Ready => PaneState::Live,
+            ConnectionState::Ready => {
+                self.pane_failure(id)
+                    .map_or(PaneState::Live, |reason| PaneState::Exited {
+                        reason: Some(reason),
+                        unavailable: false,
+                    })
+            }
         }
     }
 
@@ -2547,9 +2552,10 @@ impl AppModel {
         sessions: &[SessionInfo],
         cx: &mut Context<Self>,
     ) {
-        if server.is_local() {
-            self.restore_quick_terminal(sessions, cx);
-        }
+        let ended_quick = server
+            .is_local()
+            .then(|| self.restore_quick_terminal(sessions, cx))
+            .flatten();
         self.state.settle_session_moves(server, sessions);
         let mut plan = restore::plan(&self.state, server, sessions);
         if !self.server_supports(server, muxy_protocol::Feature::SESSION_MOVE) {
@@ -2578,7 +2584,7 @@ impl AppModel {
         self.discard_pending(server, cx);
         self.forget_pane_loads(server);
         self.pending.retain(|_, owner| *owner != server);
-        for (pane, session) in plan.restart {
+        for (pane, session) in plan.restart.into_iter().chain(ended_quick) {
             self.pending.insert(pane, server);
             self.send(server, Work::ReadEndReason { pane, session }, cx);
         }
@@ -2657,6 +2663,7 @@ impl AppModel {
             ),
         );
         if self.pending.contains_key(&pane)
+            || self.pane_retained(pane)
             || !self.state.project_intents(server).is_empty()
             || restoring
         {
@@ -3257,10 +3264,6 @@ impl AppModel {
             }
             self.sync_references(cx);
         }
-        if server.is_local() && self.is_quick_terminal(pane) && missing_session(error) {
-            self.close_ended_quick_terminal(cx);
-            return;
-        }
         if let Some(session) = session {
             self.state.forget_starting_proxy(pane);
             if self.state.pane_server(pane) != Some(server)
@@ -3286,8 +3289,15 @@ impl AppModel {
         {
             self.renew_ended_pane(server, pane, false, cx);
         } else if missing_session(error) {
-            if let Some((_, session)) = self.state.pane_session(pane) {
-                self.close_ended_session(server, session, cx);
+            let Some((_, session)) = self.state.pane_session(pane) else {
+                return;
+            };
+            if self.pane_retained(pane) {
+                self.ensure_visible(cx);
+            } else {
+                self.set_pane_vanished(pane);
+                self.pending.insert(pane, server);
+                self.send(server, Work::ReadEndReason { pane, session }, cx);
             }
         } else {
             self.fail(self.server_message(server, &error.to_string()), cx);
@@ -3352,10 +3362,24 @@ impl AppModel {
         if !self.ready(server) {
             return;
         }
-        if let Ok(Some(ExitReason::Exited(_) | ExitReason::Ended)) = result {
-            self.close_ended_session(server, session, cx);
-        } else {
-            self.renew_ended_pane(server, pane, true, cx);
+        let vanished = self.take_pane_vanished(pane);
+        if self.pane_retained(pane) {
+            self.ensure_visible(cx);
+            return;
+        }
+        match *result {
+            Ok(Some(reason))
+                if failed_exit(reason) && (vanished || matches!(reason, ExitReason::Exited(_))) =>
+            {
+                self.keep_failed_session(server, session, reason, cx);
+            }
+            Ok(Some(ExitReason::Exited(_) | ExitReason::Ended)) => {
+                self.close_ended_session(server, session, cx);
+            }
+            _ if vanished || self.is_quick_terminal(pane) => {
+                self.close_ended_session(server, session, cx);
+            }
+            _ => self.renew_ended_pane(server, pane, true, cx),
         }
     }
 
@@ -3402,7 +3426,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         self.pending.remove(&pane);
-        if self.state.pane_tab(pane).is_none() {
+        if self.state.pane_tab(pane).is_none() && !self.is_quick_terminal(pane) {
             return;
         }
         self.set_pane_loaded(pane, true);
@@ -3410,10 +3434,11 @@ impl AppModel {
             match result {
                 Ok(screen) => view.update(cx, |pane, cx| pane.restore(screen, cx)),
                 Err(error) => {
+                    let reason = self.pane_failure(pane);
                     view.update(cx, |pane, cx| {
                         pane.set_state(
                             PaneState::Exited {
-                                reason: None,
+                                reason,
                                 unavailable: true,
                             },
                             cx,
@@ -3565,6 +3590,8 @@ impl AppModel {
                 }
                 if reason == ExitReason::ServerStopped {
                     self.forget_session_activity(server, session, cx);
+                } else if failed_exit(reason) {
+                    self.keep_failed_session(server, session, reason, cx);
                 } else {
                     self.close_ended_session(server, session, cx);
                 }
@@ -3622,6 +3649,45 @@ impl AppModel {
             .values()
             .find(|pane| pane.view.read(cx).attachment() == Some((server, channel)))
             .map(|pane| pane.view.clone())
+    }
+
+    fn keep_failed_session(
+        &mut self,
+        server: ServerId,
+        session: SessionId,
+        reason: ExitReason,
+        cx: &mut Context<Self>,
+    ) {
+        self.forget_session_activity(server, session, cx);
+        if let Some(progress) = self
+            .servers
+            .get_mut(server)
+            .and_then(|runtime| runtime.progress.get_mut(&session))
+            && progress
+                .progress
+                .is_some_and(|current| current.state != ProgressState::Error)
+        {
+            progress.progress = None;
+        }
+        let panes: Vec<_> = self
+            .state
+            .session_panes(server, session)
+            .filter(|pane| !self.pane_retained(*pane))
+            .collect();
+        for pane in panes {
+            if let Err(error) = self.state.set_pane_failure(pane, reason) {
+                self.fail(error.to_string(), cx);
+                continue;
+            }
+            self.set_pane_loaded(pane, false);
+            if let Some(view) = self.terminal(&pane).map(|pane| pane.view.clone()) {
+                let state = self.pane_state(pane);
+                view.update(cx, |pane, cx| pane.set_state(state, cx));
+            }
+        }
+        self.save(cx);
+        self.ensure_visible(cx);
+        cx.notify();
     }
 
     fn close_ended_session(
@@ -3747,6 +3813,7 @@ pub(crate) mod tests {
     mod detach;
     mod dialogs;
     mod extension_authoring;
+    mod failed_exits;
     #[cfg(not(windows))]
     mod file_openers;
     mod find;
@@ -3929,6 +3996,18 @@ pub(crate) mod tests {
                         session: Some(session),
                         created: true,
                         error: missing_session_error(),
+                    },
+                ),
+                cx,
+            );
+            model.receive(
+                (
+                    ServerId::local(),
+                    1,
+                    Update::EndReason {
+                        pane,
+                        session,
+                        result: Ok(Some(ExitReason::Exited(0))),
                     },
                 ),
                 cx,
