@@ -361,6 +361,28 @@ fn a_page_cannot_ask_the_browser_for_devices_or_freeze_in_a_print_dialog() {
 }
 
 #[test]
+fn a_sandboxed_frame_loads_the_files_of_its_extension() {
+    let mut page = Fixture::open(&[
+        (
+            "index.html",
+            "<!doctype html><script src=app.js></script>\
+             <iframe sandbox=allow-scripts src=frame.html></iframe>",
+        ),
+        (
+            "app.js",
+            "onmessage = event =>\n\
+               window.webkit.messageHandlers.app.postMessage({frame: event.data});",
+        ),
+        (
+            "frame.html",
+            "<!doctype html><script src=frame.js></script>",
+        ),
+        ("frame.js", "parent.postMessage(origin, '*');"),
+    ]);
+    assert_eq!(page.message("frame"), "null");
+}
+
+#[test]
 fn a_character_typed_with_altgr_stays_with_the_page() {
     let previous = unsafe { GetKeyboardLayout(0) };
     let mut installed = [HKL::default(); 64];

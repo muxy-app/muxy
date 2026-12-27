@@ -15,12 +15,12 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
     COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_ERROR_STATUS,
     COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-    CreateCoreWebView2EnvironmentWithOptions, ICoreWebView2, ICoreWebView2_4,
-    ICoreWebView2AcceleratorKeyPressedEventArgs, ICoreWebView2CompositionController,
-    ICoreWebView2Controller, ICoreWebView2Controller2, ICoreWebView2Controller3,
-    ICoreWebView2CustomSchemeRegistration, ICoreWebView2Deferral, ICoreWebView2Environment,
-    ICoreWebView2Environment3, ICoreWebView2EnvironmentOptions, ICoreWebView2Settings3,
-    ICoreWebView2Settings4, ICoreWebView2Settings5, ICoreWebView2Settings6,
+    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL, CreateCoreWebView2EnvironmentWithOptions,
+    ICoreWebView2, ICoreWebView2_4, ICoreWebView2_22, ICoreWebView2AcceleratorKeyPressedEventArgs,
+    ICoreWebView2CompositionController, ICoreWebView2Controller, ICoreWebView2Controller2,
+    ICoreWebView2Controller3, ICoreWebView2CustomSchemeRegistration, ICoreWebView2Deferral,
+    ICoreWebView2Environment, ICoreWebView2Environment3, ICoreWebView2EnvironmentOptions,
+    ICoreWebView2Settings3, ICoreWebView2Settings4, ICoreWebView2Settings5, ICoreWebView2Settings6,
     ICoreWebView2WebMessageReceivedEventArgs, ICoreWebView2WebResourceRequestedEventArgs,
 };
 use webview2_com::{
@@ -481,8 +481,17 @@ impl Page {
             Ok(())
         }));
         unsafe {
-            webview
-                .AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL)?;
+            match webview.cast::<ICoreWebView2_22>() {
+                Ok(webview) => webview.AddWebResourceRequestedFilterWithRequestSourceKinds(
+                    w!("*"),
+                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                    COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+                )?,
+                Err(_) => webview.AddWebResourceRequestedFilter(
+                    w!("*"),
+                    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                )?,
+            }
             webview.add_WebResourceRequested(&requested, &raw mut token)?;
             webview.add_WebMessageReceived(&message, &raw mut token)
         }
