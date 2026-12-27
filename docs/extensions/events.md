@@ -90,6 +90,6 @@ muxy.events.subscribe("tab.focused", () => {
 });
 ```
 
-Background scripts run in-process on their own thread. On Windows, each runs in
-a hidden Edge WebView2 page that reaches nothing but `muxy`. Errors and
-`console` output go to the extension's log.
+Background scripts run on their own thread: in-process on macOS and Linux, and
+in a hidden Edge WebView2 page that reaches nothing but `muxy` on Windows.
+Errors and `console` output go to the extension's log.

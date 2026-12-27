@@ -214,6 +214,7 @@ fn run(
     let evaluate = |source: &str| {
         if let Err(error) = host.evaluate(source)
             && !signal.stopped()
+            && !host.failed.get()
         {
             let _ = events.try_send(Event::Error(error));
         }

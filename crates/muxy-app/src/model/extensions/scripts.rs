@@ -229,6 +229,10 @@ impl AppModel {
             }
             let _ = model.update(cx, |model, cx| {
                 if model.extensions.scripts.remove(&id).is_some() {
+                    model
+                        .extensions
+                        .backgrounds
+                        .retain(|_, background| background.script != id);
                     model.forget_expired_calls(cx);
                     cx.notify();
                 }

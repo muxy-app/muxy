@@ -18,12 +18,20 @@ fn a_script_whose_engine_stops_no_longer_counts_as_running(cx: &mut TestAppConte
         muxy_desktop_core::javascript::Script::start(String::new()).expect("script");
     let (events, receiver) = async_channel::bounded(1);
     view.update(cx, |model, cx| {
-        model.follow_script("stopped".into(), None, script, receiver, cx);
+        let script = model.follow_script("stopped".into(), None, script, receiver, cx);
+        model.extensions.backgrounds.insert(
+            "stopped".into(),
+            super::background::Background {
+                script,
+                version: "1.0.0".into(),
+            },
+        );
     });
     drop(events);
     crate::model::tests::pump_until(cx, |cx| {
         view.read_with(cx, |model, _| model.extensions.scripts.is_empty())
     });
+    view.read_with(cx, |model, _| assert!(!model.background_running("stopped")));
 }
 
 #[muxy_ui::test]
