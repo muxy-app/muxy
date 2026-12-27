@@ -487,7 +487,7 @@ fn glyph(pane: &Pane, bell: bool, foreground: Color, model: &AppModel, cx: &App)
     }
     let (icon, color) = match pane.content {
         PaneContent::Settings => (Icon::Settings, foreground),
-        PaneContent::Servers => (Icon::Network, foreground),
+        PaneContent::Servers => (Icon::Servers, foreground),
         PaneContent::Browser(_) => (Icon::Globe, foreground),
         PaneContent::Webview(_) => (Icon::Puzzle, foreground),
         PaneContent::Terminal { .. } if bell => (Icon::Bell, model.theme.accent),
@@ -526,7 +526,7 @@ fn actions(pane: &Pane, tab: &Tab, model: &AppModel) -> Vec<Action> {
     if !tab.floating() && matches!(pane.content, PaneContent::Terminal { .. }) {
         actions.push(Action {
             name: "float",
-            icon: Icon::Copy,
+            icon: Icon::Layers,
             label: tr!("Float Pane"),
             shortcut: Some(ShortcutId::FloatPane),
             perform: Perform::Pane(|model, pane, cx| {

@@ -393,6 +393,42 @@ fn a_failed_worktree_creation_is_reported_after_moving_elsewhere_and_clears_its_
 }
 
 #[muxy_ui::test]
+fn a_finished_worktree_is_shown_unless_worktrees_were_hidden_meanwhile(cx: &mut TestAppContext) {
+    let (state, root) = registered_current_project();
+    let (view, cx, _sent) = connected(state, cx);
+    view.update(cx, |model, cx| {
+        for (hidden_before, hidden_meanwhile) in [(true, false), (false, true)] {
+            if model.worktrees_visible(root) == hidden_before {
+                model.toggle_worktree_visibility(root, cx);
+            }
+            let intent = creation("feature");
+            model.create_worktree(
+                root,
+                intent.clone(),
+                muxy_app_core::settings::WorktreeLocation::default(),
+                cx,
+            );
+            if hidden_meanwhile {
+                model.toggle_worktree_visibility(root, cx);
+            }
+            let mut worktree = model.state.project(root).expect("root").descriptor();
+            worktree.id = ProjectId::new();
+            worktree.parent_id = Some(root);
+            model.receive_git(
+                &muxy_protocol::GitRequest {
+                    project: root,
+                    action: muxy_protocol::GitAction::Worktree(intent),
+                },
+                Ok(muxy_protocol::GitReply::Project(worktree)),
+                cx,
+            );
+            assert_eq!(model.worktree_creations(root).count(), 0);
+            assert_eq!(model.worktrees_visible(root), !hidden_meanwhile);
+        }
+    });
+}
+
+#[muxy_ui::test]
 fn a_finished_worktree_leaves_an_unrelated_overlay_open(cx: &mut TestAppContext) {
     let (state, root) = registered_current_project();
     let (view, cx, _sent) = connected(state, cx);

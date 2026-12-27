@@ -1,6 +1,9 @@
 use muxy_app_core::{Direction, ProjectStatus, TabCloseScope};
+use muxy_desktop_core::repository_actions::Action as AiAction;
 
 use crate::model::AppModel;
+use crate::model::ai::Availability;
+use crate::model::git::{Presence, Repository};
 
 pub(super) fn project_present(model: &AppModel) -> bool {
     model
@@ -219,4 +222,60 @@ pub(super) fn can_resize_up(model: &AppModel) -> bool {
 
 pub(super) fn can_resize_down(model: &AppModel) -> bool {
     project_present(model) && model.can_resize_active_pane(Direction::Down)
+}
+
+fn repository(model: &AppModel) -> Option<&Repository> {
+    model
+        .state
+        .current_project_id()
+        .and_then(|project| model.git.projects.get(&project))
+        .filter(|repository| repository.summary.is_some())
+}
+
+pub(super) fn has_repository(model: &AppModel) -> bool {
+    repository(model).is_some()
+}
+
+fn repository_idle(model: &AppModel) -> bool {
+    repository(model).is_some_and(|repository| !repository.busy())
+        && model.session_listing_ready()
+        && model
+            .state
+            .current_project_id()
+            .is_some_and(|project| !model.ai.running(project))
+}
+
+pub(super) fn can_create_branch(model: &AppModel) -> bool {
+    repository_idle(model)
+}
+
+pub(super) fn can_commit(model: &AppModel) -> bool {
+    repository_idle(model)
+        && !matches!(
+            model.ai_availability(AiAction::Commit),
+            Availability::Hidden
+        )
+}
+
+pub(super) fn can_create_pull_request(model: &AppModel) -> bool {
+    repository_idle(model)
+        && repository(model)
+            .is_some_and(|repository| repository.pull_request_presence() == Presence::None)
+        && !matches!(
+            model.ai_availability(AiAction::CreatePullRequest),
+            Availability::Hidden
+        )
+}
+
+pub(super) fn has_pull_request_status(model: &AppModel) -> bool {
+    repository(model).is_some_and(|repository| {
+        matches!(
+            repository.pull_request_presence(),
+            Presence::Found | Presence::Unavailable
+        )
+    })
+}
+
+pub(super) fn can_restart_server(model: &AppModel) -> bool {
+    model.server_control_enabled() && model.restartable(model.status_server())
 }

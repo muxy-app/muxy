@@ -75,6 +75,29 @@ impl AppModel {
         cx.notify();
     }
 
+    pub(crate) fn show_pull_request_status(&mut self, cx: &mut Context<Self>) {
+        let Some(project) = self.state.current_project_id() else {
+            return;
+        };
+        let Some(repository) = self.git.projects.get(&project) else {
+            return;
+        };
+        if repository.pull_request.is_some() {
+            self.open_pull_request(project, cx);
+            return;
+        }
+        let reason = repository
+            .pull_request_error()
+            .unwrap_or_default()
+            .to_owned();
+        self.fail_detail(
+            tr!("Pull request status is unavailable").to_string(),
+            &reason,
+            cx,
+        );
+        self.refresh_pull_request(project, cx);
+    }
+
     pub(crate) fn refresh_pull_request(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         self.queue_git_refresh(
             project,
@@ -529,7 +552,7 @@ impl OverlayView for PullRequestPopover {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        Placement::Above(model.git.pull_request_anchor.clone())
+        Placement::StatusBar(model.git.pull_request_anchor.clone())
     }
 
     fn marks_bounds(&self, _: &AppModel) -> bool {
@@ -548,6 +571,7 @@ fn surface(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> Scr
         .max_height(height.max(px(0.0)))
         .role(Role::Group)
         .accessibility_id("pull-request-popover")
+        .test_selector(|| "pull-request-popover".into())
         .key_context(muxy_ui::menu::KEY_CONTEXT)
         .contain_focus(&model.overlay_focus)
         .on_action(

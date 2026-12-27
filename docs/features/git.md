@@ -4,11 +4,19 @@ For Git projects, the status bar shows the branch, the changes, and pull
 request state. Commits and pull requests are written by an AI command-line
 tool you already have.
 
+In a narrow window the status bar shortens its items, then moves those that
+don't fit into its **More Actions** menu.
+
+Each of these is also in the command palette, with the status bar shown or
+hidden: **Switch Branch…**, **New Branch…**, **Git Changes…**, **Commit…**,
+**Create Pull Request…** and **Pull Request Status…**.
+
 ## Branch and changes
 
 - **Branch:** switch, create, or delete branches.
 - **Changes:** see changed files with line counts. Stage, unstage, or discard
-  them, one at a time or all at once.
+  them, one at a time or all at once. `Cmd+Return` stages or unstages the
+  highlighted file.
 
 ## Commit and push
 

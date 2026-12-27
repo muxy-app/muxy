@@ -473,7 +473,7 @@ fn empty_state(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
         .align(Align::Center)
         .gap(Space::S6)
         .padding(Space::S9)
-        .child(IconGlyph::new(Icon::Network, m.icon_xxl(), theme.fg_muted))
+        .child(IconGlyph::new(Icon::Servers, m.icon_xxl(), theme.fg_muted))
         .child(
             Stack::block(&style(model))
                 .text_style(TextStyle::default().weight(FontWeight::SEMIBOLD))

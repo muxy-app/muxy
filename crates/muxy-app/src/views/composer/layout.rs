@@ -183,7 +183,7 @@ impl Composer {
         .with_trailing_action(self.panel_action(
             "composer-floating",
             tr_key!("Use Floating Composer"),
-            Icon::Copy,
+            Icon::Layers,
             5,
             |view, cx| {
                 view.settings.presentation = ComposerPresentation::Floating;
@@ -263,9 +263,9 @@ impl Composer {
     fn metadata(&self, cx: &mut Context<Self>) -> AnyElement {
         let style = &self.style();
         let (icon, label) = if self.settings.expanded {
-            (Icon::Minimize, tr!("Collapse Composer"))
+            (Icon::Shrink, tr!("Collapse Composer"))
         } else {
-            (Icon::Maximize, tr!("Expand Composer"))
+            (Icon::Expand, tr!("Expand Composer"))
         };
         let close = tr!("Close Composer");
         let floating = self.settings.presentation == ComposerPresentation::Floating;

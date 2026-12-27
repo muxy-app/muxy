@@ -59,7 +59,11 @@ impl ProxyForm {
     }
 }
 
-pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
+pub(crate) fn control(
+    model: &AppModel,
+    labelled: bool,
+    cx: &mut Context<AppModel>,
+) -> impl IntoElement {
     let theme = &model.theme;
     let global = model.proxy.global();
     let label = if global {
@@ -67,10 +71,11 @@ pub(crate) fn control(model: &AppModel, cx: &mut Context<AppModel>) -> impl Into
     } else {
         tr!("Proxy")
     };
-    let glyph = |color| IconGlyph::new(Icon::Network, model.metrics.icon_sm(), color);
+    let glyph = |color| IconGlyph::new(Icon::Network, model.metrics.icon_xs(), color);
     let item = StatusItem::new(&model.style(), "proxy-status", label.clone())
         .anchor(model.proxy.anchor.clone())
-        .label(label)
+        .when(labelled, |item| item.label(label.clone()))
+        .when(!labelled, |item| item.tooltip(label))
         .gap(Space::scaled(5.0))
         .open(matches!(model.overlay, Some(Overlay::Proxy(_))))
         .on_activate(cx.listener(|model, _, window, cx| {
@@ -95,15 +100,11 @@ impl OverlayView for ProxyForm {
     }
 
     fn placement(&self, model: &AppModel) -> Placement {
-        if model.appearance.status_bar_visible {
-            Placement::Above(model.proxy.anchor.clone())
-        } else {
-            Placement::Modal
-        }
+        Placement::StatusBar(model.proxy.anchor.clone())
     }
 
-    fn marks_bounds(&self, model: &AppModel) -> bool {
-        model.appearance.status_bar_visible
+    fn marks_bounds(&self, _: &AppModel) -> bool {
+        true
     }
 
     fn holds_typed_text(&self, _: &AppModel, cx: &runtime::App) -> bool {

@@ -790,11 +790,12 @@ impl AppModel {
         let client = self.extensions.client(server);
         let (Some(home), true, true, Some(client)) = (home, ready, self.confirmed(server), client)
         else {
-            self.pending_remote = Some(PendingRemote::new(server, RemoteIntent::Folders(purpose)));
             if ready && self.extensions.client(server).is_none() {
+                self.pending_remote =
+                    Some(PendingRemote::new(server, RemoteIntent::Folders(purpose)));
                 self.extension_client(server, cx);
             } else {
-                self.connect_remote_server(server, cx);
+                self.connect_for(server, RemoteIntent::Folders(purpose), cx);
             }
             cx.notify();
             return;

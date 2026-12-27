@@ -442,9 +442,23 @@ impl AppState {
 
     pub fn select_project(&mut self, id: ProjectId) -> Result<(), AppError> {
         self.project_mut(id)?.require_available()?;
+        self.make_current(id);
+        Ok(())
+    }
+
+    pub fn show_missing_project(&mut self, id: ProjectId) -> Result<(), AppError> {
+        if self.project_mut(id)?.status() != ProjectStatus::Missing {
+            return Err(AppError::InvalidState(
+                "the project folder isn't missing".into(),
+            ));
+        }
+        self.make_current(id);
+        Ok(())
+    }
+
+    fn make_current(&mut self, id: ProjectId) {
         self.window.current_project = Some(id);
         self.focus_selected_tab();
-        Ok(())
     }
 
     pub fn add_project(

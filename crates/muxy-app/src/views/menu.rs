@@ -44,6 +44,12 @@ pub(crate) enum Command {
     FloatScope(muxy_app_core::TabWindowId, muxy_app_core::FloatScope),
     RestartWithProxy(muxy_app_core::PaneId, bool),
     ProxySettings,
+    GitPicker(super::git::Kind),
+    AiAction(muxy_desktop_core::repository_actions::Action),
+    AiProvider(muxy_desktop_core::repository_actions::Action),
+    PullRequest(muxy_app_core::ProjectId),
+    RefreshPullRequest(muxy_app_core::ProjectId),
+    Updates,
     SplitPane(muxy_app_core::PaneId, muxy_app_core::Direction),
     ToggleZoomPane(muxy_app_core::PaneId),
     EqualizeSplits(muxy_app_core::PaneId),
@@ -234,6 +240,14 @@ impl menu::Host<Command> for AppModel {
             Command::FloatScope(id, scope) => self.set_float_scope(id, scope, cx),
             Command::RestartWithProxy(pane, proxy) => self.restart_terminal(pane, proxy, cx),
             Command::ProxySettings => return self.open_proxy_popover(window, cx),
+            Command::GitPicker(kind) => return self.show_git_picker(kind, cx),
+            Command::AiAction(action) => return self.open_ai_action(action, window, cx),
+            Command::AiProvider(action) => {
+                return self.open_ai_provider_menu(action, window, cx);
+            }
+            Command::PullRequest(project) => return self.open_pull_request(project, cx),
+            Command::RefreshPullRequest(project) => self.refresh_pull_request(project, cx),
+            Command::Updates => return self.toggle_update_popover(window, cx),
             Command::SplitPane(id, direction) => {
                 self.focus_pane(id, cx);
                 if self.active_pane() == Some(id) {

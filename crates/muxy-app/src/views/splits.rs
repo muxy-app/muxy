@@ -318,15 +318,23 @@ fn zoomed_frame(
         )
         .child(
             Stack::new(&model.style())
+                .relative()
                 .fill()
                 .min_width(Length::ZERO)
                 .min_height(Length::ZERO)
-                .radius(Radius::px(f32::from(radius)))
-                .border_width(Sides::ALL, BorderWidth::Hairline)
-                .border_paint(Paint::BorderSolid)
-                .shadow(muxy_ui::Elevation::Elevated)
-                .clip(true)
-                .child(pane_element(pane, tab, model, cx)),
+                .child(
+                    Stack::new(&model.style())
+                        .fill()
+                        .min_width(Length::ZERO)
+                        .min_height(Length::ZERO)
+                        .radius(Radius::px(f32::from(radius)))
+                        .border_width(Sides::ALL, BorderWidth::Hairline)
+                        .border_paint(Paint::BorderSolid)
+                        .shadow(muxy_ui::Elevation::Elevated)
+                        .clip(true)
+                        .child(pane_element(pane, tab, model, cx)),
+                )
+                .children(corner_covers(header_above, model)),
         );
     if !header_above {
         return frame.into_any_element();
@@ -352,6 +360,54 @@ fn zoomed_frame(
                 .child(frame),
         )
         .into_any_element()
+}
+
+fn corner_covers(square_top: bool, model: &AppModel) -> Vec<AnyElement> {
+    let radius = model.metrics.radius_lg();
+    let background = model.theme.bg;
+    [(false, false), (true, false), (false, true), (true, true)]
+        .into_iter()
+        .filter(|(_, bottom)| *bottom || !square_top)
+        .map(|(right, bottom)| {
+            let corner = Stack::block(&model.style())
+                .absolute()
+                .size(radius)
+                .clip(true);
+            let corner = if right {
+                corner.right(Length::ZERO)
+            } else {
+                corner.left(Length::ZERO)
+            };
+            let corner = if bottom {
+                corner.bottom(Length::ZERO)
+            } else {
+                corner.top(Length::ZERO)
+            };
+            corner
+                .child(
+                    Drawing::new(&model.style(), move |bounds, drawing| {
+                        let mut circle = bounds;
+                        circle.size = circle.size + circle.size;
+                        if right {
+                            circle.origin.x -= radius;
+                        }
+                        if bottom {
+                            circle.origin.y -= radius;
+                        }
+                        drawing.outline(
+                            circle.dilate(radius),
+                            radius * 2.0,
+                            BorderWidth::px(f32::from(radius)),
+                            false,
+                            background,
+                        );
+                    })
+                    .fill()
+                    .into_element(),
+                )
+                .into_any_element()
+        })
+        .collect()
 }
 
 fn node(

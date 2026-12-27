@@ -114,6 +114,8 @@ you can give them a shortcut.
 | Projects | Rename project, remove project, copy project path, reveal project in Finder, toggle project focus, toggle worktrees, hide worktree, hidden worktrees, switch workspace, new workspace, servers |
 | Terminal | Clear screen, select all, scroll to top, reset font size, select command output |
 | Browser | Open page in default browser |
+| Git | Switch branch, new branch, Git changes, commit, create pull request, pull request status |
+| Server | Server status, restart server, proxy settings |
 | App | Keyboard shortcuts, reload configuration, toggle status bar, toggle top bar buttons, create custom command, create extension, manage extensions, check for updates, show welcome tour, show Muxy tip |
 
 Clear screen, select all, scroll to top, and reset font size already have

@@ -32,7 +32,7 @@ workspaces, and project order are kept by each app.
 - **Add Project → Recently Removed** brings back one of the last 10 removed
   projects with its name, icon, and color.
 - If a project's folder disappears, it shows as missing and can only be
-  removed.
+  removed: open it and choose **Remove Project**.
 
 **Home** is an ordinary project for your home folder. It can be renamed,
 reordered, added to workspaces, or removed like any other project. `Cmd+N`
@@ -81,7 +81,8 @@ workspace never removes its projects.
 ## Worktrees
 
 For Git projects, worktrees appear under their project and have their own
-tabs. Turn them on with **Worktrees → Show Worktrees** in the project menu.
+tabs. Turn them on with **Worktrees → Show Worktrees** in the project menu,
+or by creating one with **Worktrees → New Worktree…**.
 Worktrees created outside Muxy show up on their own within a few seconds, and
 ones removed outside Muxy go away. A worktree with open tabs or terminals
 stays until you close them. Right after an update, this starts once the new

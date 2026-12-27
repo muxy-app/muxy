@@ -8,8 +8,9 @@ use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::floating::{FloatingCard, minimized};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, SharedString, Window, px,
+    AnyElement, Context, FluentBuilder, IntoElement, MouseButton, Pixels, SharedString, Window, px,
 };
+use muxy_ui::theme::Metrics;
 
 use super::{splits, tab_window};
 use crate::l10n::tr;
@@ -90,17 +91,30 @@ fn card(
                     )
                 })
                 .child(
-                    Stack::block(&model.style())
+                    Stack::new(&model.style())
+                        .direction(Direction::Column)
                         .test_selector(|| "floating-tab-content".into())
                         .flexible()
                         .min_height(Length::ZERO)
                         .clip(true)
+                        .padding_on(
+                            if bare {
+                                Sides::ALL
+                            } else {
+                                Sides::HORIZONTAL | Sides::BOTTOM
+                            },
+                            Space::px(f32::from(corner_inset(m))),
+                        )
                         .child(body),
                 ),
         )
         .child(model.webview_occlusion())
         .into_any_element(),
     )
+}
+
+fn corner_inset(metrics: Metrics) -> Pixels {
+    (metrics.radius_xl() * (1.0 - std::f32::consts::FRAC_1_SQRT_2)).ceil()
 }
 
 fn take_focus(

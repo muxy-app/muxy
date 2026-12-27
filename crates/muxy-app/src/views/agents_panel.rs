@@ -375,7 +375,14 @@ fn entry_row(
         .selected(state.current)
         .test_selector(move || format!("agents-panel-row-{key}"))
         .padding_on(Sides::LEFT, Space::S4)
-        .padding_on(Sides::RIGHT, Space::S2)
+        .padding_on(
+            Sides::RIGHT,
+            if model.agents_panel_placement() == Placement::Docked {
+                Space::S4
+            } else {
+                Space::S2
+            },
+        )
         .height(if compact(model) {
             m.control_medium()
         } else {
@@ -527,7 +534,7 @@ fn header_buttons(detached: bool, model: &AppModel, cx: &mut Context<AppModel>) 
                 Icon::Sidebar
             }
         } else {
-            Icon::Maximize
+            Icon::External
         },
         if detached {
             if right {
@@ -594,6 +601,11 @@ fn header(
     .collect::<Vec<_>>()
     .join(" · ");
     let detached = placement == Placement::Floating;
+    let trailing = if placement == Placement::Docked {
+        m.spacing2()
+    } else {
+        inset(placement, model)
+    };
     Stack::new(&model.style())
         .align(Align::Center)
         .id("agents-panel-header")
@@ -604,7 +616,7 @@ fn header(
             Sides::LEFT,
             Space::px(f32::from(inset(placement, model) + m.spacing4())),
         )
-        .padding_on(Sides::RIGHT, Space::px(f32::from(inset(placement, model))))
+        .padding_on(Sides::RIGHT, Space::px(f32::from(trailing)))
         .height(m.control_large())
         .when(detached, |header| {
             header.cursor(runtime::CursorStyle::OpenHand).on_press(

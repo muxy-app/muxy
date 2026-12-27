@@ -127,7 +127,7 @@ fn element_picker_button(
     } else {
         tr!("Select an element to copy its HTML and text")
     };
-    let button = button(view, style, "browser-copy-element", Icon::Copy, name)
+    let button = button(view, style, "browser-copy-element", Icon::Cursor, name)
         .enabled(enabled)
         .engaged(view.selecting_element)
         .into_element()

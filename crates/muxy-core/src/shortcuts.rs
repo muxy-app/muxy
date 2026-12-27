@@ -290,6 +290,15 @@ pub enum ShortcutId {
     SplitLeft,
     SplitUp,
     CopySessionId,
+    SwitchBranch,
+    NewBranch,
+    ShowGitChanges,
+    CommitChanges,
+    CreatePullRequest,
+    ShowPullRequest,
+    ShowProxySettings,
+    ShowServerStatus,
+    RestartServer,
 }
 
 impl ShortcutId {
@@ -1854,6 +1863,60 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "copy_session_id",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "switch_branch",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "new_branch",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "git_changes",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "commit_changes",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "create_pull_request",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "show_pull_request",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "proxy_settings",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "server_status",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "restart_server",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],

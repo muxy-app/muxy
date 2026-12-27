@@ -1,23 +1,100 @@
-use muxy_app_core::extensions::Side;
-use muxy_protocol::{GitAction, GitPullRequestAction, WorktreeAction, WorktreeIntent};
+use muxy_app_core::{ProjectId, ProjectStatus, extensions::Side};
+use muxy_protocol::{
+    GitAction, GitChecks, GitPullRequestAction, GitSummary, WorktreeAction, WorktreeIntent,
+};
 use muxy_ui::bars::{StatusItem, split_status, status_text};
-use muxy_ui::components::Separator;
+use muxy_ui::components::{IconGlyph, Separator};
 use muxy_ui::icon::Icon;
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{
-    AnyElement, Color, Context, FluentBuilder, IntoElement, Role, SharedString,
+    self, AnyElement, Color, Context, FluentBuilder, IntoElement, Role, SharedString, Window,
 };
-use muxy_ui::{Align, BorderWidth, Length, LiveRegion, Paint, PressInfo, Sides, Space, Stack};
+use muxy_ui::{
+    Align, BorderWidth, Length, LiveRegion, Measure, Paint, PressInfo, Sides, Space, Stack,
+};
+use std::sync::Arc;
 
+use super::extension_items::item_name;
 use super::git::Kind;
-use super::menu::{Command, Item};
+use super::menu::{Command, Item, MenuIcon};
 use super::overlays::Overlay;
+use super::server_status::Detail;
 use crate::l10n::{tr, translate};
-use crate::model::{AppModel, ai::Availability, git::Presence};
+use crate::model::{
+    AppModel,
+    ai::Availability,
+    extensions::Item as ExtensionItem,
+    git::{Presence, Repository},
+};
 use muxy_desktop_core::repository_actions::Action as AiAction;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+enum Density {
+    Full,
+    Trimmed,
+    Compact,
+    Tight,
+    Icons,
+    BranchOnly,
+    Minimal,
+}
+
+impl Density {
+    const ALL: [Self; 7] = [
+        Self::Full,
+        Self::Trimmed,
+        Self::Compact,
+        Self::Tight,
+        Self::Icons,
+        Self::BranchOnly,
+        Self::Minimal,
+    ];
+
+    fn path_limit(self) -> Option<usize> {
+        match self {
+            Self::Full => Some(40),
+            Self::Trimmed => Some(18),
+            _ => None,
+        }
+    }
+
+    fn branch_limit(self) -> usize {
+        match self {
+            Self::Full => usize::MAX,
+            Self::Trimmed | Self::Compact => 24,
+            Self::Tight => 16,
+            Self::Icons | Self::BranchOnly | Self::Minimal => 12,
+        }
+    }
+
+    fn server(self) -> Detail {
+        match self {
+            Self::Full | Self::Trimmed => Detail::Full,
+            Self::Compact | Self::Tight => Detail::Name,
+            Self::Icons | Self::BranchOnly | Self::Minimal => Detail::Dot,
+        }
+    }
+
+    fn folded(self) -> bool {
+        self >= Self::BranchOnly
+    }
+}
+
+fn chip_anchors(model: &AppModel) -> Vec<PopoverAnchor> {
+    let mut anchors = vec![
+        model.git.branch_anchor.clone(),
+        model.git.changes_anchor.clone(),
+        model.git.pull_request_anchor.clone(),
+        model.proxy.anchor.clone(),
+        model.update_anchor(),
+    ];
+    anchors.extend(model.ai.anchors.iter().cloned());
+    anchors
+}
 
 pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
     let m = model.metrics;
+    let levels = Density::ALL.map(|density| level(model, density, cx));
 
     Stack::new(&model.style())
         .align(Align::Center)
@@ -31,55 +108,134 @@ pub(crate) fn status_bar(model: &AppModel, cx: &mut Context<AppModel>) -> impl I
         .background(Paint::Bg)
         .border_width(Sides::TOP, BorderWidth::Hairline)
         .border_paint(Paint::Border)
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .grow(1.)
-                .min_width(Length::ZERO)
-                .clip(true)
-                .gap(Space::S1)
-                .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::S2)
-                .children(path_chip(model, cx))
-                .children(path_actions(model, cx))
-                .children(git_controls(model, cx))
-                .children(
-                    model
-                        .extension_status_items(Side::Left, cx)
-                        .into_iter()
-                        .flat_map(|item| [item, item_separator(model)]),
-                ),
-        )
-        .child(
-            Stack::new(&model.style())
-                .align(Align::Center)
-                .fixed()
-                .gap(Space::S1)
-                .height(Length::FULL)
-                .padding_on(Sides::HORIZONTAL, Space::S2)
-                .children(update_control(model, cx).into_iter().flatten())
-                .children(
-                    super::disconnected::status(model, cx)
-                        .map(|status| status.fixed().padding_on(Sides::RIGHT, Space::S3)),
-                )
-                .child(item_separator(model))
-                .child(super::proxy::control(model, cx))
-                .child(item_separator(model))
-                .child(super::server_status::control(model, cx))
-                .children(
-                    model
-                        .extension_status_items(Side::Right, cx)
-                        .into_iter()
-                        .flat_map(|item| [item_separator(model), item]),
-                ),
-        )
+        .child(muxy_ui::fit(levels))
+}
+
+fn level(model: &AppModel, density: Density, cx: &mut Context<AppModel>) -> AnyElement {
+    let left = Stack::new(&model.style())
+        .align(Align::Center)
+        .grow(1.)
+        .min_width(Length::ZERO)
+        .clip(true)
+        .gap(Space::S1)
+        .height(Length::FULL)
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .children(left_items(model, density, cx));
+    let right = Stack::new(&model.style())
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::S1)
+        .height(Length::FULL)
+        .padding_on(Sides::HORIZONTAL, Space::S2);
+    let right = if density.folded() {
+        right.child(super::server_status::control(model, density.server(), cx))
+    } else {
+        right
+            .children(
+                update_control(model, density < Density::Tight, cx)
+                    .into_iter()
+                    .flatten(),
+            )
+            .children(
+                super::disconnected::status(model, cx)
+                    .filter(|_| density < Density::Tight)
+                    .map(|status| status.fixed().padding_on(Sides::RIGHT, Space::S3)),
+            )
+            .child(item_separator(model))
+            .child(super::proxy::control(model, density < Density::Compact, cx))
+            .child(item_separator(model))
+            .child(super::server_status::control(model, density.server(), cx))
+            .children(
+                model
+                    .extension_status_items(Side::Right, density < Density::Icons, cx)
+                    .into_iter()
+                    .flat_map(|item| [item_separator(model), item]),
+            )
+    };
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .width(Length::FULL)
+        .height(Length::FULL)
+        .child(left)
+        .child(right)
+        .into_any_element()
+}
+
+fn left_items(model: &AppModel, density: Density, cx: &mut Context<AppModel>) -> Vec<AnyElement> {
+    let mut items = Vec::new();
+    if density.folded() {
+        if density == Density::BranchOnly {
+            items.extend(branch_chip(model, density, cx));
+        }
+        items.push(more_button(model, density == Density::Minimal, cx));
+        return items;
+    }
+    items.extend(path_chip(model, density.path_limit(), cx));
+    items.extend(path_actions(model, cx));
+    items.extend(git_controls(model, density, cx));
+    for item in model.extension_status_items(Side::Left, density < Density::Icons, cx) {
+        if !items.is_empty() {
+            items.push(item_separator(model));
+        }
+        items.push(item);
+    }
+    items
+}
+
+fn more_button(model: &AppModel, branch_folded: bool, cx: &mut Context<AppModel>) -> AnyElement {
+    let style = &model.style();
+    let anchor = model.status_more_anchor.clone();
+    let mut folded = chip_anchors(model);
+    if !branch_folded {
+        folded.retain(|chip| !std::rc::Rc::ptr_eq(chip, &model.git.branch_anchor));
+    }
+    folded.extend(
+        status_extensions(model)
+            .iter()
+            .map(|item| model.extensions.items.anchor(&item.key)),
+    );
+    let name = tr!("More Actions");
+    let button = StatusItem::new(style, "status-more", name.clone())
+        .template(IconGlyph::new(
+            Icon::More,
+            model.metrics.icon_xs(),
+            model.theme.fg,
+        ))
+        .tooltip(name)
+        .anchor(anchor.clone())
+        .open(model.menu_rises_from(&anchor))
+        .on_activate(cx.listener(move |model, _, window, cx| {
+            model.open_status_menu(branch_folded, window, cx);
+        }));
+    Stack::new(style)
+        .fixed()
+        .relative()
+        .height(Length::FULL)
+        .child(Measure::new(style, move |bounds| {
+            for chip in &folded {
+                chip.set(Some(bounds));
+            }
+        }))
+        .child(button)
+        .into_any_element()
+}
+
+fn status_extensions(model: &AppModel) -> Vec<ExtensionItem> {
+    [Side::Left, Side::Right]
+        .into_iter()
+        .flat_map(|side| model.status_items(side))
+        .collect()
 }
 
 fn item_separator(model: &AppModel) -> AnyElement {
     Separator::themed(&model.style()).into_any_element()
 }
 
-fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<[AnyElement; 2]> {
+fn update_control(
+    model: &AppModel,
+    labelled: bool,
+    cx: &mut Context<AppModel>,
+) -> Option<[AnyElement; 2]> {
     let details = model.update_details();
     let open = matches!(model.overlay, Some(Overlay::Updates));
     if details.is_none() && !open {
@@ -98,7 +254,8 @@ fn update_control(model: &AppModel, cx: &mut Context<AppModel>) -> Option<[AnyEl
     let item = StatusItem::new(&model.style(), "beta-update-status", label.clone())
         .anchor(model.update_anchor())
         .mark(super::remote_servers::dot(color, model))
-        .label(label)
+        .when(labelled, |item| item.label(label.clone()))
+        .when(!labelled, |item| item.tooltip(label))
         .gap(Space::S3)
         .open(open)
         .on_activate(cx.listener(|model, _, window, cx| model.toggle_update_popover(window, cx)));
@@ -129,7 +286,7 @@ fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> 
     let project = model.state.current_project()?;
     let id = project.id;
     let local = project.server_id.is_local();
-    (project.status() == muxy_app_core::ProjectStatus::Available).then(|| {
+    (project.status() == ProjectStatus::Available).then(|| {
         muxy_ui::accessibility::action(
             &model.style(),
             "status-path-actions",
@@ -142,7 +299,7 @@ fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> 
     })
 }
 
-fn path_items(project: muxy_app_core::ProjectId, local: bool) -> Vec<Item> {
+fn path_items(project: ProjectId, local: bool) -> Vec<Item> {
     let mut items = vec![Item::action(tr!("Copy Path"), Command::CopyPath(project))];
     if local {
         items.push(Item::action(
@@ -153,24 +310,22 @@ fn path_items(project: muxy_app_core::ProjectId, local: bool) -> Vec<Item> {
     items
 }
 
-fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoElement> {
+fn path_chip(
+    model: &AppModel,
+    limit: Option<usize>,
+    cx: &mut Context<AppModel>,
+) -> Option<AnyElement> {
     let project = model.state.current_project()?;
     let id = project.id;
-    let available = project.status() == muxy_app_core::ProjectStatus::Available;
+    let available = project.status() == ProjectStatus::Available;
     let local = project.server_id.is_local();
-    let display = model.project_path_label(project);
-    let name = folder_name(&display);
-    let full = display.clone();
-    let count = display.chars().count();
-    let display = if count > 40 {
-        format!("…{}", display.chars().skip(count - 39).collect::<String>())
-    } else {
-        display
-    };
+    let path = model.project_path_label(project);
+    let name = folder_name(&path);
+    let shown = limit.map(|limit| keep_end(&path, limit));
     let mut item = StatusItem::new(&model.style(), "status-path", name)
         .icon(Icon::Folder)
-        .label(display)
-        .tooltip(full)
+        .when_some(shown, StatusItem::label)
+        .tooltip(path)
         .shrinks()
         .passive(!(available && local));
     if available {
@@ -184,7 +339,24 @@ fn path_chip(model: &AppModel, cx: &mut Context<AppModel>) -> Option<impl IntoEl
                 model.open_menu(path_items(id, local), event.position, window, cx);
             }));
     }
-    Some(item)
+    Some(item.into_any_element())
+}
+
+fn keep_end(text: &str, limit: usize) -> String {
+    let count = text.chars().count();
+    if count <= limit {
+        return text.into();
+    }
+    let kept = text.chars().skip(count - limit.saturating_sub(1));
+    format!("…{}", kept.collect::<String>())
+}
+
+fn keep_start(text: &str, limit: usize) -> String {
+    if text.chars().count() <= limit {
+        return text.into();
+    }
+    let kept = text.chars().take(limit.saturating_sub(1));
+    format!("{}…", kept.collect::<String>())
 }
 
 fn separator(model: &AppModel) -> AnyElement {
@@ -193,78 +365,136 @@ fn separator(model: &AppModel) -> AnyElement {
         .into_any_element()
 }
 
-fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement> {
-    let Some(project) = model.state.current_project_id() else {
-        return vec![];
-    };
-    let repository = model.git.projects.get(&project);
-    let Some(summary) = repository.and_then(|r| r.summary.as_ref()) else {
-        return vec![];
-    };
-    let enabled = model.session_listing_ready() && !model.ai.running(project);
-    let branch = summary.branch.clone().unwrap_or_else(|| {
+struct Git<'a> {
+    project: ProjectId,
+    repository: &'a Repository,
+    summary: &'a GitSummary,
+    enabled: bool,
+}
+
+fn git(model: &AppModel) -> Option<Git<'_>> {
+    let project = model.state.current_project_id()?;
+    let repository = model.git.projects.get(&project)?;
+    Some(Git {
+        project,
+        repository,
+        summary: repository.summary.as_ref()?,
+        enabled: model.session_listing_ready() && !model.ai.running(project),
+    })
+}
+
+fn branch_label(summary: &GitSummary) -> String {
+    summary.branch.clone().unwrap_or_else(|| {
         summary.head.as_ref().map_or_else(
             || tr!("Unborn HEAD").to_string(),
             |h| tr!("Detached %@", &h[..h.len().min(8)]).to_string(),
         )
-    });
-    let changes = match summary.changed {
+    })
+}
+
+fn changes_label(changed: u32) -> String {
+    match changed {
         0 => tr!("Clean").to_string(),
         1 => tr!("1 Change").to_string(),
         count => tr!("%lld Changes", count).to_string(),
+    }
+}
+
+fn mutation_label(model: &AppModel, git: &Git) -> Option<SharedString> {
+    git.repository
+        .mutation()
+        .and_then(progress_label)
+        .or_else(|| {
+            model
+                .worktree_children(git.project)
+                .iter()
+                .any(|child| model.worktree_removing(child.id))
+                .then(|| tr!("Removing worktree"))
+        })
+}
+
+fn branch_chip(
+    model: &AppModel,
+    density: Density,
+    cx: &mut Context<AppModel>,
+) -> Option<AnyElement> {
+    let git = git(model)?;
+    let branch = branch_label(git.summary);
+    let shown = keep_start(&branch, density.branch_limit());
+    Some(repository_chip(
+        Kind::Branches,
+        branch,
+        Some(shown),
+        None,
+        git.enabled,
+        model,
+        cx,
+    ))
+}
+
+fn git_controls(model: &AppModel, density: Density, cx: &mut Context<AppModel>) -> Vec<AnyElement> {
+    let Some(git) = git(model) else {
+        return vec![];
     };
-    let color = if summary.conflicted > 0 {
+    let changed = git.summary.changed;
+    let summary = changes_label(changed);
+    let shown = if density < Density::Tight {
+        Some(summary.clone())
+    } else {
+        (changed > 0).then(|| changed.to_string())
+    };
+    let color = if git.summary.conflicted > 0 {
         model.theme.danger
-    } else if summary.changed > 0 {
+    } else if changed > 0 {
         model.theme.warning
     } else {
         model.theme.accent
     };
-    let mut controls = vec![
-        separator(model),
-        repository_chip(Kind::Branches, branch, None, enabled, model, cx),
-        separator(model),
-        repository_chip(Kind::Changes, changes, Some(color), enabled, model, cx),
-    ];
-    if let Some(chip) = ai_action_chip(AiAction::Commit, model, cx) {
+    let mut controls = vec![separator(model)];
+    controls.extend(branch_chip(model, density, cx));
+    controls.push(separator(model));
+    controls.push(repository_chip(
+        Kind::Changes,
+        summary,
+        shown,
+        Some(color),
+        git.enabled,
+        model,
+        cx,
+    ));
+    let labelled = density < Density::Icons;
+    if let Some(chip) = ai_action_chip(AiAction::Commit, labelled, model, cx) {
         controls.push(separator(model));
         controls.push(chip);
     }
-    let label = repository
-        .and_then(crate::model::git::Repository::mutation)
-        .and_then(progress_label)
-        .or_else(|| {
-            model
-                .worktree_children(project)
-                .iter()
-                .any(|child| model.worktree_removing(child.id))
-                .then(|| tr!("Removing worktree"))
-        });
-    if let Some(label) = label {
+    if let Some(label) = mutation_label(model, &git) {
         controls.push(separator(model));
-        controls.push(progress(label, model));
+        controls.push(progress(label, labelled, model));
         return controls;
     }
-    match repository.map_or(
-        Presence::Loading,
-        crate::model::git::Repository::pull_request_presence,
-    ) {
+    match git.repository.pull_request_presence() {
         Presence::Loading => (),
         Presence::Found => {
-            if let Some(pr) = repository.and_then(|r| r.pull_request.as_ref()) {
+            if let Some(pr) = git.repository.pull_request.as_ref() {
                 controls.push(separator(model));
                 controls.push(pull_request_chip(
-                    pr.number, &pr.state, &pr.checks, enabled, model, cx,
+                    pr.number,
+                    &pr.state,
+                    &pr.checks,
+                    git.enabled,
+                    density,
+                    model,
+                    cx,
                 ));
             }
         }
         Presence::Unavailable => {
             controls.push(separator(model));
-            let reason = repository.and_then(crate::model::git::Repository::pull_request_error);
-            controls.push(pull_request_unavailable(reason, model, cx));
+            let reason = git.repository.pull_request_error();
+            controls.push(pull_request_unavailable(reason, labelled, model, cx));
         }
         Presence::None => {
-            if let Some(chip) = ai_action_chip(AiAction::CreatePullRequest, model, cx) {
+            if let Some(chip) = ai_action_chip(AiAction::CreatePullRequest, labelled, model, cx) {
                 controls.push(separator(model));
                 controls.push(chip);
             }
@@ -275,6 +505,7 @@ fn git_controls(model: &AppModel, cx: &mut Context<AppModel>) -> Vec<AnyElement>
 
 fn ai_action_chip(
     action: AiAction,
+    labelled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Option<AnyElement> {
@@ -302,7 +533,8 @@ fn ai_action_chip(
     };
     let open = matches!(&model.overlay, Some(Overlay::AiProvider(menu)) if menu.action == action);
     let primary = StatusItem::new(style, id, label.clone())
-        .label(label)
+        .when(labelled, |item| item.label(label.clone()))
+        .when(!labelled, |item| item.tooltip(label))
         .enabled(can_run || running)
         .passive(!can_run)
         .on_activate(cx.listener(move |model, _, window, cx| {
@@ -355,7 +587,7 @@ fn progress_label(action: &GitAction) -> Option<SharedString> {
     }
 }
 
-fn progress(label: SharedString, model: &AppModel) -> AnyElement {
+fn progress(label: SharedString, labelled: bool, model: &AppModel) -> AnyElement {
     status_text(&model.style())
         .id("git-progress-status")
         .accessibility_id("git-progress")
@@ -367,15 +599,29 @@ fn progress(label: SharedString, model: &AppModel) -> AnyElement {
             model.metrics.icon_xs(),
             model,
         ))
-        .child(label)
+        .when(labelled, |status| status.child(label.clone()))
+        .when(!labelled, |status| status.tooltip(label))
         .into_any_element()
+}
+
+fn checks_label(checks: &GitChecks) -> Option<SharedString> {
+    if checks.failing > 0 {
+        Some(tr!("%lld failing", checks.failing))
+    } else if checks.pending > 0 {
+        Some(tr!("%lld running", checks.pending))
+    } else if checks.passing > 0 {
+        Some(tr!("%lld passed", checks.passing))
+    } else {
+        None
+    }
 }
 
 fn pull_request_chip(
     number: u64,
     state: &str,
-    checks: &muxy_protocol::GitChecks,
+    checks: &GitChecks,
     enabled: bool,
+    density: Density,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -393,36 +639,28 @@ fn pull_request_chip(
     } else {
         model.theme.fg_muted
     };
-    let checks_label = if checks.failing > 0 {
-        Some(tr!("%lld failing", checks.failing))
-    } else if checks.pending > 0 {
-        Some(tr!("%lld running", checks.pending))
-    } else if checks.passing > 0 {
-        Some(tr!("%lld passed", checks.passing))
-    } else {
-        None
-    };
-    let item = StatusItem::new(
-        &model.style(),
-        "git-pr-status",
-        pull_request_name(number, checks_label.clone()),
-    )
-    .anchor(model.git.pull_request_anchor.clone())
-    .icon(Icon::Branch)
-    .label(tr!("PR #%lld", number))
-    .tone(color)
-    .enabled(enabled)
-    .open(matches!(model.overlay, Some(Overlay::PullRequest(_))))
-    .on_activate(cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)));
-    match checks_label {
-        Some(checks) => item.detail(format!("· {checks}")),
-        None => item,
-    }
-    .into_any_element()
+    let checks_label = checks_label(checks);
+    let name = pull_request_name(number, checks_label.clone());
+    let labelled = density < Density::Icons;
+    let detailed = density < Density::Tight;
+    StatusItem::new(&model.style(), "git-pr-status", name.clone())
+        .anchor(model.git.pull_request_anchor.clone())
+        .icon(Icon::PullRequest)
+        .when(labelled, |item| item.label(tr!("PR #%lld", number)))
+        .when(!detailed, |item| item.tooltip(name))
+        .when_some(checks_label.filter(|_| detailed), |item, checks| {
+            item.detail(format!("· {checks}"))
+        })
+        .tone(color)
+        .enabled(enabled)
+        .open(matches!(model.overlay, Some(Overlay::PullRequest(_))))
+        .on_activate(cx.listener(move |model, _, _, cx| model.open_pull_request(project, cx)))
+        .into_any_element()
 }
 
 fn pull_request_unavailable(
     reason: Option<&str>,
+    labelled: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -441,8 +679,8 @@ fn pull_request_unavailable(
         "git-pr-unavailable",
         tr!("Retry Pull Request Status"),
     )
-    .icon(Icon::Branch)
-    .label(tr!("PR unavailable"))
+    .icon(Icon::PullRequest)
+    .when(labelled, |item| item.label(tr!("PR unavailable")))
     .description(help.clone())
     .tooltip(help)
     .on_activate(cx.listener(move |model, _, _, cx| model.refresh_pull_request(project, cx)))
@@ -451,7 +689,8 @@ fn pull_request_unavailable(
 
 fn repository_chip(
     kind: Kind,
-    label: String,
+    value: String,
+    shown: Option<String>,
     color: Option<Color>,
     enabled: bool,
     model: &AppModel,
@@ -473,16 +712,21 @@ fn repository_chip(
         return muxy_ui::empty();
     };
     let name = match kind {
-        Kind::Branches => branch_name(&label),
-        Kind::Changes => changes_name(&label),
+        Kind::Branches => branch_name(&value),
+        Kind::Changes => changes_name(&value),
     };
+    let shortened = shown.as_deref() != Some(value.as_str());
     let open = matches!(&model.overlay, Some(Overlay::Git(picker)) if picker.kind == kind);
-    let full = (kind == Kind::Branches && !open).then(|| label.clone());
+    let full = match kind {
+        Kind::Branches => !open,
+        Kind::Changes => shortened,
+    }
+    .then_some(value);
     StatusItem::new(&model.style(), id, name)
         .when_some(full, StatusItem::tooltip)
         .anchor(anchor)
         .icon(icon)
-        .label(label)
+        .when_some(shown, StatusItem::label)
         .when_some(color, StatusItem::tone)
         .enabled(enabled)
         .open(open)
@@ -490,6 +734,125 @@ fn repository_chip(
             model.open_git_picker(project, kind, cx);
         }))
         .into_any_element()
+}
+
+fn ai_items(model: &AppModel, project: ProjectId, action: AiAction) -> Vec<Item> {
+    let step = model
+        .ai
+        .running_step(project)
+        .filter(|_| model.ai.running_action(project) == Some(action));
+    let can_run = match model.ai_availability(action) {
+        Availability::Hidden => return Vec::new(),
+        Availability::Available(_) => true,
+        Availability::Disabled(_) => false,
+    };
+    let label = translate(step.map_or_else(|| action.title(), |step| step.title(action)));
+    let title = translate(action.title());
+    vec![
+        Item::action(label, Command::AiAction(action)).enabled(can_run || step.is_some()),
+        Item::action(
+            tr!("Choose Provider for %@", title.as_ref()),
+            Command::AiProvider(action),
+        )
+        .enabled(!model.ai.running(project)),
+    ]
+}
+
+fn git_items(model: &AppModel, branch_folded: bool) -> Vec<Item> {
+    let Some(git) = git(model) else {
+        return Vec::new();
+    };
+    let mut items = Vec::new();
+    if branch_folded {
+        let name = branch_name(&branch_label(git.summary));
+        items.push(Item::action(name, Command::GitPicker(Kind::Branches)).enabled(git.enabled));
+    }
+    let name = changes_name(&changes_label(git.summary.changed));
+    items.push(Item::action(name, Command::GitPicker(Kind::Changes)).enabled(git.enabled));
+    items.extend(ai_items(model, git.project, AiAction::Commit));
+    if let Some(label) = mutation_label(model, &git) {
+        items.push(Item::action(label, Command::GitPicker(Kind::Changes)).enabled(false));
+        return items;
+    }
+    match git.repository.pull_request_presence() {
+        Presence::Loading => (),
+        Presence::Found => {
+            if let Some(pr) = git.repository.pull_request.as_ref() {
+                let name = pull_request_name(pr.number, checks_label(&pr.checks));
+                items.push(
+                    Item::action(name, Command::PullRequest(git.project)).enabled(git.enabled),
+                );
+            }
+        }
+        Presence::Unavailable => items.push(Item::action(
+            tr!("Retry Pull Request Status"),
+            Command::RefreshPullRequest(git.project),
+        )),
+        Presence::None => {
+            items.extend(ai_items(model, git.project, AiAction::CreatePullRequest));
+        }
+    }
+    items
+}
+
+fn menu_items(model: &AppModel, branch_folded: bool, extensions: &[ExtensionItem]) -> Vec<Item> {
+    let path = model
+        .state
+        .current_project()
+        .filter(|project| project.status() == ProjectStatus::Available)
+        .map_or_else(Vec::new, |project| {
+            path_items(project.id, project.server_id.is_local())
+        });
+    let proxy = if model.proxy.global() {
+        tr!("Proxy · On")
+    } else {
+        tr!("Proxy")
+    };
+    let mut app = vec![Item::action(proxy, Command::ProxySettings)];
+    if let Some(details) = model.update_details() {
+        app.push(Item::action(details.label, Command::Updates));
+    }
+    let extensions = extensions
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            Item::action(item_name(item), Command::ExtensionItem(index)).icon(MenuIcon::Drawn(
+                Arc::new(model.extension_glyph(&item.root, &item.icon)),
+            ))
+        })
+        .collect();
+    let mut items = Vec::new();
+    for group in [git_items(model, branch_folded), path, app, extensions] {
+        let separate = !items.is_empty();
+        items.extend(
+            group
+                .into_iter()
+                .enumerate()
+                .map(|(index, item)| item.separated_if(separate && index == 0)),
+        );
+    }
+    items
+}
+
+impl AppModel {
+    fn open_status_menu(
+        &mut self,
+        branch_folded: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(anchor) = self.status_more_anchor.get() else {
+            return;
+        };
+        let extensions = status_extensions(self);
+        let items = menu_items(self, branch_folded, &extensions);
+        self.top_bar_menu.offer(extensions);
+        let position: runtime::Point<runtime::Pixels> = anchor.bottom_left();
+        self.open_menu(items, position, window, cx);
+        if let Some(Overlay::Menu(menu)) = &mut self.overlay {
+            menu.popup.rises_from = Some(anchor);
+        }
+    }
 }
 
 #[cfg(test)]

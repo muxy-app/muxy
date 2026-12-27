@@ -26,6 +26,12 @@ pub(crate) struct TopBarMenu {
     seen: HashMap<String, ExtensionIcon>,
 }
 
+impl TopBarMenu {
+    pub(super) fn offer(&mut self, items: Vec<Item>) {
+        self.offered = items;
+    }
+}
+
 pub(crate) enum Entry {
     ExistingTerminals { project: ProjectId, count: usize },
     BrowserTab,

@@ -63,48 +63,46 @@ pub(crate) fn register_commands(
     let has_workspaces = !model.state.workspaces().is_empty();
     let app = model;
     let model = cx.weak_entity();
-    let switch_project = Command::list(
-        SWITCH_PROJECT_PAGE,
-        title(ShortcutId::SwitchProject),
-        move |cx| {
-            let mut projects = Registry::default();
-            let Some(model) = model.upgrade() else {
-                return projects;
-            };
-            let model = model.read(cx);
-            for project in
-                model.state.projects().iter().filter(|project| {
+    let switch_project =
+        Command::list(
+            SWITCH_PROJECT_PAGE,
+            title(ShortcutId::SwitchProject),
+            move |cx| {
+                let mut projects = Registry::default();
+                let Some(model) = model.upgrade() else {
+                    return projects;
+                };
+                let model = model.read(cx);
+                for project in model.state.projects().iter().filter(|project| {
                     model.project_shown(project) && !model.unlisted_worktree(project)
-                })
-            {
-                let id = project.id;
-                let handler: Handler = Rc::new(move |model, _, cx| model.select_project(id, cx));
-                let title = project
-                    .parent_id
-                    .and_then(|parent| {
-                        model
-                            .state
-                            .projects()
-                            .iter()
-                            .find(|project| project.id == parent)
-                    })
-                    .map_or_else(
-                        || project.name.clone(),
-                        |parent| format!("{} / {}", parent.name, project.name),
-                    );
-                let command = Command::new(id.to_string(), title, handler)
-                    .keywords(project.directory.to_string_lossy())
-                    .disabled(project.status() == ProjectStatus::Missing);
-                projects.register(if project.server_id.is_local() {
-                    command
-                } else {
-                    command.badge(model.server_label(project.server_id))
-                });
-            }
-            projects
-        },
-    )
-    .keywords(search_words(ShortcutId::SwitchProject));
+                }) {
+                    let id = project.id;
+                    let handler: Handler = Rc::new(move |model, _, cx| model.open_project(id, cx));
+                    let title = project
+                        .parent_id
+                        .and_then(|parent| {
+                            model
+                                .state
+                                .projects()
+                                .iter()
+                                .find(|project| project.id == parent)
+                        })
+                        .map_or_else(
+                            || project.name.clone(),
+                            |parent| format!("{} / {}", parent.name, project.name),
+                        );
+                    let command = Command::new(id.to_string(), title, handler)
+                        .keywords(project.directory.to_string_lossy());
+                    projects.register(if project.server_id.is_local() {
+                        command
+                    } else {
+                        command.badge(model.server_label(project.server_id))
+                    });
+                }
+                projects
+            },
+        )
+        .keywords(search_words(ShortcutId::SwitchProject));
     registry.register(with_shortcut(
         app,
         ShortcutId::SwitchProject,
@@ -302,8 +300,12 @@ fn top_inset(model: &AppModel) -> Pixels {
     }
 }
 
-const FOOTER_INSET: f32 = 6.0;
-const FOOTER_STEP: f32 = 34.0;
+const FOOTER_INSET: f32 = 8.0;
+const FOOTER_STEP: f32 = 26.0;
+const FOOTER_GAP: f32 = 2.0;
+const FILTER_FIELD_INSET: f32 = 6.0;
+const FILTER_FIELD_PADDING: f32 = 9.0;
+const FILTER_LABEL_PADDING: f32 = 4.0;
 
 fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let wide = model.sidebar_wide();
@@ -321,7 +323,7 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
     let between = |start: f32, end: f32| start + (end - start) * grown;
     Stack::block(&model.style())
         .fixed()
-        .padding_on(Sides::BOTTOM, Space::S3)
+        .when(!wide, |footer| footer.padding_on(Sides::BOTTOM, Space::S3))
         .background(model.sidebar_background())
         .child(
             Stack::new(&model.style())
@@ -329,9 +331,9 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 .align(Align::Center)
                 .when(wide, |footer| {
                     footer
-                        .height(footer_button_size(model))
+                        .height(model.metrics.status_bar_height())
                         .gap(Space::S1)
-                        .padding_on(Sides::HORIZONTAL, Space::S3)
+                        .padding_on(Sides::HORIZONTAL, Space::S4)
                 })
                 .when(!wide, |footer| {
                     footer.direction(Direction::Column).gap(Space::S3)
@@ -342,7 +344,7 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                         .child(
                             Stack::new(&model.style())
                                 .min_width(Length::ZERO)
-                                .when(wide, Stack::flexible)
+                                .when(wide, |slot| slot.flexible().margin(Sides::LEFT, -Space::S1))
                                 .opacity(1.0 - grown)
                                 .child(filter::button(room, model, cx)),
                         )
@@ -355,8 +357,9 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 })
                 .when(field, |footer| {
                     footer.child(filter::field(
-                        between(FOOTER_INSET + FOOTER_STEP, FOOTER_INSET),
-                        between(FOOTER_INSET + FOOTER_STEP * buttons, FOOTER_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP - FOOTER_GAP, FILTER_FIELD_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP * buttons, FILTER_FIELD_INSET),
+                        between(FILTER_LABEL_PADDING, FILTER_FIELD_PADDING),
                         model,
                         cx,
                     ))
@@ -408,7 +411,7 @@ fn host_filter_button(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
 
 pub(super) fn footer_button_size(model: &AppModel) -> Pixels {
     if model.sidebar_wide() {
-        model.metrics.control_large()
+        model.metrics.control_medium()
     } else {
         collapsed_item_size(model)
     }
@@ -509,22 +512,18 @@ fn add_project_row(server: ServerId, model: &AppModel, cx: &mut Context<AppModel
             .test_selector(move || selector.to_string())
             .group(id.clone())
     } else {
-        let tooltip = if model.status_server() == server {
-            model.tooltip(
-                tr!("Add Project"),
-                muxy_core::shortcuts::ShortcutId::AddProject,
-            )
-        } else {
+        let name = if server.is_local() {
             tr!("Add Project")
+        } else {
+            tr!("Add Project on %@", model.server_label(server))
         };
-        navigation::tile(
-            style,
-            id.clone(),
-            tr!("Add Project"),
-            collapsed_item_size(model),
-            state,
-        )
-        .when(!state.open, |row| row.tooltip(tooltip))
+        let tooltip = if model.status_server() == server {
+            model.tooltip(name.clone(), muxy_core::shortcuts::ShortcutId::AddProject)
+        } else {
+            name.clone()
+        };
+        navigation::tile(style, id.clone(), name, collapsed_item_size(model), state)
+            .when(!state.open, |row| row.tooltip(tooltip))
     };
     let source = id.clone();
     row.on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
@@ -968,9 +967,16 @@ pub(super) fn server_heading(
         .group(group.clone())
         .fixed()
         .height(m.control_small())
-        .padding_on(Sides::LEFT, Space::S2)
-        .gap(Space::S2)
-        .child(IconGlyph::new(Icon::Servers, m.icon_sm(), theme.fg_muted))
+        .padding_on(Sides::HORIZONTAL, Space::S2)
+        .gap(Space::S3)
+        .child(
+            Stack::new(&model.style())
+                .align(Align::Center)
+                .justify(Justify::Center)
+                .fixed()
+                .width(tile_size(model))
+                .child(IconGlyph::new(Icon::Servers, m.icon_md(), theme.fg_muted)),
+        )
         .on_press(
             runtime::MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
@@ -979,6 +985,26 @@ pub(super) fn server_heading(
                 model.mark_menu_source(&source);
             }),
         )
+        .child(muxy_ui::fit([Some(status), None].map(|word| {
+            server_title(server, &name, &group, word, model, cx)
+        })))
+        .children(reconnect_button(server, &name, model, cx))
+        .into_any_element()
+}
+
+fn server_title(
+    server: ServerId,
+    name: &SharedString,
+    row: &SharedString,
+    word: Option<SharedString>,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    Stack::new(&model.style())
+        .align(Align::Center)
+        .width(Length::FULL)
+        .height(Length::FULL)
+        .gap(Space::S3)
         .child(
             Stack::block(&model.style())
                 .flexible()
@@ -986,11 +1012,143 @@ pub(super) fn server_heading(
                 .truncate()
                 .text_style(TextStyle::FOOTNOTE.weight(FontWeight::SEMIBOLD))
                 .text_paint(Paint::FgMuted)
+                .test_selector(move || format!("sidebar-server-name-{server}"))
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, &name, group, model, cx))
-        .children(server_state(server, status, model))
+        .child(server_menu_button(server, name, row.clone(), model, cx))
+        .children(server_state(server, word, model))
         .into_any_element()
+}
+
+fn server_offline(server: ServerId, model: &AppModel) -> bool {
+    !server.is_local() && model.status_of(server) != ServerStatus::Connected
+}
+
+fn server_divider(
+    server: ServerId,
+    separated: bool,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> AnyElement {
+    let style = &model.style();
+    let m = model.metrics;
+    let name = SharedString::from(model.server_label(server));
+    let offline = server_offline(server, model);
+    let id = if server.is_local() {
+        SharedString::from("sidebar-server-mark-local")
+    } else {
+        SharedString::from(format!("sidebar-server-mark-{server}"))
+    };
+    let tooltip = if offline {
+        format!("{name} · {}", server_status_label(server, model)).into()
+    } else {
+        name.clone()
+    };
+    let source = server_menu_id(server);
+    let state = State::open(model.menu_opened_from(&source));
+    let mark = navigation::tile(
+        style,
+        id.clone(),
+        tooltip.clone(),
+        collapsed_item_size(model),
+        state,
+    )
+    .height(m.control_medium())
+    .when(!state.open, |mark| mark.tooltip(tooltip))
+    .on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
+        model.open_sidebar_server_menu(server, event.position, window, cx);
+        model.mark_menu_source(&source);
+    }))
+    .child(
+        Stack::block(style)
+            .fixed()
+            .relative()
+            .child(navigation::tile_glyph(
+                style,
+                id,
+                Icon::Servers,
+                Length::ICON_MD,
+                state,
+            ))
+            .children(offline.then(|| offline_dot(server, model))),
+    );
+    Stack::new(style)
+        .direction(Direction::Column)
+        .align(Align::Center)
+        .fixed()
+        .gap(Space::S2)
+        .when(separated, |column| {
+            column.child(
+                Stack::block(style)
+                    .fixed()
+                    .width(m.icon_xxl())
+                    .height(Length::px(1.0))
+                    .background(Paint::Border),
+            )
+        })
+        .child(mark)
+        .children(reconnect_button(server, &name, model, cx))
+        .into_any_element()
+}
+
+fn offline_dot(server: ServerId, model: &AppModel) -> Stack {
+    let style = &model.style();
+    let failed = model.server_error(server).is_some();
+    muxy_ui::activity::corner_badge(
+        style,
+        px(0.0),
+        model.metrics.scaled(OFFLINE_BADGE),
+        sidebar_surface(model),
+    )
+    .flex_layout(Direction::Row)
+    .align(Align::Center)
+    .justify(Justify::Center)
+    .test_selector(move || format!("sidebar-server-state-{server}"))
+    .child(muxy_ui::activity::lamp(
+        style,
+        muxy_ui::activity::LampSize::Small,
+        super::remote_servers::status_tone(model.status_of(server), failed, model),
+    ))
+}
+
+const OFFLINE_BADGE: f32 = 11.0;
+
+fn reconnect_button(
+    server: ServerId,
+    name: &SharedString,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Option<AnyElement> {
+    offers_reconnect(server, model).then(|| {
+        let style = &model.style();
+        let id = SharedString::from(format!("sidebar-server-reconnect-{server}"));
+        let label = tr!("Reconnect to %@", name.as_ref());
+        let state = State::default();
+        navigation::tile(
+            style,
+            id.clone(),
+            label.clone(),
+            model.metrics.control_small(),
+            state,
+        )
+        .tooltip(label)
+        .on_activate(cx.listener(move |model, _, _, cx| {
+            cx.stop_propagation();
+            model.reconnect_remote_server(server, cx);
+        }))
+        .child(navigation::tile_glyph(
+            style,
+            id,
+            Icon::Refresh,
+            Length::ICON_SM,
+            state,
+        ))
+        .into_any_element()
+    })
+}
+
+fn offers_reconnect(server: ServerId, model: &AppModel) -> bool {
+    !server.is_local() && model.status_of(server) == ServerStatus::Disconnected
 }
 
 fn server_menu_id(server: ServerId) -> SharedString {
@@ -1050,7 +1208,7 @@ pub(super) fn server_status_label(server: ServerId, model: &AppModel) -> SharedS
     translate(model.status_of(server).label())
 }
 
-fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Option<Stack> {
+fn server_state(server: ServerId, word: Option<SharedString>, model: &AppModel) -> Option<Stack> {
     let state = model.status_of(server);
     if state == ServerStatus::Connected {
         return None;
@@ -1066,8 +1224,14 @@ fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Opt
             .test_selector(move || format!("sidebar-server-state-{server}"))
             .align(Align::Center)
             .fixed()
+            .justify(Justify::Center)
             .gap(Space::S3)
-            .padding_on(Sides::RIGHT, Space::S4)
+            .when(word.is_some(), |shown| {
+                shown.padding_on(Sides::RIGHT, Space::S4)
+            })
+            .when(word.is_none() && !offers_reconnect(server, model), |dot| {
+                dot.width(model.metrics.control_small())
+            })
             .text_style(TextStyle::FOOTNOTE)
             .text_paint(Paint::FgMuted)
             .child(muxy_ui::activity::lamp(
@@ -1075,7 +1239,7 @@ fn server_state(server: ServerId, status: SharedString, model: &AppModel) -> Opt
                 muxy_ui::activity::LampSize::Small,
                 super::remote_servers::status_tone(state, failed, model),
             ))
-            .child(status),
+            .children(word),
     )
 }
 
@@ -1298,15 +1462,17 @@ fn grouped_rows(
         (!filtering || !group.projects.is_empty()).then_some(group)
     });
     for (position, group) in groups.enumerate() {
-        if group.heading && wide {
-            rows.push(
+        if group.heading || server_offline(group.server, model) {
+            rows.push(if wide {
                 Stack::block(&model.style())
                     .when(position > 0, |heading| {
                         heading.padding_on(Sides::TOP, Space::S3)
                     })
                     .child(server_heading(group.server, model, cx))
-                    .into_any_element(),
-            );
+                    .into_any_element()
+            } else {
+                server_divider(group.server, position > 0, model, cx)
+            });
             ids.push(None);
         }
         for project in group.projects {
@@ -1397,7 +1563,6 @@ fn project_row(
         current: active,
         open: model.menu_opened_from(&group),
         highlighted: focus.highlights(ListRow::Project(id)),
-        disabled: missing,
         ..State::default()
     };
     let source = group.clone();
@@ -1437,7 +1602,7 @@ fn project_row(
         .when(wide && project.parent_id.is_some(), |row| {
             row.margin(Sides::LEFT, Space::S5)
         })
-        .when(!missing, |row| {
+        .map(|row| {
             let opens_worktrees = active && has_worktrees;
             row.on_click(cx.listener(move |model, _, window, cx| {
                 press_project(model, id, opens_worktrees, wide, window, cx);
@@ -1465,7 +1630,15 @@ fn project_row(
                 && model.appearance.sidebar_project_order == ProjectOrder::Manual,
             |row| row.draggable_without_preview(drag),
         )
-        .child(tile)
+        .child(if missing {
+            Stack::block(&model.style())
+                .fixed()
+                .opacity(MISSING_TILE_OPACITY)
+                .child(tile)
+                .into_any_element()
+        } else {
+            tile
+        })
         .when(wide, |row| {
             row.child(
                 Stack::block(&model.style())
@@ -1527,16 +1700,32 @@ fn project_row(
         .when(wide && has_worktrees, |row| {
             row.child(worktrees::disclosure(project, model, cx))
         })
-        .when(missing, |row| {
-            row.child(
-                Stack::block(&model.style())
-                    .absolute()
-                    .top(Length::ZERO)
-                    .right(Length::ZERO)
-                    .child(IconGlyph::new(Icon::Alert, m.font_caption(), theme.warning)),
-            )
-        })
+        .when(missing, |row| row.child(missing_mark(id, wide, model)))
         .into_any_element()
+}
+
+const MISSING_TILE_OPACITY: f32 = 0.45;
+
+fn missing_mark(id: ProjectId, wide: bool, model: &AppModel) -> Stack {
+    let m = model.metrics;
+    let mark = if wide {
+        Stack::new(&model.style())
+            .align(Align::Center)
+            .fixed()
+            .justify(Justify::Center)
+            .size(m.control_small())
+    } else {
+        let inset = (collapsed_item_size(model) - tile_size(model)) * 0.5;
+        muxy_ui::activity::corner_badge(&model.style(), inset, m.icon_md(), sidebar_surface(model))
+            .align(Align::Center)
+            .justify(Justify::Center)
+    };
+    mark.test_selector(move || format!("project-missing-{id}"))
+        .child(IconGlyph::new(
+            Icon::Alert,
+            m.icon_sm(),
+            model.theme.warning,
+        ))
 }
 
 fn sidebar_surface(model: &AppModel) -> Paint {
@@ -1561,7 +1750,7 @@ fn press_project(
         model.expanded_worktrees.insert(id);
         model.toggle_sidebar(window, cx);
     } else {
-        model.select_project(model.preferred_worktree(id), cx);
+        model.open_project(model.pressed_project(id), cx);
         model.focus_active(window, cx);
     }
 }

@@ -677,6 +677,43 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn connect_for(
+        &mut self,
+        server: ServerId,
+        intent: RemoteIntent,
+        cx: &mut Context<Self>,
+    ) {
+        let waiting = self
+            .pending_remote
+            .is_some_and(|pending| pending.server == server && pending.intent == intent);
+        self.pending_remote = Some(PendingRemote::new(server, intent));
+        self.connect_remote_server(server, cx);
+        if !waiting && self.connection(server) == ConnectionState::Connecting {
+            let name = self.server_label(server);
+            self.show_notice(tr!("Connecting to %@…", name).to_string(), cx);
+        }
+    }
+
+    pub(crate) fn report_dropped_request(
+        &mut self,
+        pending: PendingRemote,
+        error: &str,
+        cx: &mut Context<Self>,
+    ) {
+        if pending.server.is_local() {
+            return;
+        }
+        let name = self.server_label(pending.server);
+        let title = match pending.intent {
+            RemoteIntent::Folders(crate::views::project_picker::Purpose::AddProject) => {
+                tr!("Couldn't add a project on %@", name)
+            }
+            RemoteIntent::Folders(crate::views::project_picker::Purpose::NewTab)
+            | RemoteIntent::HomeTab => tr!("Couldn't open a tab on %@", name),
+        };
+        self.fail_detail(title.to_string(), error, cx);
+    }
+
     pub(crate) fn resume_remote(&mut self, server: ServerId, cx: &mut Context<Self>) {
         const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
         let Some(pending) = self

@@ -386,10 +386,9 @@ impl AppModel {
         let opens = |project: &Project| available(project) && !self.worktree_removing(project.id);
         self.list_rows(cx).into_iter().find(|row| match row {
             ListRow::Project(_) if self.tab_view() => false,
-            ListRow::Project(id) => self
-                .state
-                .project(*id)
-                .is_some_and(|project| opens(project) && self.project_matches(project)),
+            ListRow::Project(id) => self.state.project(*id).is_some_and(|project| {
+                !self.worktree_removing(project.id) && self.project_matches(project)
+            }),
             ListRow::Worktree(id) => self.state.project(*id).is_some_and(opens),
             ListRow::Tab(id) => self.tab_project(*id).is_some_and(available),
         })
@@ -505,7 +504,7 @@ impl AppModel {
         match row {
             ListRow::Tab(id) => self.select_tab(id, cx),
             ListRow::Project(id) if self.tab_view() => self.press_group(id, cx),
-            ListRow::Project(id) => self.select_project(self.preferred_worktree(id), cx),
+            ListRow::Project(id) => self.open_project(self.pressed_project(id), cx),
             ListRow::Worktree(id) => self.select_project(id, cx),
         }
     }
@@ -624,7 +623,8 @@ pub(super) fn button(room: f32, model: &AppModel, cx: &mut Context<AppModel>) ->
         .when(!slim, |button| {
             button
                 .justify(Justify::Start)
-                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .padding_on(Sides::LEFT, Space::S2)
+                .padding_on(Sides::RIGHT, Space::S4)
         })
         .text_style(TextStyle::BODY)
         .text_paint(Paint::FgMuted)
@@ -636,6 +636,7 @@ pub(super) fn button(room: f32, model: &AppModel, cx: &mut Context<AppModel>) ->
 pub(super) fn field(
     left: f32,
     right: f32,
+    padding: f32,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -649,12 +650,12 @@ pub(super) fn field(
         .test_selector(|| "sidebar-filter-field".into())
         .align(Align::Center)
         .absolute()
-        .top(Length::ZERO)
+        .top((model.metrics.status_bar_height() - super::footer_button_size(model)) / 2.0)
         .left(Length::scaled(left))
         .right(Length::scaled(right))
         .height(super::footer_button_size(model))
         .gap(Space::S3)
-        .padding_on(Sides::LEFT, Space::scaled(9.0))
+        .padding_on(Sides::LEFT, Space::scaled(padding))
         .padding_on(Sides::RIGHT, Space::S3)
         .radius(Radius::MD)
         .clip(true)

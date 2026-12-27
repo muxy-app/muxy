@@ -172,6 +172,7 @@ pub(crate) struct AppModel {
     pub(crate) remote_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) extensions_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) host_filter_anchor: muxy_ui::popover::PopoverAnchor,
+    pub(crate) status_more_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) new_tab_anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) top_bar_menu: crate::views::top_bar_menu::TopBarMenu,
     pub(crate) truncations: crate::views::truncation::Truncations,
@@ -799,6 +800,7 @@ impl AppModel {
             remote_anchor: Rc::default(),
             extensions_anchor: Rc::default(),
             host_filter_anchor: Rc::default(),
+            status_more_anchor: Rc::default(),
             new_tab_anchor: Rc::default(),
             top_bar_menu: crate::views::top_bar_menu::TopBarMenu::default(),
             truncations: crate::views::truncation::Truncations::default(),
@@ -1156,6 +1158,18 @@ impl AppModel {
             .find(|project| project.tabs.iter().any(|candidate| candidate.id == tab))
     }
 
+    pub(crate) fn open_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
+        if self.quitting == Quitting::Idle && self.state.show_missing_project(project).is_ok() {
+            if let Some(server) = self.state.project_server(project) {
+                self.reveal_server(server, cx);
+            }
+            self.dismiss_overlay(cx);
+            self.changed(cx);
+        } else {
+            self.select_project(project, cx);
+        }
+    }
+
     pub(crate) fn select_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {
         crate::diagnostics::event(
             "project.select",
@@ -1481,8 +1495,7 @@ impl AppModel {
                 return;
             }
             self.reveal_server(server, cx);
-            self.pending_remote = Some(PendingRemote::new(server, RemoteIntent::HomeTab));
-            self.connect_remote_server(server, cx);
+            self.connect_for(server, RemoteIntent::HomeTab, cx);
             cx.notify();
             return;
         }
@@ -1706,14 +1719,15 @@ impl AppModel {
             .iter()
             .filter(|target| tabs.contains(&target.id))
             .collect();
-        if targets.len() != tabs.len()
-            || restart.is_none()
-                && targets.iter().any(|target| {
-                    target.pinned
-                        && !target.detached()
-                        && (pane.is_none() || target.panes.len() == 1)
-                })
+        if targets.len() != tabs.len() {
+            return;
+        }
+        if restart.is_none()
+            && targets.iter().any(|target| {
+                target.pinned && !target.detached() && (pane.is_none() || target.panes.len() == 1)
+            })
         {
+            self.show_notice(tr!("Unpin the tab to close it").to_string(), cx);
             return;
         }
         let panes = pane.map_or_else(
@@ -3003,11 +3017,12 @@ impl AppModel {
                     self.explain_incompatible(server, cx);
                 }
                 self.schedule_reconnect(server, reason, cx);
-                if self
+                if let Some(pending) = self
                     .pending_remote
-                    .is_some_and(|pending| pending.server == server)
+                    .filter(|pending| pending.server == server)
                 {
                     self.pending_remote = None;
+                    self.report_dropped_request(pending, &error, cx);
                 }
                 self.resume_folders(server, cx);
                 self.forget_session_link(server);
@@ -3770,6 +3785,7 @@ pub(crate) mod tests {
     mod sidebar_layout;
     mod sidebar_peek;
     mod splits;
+    mod status_and_sidebar;
     mod support;
     mod tab_groups;
     mod tab_list;

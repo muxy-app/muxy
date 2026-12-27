@@ -86,12 +86,10 @@ fn icon_items(project: &Project) -> Vec<Item> {
 }
 
 fn worktree_toggle_items(id: ProjectId, visible: bool) -> Vec<Item> {
-    let mut items =
-        vec![Item::action(tr!("Show Worktrees"), Command::Worktrees(id)).checked_if(visible)];
-    if visible {
-        items.push(Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated_if(true));
-    }
-    items
+    vec![
+        Item::action(tr!("Show Worktrees"), Command::Worktrees(id)).checked_if(visible),
+        Item::action(tr!("New Worktree…"), Command::NewWorktree(id)).separated_if(true),
+    ]
 }
 
 pub(crate) fn workspace_items(state: &AppState, project: ProjectId) -> Vec<Item> {
@@ -199,14 +197,12 @@ impl AppModel {
     fn worktree_section_items(&self, project: &Project) -> Vec<Item> {
         let mut items = worktree_toggle_items(project.id, self.worktrees_visible(project.id));
         if self.server_supports(project.server_id, Feature::HIDDEN_WORKTREES) {
-            let separate = items.len() == 1;
             items.push(
                 Item::action(
                     tr!("Hidden Worktrees…"),
                     Command::HiddenWorktrees(project.id),
                 )
-                .enabled(!self.hidden_worktrees(project.id).is_empty())
-                .separated_if(separate),
+                .enabled(!self.hidden_worktrees(project.id).is_empty()),
             );
         }
         items

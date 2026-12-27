@@ -8,34 +8,38 @@ use muxy_core::shortcuts::{ALL, ShortcutId};
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::runtime::{Action, App, Context, MenuItem, SharedString, Window};
 
+use muxy_desktop_core::repository_actions::Action as AiAction;
+
 use super::{
     AddProject, ApplyLayout, BrowserBack, BrowserCopyUrl, BrowserFocusAddress, BrowserForward,
     BrowserInspect, BrowserOpenExternally, BrowserReload, BrowserZoomIn, BrowserZoomOut,
     BrowserZoomReset, CheckForUpdates, ClearScreen, CloseOtherTabs, ClosePane, CloseTab,
-    CloseTabsToTheLeft, CloseTabsToTheRight, CopyProjectPath, CopySessionId, CreateCustomCommand,
-    CreateExtension, DecreaseFontSize, DetachTerminal, DockFloatingTerminal, EndAllSessionsAndQuit,
-    EnhancePrompt, EqualizeSplits, ExistingTerminals, FilterSidebar, Find, FindNext, FindPrevious,
-    FloatPane, FocusNextPane, FocusPaneDown, FocusPaneLeft, FocusPaneRight, FocusPaneUp,
-    FocusPreviousPane, HiddenWorktrees, HideApp, HideOthers, HideWorktree, IncreaseFontSize,
-    InsertPath, InstallCommandLineTool, ManageExtensions, Minimize, MovePaneToNewTab,
-    MovePaneToNewWindow, MoveTabLeft, MoveTabRight, MoveTabToMainWindow, MoveTabToNewWindow,
-    NavigateBack, NavigateForward, NewBrowserTab, NewHomeTab, NewTab, NewTabInProject,
-    NewTabToTheLeft, NewTabToTheRight, NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab,
-    OpenAbout, OpenConfiguration, OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings,
-    PreviousProject, PreviousPrompt, PreviousTab, Quit, ReloadConfiguration, RemoveProject,
-    RenameProject, RenameTab, ResetFontSize, ResetTabTitle, ResizePaneDown, ResizePaneLeft,
-    ResizePaneRight, ResizePaneUp, RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal,
-    SelectCommandOutput, ShowAll, ShowFloatingTerminalInAllProjects,
-    ShowFloatingTerminalInItsProject, ShowServers, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft,
-    SplitRight, SplitUp, SwitchProject, SwitchWorkspace, SwitchWorktree, ToggleAgentSessions,
-    ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer, ToggleFloatingTerminals,
-    ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar, ToggleTabPin,
-    ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
+    CloseTabsToTheLeft, CloseTabsToTheRight, CommitChanges, CopyProjectPath, CopySessionId,
+    CreateCustomCommand, CreateExtension, CreatePullRequest, DecreaseFontSize, DetachTerminal,
+    DockFloatingTerminal, EndAllSessionsAndQuit, EnhancePrompt, EqualizeSplits, ExistingTerminals,
+    FilterSidebar, Find, FindNext, FindPrevious, FloatPane, FocusNextPane, FocusPaneDown,
+    FocusPaneLeft, FocusPaneRight, FocusPaneUp, FocusPreviousPane, HiddenWorktrees, HideApp,
+    HideOthers, HideWorktree, IncreaseFontSize, InsertPath, InstallCommandLineTool,
+    ManageExtensions, Minimize, MovePaneToNewTab, MovePaneToNewWindow, MoveTabLeft, MoveTabRight,
+    MoveTabToMainWindow, MoveTabToNewWindow, NavigateBack, NavigateForward, NewBranch,
+    NewBrowserTab, NewHomeTab, NewTab, NewTabInProject, NewTabToTheLeft, NewTabToTheRight,
+    NewWorkspace, NewWorktree, NextProject, NextPrompt, NextTab, OpenAbout, OpenConfiguration,
+    OpenKeyboardShortcuts, OpenProjectInDefaultApp, OpenSettings, PreviousProject, PreviousPrompt,
+    PreviousTab, Quit, ReloadConfiguration, RemoveProject, RenameProject, RenameTab, ResetFontSize,
+    ResetTabTitle, ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RestartServer,
+    RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
+    ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowGitChanges,
+    ShowProxySettings, ShowPullRequest, ShowServerStatus, ShowServers, ShowTip, ShowWelcomeTour,
+    SplitDown, SplitLeft, SplitRight, SplitUp, SwitchBranch, SwitchProject, SwitchWorkspace,
+    SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
+    ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
+    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
 use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
 use crate::model::browsers::BrowserAction;
 use crate::views::command_palette::{Handler, chord_label};
+use crate::views::git::Kind;
 use crate::views::menu::resolved_chord;
 
 mod available;
@@ -44,14 +48,15 @@ mod tests;
 
 use available::{
     browser_enabled, can_add_worktree, can_close_other_tabs, can_close_tabs_to_the_left,
-    can_close_tabs_to_the_right, can_float_pane, can_go_back, can_go_forward, can_hide_worktree,
-    can_move_tab_left, can_move_tab_right, can_open_browser, can_open_project_in_app,
-    can_remove_project, can_rename_project, can_resize_down, can_resize_left, can_resize_right,
-    can_resize_up, can_reveal_project, can_switch_worktree, can_toggle_worktrees,
+    can_close_tabs_to_the_right, can_commit, can_create_branch, can_create_pull_request,
+    can_float_pane, can_go_back, can_go_forward, can_hide_worktree, can_move_tab_left,
+    can_move_tab_right, can_open_browser, can_open_project_in_app, can_remove_project,
+    can_rename_project, can_resize_down, can_resize_left, can_resize_right, can_resize_up,
+    can_restart_server, can_reveal_project, can_switch_worktree, can_toggle_worktrees,
     float_in_all_projects, float_in_project, has_browser, has_detached_tab, has_floats,
-    has_hidden_worktrees, has_listed_tab, has_pane, has_session, has_split, has_tab, has_terminal,
-    has_titled_tab, has_workspaces, in_float, pane_can_leave_window, project_available,
-    project_present, tips_shown,
+    has_hidden_worktrees, has_listed_tab, has_pane, has_pull_request_status, has_repository,
+    has_session, has_split, has_tab, has_terminal, has_titled_tab, has_workspaces, in_float,
+    pane_can_leave_window, project_available, project_present, tips_shown,
 };
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
@@ -365,6 +370,71 @@ static COMMANDS: &[CommandDef] = &[
     .available(can_switch_worktree)
     .run(|model, window, cx| {
         model.toggle_worktree_switcher(window, cx);
+    }),
+    row::<SwitchBranch>(
+        ShortcutId::SwitchBranch,
+        Label::Key(tr_key!("Switch Branch…")),
+    )
+    .keywords("Switch Branch Git Checkout Delete")
+    .available(has_repository)
+    .run(|model, _, cx| model.show_git_picker(Kind::Branches, cx)),
+    row::<NewBranch>(ShortcutId::NewBranch, Label::Key(tr_key!("New Branch…")))
+        .keywords("New Branch Git Create")
+        .available(can_create_branch)
+        .run(|model, window, cx| {
+            if let Some(project) = model.state.current_project_id() {
+                model.open_git_form(project, false, cx);
+                model.focus_git_form(window, cx);
+            }
+        }),
+    row::<ShowGitChanges>(
+        ShortcutId::ShowGitChanges,
+        Label::Key(tr_key!("Git Changes…")),
+    )
+    .keywords("Git Changes Stage Unstage Discard Diff Files")
+    .available(has_repository)
+    .run(|model, _, cx| model.show_git_picker(Kind::Changes, cx)),
+    row::<CommitChanges>(ShortcutId::CommitChanges, Label::Key(tr_key!("Commit…")))
+        .keywords("Commit Git Push AI")
+        .available(can_commit)
+        .run(|model, window, cx| model.open_ai_action(AiAction::Commit, window, cx)),
+    row::<CreatePullRequest>(
+        ShortcutId::CreatePullRequest,
+        Label::Key(tr_key!("Create Pull Request…")),
+    )
+    .keywords("Create Pull Request PR GitHub AI")
+    .available(can_create_pull_request)
+    .run(|model, window, cx| model.open_ai_action(AiAction::CreatePullRequest, window, cx)),
+    row::<ShowPullRequest>(
+        ShortcutId::ShowPullRequest,
+        Label::Key(tr_key!("Pull Request Status…")),
+    )
+    .keywords("Pull Request Status PR Checks Merge GitHub")
+    .available(has_pull_request_status)
+    .run(|model, _, cx| model.show_pull_request_status(cx)),
+    row::<ShowProxySettings>(
+        ShortcutId::ShowProxySettings,
+        Label::Key(tr_key!("Proxy Settings…")),
+    )
+    .keywords("Proxy Settings Network HTTP SOCKS")
+    .run(AppModel::toggle_proxy_popover),
+    row::<ShowServerStatus>(
+        ShortcutId::ShowServerStatus,
+        Label::Key(tr_key!("Server Status…")),
+    )
+    .keywords("Server Status Connect Stop Restart Update")
+    .run(AppModel::toggle_server_popover),
+    row::<RestartServer>(
+        ShortcutId::RestartServer,
+        Label::Key(tr_key!("Restart Server…")),
+    )
+    .keywords("Restart Server")
+    .available(can_restart_server)
+    .run(|model, window, cx| {
+        if !can_restart_server(model) {
+            return;
+        }
+        model.confirm_server_control(model.status_server(), true, window.window_handle(), cx);
     }),
     row::<Find>(ShortcutId::Find, Label::Key(tr_key!("Find…")))
         .available(has_terminal)

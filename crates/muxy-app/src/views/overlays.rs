@@ -96,19 +96,11 @@ impl<V: Render + 'static> OverlayView for Entity<V> {
 
 pub(crate) enum Placement {
     Above(PopoverAnchor),
+    StatusBar(PopoverAnchor),
     Below(PopoverAnchor),
     Modal,
     Own,
     OwnBackdrop,
-}
-
-impl Placement {
-    pub(crate) fn above_while(shown: bool, anchor: PopoverAnchor) -> Self {
-        if !shown {
-            anchor.set(None);
-        }
-        Self::Above(anchor)
-    }
 }
 
 pub(crate) enum Dismissal {
@@ -304,6 +296,14 @@ impl AppModel {
 
 pub(crate) use muxy_ui::popover::clamp_to_viewport as clamp;
 
+impl AppModel {
+    pub(crate) fn status_popover_open(&self) -> bool {
+        self.overlay.as_ref().is_some_and(|overlay| {
+            matches!(overlay.view().placement(self), Placement::StatusBar(_))
+        })
+    }
+}
+
 pub(crate) fn place(
     placement: Placement,
     content: AnyElement,
@@ -312,7 +312,7 @@ pub(crate) fn place(
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let (anchor, above) = match placement {
-        Placement::Above(anchor) => (anchor, true),
+        Placement::Above(anchor) | Placement::StatusBar(anchor) => (anchor, true),
         Placement::Below(anchor) => (anchor, false),
         Placement::Modal => {
             return Popover::new(&model.style())

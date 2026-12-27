@@ -689,8 +689,12 @@ fn sidebar_add_project_menu_and_remote_button_remain_separate(cx: &mut TestAppCo
                 assert_eq!(button.top(), settings.top());
             }
             let metrics = view.read_with(cx, |model, _| model.metrics);
-            assert_eq!(settings.size.height, metrics.control_large());
-            assert_eq!(sidebar.bottom() - settings.bottom(), metrics.spacing3());
+            assert_eq!(settings.size.height, metrics.control_medium());
+            assert_eq!(
+                sidebar.bottom() - settings.center().y,
+                metrics.status_bar_height() / 2.,
+                "level with the status bar beside it"
+            );
         } else {
             assert!(hosts.bottom() < extensions.top());
             assert!(extensions.bottom() < remote.top());

@@ -3,11 +3,13 @@ use muxy_app_core::{
     settings::{KeyChord, TerminalAction, TerminalBindings},
 };
 use muxy_core::shortcuts::ShortcutId;
+use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::runtime::{self, App};
 
 use super::Command;
 use crate::model::AppModel;
 use crate::model::extensions::RunCommand;
+use crate::views::git::Kind;
 use crate::views::project_editor::Field;
 use crate::views::tab_menu::Action as TabAction;
 
@@ -93,6 +95,12 @@ impl Command {
                 Some(ShortcutId::ToggleProjectFocus)
             }
             Self::NewWorkspace(None) => Some(ShortcutId::NewWorkspace),
+            Self::ProxySettings => Some(ShortcutId::ShowProxySettings),
+            Self::GitPicker(Kind::Branches) => Some(ShortcutId::SwitchBranch),
+            Self::GitPicker(Kind::Changes) => Some(ShortcutId::ShowGitChanges),
+            Self::AiAction(AiAction::Commit) => Some(ShortcutId::CommitChanges),
+            Self::AiAction(AiAction::CreatePullRequest) => Some(ShortcutId::CreatePullRequest),
+            Self::PullRequest(_) => Some(ShortcutId::ShowPullRequest),
             Self::CreateExtension => Some(ShortcutId::CreateExtension),
             Self::NewBrowserTab => Some(ShortcutId::NewBrowserTab),
             Self::ToggleAgentSessions => Some(ShortcutId::ToggleAgentSessions),

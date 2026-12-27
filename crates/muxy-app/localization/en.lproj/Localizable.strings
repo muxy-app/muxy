@@ -164,6 +164,7 @@
 "Add Marketplace" = "Add Marketplace";
 "Add Profile" = "Add Profile";
 "Add Project" = "Add Project";
+"Add Project on %@" = "Add Project on %@";
 "Add Project…" = "Add Project…";
 "Add Prompt" = "Add Prompt";
 "Add Remote Server" = "Add Remote Server";
@@ -630,6 +631,7 @@
 "Committed and pushed" = "Committed and pushed";
 "Committed locally" = "Committed locally";
 "Committing" = "Committing";
+"Commit…" = "Commit…";
 "Compact" = "Compact";
 "Compass" = "Compass";
 "Completed" = "Completed";
@@ -772,6 +774,7 @@
 "Could not update the server: %@" = "Could not update the server: %@";
 "Could not use the proxy for SSH: %@" = "Could not use the proxy for SSH: %@";
 "Could not write clipboard data" = "Could not write clipboard data";
+"Couldn't add a project on %@" = "Couldn't add a project on %@";
 "Couldn't close PR #%lld" = "Couldn't close PR #%lld";
 "Couldn't commit" = "Couldn't commit";
 "Couldn't create %@" = "Couldn't create %@";
@@ -780,6 +783,7 @@
 "Couldn't install the muxy command: %@" = "Couldn't install the muxy command: %@";
 "Couldn't load %@. Showing the other marketplaces." = "Couldn't load %@. Showing the other marketplaces.";
 "Couldn't merge PR #%lld" = "Couldn't merge PR #%lld";
+"Couldn't open a tab on %@" = "Couldn't open a tab on %@";
 "Couldn't remove worktree" = "Couldn't remove worktree";
 "Couldn't start %@" = "Couldn't start %@";
 "Couldn't update PR #%lld" = "Couldn't update PR #%lld";
@@ -793,6 +797,7 @@
 "Create PR Prompt" = "Create PR Prompt";
 "Create Project Folder?" = "Create Project Folder?";
 "Create Pull Request" = "Create Pull Request";
+"Create Pull Request…" = "Create Pull Request…";
 "Create a pull request from \"%@\"?" = "Create a pull request from \"%@\"?";
 "Create an extension with…" = "Create an extension with…";
 "Create new branch" = "Create new branch";
@@ -1075,6 +1080,7 @@
 "Gift" = "Gift";
 "Git" = "Git";
 "Git Changes: %@" = "Git Changes: %@";
+"Git Changes…" = "Git Changes…";
 "Git ignores %@, so the store wouldn't get it. Remove the ignore rule and publish again." = "Git ignores %@, so the store wouldn't get it. Remove the ignore rule and publish again.";
 "GitHub is limiting requests. Pictures load again in a few minutes." = "GitHub is limiting requests. Pictures load again in a few minutes.";
 "GitHub is not answering right now. Try again in a few minutes." = "GitHub is not answering right now. Try again in a few minutes.";
@@ -1729,6 +1735,7 @@
 "Prompt model" = "Prompt model";
 "Prompt provider" = "Prompt provider";
 "Proxy" = "Proxy";
+"Proxy Settings…" = "Proxy Settings…";
 "Proxy removed" = "Proxy removed";
 "Proxy saved" = "Proxy saved";
 "Proxy · On" = "Proxy · On";
@@ -1742,11 +1749,13 @@
 "Pull Request" = "Pull Request";
 "Pull Request #%lld" = "Pull Request #%lld";
 "Pull Request #%lld · %@" = "Pull Request #%lld · %@";
+"Pull Request Status…" = "Pull Request Status…";
 "Pull request changed" = "Pull request changed";
 "Pull request changed. Reopen its status." = "Pull request changed. Reopen its status.";
 "Pull request created" = "Pull request created";
 "Pull request prompt" = "Pull request prompt";
 "Pull request provider" = "Pull request provider";
+"Pull request status is unavailable" = "Pull request status is unavailable";
 "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI." = "Pull request status is unavailable. Click to retry. GitHub pull requests require an installed and authenticated gh CLI.";
 "Pull request: %@" = "Pull request: %@";
 "Push after committing" = "Push after committing";
@@ -1785,6 +1794,7 @@
 "Reconnect" = "Reconnect";
 "Reconnect %@" = "Reconnect %@";
 "Reconnect %lld Servers" = "Reconnect %lld Servers";
+"Reconnect to %@" = "Reconnect to %@";
 "Reconnect to load project layouts" = "Reconnect to load project layouts";
 "Reconnect to see existing terminals" = "Reconnect to see existing terminals";
 "Reconnect to use Git" = "Reconnect to use Git";
@@ -2038,6 +2048,7 @@
 "Server %@ · Update %@ pending. It will restart when all terminal sessions end. Restart Server applies it now and ends running sessions." = "Server %@ · Update %@ pending. It will restart when all terminal sessions end. Restart Server applies it now and ends running sessions.";
 "Server Actions" = "Server Actions";
 "Server Actions for %@" = "Server Actions for %@";
+"Server Status…" = "Server Status…";
 "Server disconnected" = "Server disconnected";
 "Server disconnected. App preferences still work. Connect to edit server settings." = "Server disconnected. App preferences still work. Connect to edit server settings.";
 "Server has not finished stopping. Use Connect after shutdown completes." = "Server has not finished stopping. Use Connect after shutdown completes.";
@@ -2201,6 +2212,7 @@
 "Swap Vertical" = "Swap Vertical";
 "Swipe right or left with two fingers over the terminal to go back or forward." = "Swipe right or left with two fingers over the terminal to go back or forward.";
 "Swipe to go back and forward" = "Swipe to go back and forward";
+"Switch Branch…" = "Switch Branch…";
 "Switch Project…" = "Switch Project…";
 "Switch Workspace…" = "Switch Workspace…";
 "Switch Worktree…" = "Switch Worktree…";
@@ -2378,7 +2390,7 @@
 "This path can't be typed safely into the program running here." = "This path can't be typed safely into the program running here.";
 "This path is a file. Choose a folder for the project." = "This path is a file. Choose a folder for the project.";
 "This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile." = "This permanently deletes the profile's cookies, history, and browsing data. Its tabs use the default profile.";
-"This project’s folder could not be found. Remove the project from the sidebar to clear its tabs." = "This project’s folder could not be found. Remove the project from the sidebar to clear its tabs.";
+"This project’s folder could not be found. Remove the project to clear its tabs." = "This project’s folder could not be found. Remove the project to clear its tabs.";
 "This prompt overrides Settings → AI only for this project." = "This prompt overrides Settings → AI only for this project.";
 "This release needs a new server. Wait for all terminal sessions to end, or confirm ending them to update now." = "This release needs a new server. Wait for all terminal sessions to end, or confirm ending them to update now.";
 "This remote server is no longer listed" = "This remote server is no longer listed";
@@ -2467,6 +2479,7 @@
 "Unpin" = "Unpin";
 "Unpin Quick Terminal" = "Unpin Quick Terminal";
 "Unpin Tab" = "Unpin Tab";
+"Unpin the tab to close it" = "Unpin the tab to close it";
 "Unstage" = "Unstage";
 "Unstage All" = "Unstage All";
 "Unstage Selected" = "Unstage Selected";
@@ -2661,6 +2674,7 @@
 "close tab" = "close tab";
 "close tabs to the left" = "close tabs to the left";
 "close tabs to the right" = "close tabs to the right";
+"commit changes" = "commit changes";
 "committed %@" = "committed %@";
 "composer close" = "composer close";
 "composer insert" = "composer insert";
@@ -2674,6 +2688,7 @@
 "couldn't push" = "couldn't push";
 "create custom command" = "create custom command";
 "create extension" = "create extension";
+"create pull request" = "create pull request";
 "decrease font size" = "decrease font size";
 "deny" = "deny";
 "detach terminal" = "detach terminal";
@@ -2705,6 +2720,7 @@
 "form next control" = "form next control";
 "form previous control" = "form previous control";
 "from %@" = "from %@";
+"git changes" = "git changes";
 "hidden worktrees" = "hidden worktrees";
 "hide app" = "hide app";
 "hide others" = "hide others";
@@ -2738,6 +2754,7 @@
 "muxy command" = "muxy command";
 "navigate back" = "navigate back";
 "navigate forward" = "navigate forward";
+"new branch" = "new branch";
 "new browser tab" = "new browser tab";
 "new home tab" = "new home tab";
 "new tab" = "new tab";
@@ -2773,6 +2790,7 @@
 "previous project" = "previous project";
 "previous prompt" = "previous prompt";
 "previous tab" = "previous tab";
+"proxy settings" = "proxy settings";
 "pushed %@/%@" = "pushed %@/%@";
 "quit" = "quit";
 "reload configuration" = "reload configuration";
@@ -2786,6 +2804,7 @@
 "resize pane left" = "resize pane left";
 "resize pane right" = "resize pane right";
 "resize pane up" = "resize pane up";
+"restart server" = "restart server";
 "reveal project" = "reveal project";
 "scroll to bottom" = "scroll to bottom";
 "scroll to top" = "scroll to top";
@@ -2810,6 +2829,7 @@
 "select tab8" = "select tab8";
 "select tab9" = "select tab9";
 "selected %@ display disappeared" = "selected %@ display disappeared";
+"server status" = "server status";
 "settings close" = "settings close";
 "settings focus navbar" = "settings focus navbar";
 "settings next control" = "settings next control";
@@ -2818,12 +2838,14 @@
 "show all" = "show all";
 "show floating terminal in all projects" = "show floating terminal in all projects";
 "show floating terminal in its project" = "show floating terminal in its project";
+"show pull request" = "show pull request";
 "show tip" = "show tip";
 "show welcome tour" = "show welcome tour";
 "split down" = "split down";
 "split left" = "split left";
 "split right" = "split right";
 "split up" = "split up";
+"switch branch" = "switch branch";
 "switch project" = "switch project";
 "switch workspace" = "switch workspace";
 "switch worktree" = "switch worktree";
