@@ -21,7 +21,7 @@ fn a_script_whose_engine_stops_no_longer_counts_as_running(cx: &mut TestAppConte
         let script = model.follow_script("stopped".into(), None, script, receiver, cx);
         model.extensions.backgrounds.insert(
             "stopped".into(),
-            super::background::Background {
+            background::Background {
                 script,
                 version: "1.0.0".into(),
             },
