@@ -2,6 +2,7 @@ use super::git::registered_current_project;
 use super::worktrees::pruning_fixture;
 use super::*;
 use crate::views::workspace::commands::run_extension_command;
+use muxy_app_core::settings::SidebarView;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest};
 use muxy_ui::runtime;
 
@@ -522,6 +523,38 @@ mod remote_server {
             view.update(cx, AppModel::close_sidebar_filter);
             cx.executor().advance_clock(Duration::from_secs(1));
             redraw(cx);
+        }
+    }
+
+    #[muxy_ui::test]
+    fn the_filter_label_starts_where_the_names_do(cx: &mut TestAppContext) {
+        let (view, cx, _remote, root, _directory) = offline_beside_worktrees(cx);
+        for (tabs, name) in [
+            (false, format!("project-name-{root}")),
+            (true, format!("sidebar-server-name-{}", ServerId::local())),
+        ] {
+            view.update(cx, |model, cx| {
+                model.appearance.sidebar_view = if tabs {
+                    SidebarView::Tabs
+                } else {
+                    SidebarView::Projects
+                };
+                cx.notify();
+            });
+            for (scale, width) in [(1.0, None), (1.4, None), (1.0, Some(200.0))] {
+                view.update(cx, |model, cx| {
+                    model.metrics = Metrics::new(scale);
+                    model.appearance.sidebar_expanded_width = width;
+                    cx.notify();
+                });
+                redraw(cx);
+                let name = cx.debug_bounds(name.clone().leak()).expect("name");
+                let label = cx.debug_bounds("sidebar-filter-label").expect("label");
+                assert!(
+                    near(label.left(), name.left()),
+                    "tabs {tabs} at {scale} {width:?}: {label:?} beside {name:?}"
+                );
+            }
         }
     }
 

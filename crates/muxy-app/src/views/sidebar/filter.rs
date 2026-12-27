@@ -624,18 +624,24 @@ pub(super) fn button(room: f32, model: &AppModel, cx: &mut Context<AppModel>) ->
         .when(!slim, |button| {
             button
                 .justify(Justify::Start)
-                .padding_on(Sides::HORIZONTAL, Space::S4)
+                .padding_on(Sides::LEFT, Space::S2)
+                .padding_on(Sides::RIGHT, Space::S4)
         })
         .text_style(TextStyle::BODY)
         .text_paint(Paint::FgMuted)
         .on_activate(cx.listener(|model, _, window, cx| model.open_sidebar_filter(window, cx)))
-        .child(tr!("Filter"))
+        .child(
+            Stack::block(&model.style())
+                .test_selector(|| "sidebar-filter-label".into())
+                .child(tr!("Filter")),
+        )
         .into_any_element()
 }
 
 pub(super) fn field(
     left: f32,
     right: f32,
+    padding: f32,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -654,7 +660,7 @@ pub(super) fn field(
         .right(Length::scaled(right))
         .height(super::footer_button_size(model))
         .gap(Space::S3)
-        .padding_on(Sides::LEFT, Space::scaled(9.0))
+        .padding_on(Sides::LEFT, Space::scaled(padding))
         .padding_on(Sides::RIGHT, Space::S3)
         .radius(Radius::MD)
         .clip(true)

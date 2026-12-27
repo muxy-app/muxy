@@ -301,7 +301,10 @@ fn top_inset(model: &AppModel) -> Pixels {
 
 const FOOTER_INSET: f32 = 8.0;
 const FOOTER_STEP: f32 = 26.0;
+const FOOTER_GAP: f32 = 2.0;
 const FILTER_FIELD_INSET: f32 = 6.0;
+const FILTER_FIELD_PADDING: f32 = 9.0;
+const FILTER_LABEL_PADDING: f32 = 4.0;
 
 fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyElement {
     let wide = model.sidebar_wide();
@@ -340,7 +343,7 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                         .child(
                             Stack::new(&model.style())
                                 .min_width(Length::ZERO)
-                                .when(wide, Stack::flexible)
+                                .when(wide, |slot| slot.flexible().margin(Sides::LEFT, -Space::S1))
                                 .opacity(1.0 - grown)
                                 .child(filter::button(room, model, cx)),
                         )
@@ -353,8 +356,9 @@ fn footer(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> AnyE
                 })
                 .when(field, |footer| {
                     footer.child(filter::field(
-                        between(FOOTER_INSET + FOOTER_STEP, FILTER_FIELD_INSET),
+                        between(FOOTER_INSET + FOOTER_STEP - FOOTER_GAP, FILTER_FIELD_INSET),
                         between(FOOTER_INSET + FOOTER_STEP * buttons, FILTER_FIELD_INSET),
+                        between(FILTER_LABEL_PADDING, FILTER_FIELD_PADDING),
                         model,
                         cx,
                     ))
@@ -1640,6 +1644,7 @@ fn project_row(
                     .min_width(Length::ZERO)
                     .truncate()
                     .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
+                    .test_selector(move || format!("project-name-{id}"))
                     .child(filter::matched_text(&name, model)),
             )
         })
