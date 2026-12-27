@@ -261,17 +261,12 @@ impl AppModel {
 
     pub(crate) fn enhance_prompt(&mut self, cx: &mut Context<Self>) {
         if self.composer.enhancing.is_some() {
-            self.show_toast(
-                tr!("A prompt is already being rewritten.").to_string(),
-                None,
-                cx,
-            );
+            self.show_refusal(tr!("A prompt is already being rewritten.").to_string(), cx);
             return;
         }
         if self.composer.submission.is_some() {
-            self.show_toast(
+            self.show_refusal(
                 tr!("Wait for the composer to finish sending.").to_string(),
-                None,
                 cx,
             );
             return;
@@ -286,9 +281,8 @@ impl AppModel {
             .unwrap_or_else(|| self.composer_key());
         let original = self.draft_text(&key, cx);
         if original.trim().is_empty() {
-            self.show_toast(
+            self.show_refusal(
                 tr!("The composer is empty. Write a prompt, then try again.").to_string(),
-                None,
                 cx,
             );
             return;
@@ -465,12 +459,7 @@ impl AppModel {
                     cx,
                 );
             } else {
-                self.show_toast(
-                    tr!("The draft changed while it was being rewritten, so it was left as you wrote it.")
-                        .to_string(),
-                    None,
-                    cx,
-                );
+                self.show_refusal(tr!("The draft changed while it was being rewritten, so it was left as you wrote it.").to_string(), cx);
             }
             return;
         };
@@ -560,12 +549,7 @@ impl AppModel {
             }
             Ok(None) => {
                 self.clear_composer_preview(key, cx);
-                self.show_toast(
-                    tr!("The draft changed while it was being rewritten, so it was left as you wrote it.")
-                        .to_string(),
-                    None,
-                    cx,
-                );
+                self.show_refusal(tr!("The draft changed while it was being rewritten, so it was left as you wrote it.").to_string(), cx);
             }
             Err(error) => {
                 self.composer

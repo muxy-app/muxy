@@ -1,7 +1,7 @@
 #![allow(clippy::float_cmp)]
 
 use super::*;
-use crate::model::banners::BannerKind;
+use crate::model::banners::ToastSource;
 use crate::model::preferences::Change;
 use muxy_ui::runtime;
 
@@ -730,7 +730,7 @@ fn application_errors_leave_settings_when_dismissed(cx: &mut TestAppContext) {
     click(settings, "settings-dismiss-application-error");
     assert_eq!(shown(settings), None);
     model.update(settings, |model, cx| {
-        assert!(model.visible_banner().is_none());
+        assert_eq!(model.visible_error(), None);
         model.set_configuration_error(Some("broken terminal.toml".into()));
         cx.notify();
     });
@@ -744,8 +744,11 @@ fn application_errors_leave_settings_when_dismissed(cx: &mut TestAppContext) {
     assert_eq!(shown(settings), None);
     model.read_with(settings, |model, _| {
         assert_eq!(
-            model.visible_banner(),
-            Some((BannerKind::Configuration, "broken terminal.toml"))
+            model
+                .problems()
+                .next()
+                .map(|problem| (problem.source, problem.title)),
+            Some((ToastSource::Configuration, "broken terminal.toml"))
         );
     });
 }

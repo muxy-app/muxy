@@ -56,6 +56,7 @@ muxy_ui::actions!(
         ShowPullRequest,
         ShowProxySettings,
         ShowServerStatus,
+        DismissNotice,
         RestartServer,
         FocusPaneLeft,
         FocusPaneRight,

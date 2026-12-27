@@ -156,10 +156,15 @@ pub(crate) struct AppModel {
     pub(crate) grids: HashMap<PaneId, PaneView>,
     pub(crate) error: Option<String>,
     error_detail: Option<String>,
+    error_serial: u64,
+    error_outage: bool,
+    kept_problems: Vec<banners::KeptProblem>,
     problem_serial: u64,
     pub(crate) notice: Option<String>,
     notice_body: Option<String>,
+    notice_kind: muxy_ui::toast::ToastKind,
     notice_serial: u64,
+    notice_hovered: bool,
     pub(crate) focus: FocusHandle,
     pub(crate) appearance: muxy_app_core::settings::Appearance,
     pub(crate) settings: muxy_app_core::settings::Settings,
@@ -231,7 +236,7 @@ pub(crate) struct AppModel {
     pub(crate) navigation: crate::navigation::Navigation,
     pub(crate) configuration_error: Option<String>,
     dismissed_banners: [Option<String>; 2],
-    pub(crate) problem_toast: Option<banners::Toast>,
+    pub(crate) problem_toasts: Vec<banners::Toast>,
     pub(crate) notice_toast: Option<banners::Toast>,
     pub(crate) toast_covers: banners::Covers,
     problem_task: Option<Task<()>>,
@@ -435,12 +440,14 @@ impl AppModel {
     }
 
     pub(crate) fn reload_themes(&mut self, cx: &mut Context<Self>) {
-        let was_theme_error = self.error.as_deref() == Some(self.themes.errors.join("; ").as_str());
+        let previous = self.themes.errors.join("; ");
         self.themes = crate::theme::Catalog::load(&self.path.with_file_name("themes"));
-        if !self.themes.errors.is_empty() {
-            self.fail(self.themes.errors.join("; "), cx);
-        } else if was_theme_error {
-            self.set_banner_error(None);
+        let errors = self.themes.errors.join("; ");
+        if errors != previous {
+            self.resolve_error(&previous);
+        }
+        if !errors.is_empty() {
+            self.fail(errors, cx);
         }
         self.refresh_theme(cx);
     }
@@ -781,10 +788,15 @@ impl AppModel {
             grids: HashMap::new(),
             error: theme_error,
             error_detail: None,
+            error_serial: 0,
+            error_outage: false,
+            kept_problems: Vec::new(),
             problem_serial: 0,
             notice: None,
             notice_body: None,
+            notice_kind: muxy_ui::toast::ToastKind::Success,
             notice_serial: 0,
+            notice_hovered: false,
             focus: cx.focus_handle(),
             appearance: boot.settings.appearance.clone(),
             project_logo_task: None,
@@ -858,7 +870,7 @@ impl AppModel {
             navigation: crate::navigation::Navigation::default(),
             configuration_error,
             dismissed_banners: [None, None],
-            problem_toast: None,
+            problem_toasts: Vec::new(),
             notice_toast: None,
             toast_covers: banners::Covers::default(),
             problem_task: None,
@@ -1732,7 +1744,7 @@ impl AppModel {
                 target.pinned && !target.detached() && (pane.is_none() || target.panes.len() == 1)
             })
         {
-            self.show_notice(tr!("Unpin the tab to close it").to_string(), cx);
+            self.show_refusal(tr!("Unpin the tab to close it").to_string(), cx);
             return;
         }
         let panes = pane.map_or_else(
@@ -2878,8 +2890,11 @@ impl AppModel {
         self.forget_server_sessions(server, cx);
         self.close_password_prompt(server, cx);
         self.sync_preferences(cx);
-        if server.is_local() || (failure.is_some() && self.error == failure) {
-            self.set_banner_error(None);
+        if let Some(failure) = &failure {
+            self.resolve_error(failure);
+        }
+        if server.is_local() {
+            self.resolve_outage_errors();
         }
         if let Some(message) = self.unreadable_message(server) {
             self.server_problem(server, message, cx);
@@ -3844,6 +3859,7 @@ pub(crate) mod tests {
     mod new_tab_list;
     #[cfg(target_os = "macos")]
     mod no_top_bar;
+    mod notices;
     mod onboarding;
     mod pane_titles;
     mod preferences;

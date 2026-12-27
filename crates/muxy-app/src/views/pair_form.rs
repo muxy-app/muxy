@@ -106,7 +106,7 @@ impl AppModel {
                 if let Some(Overlay::PairForm(form)) = &mut self.overlay {
                     form.error = Some(error);
                 } else {
-                    self.show_notice(error, cx);
+                    self.fail_detail(error, "", cx);
                 }
             }
         }

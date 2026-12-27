@@ -99,7 +99,7 @@ impl AppModel {
         };
         if !self.can_run_custom_command(&command, target, cx) {
             if command.run_in == RunIn::CurrentTerminal {
-                self.show_notice(
+                self.show_refusal(
                     tr!("Focus a live terminal to run “%@”.", command.name.trim()).to_string(),
                     cx,
                 );

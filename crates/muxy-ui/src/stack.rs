@@ -219,6 +219,7 @@ struct ScrollRegion {
     axis: ScrollAxis,
     handle: Option<gpui::ScrollHandle>,
     indicator: bool,
+    indicator_edge: Option<Rc<std::cell::Cell<Pixels>>>,
 }
 
 struct Revealed {
@@ -385,6 +386,11 @@ impl<S: StackState> Stack<S> {
         let Some(handle) = revealed.scroll.as_ref().filter(|_| region.indicator) else {
             return;
         };
+        let right = region
+            .indicator_edge
+            .as_ref()
+            .map_or(bounds.right(), |edge| edge.get());
+        let bounds = Bounds::from_corners(bounds.origin, gpui::point(right, bounds.bottom()));
         if let Some(thumb) = scroll::indicator(handle, bounds, &self.style.theme) {
             window.paint_quad(thumb);
         }
@@ -1291,6 +1297,7 @@ pub struct Scroll {
     axis: ScrollAxis,
     state: Option<ScrollState>,
     indicator: bool,
+    indicator_edge: Option<Rc<std::cell::Cell<Pixels>>>,
 }
 
 impl Scroll {

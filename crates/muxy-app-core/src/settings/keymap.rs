@@ -27,7 +27,7 @@ impl Default for Keymap {
 }
 
 impl Keymap {
-    pub const ACTIONS: [ShortcutId; 83] = [
+    pub const ACTIONS: [ShortcutId; 84] = [
         ShortcutId::OpenSettings,
         ShortcutId::NewHomeTab,
         ShortcutId::NewTabInProject,
@@ -111,6 +111,7 @@ impl Keymap {
         ShortcutId::MoveTabToMainWindow,
         ShortcutId::ApplyLayout,
         ShortcutId::OpenProjectInDefaultApp,
+        ShortcutId::DismissNotice,
     ];
 
     pub fn chord(&self, action: ShortcutId) -> Option<&KeyChord> {
@@ -370,7 +371,7 @@ const RETIRED: [&str; 9] = [
     "voice.pause",
 ];
 
-const YIELDING: [ShortcutId; 77] = [
+const YIELDING: [ShortcutId; 78] = [
     ShortcutId::OpenSettings,
     ShortcutId::NewHomeTab,
     ShortcutId::NewTabInProject,
@@ -448,6 +449,7 @@ const YIELDING: [ShortcutId; 77] = [
     ShortcutId::OpenProjectInDefaultApp,
     ShortcutId::ToggleAgentSessions,
     ShortcutId::InsertPath,
+    ShortcutId::DismissNotice,
 ];
 
 fn overlaps(left: &Shortcut, right: &Shortcut) -> bool {

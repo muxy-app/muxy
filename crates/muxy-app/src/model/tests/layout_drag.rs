@@ -85,7 +85,7 @@ fn dismissing_an_error_toast_over_a_pane_handle_does_not_grab_the_pane(cx: &mut 
     press(cx, close.center(), false);
     release(cx, close.center());
     view.read_with(cx, |model, _| {
-        assert_eq!(model.visible_banner(), None);
+        assert_eq!(model.visible_error(), None);
         assert!(!model.layout_drag_pending());
     });
 }

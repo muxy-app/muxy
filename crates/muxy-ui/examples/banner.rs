@@ -14,7 +14,7 @@ fn main() {
             return Banner::new(style, "synced", ToastKind::Success, "Backup complete", None)
                 .into_element();
         }
-        Banner::new(
+        Banner::lasting(
             style,
             "offline",
             ToastKind::Warning,

@@ -158,12 +158,18 @@ impl Scroll {
             axis: ScrollAxis::Vertical,
             state,
             indicator: false,
+            indicator_edge: None,
         }
     }
 
     pub fn indicator(mut self) -> Self {
         self.indicator = true;
         self
+    }
+
+    pub(crate) fn indicator_at(mut self, edge: Rc<Cell<Pixels>>) -> Self {
+        self.indicator_edge = Some(edge);
+        self.indicator()
     }
 
     pub fn block(mut self) -> Self {
@@ -197,6 +203,7 @@ impl IntoElement for Scroll {
             axis: self.axis,
             handle: self.state.as_ref().map(ScrollState::handle),
             indicator: self.indicator,
+            indicator_edge: self.indicator_edge,
         });
         Stack {
             style: self.style,

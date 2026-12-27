@@ -53,6 +53,7 @@ you can give any of them one.
 | Command palette | `Cmd+Shift+P` |
 | Theme picker | `Cmd+Shift+K` |
 | Settings | `Cmd+,` |
+| Dismiss the top error or notice | `Cmd+Shift+Backspace` (`Ctrl+Shift+Backspace` on Linux and Windows) |
 | Full screen | `Cmd+Ctrl+F` |
 
 Back and forward walk one history of where you have been: projects (also

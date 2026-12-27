@@ -1,31 +1,83 @@
-use super::AppModel;
+use super::{AppModel, ConnectionState};
+use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime;
 use muxy_ui::task::after;
 use muxy_ui::toast::ToastKind;
+use std::time::Duration;
 
-pub(crate) const TOAST_TRANSITION: std::time::Duration = std::time::Duration::from_millis(200);
-const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(3);
+pub(crate) const TOAST_TRANSITION: Duration = Duration::from_millis(200);
+const SHORTEST_NOTICE: Duration = Duration::from_secs(3);
+const LONGEST_NOTICE: Duration = Duration::from_secs(20);
+const READING_TIME_PER_CHARACTER: Duration = Duration::from_millis(60);
+const KEPT_PROBLEMS: usize = 8;
+const SHOWN_PROBLEMS: usize = 3;
 
 pub(crate) type Covers =
     std::rc::Rc<std::cell::RefCell<Vec<(runtime::WindowId, runtime::Bounds<runtime::Pixels>)>>>;
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum ToastSource {
+    Error(u64),
+    Configuration,
+    Notice(u64),
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Problem<'a> {
+    pub(crate) source: ToastSource,
+    pub(crate) kind: ToastKind,
+    pub(crate) title: &'a str,
+    pub(crate) detail: Option<&'a str>,
+}
+
+pub(crate) struct KeptProblem {
+    kind: ToastKind,
+    title: String,
+    detail: Option<String>,
+    serial: u64,
+    outage: bool,
+}
+
 pub(crate) struct Toast {
+    pub(crate) source: ToastSource,
     pub(crate) kind: ToastKind,
     pub(crate) message: String,
     pub(crate) body: Option<String>,
-    pub(crate) motion: muxy_ui::motion::VisibilityMotion,
+    pub(crate) motion: VisibilityMotion,
     closing: bool,
-    serial: u64,
 }
 
 impl Toast {
-    fn matches(&self, kind: ToastKind, message: &str, body: Option<&str>, serial: u64) -> bool {
-        !self.closing
-            && self.kind == kind
-            && self.message == message
-            && self.body.as_deref() == body
-            && self.serial == serial
+    fn showing(problem: Problem<'_>, cx: &runtime::Context<AppModel>) -> Self {
+        Self {
+            source: problem.source,
+            kind: problem.kind,
+            message: problem.title.to_owned(),
+            body: problem.detail.map(str::to_owned),
+            motion: VisibilityMotion::showing(TOAST_TRANSITION, cx.background_executor().clone()),
+            closing: false,
+        }
     }
+
+    fn matches(&self, problem: Problem<'_>) -> bool {
+        !self.closing
+            && self.source == problem.source
+            && self.kind == problem.kind
+            && self.message == problem.title
+            && self.body.as_deref() == problem.detail
+    }
+
+    fn close(&mut self) {
+        self.closing = true;
+        self.motion.hide();
+    }
+}
+
+fn reading_time(message: &str, body: Option<&str>) -> Duration {
+    let characters = message.chars().count() + body.map_or(0, |body| body.chars().count());
+    READING_TIME_PER_CHARACTER
+        .saturating_mul(u32::try_from(characters).unwrap_or(u32::MAX))
+        .clamp(SHORTEST_NOTICE, LONGEST_NOTICE)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,45 +89,32 @@ pub(crate) enum BannerKind {
 impl AppModel {
     pub(crate) fn sync_toast(&mut self, cx: &mut runtime::Context<Self>) {
         self.toast_covers.borrow_mut().clear();
-        self.sync_problem_toast(cx);
+        self.sync_problem_toasts(cx);
         self.sync_notice_toast(cx);
     }
 
-    fn sync_problem_toast(&mut self, cx: &mut runtime::Context<Self>) {
-        let Some((kind, message)) = self
-            .visible_banner()
-            .map(|(kind, message)| (kind, message.to_owned()))
-        else {
-            if self
-                .problem_toast
-                .as_ref()
-                .is_some_and(|toast| !toast.closing)
-            {
-                self.problem_toast = None;
+    fn sync_problem_toasts(&mut self, cx: &runtime::Context<Self>) {
+        let mut previous = std::mem::take(&mut self.problem_toasts);
+        let mut closing = Vec::new();
+        for index in (0..previous.len()).rev() {
+            if previous[index].closing {
+                closing.push((index, previous.remove(index)));
             }
-            return;
-        };
-        let (kind, body) = match kind {
-            BannerKind::Error => (ToastKind::Error, self.error_detail.clone()),
-            BannerKind::Configuration => (ToastKind::Warning, None),
-        };
-        if self.problem_toast.as_ref().is_some_and(|toast| {
-            toast.matches(kind, &message, body.as_deref(), self.problem_serial)
-        }) {
-            return;
         }
-        self.problem_task = None;
-        self.problem_toast = Some(Toast {
-            kind,
-            message,
-            body,
-            motion: muxy_ui::motion::VisibilityMotion::showing(
-                TOAST_TRANSITION,
-                cx.background_executor().clone(),
-            ),
-            closing: false,
-            serial: self.problem_serial,
-        });
+        let mut toasts: Vec<_> = self
+            .problems()
+            .take(SHOWN_PROBLEMS)
+            .map(
+                |problem| match previous.iter().position(|toast| toast.matches(problem)) {
+                    Some(index) => previous.remove(index),
+                    None => Toast::showing(problem, cx),
+                },
+            )
+            .collect();
+        for (index, toast) in closing.into_iter().rev() {
+            toasts.insert(index.min(toasts.len()), toast);
+        }
+        self.problem_toasts = toasts;
     }
 
     fn sync_notice_toast(&mut self, cx: &mut runtime::Context<Self>) {
@@ -87,49 +126,63 @@ impl AppModel {
             {
                 self.notice_toast = None;
                 self.notice_task = None;
+                self.notice_hovered = false;
             }
             return;
         };
-        let serial = self.notice_serial;
-        if self.notice_toast.as_ref().is_some_and(|toast| {
-            toast.matches(
-                ToastKind::Success,
-                &message,
-                self.notice_body.as_deref(),
-                serial,
-            )
-        }) {
+        let problem = Problem {
+            source: ToastSource::Notice(self.notice_serial),
+            kind: self.notice_kind,
+            title: &message,
+            detail: self.notice_body.as_deref(),
+        };
+        if self
+            .notice_toast
+            .as_ref()
+            .is_some_and(|toast| toast.matches(problem))
+        {
             return;
         }
-        self.notice_toast = Some(Toast {
-            kind: ToastKind::Success,
-            message,
-            body: self.notice_body.clone(),
-            motion: muxy_ui::motion::VisibilityMotion::showing(
-                TOAST_TRANSITION,
-                cx.background_executor().clone(),
-            ),
-            closing: false,
-            serial,
-        });
-        self.notice_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(NOTICE_DURATION).await;
-            let _ = this.update(cx, |model, cx| {
-                if model.notice_serial == serial {
-                    model.dismiss_notice(cx);
-                }
-            });
+        self.notice_toast = Some(Toast::showing(problem, cx));
+        self.notice_task = None;
+        if !self.notice_hovered {
+            self.start_notice_timer(cx);
+        }
+    }
+
+    fn start_notice_timer(&mut self, cx: &mut runtime::Context<Self>) {
+        let Some(toast) = self.notice_toast.as_ref().filter(|toast| !toast.closing) else {
+            return;
+        };
+        let source = toast.source;
+        let duration = reading_time(&toast.message, toast.body.as_deref());
+        self.notice_task = Some(after(cx, duration, move |model, cx| {
+            if source == ToastSource::Notice(model.notice_serial) {
+                model.dismiss_notice(cx);
+            }
         }));
+    }
+
+    pub(crate) fn hover_notice(&mut self, hovered: bool, cx: &mut runtime::Context<Self>) {
+        if self.notice_toast.as_ref().is_none_or(|toast| toast.closing) {
+            return;
+        }
+        self.notice_hovered = hovered;
+        if hovered {
+            self.notice_task = None;
+        } else {
+            self.start_notice_timer(cx);
+        }
     }
 
     pub(crate) fn dismiss_notice(&mut self, cx: &mut runtime::Context<Self>) {
         let Some(toast) = self.notice_toast.as_mut().filter(|toast| !toast.closing) else {
             return;
         };
-        let serial = toast.serial;
-        toast.closing = true;
-        toast.motion.hide();
-        if self.notice_serial == serial {
+        let source = toast.source;
+        toast.close();
+        self.notice_hovered = false;
+        if source == ToastSource::Notice(self.notice_serial) {
             self.notice = None;
             self.notice_body = None;
         }
@@ -137,13 +190,25 @@ impl AppModel {
             if model
                 .notice_toast
                 .as_ref()
-                .is_some_and(|toast| toast.closing && toast.serial == serial)
+                .is_some_and(|toast| toast.closing && toast.source == source)
             {
                 model.notice_toast = None;
             }
             cx.notify();
         }));
         cx.notify();
+    }
+
+    pub(crate) fn dismiss_top_toast(&mut self, cx: &mut runtime::Context<Self>) {
+        if self.problems().next().is_some() {
+            self.dismiss_problem(cx);
+        } else {
+            self.dismiss_notice(cx);
+        }
+    }
+
+    pub(crate) fn has_toast(&self) -> bool {
+        self.notice.is_some() || self.problems().next().is_some()
     }
 
     pub(crate) fn covered_by_toast(
@@ -158,29 +223,51 @@ impl AppModel {
             .any(|(window, bounds)| *window == id && bounds.contains(&position))
     }
 
-    pub(crate) fn visible_banner(&self) -> Option<(BannerKind, &str)> {
-        [
-            (BannerKind::Error, self.error.as_deref()),
-            (
-                BannerKind::Configuration,
-                self.configuration_error.as_deref(),
-            ),
-        ]
-        .into_iter()
-        .find_map(|(kind, message)| {
-            message
-                .filter(|message| {
-                    !message.trim().is_empty()
-                        && self.dismissed_banners[kind as usize].as_deref() != Some(*message)
-                })
-                .map(|message| (kind, message))
+    pub(crate) fn problems(&self) -> impl Iterator<Item = Problem<'_>> {
+        let kept = self.kept_problems.iter().map(|problem| Problem {
+            source: ToastSource::Error(problem.serial),
+            kind: problem.kind,
+            title: &problem.title,
+            detail: problem.detail.as_deref(),
+        });
+        let configuration = self
+            .shown_banner(BannerKind::Configuration)
+            .map(|title| Problem {
+                source: ToastSource::Configuration,
+                kind: ToastKind::Warning,
+                title,
+                detail: None,
+            });
+        self.current_error()
+            .into_iter()
+            .chain(kept)
+            .chain(configuration)
+    }
+
+    fn current_error(&self) -> Option<Problem<'_>> {
+        self.shown_banner(BannerKind::Error).map(|title| Problem {
+            source: ToastSource::Error(self.error_serial),
+            kind: ToastKind::Error,
+            title,
+            detail: self.error_detail.as_deref(),
+        })
+    }
+
+    fn shown_banner(&self, kind: BannerKind) -> Option<&str> {
+        match kind {
+            BannerKind::Error => self.error.as_deref(),
+            BannerKind::Configuration => self.configuration_error.as_deref(),
+        }
+        .filter(|message| {
+            !message.trim().is_empty()
+                && self.dismissed_banners[kind as usize].as_deref() != Some(*message)
         })
     }
 
     pub(crate) fn visible_error(&self) -> Option<&str> {
-        self.visible_banner()
-            .filter(|(kind, _)| *kind == BannerKind::Error)
-            .map(|(_, message)| message)
+        self.problems()
+            .find(|problem| problem.kind == ToastKind::Error)
+            .map(|problem| problem.title)
     }
 
     pub(crate) fn dismiss_banner(&mut self, kind: BannerKind) {
@@ -191,40 +278,114 @@ impl AppModel {
     }
 
     pub(crate) fn dismiss_problem(&mut self, cx: &mut runtime::Context<Self>) {
-        if self
-            .problem_toast
-            .as_ref()
-            .is_some_and(|toast| toast.closing)
-        {
-            return;
-        }
-        let Some((kind, _)) = self.visible_banner() else {
+        let Some(source) = self.problems().next().map(|problem| problem.source) else {
             return;
         };
-        self.dismiss_banner(kind);
-        if let Some(toast) = &mut self.problem_toast {
-            toast.closing = true;
-            toast.motion.hide();
-        }
-        self.problem_task = Some(after(cx, TOAST_TRANSITION, move |model, cx| {
-            if model
-                .problem_toast
-                .as_ref()
-                .is_some_and(|toast| toast.closing)
-            {
-                model.problem_toast = None;
+        self.dismiss_toast(source, cx);
+    }
+
+    pub(crate) fn dismiss_error(&mut self, cx: &mut runtime::Context<Self>) {
+        let Some(source) = self
+            .problems()
+            .find(|problem| problem.kind == ToastKind::Error)
+            .map(|problem| problem.source)
+        else {
+            return;
+        };
+        self.dismiss_toast(source, cx);
+    }
+
+    pub(crate) fn dismiss_toast(&mut self, source: ToastSource, cx: &mut runtime::Context<Self>) {
+        match source {
+            ToastSource::Error(serial) => {
+                if serial == self.error_serial {
+                    self.dismiss_banner(BannerKind::Error);
+                }
+                self.kept_problems
+                    .retain(|problem| problem.serial != serial);
             }
+            ToastSource::Configuration => self.dismiss_banner(BannerKind::Configuration),
+            ToastSource::Notice(_) => return self.dismiss_notice(cx),
+        }
+        if let Some(toast) = self
+            .problem_toasts
+            .iter_mut()
+            .find(|toast| !toast.closing && toast.source == source)
+        {
+            toast.close();
+        }
+        self.problem_task = Some(after(cx, TOAST_TRANSITION, |model, cx| {
+            model.problem_toasts.retain(|toast| !toast.closing);
             cx.notify();
         }));
         cx.notify();
     }
 
-    pub(super) fn set_banner_error(&mut self, error: Option<String>) {
+    fn next_problem_serial(&mut self) -> u64 {
+        self.problem_serial = self.problem_serial.wrapping_add(1);
+        self.problem_serial
+    }
+
+    fn keep_problem(&mut self, problem: KeptProblem) {
+        self.kept_problems
+            .retain(|kept| kept.title != problem.title || kept.detail != problem.detail);
+        self.kept_problems.insert(0, problem);
+        if self.kept_problems.len() > KEPT_PROBLEMS
+            && let Some(oldest) = self
+                .kept_problems
+                .iter()
+                .rposition(|kept| kept.kind == ToastKind::Error)
+        {
+            self.kept_problems.remove(oldest);
+        }
+    }
+
+    fn replace_error(&mut self, error: Option<String>, detail: Option<String>) {
+        let outage = self.servers.local.connection != ConnectionState::Ready;
+        if self.error == error && self.error_detail == detail {
+            self.error_outage = outage;
+            return;
+        }
+        if let Some(title) = &error {
+            let previous = self.current_error().map(|problem| KeptProblem {
+                kind: problem.kind,
+                title: problem.title.to_owned(),
+                detail: problem.detail.map(str::to_owned),
+                serial: self.error_serial,
+                outage: self.error_outage,
+            });
+            self.kept_problems
+                .retain(|kept| kept.title != *title || kept.detail != detail);
+            if let Some(previous) = previous {
+                self.keep_problem(previous);
+            }
+        }
         if self.error != error {
             self.dismissed_banners[BannerKind::Error as usize] = None;
         }
         self.error = error;
-        self.error_detail = None;
+        self.error_detail = detail;
+        self.error_outage = outage;
+        self.error_serial = self.next_problem_serial();
+    }
+
+    pub(super) fn set_banner_error(&mut self, error: Option<String>) {
+        self.replace_error(error, None);
+    }
+
+    pub(super) fn resolve_outage_errors(&mut self) {
+        self.kept_problems.retain(|kept| !kept.outage);
+        if self.error_outage {
+            self.set_banner_error(None);
+        }
+    }
+
+    pub(super) fn resolve_error(&mut self, message: &str) {
+        self.kept_problems
+            .retain(|kept| kept.kind != ToastKind::Error || kept.title != message);
+        if self.error.as_deref() == Some(message) {
+            self.set_banner_error(None);
+        }
     }
 
     pub(crate) fn fail_detail(
@@ -233,15 +394,36 @@ impl AppModel {
         detail: &str,
         cx: &mut runtime::Context<Self>,
     ) {
-        self.set_banner_error(Some(title));
-        self.error_detail = Some(detail.trim().to_owned()).filter(|detail| !detail.is_empty());
+        let detail = Some(detail.trim().to_owned()).filter(|detail| !detail.is_empty());
+        self.replace_error(Some(title), detail);
         self.dismissed_banners[BannerKind::Error as usize] = None;
-        self.problem_serial = self.problem_serial.wrapping_add(1);
+        self.error_serial = self.next_problem_serial();
+        cx.notify();
+    }
+
+    pub(crate) fn keep_warning(
+        &mut self,
+        title: String,
+        detail: Option<String>,
+        cx: &mut runtime::Context<Self>,
+    ) {
+        let serial = self.next_problem_serial();
+        self.keep_problem(KeptProblem {
+            kind: ToastKind::Warning,
+            title,
+            detail,
+            serial,
+            outage: false,
+        });
         cx.notify();
     }
 
     pub(crate) fn show_notice(&mut self, notice: String, cx: &mut runtime::Context<Self>) {
         self.show_toast(notice, None, cx);
+    }
+
+    pub(crate) fn show_refusal(&mut self, notice: String, cx: &mut runtime::Context<Self>) {
+        self.show_toast_as(ToastKind::Warning, notice, None, cx);
     }
 
     pub(crate) fn show_toast(
@@ -250,6 +432,17 @@ impl AppModel {
         body: Option<String>,
         cx: &mut runtime::Context<Self>,
     ) {
+        self.show_toast_as(ToastKind::Success, title, body, cx);
+    }
+
+    pub(crate) fn show_toast_as(
+        &mut self,
+        kind: ToastKind,
+        title: String,
+        body: Option<String>,
+        cx: &mut runtime::Context<Self>,
+    ) {
+        self.notice_kind = kind;
         self.notice_body = body
             .map(|body| body.trim().to_owned())
             .filter(|body| !body.is_empty());
