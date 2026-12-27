@@ -1138,6 +1138,7 @@ impl Gallery {
                 "gallery-address",
                 &self.address,
                 globe,
+                None,
             ))
             .child(
                 ToolbarButton::new(style, "browse-pick", "Pick element", Icon::Copy)

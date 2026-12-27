@@ -1210,9 +1210,17 @@ impl Responsive {
         build: impl FnOnce(gpui::Size<Pixels>, &mut App) -> AnyElement + 'static,
         after_layout: impl FnOnce() + 'static,
     ) -> Self {
+        Self::measuring(style, |size, _, cx| build(size, cx), after_layout)
+    }
+
+    pub fn measuring(
+        style: &Style,
+        build: impl FnOnce(gpui::Size<Pixels>, &mut Window, &mut App) -> AnyElement + 'static,
+        after_layout: impl FnOnce() + 'static,
+    ) -> Self {
         let content = gpui::canvas(
             move |bounds, window, cx| {
-                let mut content = build(bounds.size, cx);
+                let mut content = build(bounds.size, window, cx);
                 content.layout_as_root(bounds.size.into(), window, cx);
                 content.prepaint_at(bounds.origin, window, cx);
                 after_layout();
@@ -1352,6 +1360,13 @@ impl Measure {
         })
     }
 
+    #[track_caller]
+    pub fn autoscroll(style: &Style, margin: Pixels) -> Self {
+        Self::during_layout(style, move |bounds, window, _| {
+            window.request_autoscroll(bounds.dilate(margin));
+        })
+    }
+
     pub fn bounds_changes(
         style: &Style,
         known: Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
@@ -1359,7 +1374,7 @@ impl Measure {
     ) -> Self {
         Self::during_layout(style, move |bounds, _, cx| {
             if known.replace(Some(bounds)) != Some(bounds) {
-                cx.notify(owner);
+                cx.defer(move |cx| cx.notify(owner));
             }
         })
     }

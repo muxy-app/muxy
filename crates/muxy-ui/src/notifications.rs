@@ -88,6 +88,18 @@ impl Notifications {
         }
     }
 
+    pub fn badge(&self, count: usize) {
+        match &self.0 {
+            #[cfg(target_os = "macos")]
+            Backend::Native(service) => service.badge(count),
+            #[cfg(any(test, feature = "test-support"))]
+            Backend::Simulated(simulated) => *simulated.badge.lock().unpoison() = count,
+            _ => {
+                let _ = count;
+            }
+        }
+    }
+
     pub fn deliver(&self, id: &str, title: &str, body: &str) {
         match &self.0 {
             Backend::Native(service) => service.deliver(id, title, body),
@@ -120,6 +132,7 @@ impl Notifications {
 #[derive(Clone, Debug)]
 pub struct SimulatedNotifications {
     shown: Arc<Mutex<Vec<String>>>,
+    badge: Arc<Mutex<usize>>,
     events: Sender<Event>,
 }
 
@@ -129,6 +142,7 @@ impl SimulatedNotifications {
         let (sender, events) = async_channel::bounded(32);
         let simulated = Self {
             shown: Arc::default(),
+            badge: Arc::default(),
             events: sender,
         };
         (
@@ -144,6 +158,10 @@ impl SimulatedNotifications {
 
     pub fn visible(&self) -> Vec<String> {
         self.shown().clone()
+    }
+
+    pub fn badged(&self) -> usize {
+        *self.badge.lock().unpoison()
     }
 
     pub fn open(&self, id: &str) {

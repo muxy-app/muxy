@@ -217,6 +217,10 @@ impl AppModel {
                 || !self.rail_items().is_empty())
     }
 
+    pub(crate) fn more_actions_offered(&self) -> bool {
+        self.more_actions_shown() || self.top_bar_compact.get()
+    }
+
     pub(crate) fn extension_icon_changed(&self) -> bool {
         self.topbar_items().iter().any(|item| {
             *self
@@ -229,7 +233,8 @@ impl AppModel {
     }
 
     pub(crate) fn popover_anchor(&self, key: &str, placement: Placement) -> PopoverAnchor {
-        if placement == Placement::Topbar && self.main_top_bar_hidden() {
+        let folded = self.main_top_bar_hidden() || self.top_bar_compact.get();
+        if placement == Placement::Topbar && folded {
             self.top_bar_menu.anchor.clone()
         } else {
             self.extensions.items.anchor(key)
@@ -251,7 +256,7 @@ impl AppModel {
     }
 
     pub(crate) fn open_top_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.dialogs.is_open() || !self.more_actions_shown() {
+        if self.dialogs.is_open() || !self.more_actions_offered() {
             return;
         }
         let entries = self.top_bar_entries();
@@ -260,13 +265,19 @@ impl AppModel {
         };
         let mut offered = Vec::new();
         let mut group = entries.first().map_or(0, Entry::group);
-        let items: Vec<_> = entries
+        let mut items: Vec<_> = entries
             .iter()
             .map(|entry| {
                 let separated = std::mem::replace(&mut group, entry.group()) != entry.group();
                 entry.menu_item(&mut offered, self).separated_if(separated)
             })
             .collect();
+        if let Some(chooser) =
+            super::project_apps::chooser(self).filter(|_| self.top_bar_compact.get())
+        {
+            let separated = !items.is_empty();
+            items.push(chooser.separated_if(separated));
+        }
         self.top_bar_menu.seen = offered
             .iter()
             .map(|item| (item.key.clone(), item.icon.clone()))

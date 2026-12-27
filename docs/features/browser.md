@@ -15,6 +15,13 @@ so it opens in a tab or a split, and its page keeps running while hidden.
 Type an address or a search in the address bar. Matching history shows below
 it. Links to other apps, such as `mailto:`, open in those apps.
 
+While you aren't editing it, the address bar shows the site's name first. When
+space runs out it leaves out the path, then the port, and only then cuts the
+name with `…`, keeping its end. A page on plain HTTP has a warning icon, with
+the words **Not secure** where they fit, unless it comes from this computer. A
+narrow address bar shows only the icon. An address that fails to load stays in
+the bar, so you can correct it.
+
 ## In a page
 
 | Action | macOS | Linux |

@@ -252,3 +252,109 @@ fn opening_an_alert_raises_the_window_only_for_a_terminal_it_shows(cx: &mut Test
     cx.run_until_parked();
     assert!(in_front(cx));
 }
+
+#[muxy_ui::test]
+fn the_dock_badge_counts_open_terminals_with_unseen_alerts(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    state.open_terminal_tab(home).expect("tab");
+    let first_pane = state.window().active_pane.expect("pane");
+    state.open_terminal_tab(home).expect("tab");
+    let second_pane = state.window().active_pane.expect("pane");
+    let first = SessionId::new(1).expect("session");
+    let second = SessionId::new(2).expect("session");
+    let detached = SessionId::new(3).expect("session");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let simulated = view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.window_active = false;
+        model.receive_attached(ServerId::local(), first_pane, first, attachment(), true, cx);
+        model.receive_attached(
+            ServerId::local(),
+            second_pane,
+            second,
+            attachment(),
+            true,
+            cx,
+        );
+        model.servers.local.activity.loaded = true;
+        let simulated = simulate_notifications(model, cx);
+        let snapshot = ActivitySnapshot {
+            events: vec![
+                completed(1, first, home),
+                completed(2, second, home),
+                completed(3, detached, home),
+            ],
+            ..ActivitySnapshot::default()
+        };
+        model.receive_activity(ServerId::local(), Ok(snapshot), cx);
+        simulated
+    });
+    cx.run_until_parked();
+    assert_eq!(simulated.badged(), 2, "only open terminals count");
+
+    view.update(cx, |model, cx| {
+        model.window_active = true;
+        model.acknowledge_focused_activity(cx);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        simulated.badged(),
+        1,
+        "the terminal being looked at is not waiting"
+    );
+
+    view.update(cx, |model, cx| {
+        model.activity_acknowledged(ServerId::local(), &[2], Ok(()), cx);
+        model.window_active = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert_eq!(simulated.badged(), 1, "a read alert stays read");
+
+    view.update(cx, |model, cx| {
+        model.forget_session_activity(ServerId::local(), first, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(simulated.badged(), 0, "an ended session is not waiting");
+}
+
+#[muxy_ui::test]
+fn a_focused_quick_terminal_reads_its_alert(cx: &mut TestAppContext) {
+    let mut state = state_with_project();
+    let home = project_id(&state);
+    let quick = state.prepare_quick_terminal().expect("quick terminal");
+    let session = SessionId::new(42).expect("session");
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    let simulated = view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.window_active = false;
+        model.receive_attached(ServerId::local(), quick, session, attachment(), true, cx);
+        model.servers.local.activity.loaded = true;
+        let simulated = simulate_notifications(model, cx);
+        let snapshot = ActivitySnapshot {
+            events: vec![completed(1, session, home)],
+            ..ActivitySnapshot::default()
+        };
+        model.receive_activity(ServerId::local(), Ok(snapshot), cx);
+        simulated
+    });
+    cx.run_until_parked();
+    assert_eq!(simulated.badged(), 1);
+
+    let _ = requests.try_iter().count();
+    view.update(cx, |model, cx| {
+        model.quick.visible = true;
+        model.quick_terminal_focus_changed(true, cx);
+    });
+    cx.run_until_parked();
+    assert!(
+        requests
+            .try_iter()
+            .any(|(_, work)| matches!(work, Work::AcknowledgeActivity(ids) if ids == vec![1]))
+    );
+    assert_eq!(simulated.badged(), 0);
+}

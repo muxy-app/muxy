@@ -81,6 +81,8 @@ or finishes working.
 - Looking at the terminal clears the alert in every app.
 - Clicking a notification jumps to its pane.
 - Only one app notifies, so alerts are never doubled.
+- The Dock icon shows how many open terminals have an alert you haven't seen.
+  Turn it off with **Badge application icon** in the settings below.
 - Turn notifications off in **System Settings → Notifications → Muxy**.
 
 Paired phones get [push notifications](mobile.md#push-notifications) for the
