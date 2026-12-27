@@ -387,7 +387,7 @@ fn update<C: Copy, H: Host<C, NESTED>, const NESTED: bool>(
     }
 }
 
-fn hover<C: Copy + 'static, H: Host<C>>(
+fn hover<C: Copy + 'static, H: Host<C, NESTED>, const NESTED: bool>(
     host: &mut H,
     level: usize,
     index: usize,
@@ -406,7 +406,7 @@ fn hover<C: Copy + 'static, H: Host<C>>(
         && heading_into(previous, position, parent, submenu)
     {
         let timer = crate::task::after(cx, SUBMENU_GRACE, move |host, cx| {
-            update::<C, _, true>(host, cx, |menu| menu.point_at(level, index));
+            update::<C, _, NESTED>(host, cx, |menu| menu.point_at(level, index));
         });
         menu.grace = Some((level, index, timer));
         return;

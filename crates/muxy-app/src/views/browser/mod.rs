@@ -619,6 +619,19 @@ impl BrowserView {
         cx.notify();
     }
 
+    fn leave_suggestion(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.suggestions.selected == Some(index) {
+            self.highlight_suggestion(None, cx);
+        }
+    }
+
+    fn highlight_suggestion(&mut self, selected: Option<usize>, cx: &mut Context<Self>) {
+        if self.suggestions.selected != selected {
+            self.suggestions.selected = selected;
+            cx.notify();
+        }
+    }
+
     fn move_suggestion(&mut self, down: bool, cx: &mut Context<Self>) -> bool {
         if !self.suggestions.open || self.suggestions.entries.is_empty() {
             return false;

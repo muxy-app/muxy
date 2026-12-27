@@ -259,6 +259,10 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
                 url.clone(),
                 view.suggestions.selected == Some(index),
             )
+            .on_pointer_move(
+                cx.listener(move |view, _, _, cx| view.highlight_suggestion(Some(index), cx)),
+            )
+            .on_pointer_leave(cx.listener(move |view, (), _, cx| view.leave_suggestion(index, cx)))
             .on_press(
                 MouseButton::Left,
                 cx.listener(move |view, _, window, cx| {

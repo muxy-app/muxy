@@ -1,6 +1,6 @@
 use crate::components::{IconGlyph, TooltipCover, covering_tooltip, h_flex, tooltip};
 use crate::composer::input_area;
-use crate::controls::{ControlSize, DISABLED, choice_surface, field_surface, state_surface};
+use crate::controls::{ControlSize, DISABLED, field_surface, interactive_surface, state_surface};
 use crate::fills::{Fills, Strengths};
 use crate::icon::Icon;
 use crate::popover::surface_color;
@@ -12,7 +12,8 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    Entity, Hsla, InteractiveElement, IntoElement, MouseButton, Role, SharedString, Styled,
+    Entity, Hsla, InteractiveElement, IntoElement, MouseButton, Role, SharedString,
+    StatefulInteractiveElement, Styled,
 };
 
 const SPELLED_OUT_WIDTH: f32 = 200.0;
@@ -473,15 +474,10 @@ pub fn suggestion(
             .text_paint(paint)
     };
     let theme = &style.theme;
-    let strengths = Strengths::of(theme);
-    let row = choice_surface(
-        style,
-        gpui::div().id(id).flex().flex_none(),
-        Radius::SM,
-        selected,
-        theme.fg_alpha(strengths.hover),
-        suggestion_row(theme),
-    );
+    let current = suggestion_row(theme);
+    let row = interactive_surface(style, gpui::div().id(id).flex().flex_none(), Radius::SM)
+        .when(selected, |row| row.bg(current))
+        .active(|row| row.bg(current));
     Stack::from_element(style, row)
         .direction(Direction::Column)
         .align(Align::Start)

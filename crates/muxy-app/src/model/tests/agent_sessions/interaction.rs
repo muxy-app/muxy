@@ -141,6 +141,43 @@ fn provider_filters_recover_from_empty_results(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn return_toggles_the_provider_row_the_pointer_lights(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().expect("directory");
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update_in(cx, |model, window, cx| {
+        model.toggle_agent_sessions(window, cx);
+        populate(model, directory.path(), cx);
+    });
+    click(cx, "session-provider-filter");
+    cx.run_until_parked();
+    let enabled = |cx: &mut VisualTestContext, provider| {
+        view.read_with(cx, |model, _| {
+            model
+                .appearance
+                .agent_sessions_providers
+                .contains(&provider)
+        })
+    };
+    assert!(enabled(cx, AgentProvider::Codex));
+    let codex = cx.debug_bounds("session-provider-1").expect("codex row");
+    cx.simulate_mouse_move(codex.center(), None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    assert!(!enabled(cx, AgentProvider::Codex));
+    assert!(enabled(cx, AgentProvider::Claude));
+
+    let unavailable = cx
+        .debug_bounds("session-unsupported")
+        .expect("unavailable providers row");
+    cx.simulate_mouse_move(unavailable.center(), None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| {
+        assert!(model.agent_sessions.show_unsupported);
+    });
+    assert!(enabled(cx, AgentProvider::Claude));
+}
+
+#[muxy_ui::test]
 fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
@@ -198,7 +235,7 @@ fn keyboard_resume_keeps_its_identity_when_results_arrive(cx: &mut TestAppContex
 }
 
 #[muxy_ui::test]
-fn the_pointer_and_the_keyboard_each_open_their_own_session(cx: &mut TestAppContext) {
+fn return_and_a_click_open_the_row_the_pointer_lights(cx: &mut TestAppContext) {
     let directory = tempfile::tempdir().expect("directory");
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -218,7 +255,7 @@ fn the_pointer_and_the_keyboard_each_open_their_own_session(cx: &mut TestAppCont
     cx.simulate_mouse_move(hovered, None, Modifiers::none());
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    assert_eq!(opened(&view, cx).as_deref(), Some("codex resume session-1"));
+    assert_eq!(opened(&view, cx).as_deref(), Some("xal resume session-2"));
     let strip = cx
         .debug_bounds("agent-session-search-input")
         .expect("search");

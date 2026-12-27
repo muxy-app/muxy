@@ -81,10 +81,17 @@ pub(super) fn paint_with(
     fills: &Fills,
     hovered: Hsla,
 ) -> Stateful<Div> {
+    paint_unhovered(style, element, fills).hover(|hover| hover.bg(fills.hover).text_color(hovered))
+}
+
+pub(crate) fn paint_unhovered(
+    style: &Style,
+    element: Stateful<Div>,
+    fills: &Fills,
+) -> Stateful<Div> {
     element
         .bg(fills.rest)
         .cursor_pointer()
-        .hover(|hover| hover.bg(fills.hover).text_color(hovered))
         .active(|active| active.bg(fills.pressed))
         .focus_visible(|focus| focus.opacity(1.0).shadow(focus_ring(style, true)))
 }

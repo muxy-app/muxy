@@ -391,6 +391,11 @@ fn entry_row(
         .when(background && !state.current && !state.highlighted, |row| {
             row.text_paint(Paint::FgMuted)
         })
+        .when(state.follows_pointer, |row| {
+            row.on_pointer_move(
+                cx.listener(move |model, _, _, cx| model.highlight_agents_entry(key, cx)),
+            )
+        })
         .on_press(
             MouseButton::Left,
             cx.listener(move |model, _, _, cx| {
@@ -426,6 +431,7 @@ fn rows(
             current: active == Some(entry.key()),
             highlighted,
             focused: highlighted && window.last_input_was_keyboard(),
+            follows_pointer: focused,
         }
     };
     let mut list = muxy_ui::Scroll::with_state(
@@ -462,7 +468,10 @@ fn rows(
             && headings
             && starts_project_group(entries, index)
         {
-            let state = RowState::default();
+            let state = RowState {
+                follows_pointer: focused,
+                ..RowState::default()
+            };
             list = list.child(group_heading(agent.project, None, state, model, cx));
         }
         if let Entry::Group { project, counts } = entry {
@@ -1067,6 +1076,11 @@ fn group_heading(
         row.description(description)
     })
     .selected(state.current)
+    .when(state.follows_pointer && collapsed.is_some(), |row| {
+        row.on_pointer_move(
+            cx.listener(move |model, _, _, cx| model.highlight_agents_entry(key, cx)),
+        )
+    })
     .on_accessible_click(cx.listener(move |model, _, window, cx| {
         model.press_agents_group(project, window, cx);
     }))

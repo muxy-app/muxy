@@ -111,25 +111,22 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
         )
         .on_action(
             cx.listener(|model, _: &super::super::menu::HighlightNext, _, cx| {
-                model.agent_sessions.highlighted_provider =
-                    (model.agent_sessions.highlighted_provider + 1) % supported_providers().len();
-                cx.notify();
+                let next = (model.agent_sessions.highlighted_provider + 1) % provider_rows();
+                model.highlight_provider_row(next, cx);
             }),
         )
         .on_action(
             cx.listener(|model, _: &super::super::menu::HighlightPrevious, _, cx| {
-                let count = supported_providers().len();
-                model.agent_sessions.highlighted_provider =
-                    (model.agent_sessions.highlighted_provider + count - 1) % count;
-                cx.notify();
+                let count = provider_rows();
+                let previous = (model.agent_sessions.highlighted_provider + count - 1) % count;
+                model.highlight_provider_row(previous, cx);
             }),
         )
         .on_action(
             cx.listener(|model, _: &super::super::menu::ConfirmHighlighted, _, cx| {
-                if let Some(provider) =
-                    supported_providers().get(model.agent_sessions.highlighted_provider)
-                {
-                    model.toggle_session_provider(*provider, cx);
+                match supported_providers().get(model.agent_sessions.highlighted_provider) {
+                    Some(provider) => model.toggle_session_provider(*provider, cx),
+                    None => model.toggle_unsupported_providers(cx),
                 }
             }),
         )
@@ -140,9 +137,17 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
     menu.child(Popover::new(style).divider())
         .child(
             Popover::new(style)
-                .row("session-unsupported", true, false)
+                .menu_row(
+                    "session-unsupported",
+                    true,
+                    model.agent_sessions.highlighted_provider == supported_providers().len(),
+                )
+                .on_pointer_move(cx.listener(|model, _, _, cx| {
+                    model.highlight_provider_row(supported_providers().len(), cx);
+                }))
                 .role(Role::MenuItem)
                 .accessibility_id("session-unsupported")
+                .test_selector(|| "session-unsupported".into())
                 .label(tr!("Unavailable providers"))
                 .expanded(model.agent_sessions.show_unsupported)
                 .text_paint(Paint::FgMuted)
@@ -156,16 +161,17 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
                     theme.fg_muted,
                 ))
                 .child(tr!("Unavailable providers"))
-                .on_click(cx.listener(|model, _, _, cx| {
-                    model.agent_sessions.show_unsupported = !model.agent_sessions.show_unsupported;
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|model, _, _, cx| model.toggle_unsupported_providers(cx))),
         )
         .when(model.agent_sessions.show_unsupported, |menu| {
             menu.child(unsupported(model))
         })
         .child(provider_actions(model, cx))
         .into_any_element()
+}
+
+fn provider_rows() -> usize {
+    supported_providers().len() + 1
 }
 
 fn provider_actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
@@ -211,10 +217,13 @@ fn provider_row(
         .position(|candidate| *candidate == provider)
         .map_or(0, |index| model.agent_sessions.list.counts[index]);
     Popover::new(&model.style())
-        .row(
+        .menu_row(
             ("session-provider", index),
             true,
             model.agent_sessions.highlighted_provider == index,
+        )
+        .on_pointer_move(
+            cx.listener(move |model, _, _, cx| model.highlight_provider_row(index, cx)),
         )
         .role(Role::MenuItemCheckBox)
         .accessibility_id(format!("session-provider-{index}"))

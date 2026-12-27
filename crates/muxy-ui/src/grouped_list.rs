@@ -2,7 +2,7 @@ use crate::components::{IconGlyph, h_flex};
 use crate::controls::{ControlSize, emphasis, focus_ring};
 use crate::icon::Icon;
 use crate::navigation::State;
-use crate::navigation::surface::{Fill, paint};
+use crate::navigation::surface::{Fill, paint, paint_unhovered};
 use crate::{
     Align, BorderWidth, Direction, Identified, Justify, Length, Paint, Radius, Sides, Space, Stack,
     Style, TextAlign, TextStyle, accessibility,
@@ -14,10 +14,12 @@ use gpui::{
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[allow(clippy::struct_excessive_bools, reason = "Independent row states")]
 pub struct RowState {
     pub current: bool,
     pub highlighted: bool,
     pub focused: bool,
+    pub follows_pointer: bool,
 }
 
 pub fn row(style: &Style, id: impl Into<ElementId>, state: RowState) -> Stack<Identified> {
@@ -37,7 +39,12 @@ pub fn row(style: &Style, id: impl Into<ElementId>, state: RowState) -> Stack<Id
         .text_size(style.metrics.font_body())
         .text_color(theme.fg)
         .when(state.focused, |row| row.shadow(focus_ring(style, true)));
-    Stack::from_element(style, paint(style, element, &fills)).gap(Space::S3)
+    let element = if state.follows_pointer {
+        paint_unhovered(style, element, &fills)
+    } else {
+        paint(style, element, &fills)
+    };
+    Stack::from_element(style, element).gap(Space::S3)
 }
 
 pub fn title(style: &Style) -> Stack {
