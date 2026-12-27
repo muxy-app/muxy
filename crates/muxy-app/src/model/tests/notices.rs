@@ -3,6 +3,7 @@ use std::time::Duration;
 use muxy_ui::runtime::{Modifiers, TestAppContext, VisualTestContext, point, px};
 
 use super::*;
+use crate::model::banners::TOAST_TRANSITION;
 use crate::model::tests::support::{connect_local, local};
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
@@ -41,6 +42,23 @@ fn a_second_error_does_not_replace_the_first(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn many_errors_do_not_push_out_a_warning(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.keep_warning("fresh list".into(), None, cx);
+        for number in 0..20 {
+            model.fail(format!("error {number}"), cx);
+        }
+        assert!(model.problems().count() < 20);
+        assert!(
+            model
+                .problems()
+                .any(|problem| problem.title == "fresh list")
+        );
+    });
+}
+
+#[muxy_ui::test]
 fn reconnecting_clears_what_the_outage_reported_and_keeps_the_rest(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
     let (view, cx) = launch(boot, cx);
@@ -70,6 +88,7 @@ fn a_theme_error_goes_once_its_files_are_fixed(cx: &mut TestAppContext) {
         std::fs::write(themes.join(name), "").expect("theme");
     }
     view.update(cx, AppModel::reload_themes);
+    assert!(visible_error(&view, cx).is_some());
     for name in ["First", "Second"] {
         std::fs::remove_file(themes.join(name)).expect("remove");
         view.update(cx, AppModel::reload_themes);
@@ -100,6 +119,23 @@ fn a_notice_stays_while_the_pointer_is_on_it(cx: &mut TestAppContext) {
     advance(cx, Duration::from_secs(30));
     assert_eq!(notice(&view, cx).as_deref(), Some("Saved"));
     cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
+    advance(cx, Duration::from_secs(30));
+    assert_eq!(notice(&view, cx), None);
+}
+
+#[muxy_ui::test]
+fn a_pointer_on_a_leaving_notice_does_not_hold_the_next_one(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| model.show_notice("Saved".into(), cx));
+    cx.run_until_parked();
+    let toast = cx.debug_bounds("workspace-toast").expect("toast");
+    view.update(cx, AppModel::dismiss_notice);
+    cx.run_until_parked();
+    cx.simulate_mouse_move(toast.center(), None, Modifiers::default());
+    advance(cx, TOAST_TRANSITION);
+    cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::default());
+    view.update(cx, |model, cx| model.show_notice("Copied".into(), cx));
+    cx.run_until_parked();
     advance(cx, Duration::from_secs(30));
     assert_eq!(notice(&view, cx), None);
 }
@@ -150,4 +186,32 @@ fn the_dismiss_shortcut_closes_one_message_at_a_time(cx: &mut TestAppContext) {
     assert_eq!(notice(&view, cx).as_deref(), Some("Saved"));
     cx.simulate_keystrokes(keys);
     assert_eq!(notice(&view, cx), None);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[muxy_ui::test]
+fn the_dismiss_shortcut_reaches_the_shell_when_nothing_is_shown(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.new_tab(cx);
+        let pane = model.active_pane().expect("pane");
+        let attached = Update::Attached {
+            pane,
+            session: SessionId::new(42).expect("ID"),
+            attachment: attachment(),
+            created: true,
+        };
+        model.receive(local(1, attached), cx);
+        assert!(!model.has_toast());
+    });
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+    cx.simulate_keystrokes("ctrl-shift-backspace");
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::Input(..)))
+    );
 }

@@ -430,7 +430,13 @@ static COMMANDS: &[CommandDef] = &[
     )
     .keywords("Dismiss Notice Error Warning Close")
     .available(AppModel::has_toast)
-    .run(|model, _, cx| model.dismiss_top_toast(cx)),
+    .run(|model, _, cx| {
+        if model.has_toast() {
+            model.dismiss_top_toast(cx);
+        } else {
+            cx.propagate();
+        }
+    }),
     row::<RestartServer>(
         ShortcutId::RestartServer,
         Label::Key(tr_key!("Restart Server…")),

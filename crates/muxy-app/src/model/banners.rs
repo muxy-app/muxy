@@ -164,10 +164,10 @@ impl AppModel {
     }
 
     pub(crate) fn hover_notice(&mut self, hovered: bool, cx: &mut runtime::Context<Self>) {
-        self.notice_hovered = hovered;
         if self.notice_toast.as_ref().is_none_or(|toast| toast.closing) {
             return;
         }
+        self.notice_hovered = hovered;
         if hovered {
             self.notice_task = None;
         } else {
@@ -330,7 +330,14 @@ impl AppModel {
         self.kept_problems
             .retain(|kept| kept.title != problem.title || kept.detail != problem.detail);
         self.kept_problems.insert(0, problem);
-        self.kept_problems.truncate(KEPT_PROBLEMS);
+        if self.kept_problems.len() > KEPT_PROBLEMS
+            && let Some(oldest) = self
+                .kept_problems
+                .iter()
+                .rposition(|kept| kept.kind == ToastKind::Error)
+        {
+            self.kept_problems.remove(oldest);
+        }
     }
 
     fn replace_error(&mut self, error: Option<String>, detail: Option<String>) {
