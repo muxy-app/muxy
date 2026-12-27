@@ -563,7 +563,7 @@ impl Composer {
                     .truncate()
                     .padding_on(Sides::LEFT, Space::S2)
                     .text_style(TextStyle::FOOTNOTE)
-                    .text_paint(Paint::Color(muxy_ui::composer::muted_text(&self.theme)))
+                    .text_paint(Paint::FgMuted)
                     .children(status.map(|status| accessibility::label("composer-status", status))),
             )
             .child(Stack::block(style).flexible().min_width(Space::S4))

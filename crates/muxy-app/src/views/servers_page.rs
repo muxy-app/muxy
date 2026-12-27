@@ -679,7 +679,7 @@ fn row(
 fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
     let m = model.servers_page.metrics;
     let error = super::remote_servers::install_error(server);
-    let note = super::remote_servers::install_note(server, model);
+    let note = super::remote_servers::install_note(server);
     collection::labels(&style(model))
         .flexible()
         .child(

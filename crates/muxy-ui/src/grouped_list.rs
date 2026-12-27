@@ -155,14 +155,7 @@ pub fn counts(style: &Style) -> Stack {
 }
 
 pub fn count(style: &Style, mark: impl IntoElement, count: usize, tone: impl Into<Paint>) -> Stack {
-    let current = Fill::Selection
-        .states(&style.theme, State::current(true))
-        .rest;
-    let tone = emphasis(
-        &style.theme,
-        style.paint(tone),
-        style.theme.bg.blend(current),
-    );
+    let tone = style.theme.readable(style.paint(tone));
     Stack::new(style)
         .align(Align::Center)
         .gap(Space::S2)

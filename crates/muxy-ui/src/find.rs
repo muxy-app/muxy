@@ -1,21 +1,22 @@
 use crate::components::{IconGlyph, TooltipCover, covering_tooltip, h_flex, tooltip};
 use crate::composer::input_area;
-use crate::controls::{
-    ControlSize, DISABLED, choice_surface, emphasis, field_surface, state_surface,
-};
+use crate::controls::{ControlSize, DISABLED, choice_surface, field_surface, state_surface};
 use crate::fills::{Fills, Strengths};
 use crate::icon::Icon;
 use crate::popover::surface_color;
 use crate::text_input::{InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Sides,
-    Space, Stack, Style, TextStyle,
+    Align, BorderWidth, Cursor, Direction, Identified, Justify, Length, Paint, Radius, Responsive,
+    Sides, Space, Stack, Style, TextStyle,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
     Entity, Hsla, InteractiveElement, IntoElement, MouseButton, Role, SharedString, Styled,
 };
+
+const SPELLED_OUT_WIDTH: f32 = 200.0;
+const PATH_ROOM: f32 = 20.0;
 
 pub struct ToolbarButton<'a> {
     style: &'a Style,
@@ -220,14 +221,11 @@ impl IntoElement for ToolbarButton<'_> {
 }
 
 fn accent(theme: &Theme) -> Hsla {
-    emphasis(theme, theme.accent, theme.raised().blend(theme.accent_soft))
+    theme.readable_over(theme.accent, theme.raised().blend(theme.accent_soft))
 }
 
 pub fn input_style(theme: &Theme, metrics: &Metrics) -> InputStyle {
-    InputStyle {
-        selection: theme.accent.opacity(0.23),
-        ..InputStyle::compact(theme, metrics)
-    }
+    InputStyle::compact(theme, metrics)
 }
 
 pub fn toolbar(
@@ -262,11 +260,20 @@ pub fn toolbar(
         }))
 }
 
+#[derive(Debug)]
+pub struct Site {
+    pub host: SharedString,
+    pub port: SharedString,
+    pub rest: SharedString,
+    pub warning: Option<SharedString>,
+}
+
 pub fn address(
     style: &Style,
     id: &'static str,
     input: &Entity<TextInput>,
     mark: impl IntoElement,
+    site: Option<Site>,
 ) -> Stack<Identified> {
     let slot = ControlSize::Small.icon();
     input_area(style, id, input)
@@ -289,7 +296,93 @@ pub fn address(
                 .size(slot)
                 .child(mark),
         )
-        .child(text(style, input))
+        .child(match site {
+            Some(site) => Stack::block(style)
+                .flexible()
+                .min_width(Length::ZERO)
+                .relative()
+                .child(Stack::block(style).opacity(0.0).child(input.clone()))
+                .child(
+                    Stack::new(style)
+                        .absolute()
+                        .inset(Sides::ALL, Length::ZERO)
+                        .child(site_line(style, site)),
+                ),
+            None => text(style, input),
+        })
+}
+
+fn site_line(style: &Style, site: Site) -> Responsive {
+    let content = style.clone();
+    Responsive::measuring(
+        style,
+        move |size, window, cx| {
+            let style = &content;
+            let line = |role: TextStyle, text: SharedString| {
+                Stack::block(style).no_wrap().text_style(role).child(text)
+            };
+            let mut measure = |role: TextStyle, text: &SharedString| {
+                let unbounded = gpui::AvailableSpace::MaxContent;
+                line(role, text.clone())
+                    .into_any_element()
+                    .layout_as_root(gpui::size(unbounded, unbounded), window, cx)
+                    .width
+            };
+            let whole =
+                measure(TextStyle::COMPACT, &site.host) + measure(TextStyle::COMPACT, &site.port);
+            let spelled_out = size.width >= style.metrics.scaled(SPELLED_OUT_WIDTH);
+            let warning = site
+                .warning
+                .filter(|_| spelled_out)
+                .map(|words| {
+                    let taken = measure(TextStyle::CAPTION, &words) + style.space(Space::S3);
+                    (words, taken)
+                })
+                .filter(|(_, taken)| *taken + whole <= size.width);
+            let room = size.width - warning.as_ref().map_or_default(|(_, taken)| *taken);
+            let fits = whole <= room;
+            let shows_path =
+                fits && !site.rest.is_empty() && room - whole >= style.metrics.scaled(PATH_ROOM);
+            let name = line(TextStyle::COMPACT, site.host).text_paint(Paint::Fg);
+            let name = if fits {
+                name.fixed()
+            } else {
+                name.min_width(Length::ZERO).clip(true).ellipsis_start()
+            };
+            let port = (fits && !site.port.is_empty()).then(|| {
+                line(TextStyle::COMPACT, site.port)
+                    .fixed()
+                    .text_paint(Paint::Fg)
+            });
+            let path = shows_path.then(|| {
+                line(TextStyle::COMPACT, site.rest)
+                    .flexible()
+                    .min_width(Length::ZERO)
+                    .truncate()
+                    .text_paint(Paint::FgMuted)
+            });
+            let warning = warning.map(|(words, _)| {
+                line(TextStyle::CAPTION, words)
+                    .fixed()
+                    .text_paint(style.theme.readable(style.theme.warning))
+            });
+            Stack::new(style)
+                .align(Align::Center)
+                .fill()
+                .gap(Space::S3)
+                .children(warning)
+                .child(
+                    Stack::new(style)
+                        .flexible()
+                        .min_width(Length::ZERO)
+                        .child(name)
+                        .children(port)
+                        .children(path),
+                )
+                .into_any_element()
+        },
+        || {},
+    )
 }
 
 fn text(style: &Style, input: &Entity<TextInput>) -> Stack {
@@ -345,11 +438,23 @@ pub fn result(style: &Style, text: impl IntoElement, missing: bool) -> Stack {
         .truncate()
         .text_style(TextStyle::CAPTION)
         .text_paint(if missing {
-            emphasis(theme, theme.warning, theme.raised())
+            theme.readable(theme.warning)
         } else {
             theme.fg_muted
         })
         .child(text)
+}
+
+fn suggestion_row(theme: &Theme) -> Hsla {
+    surface_color(theme).blend(theme.fg_alpha(Strengths::of(theme).current))
+}
+
+fn suggestion_address(theme: &Theme, selected: bool) -> Hsla {
+    if selected {
+        theme.fg_at_least(theme.muted_over(&[suggestion_row(theme)]).a)
+    } else {
+        theme.fg_muted
+    }
 }
 
 pub fn suggestion(
@@ -375,7 +480,7 @@ pub fn suggestion(
         Radius::SM,
         selected,
         theme.fg_alpha(strengths.hover),
-        surface_color(theme).blend(theme.fg_alpha(strengths.current)),
+        suggestion_row(theme),
     );
     Stack::from_element(style, row)
         .direction(Direction::Column)
@@ -387,7 +492,13 @@ pub fn suggestion(
         .description(address.clone())
         .selected(selected)
         .children(title.map(|title| line(TextStyle::BODY, Paint::Fg).child(title)))
-        .child(line(TextStyle::CAPTION, Paint::FgMuted).child(address))
+        .child(
+            line(
+                TextStyle::CAPTION,
+                suggestion_address(theme, selected).into(),
+            )
+            .child(address),
+        )
 }
 
 pub fn search_link(
@@ -435,7 +546,8 @@ pub fn search_link(
 #[cfg(all(test, debug_assertions, feature = "test-support"))]
 mod tests {
     use super::*;
-    use crate::theme::ColorScheme;
+    use crate::assets::Assets;
+    use crate::theme::{ColorScheme, contrast_ratio};
     use gpui::{
         AppContext, Context, FocusHandle, Focusable, Modifiers, Render, TestAppContext, Window,
         point, px,
@@ -509,5 +621,22 @@ mod tests {
         view.update_in(cx, |page, window, cx| {
             assert!(!page.input.focus_handle(cx).is_focused(window));
         });
+    }
+
+    #[test]
+    fn the_address_of_a_selected_suggestion_is_readable_in_every_bundled_theme() -> gpui::Result<()>
+    {
+        let faint: Vec<_> = Assets::default()
+            .themes()?
+            .into_iter()
+            .filter_map(|(name, scheme)| {
+                let theme = Theme::from_scheme(&scheme);
+                let row = suggestion_row(&theme);
+                let ratio = contrast_ratio(row.blend(suggestion_address(&theme, true)), row);
+                (ratio < 4.5).then_some((name, ratio))
+            })
+            .collect();
+        assert!(faint.is_empty(), "{} faint: {faint:?}", faint.len());
+        Ok(())
     }
 }

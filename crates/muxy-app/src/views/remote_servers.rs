@@ -112,14 +112,11 @@ pub(crate) fn install_error(server: &RemoteServer) -> Option<String> {
     }
 }
 
-pub(crate) fn install_note(
-    server: &RemoteServer,
-    model: &AppModel,
-) -> Option<(SharedString, Color)> {
+pub(crate) fn install_note(server: &RemoteServer) -> Option<(SharedString, Paint)> {
     if server.missing && crate::model::released_version().is_none() {
         return Some((
             tr!("Install a Linux build there by hand, from scripts/build-linux-dev.sh."),
-            model.theme.fg_muted,
+            Paint::FgMuted,
         ));
     }
     let outdated = server.outdated.as_ref()?;
@@ -145,7 +142,7 @@ pub(crate) fn install_note(
     } else {
         tr!("Muxy %@ there is older than this app.", running)
     };
-    Some((note, model.theme.warning))
+    Some((note, Paint::Warning))
 }
 
 pub(crate) fn can_update(server: &RemoteServer) -> bool {
@@ -250,7 +247,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let id = server.entry.id;
     let group = SharedString::from(format!("remote-server-{id}"));
     let error = install_error(server);
-    let hint = install_note(server, model);
+    let hint = install_note(server);
     let name = server.entry.name.clone();
     let source = group.clone();
     let open = model.menu_opened_from(&source);

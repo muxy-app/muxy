@@ -47,6 +47,7 @@ impl Style {
             Paint::Bg => theme.bg,
             Paint::Fg => theme.fg,
             Paint::FgMuted => theme.fg_muted,
+            Paint::FgSoft => theme.fg_alpha(theme.fg_muted.a.midpoint(1.0)),
             Paint::FgDim => theme.fg_dim,
             Paint::FgAlpha(alpha) => theme.fg_alpha(alpha),
             Paint::Surface => theme.surface,
@@ -66,6 +67,20 @@ impl Style {
             Paint::Sidebar => theme.sidebar(),
             Paint::Sunken => theme.sunken(),
             Paint::Color(color) => color,
+        }
+    }
+
+    pub(crate) fn ink(&self, paint: impl Into<Paint>) -> Color {
+        let paint = paint.into();
+        let color = self.paint(paint);
+        match paint {
+            Paint::Accent
+            | Paint::Warning
+            | Paint::Danger
+            | Paint::DiffAdd
+            | Paint::DiffRemove
+            | Paint::DiffHunk => self.theme.readable(color),
+            _ => color,
         }
     }
 
@@ -89,7 +104,7 @@ impl Style {
             target.text_align = Some(align);
         }
         if let Some(paint) = text.paint {
-            target.color = Some(self.paint(paint));
+            target.color = Some(self.ink(paint));
         }
         element
     }
@@ -244,6 +259,7 @@ pub enum Paint {
     Bg,
     Fg,
     FgMuted,
+    FgSoft,
     FgDim,
     FgAlpha(f32),
     Surface,
@@ -439,7 +455,7 @@ mod tests {
                 .font_weight(FontWeight::SEMIBOLD)
                 .font_family(font::monospace())
                 .text_align(TextAlign::Center)
-                .text_color(style.theme.accent)
+                .text_color(style.theme.readable(style.theme.accent))
         );
     }
 

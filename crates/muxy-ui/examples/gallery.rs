@@ -914,13 +914,12 @@ impl Gallery {
                     .on_activate(cx.listener(Self::count))
                     .child(tabs::tab_label(
                         style,
-                        id.clone(),
                         icon,
                         Some(name.into()),
-                        true,
+                        &muxy_ui::Truncation::default(),
                     ))
                     .child(
-                        tabs::close_button(style, format!("close-{id}"), id, true, state.current)
+                        tabs::close_button(style, format!("close-{id}"), id, state.current)
                             .on_click(cx.listener(|gallery, press, window, cx| {
                                 cx.stop_propagation();
                                 gallery.count(press, window, cx);
@@ -1139,6 +1138,7 @@ impl Gallery {
                 "gallery-address",
                 &self.address,
                 globe,
+                None,
             ))
             .child(
                 ToolbarButton::new(style, "browse-pick", "Pick element", Icon::Copy)

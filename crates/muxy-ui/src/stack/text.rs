@@ -133,7 +133,7 @@ impl<S: StackState> Text<S> {
             len: span.text.len(),
             weight: span.weight,
             family: span.family,
-            color: span.paint.map(|paint| self.style.paint(paint)),
+            color: span.paint.map(|paint| self.style.ink(paint)),
             background: span.background,
         });
         self.content = Content::Spans(text, runs);

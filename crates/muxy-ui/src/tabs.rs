@@ -6,13 +6,13 @@ use crate::fills::Fills;
 use crate::icon::Icon;
 use crate::theme::{Elevation, Theme};
 use crate::{
-    Align, BorderWidth, Cursor, Identified, Image, Justify, Length, Paint, Radius, Sides, Space,
-    Stack, Style, TextStyle,
+    Align, BorderWidth, Cursor, Drawing, Gradient, Identified, Image, Justify, Length, Paint,
+    Radius, ScrollState, Sides, Space, Stack, Style, TextStyle, Truncation,
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
     FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels, Role,
-    SharedString, StatefulInteractiveElement, Styled,
+    SharedString, StatefulInteractiveElement, Styled, point, px,
 };
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -35,10 +35,10 @@ pub struct TabState {
 impl TabState {
     #[must_use]
     pub fn foreground(self) -> Paint {
-        if self.current && !self.inactive_group {
-            Paint::Fg
-        } else {
-            Paint::FgMuted
+        match (self.current, self.inactive_group) {
+            (true, false) => Paint::Fg,
+            (true, true) => Paint::FgSoft,
+            (false, _) => Paint::FgMuted,
         }
     }
 }
@@ -199,10 +199,9 @@ pub fn pane_stack(style: &Style, front: impl IntoElement, behind: Behind) -> Sta
 
 pub fn tab_label(
     style: &Style,
-    tab: impl Into<SharedString>,
     glyph: impl IntoElement,
     title: Option<SharedString>,
-    closes: bool,
+    truncation: &Truncation,
 ) -> Stack {
     let titled = title.is_some();
     Stack::new(style)
@@ -220,20 +219,15 @@ pub fn tab_label(
                 label.justify(Justify::Center)
             }
         })
-        .child(
-            Stack::new(style)
-                .fixed()
-                .when(!titled && closes, |icon| {
-                    icon.group_hover(tab, |icon| icon.opacity(0.0))
-                })
-                .child(glyph),
-        )
+        .child(Stack::new(style).fixed().child(glyph))
         .children(title.map(|title| {
             Stack::block(style)
+                .relative()
                 .flexible()
                 .min_width(Length::ZERO)
                 .truncate()
-                .child(title)
+                .child(title.clone())
+                .child(truncation.watch(style, title))
         }))
 }
 
@@ -241,7 +235,6 @@ pub fn close_button(
     style: &Style,
     id: impl Into<SharedString>,
     tab: impl Into<SharedString>,
-    titled: bool,
     shown: bool,
 ) -> Stack<Identified> {
     let Style { theme, metrics } = style;
@@ -268,21 +261,56 @@ pub fn close_button(
         .align(Align::Center)
         .justify(Justify::Center)
         .height(Length::FULL)
-        .map(|close| {
-            if titled {
-                close.width(size.height()).right(Space::scaled(7.0))
-            } else {
-                close
-                    .width(Length::scaled(14.0))
-                    .left(Length::relative(0.5))
-                    .margin(Sides::LEFT, -Space::scaled(7.0))
-            }
-        })
+        .width(size.height())
+        .right(Space::scaled(7.0))
         .opacity(if shown { 1.0 } else { 0.0 })
         .group_hover(tab, |close| close.opacity(1.0))
         .cursor(Cursor::PointingHand)
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(tile)
+}
+
+#[must_use]
+pub fn scroll_fade_width(style: &Style) -> Pixels {
+    style.metrics.scaled(24.0)
+}
+
+pub fn scroll_fades(style: &Style, state: &ScrollState) -> Stack {
+    let state = state.clone();
+    let shade = style.theme.bg;
+    let clear = shade.opacity(0.0);
+    let width = scroll_fade_width(style);
+    Drawing::new(style, move |bounds, drawing| {
+        let width = width.min(bounds.size.width);
+        let offset = state.offset().x;
+        let hidden_after = state.max_offset().x + offset;
+        let mut fade = |left: Pixels, from: Hsla, to: Hsla| {
+            drawing.gradient_polygon(
+                &[
+                    point(left, bounds.top()),
+                    point(left + width, bounds.top()),
+                    point(left + width, bounds.bottom()),
+                    point(left, bounds.bottom()),
+                ],
+                Gradient {
+                    angle: 90.0,
+                    from: Paint::Color(from),
+                    to: Paint::Color(to),
+                    opacity: 1.0,
+                },
+            );
+        };
+        if offset < px(-0.5) {
+            fade(bounds.left(), shade, clear);
+        }
+        if hidden_after > px(0.5) {
+            fade(bounds.right() - width, clear, shade);
+        }
+    })
+    .fill()
+    .into_element()
+    .absolute()
+    .inset(Sides::ALL, Length::ZERO)
 }
 
 pub fn drag_preview(

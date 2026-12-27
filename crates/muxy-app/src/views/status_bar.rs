@@ -321,11 +321,10 @@ fn path_chip(
     let path = model.project_path_label(project);
     let name = folder_name(&path);
     let shown = limit.map(|limit| keep_end(&path, limit));
-    let shortened = shown.as_deref() != Some(path.as_str());
     let mut item = StatusItem::new(&model.style(), "status-path", name)
         .icon(Icon::Folder)
         .when_some(shown, StatusItem::label)
-        .when(shortened, |item| item.tooltip(path))
+        .tooltip(path)
         .shrinks()
         .passive(!(available && local));
     if available {
@@ -717,11 +716,16 @@ fn repository_chip(
     };
     let shortened = shown.as_deref() != Some(value.as_str());
     let open = matches!(&model.overlay, Some(Overlay::Git(picker)) if picker.kind == kind);
+    let full = match kind {
+        Kind::Branches => !open,
+        Kind::Changes => shortened,
+    }
+    .then_some(value);
     StatusItem::new(&model.style(), id, name)
+        .when_some(full, StatusItem::tooltip)
         .anchor(anchor)
         .icon(icon)
         .when_some(shown, StatusItem::label)
-        .when(shortened, |item| item.tooltip(value))
         .when_some(color, StatusItem::tone)
         .enabled(enabled)
         .open(open)

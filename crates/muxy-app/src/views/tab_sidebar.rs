@@ -9,6 +9,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::{
     Direction, Identified, Length, Paint, PressInfo, Scroll, Sides, Space, Stack, TextStyle,
+    Truncation,
 };
 
 use super::move_drag::{self, Owner, ZoneKind};
@@ -277,7 +278,11 @@ fn label(
     let hovered = model.hovers_row(key);
     let shows_actions = hovered || focus.holds(key) || state.open;
     let selector = source.clone();
+    let truncation = model.truncations.of(format!("group-{id}"));
+    let tooltip = (!state.open && !model.hides_name_tooltips(cx))
+        .then(|| truncation.tooltip(name.clone(), style));
     let row = navigation::list_label(style, source, state)
+        .when_some(tooltip, Stack::tooltip_view)
         .accessibility_id(format!("tab-group-{}", project.name))
         .label(name.clone())
         .level(1)
@@ -321,6 +326,7 @@ fn label(
             server.as_deref(),
             group.folded.then_some(group.count),
             number.and_then(|index| hint(&ShortcutId::PROJECTS, index, model)),
+            &truncation,
             model,
         ))
         .child(
@@ -356,7 +362,15 @@ fn creating(parent: &Project, name: &str, index: usize, model: &AppModel) -> Any
             Stack::description,
         )
         .test_selector(move || selector.to_string())
-        .child(label_text(Some(parent), name, None, None, None, model))
+        .child(label_text(
+            Some(parent),
+            name,
+            None,
+            None,
+            None,
+            &Truncation::default(),
+            model,
+        ))
         .child(navigation::row_end(style).child(status_slot(format!("tab-{id}"), status, model)))
         .into_any_element()
 }
@@ -378,11 +392,18 @@ fn label_text(
     server: Option<&str>,
     count: Option<usize>,
     hint: Option<Stack>,
+    truncation: &Truncation,
     model: &AppModel,
 ) -> Stack {
     let style = &model.style();
     let place = parent.map(|parent| format!("{} / ", parent.name));
     let light = Some(FontWeight::NORMAL);
+    let measured = [
+        (place.as_deref().unwrap_or_default(), light),
+        (name, None),
+        (server.unwrap_or_default(), light),
+    ]
+    .map(|(part, weight)| (SharedString::from(part.to_owned()), weight));
     let text = filter::matched_parts(
         [
             (place.as_deref().unwrap_or_default(), light, true),
@@ -398,9 +419,11 @@ fn label_text(
         .gap(Space::S3)
         .child(
             Stack::block(style)
+                .relative()
                 .min_width(Length::ZERO)
                 .truncate()
-                .child(text),
+                .child(text)
+                .child(truncation.watch_parts(style, measured.into())),
         )
         .map(|text| {
             if let Some(hint) = hint {
@@ -536,7 +559,11 @@ fn tab_row(
     let tint = super::tab_strip::tint(tab);
     let colors = RowColors::new(&model.theme, state, hovered, tint);
     let status = tab_activity::tab_status(tab, model);
+    let truncation = model.truncations.of(format!("row-{id}"));
+    let tooltip = (!state.open && !model.hides_name_tooltips(cx))
+        .then(|| truncation.tooltip(spoken.clone(), style));
     let row = navigation::list_row(style, source, state, tint)
+        .when_some(tooltip, Stack::tooltip_view)
         .accessibility_id(format!("tab-row-{id}"))
         .label(spoken.clone())
         .level(2)
@@ -585,10 +612,12 @@ fn tab_row(
         )
         .child(
             Stack::block(style)
+                .relative()
                 .flexible()
                 .min_width(Length::ZERO)
                 .truncate()
-                .child(filter::matched_text(&spoken, model)),
+                .child(filter::matched_text(&spoken, model))
+                .child(truncation.watch(style, spoken.clone())),
         )
         .child(
             navigation::row_end(style)

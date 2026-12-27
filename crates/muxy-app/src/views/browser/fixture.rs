@@ -14,6 +14,14 @@ impl BrowserView {
         &self.page.url
     }
 
+    pub(crate) fn address_text<'a>(&self, cx: &'a runtime::App) -> &'a str {
+        self.address.read(cx).text()
+    }
+
+    pub(crate) fn fixture_event(&mut self, event: BrowserEvent, cx: &mut Context<Self>) {
+        self.page_event(event, cx);
+    }
+
     pub(super) fn fixture_navigate(&mut self, url: &str, cx: &mut Context<Self>) -> bool {
         let simulated = self.native.simulated();
         if simulated {
@@ -55,6 +63,18 @@ impl BrowserView {
         self.page.can_go_back = true;
         self.address
             .update(cx, |field, cx| field.set_text(self.page.url.clone(), cx));
+        cx.notify();
+    }
+
+    pub(crate) fn fixture_address(
+        &mut self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.fixture_load(window, cx);
+        url.clone_into(&mut self.page.url);
+        self.sync_address(cx);
         cx.notify();
     }
 

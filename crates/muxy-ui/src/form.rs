@@ -91,14 +91,13 @@ impl<'a> Form<'a> {
 
     fn help(&self, text: SharedString, paint: Paint, error: bool) -> Stack {
         let theme = &self.0.theme;
-        let color = self.0.paint(paint);
+        let color = theme.readable(self.0.paint(paint));
         if !error {
             return Stack::block(self.0)
                 .text_style(TextStyle::FOOTNOTE)
                 .text_paint(color)
                 .child(text);
         }
-        let color = crate::controls::emphasis(theme, color, theme.bg);
         Stack::new(self.0)
             .gap(Space::S3)
             .text_style(TextStyle::EMPHASIS)

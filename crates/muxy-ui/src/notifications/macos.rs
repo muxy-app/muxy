@@ -6,7 +6,8 @@ use async_channel::{Receiver, Sender};
 use block2::{DynBlock, RcBlock};
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, ProtocolObject};
-use objc2::{AnyThread, DefinedClass, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, MainThreadMarker, define_class, msg_send};
+use objc2_app_kit::NSApplication;
 use objc2_foundation::{NSArray, NSBundle, NSError, NSObject, NSObjectProtocol, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNAuthorizationStatus, UNMutableNotificationContent, UNNotification,
@@ -117,6 +118,21 @@ impl Service {
         self.permission.current()
     }
 
+    #[allow(
+        clippy::unused_self,
+        reason = "Every platform's service is called through its instance"
+    )]
+    pub(super) fn badge(&self, count: usize) {
+        let Some(main_thread) = MainThreadMarker::new() else {
+            return;
+        };
+        let label = (count > 0).then(|| NSString::from_str(&count.to_string()));
+        let tile = NSApplication::sharedApplication(main_thread).dockTile();
+        if tile.badgeLabel() != label {
+            tile.setBadgeLabel(label.as_deref());
+        }
+    }
+
     pub(super) fn refresh(&self) {
         let permission = Arc::clone(&self.permission);
         let completion = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
@@ -177,7 +193,9 @@ impl Service {
         });
         self.center
             .requestAuthorizationWithOptions_completionHandler(
-                UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound,
+                UNAuthorizationOptions::Alert
+                    | UNAuthorizationOptions::Sound
+                    | UNAuthorizationOptions::Badge,
                 &completion,
             );
     }

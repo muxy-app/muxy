@@ -109,11 +109,20 @@ flowchart LR
   Worktrees appear under their parent.
 - It lists projects, or the open tabs of all projects grouped by project. See
   [Tabs in the sidebar](../features/projects.md#tabs-in-the-sidebar).
+- Hold the pointer over a name that is cut off, such as a tab, project,
+  worktree or pane title, to read all of it.
 - One project order applies under every filter.
 - Picking a project shows its tabs.
+- A tab too narrow to show its name has no close button, so clicking anywhere on
+  it selects it. Unless it is pinned, middle-click it or use its menu to close
+  it.
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a
   tab moves focus to the next tab, or the previous one. Closing something in the
   background never steals focus.
+- A tab strip with more tabs than it can show scrolls to the current tab, fades
+  at an edge that hides tabs, and scrolls while a tab is dragged near an edge.
+  New Tab stays in view. In a small window the title bar buttons fold into
+  **More Actions** to leave room for tabs.
 
 ## Moving tabs and panes
 
@@ -345,6 +354,8 @@ one is working, waiting for you, or done.
 - The desktop app notifies you about agents in the background, and the server
   notifies paired phones. Looking at the terminal clears the alert in every
   app.
+- On macOS the Dock icon counts the open terminals with an alert you haven't
+  seen.
 - Detached terminals show no alerts, and no notification history is kept.
 
 ## Accessibility

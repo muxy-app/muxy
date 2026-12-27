@@ -644,7 +644,7 @@ fn prompt_count(style: &Style, main_thread: MainThreadMarker) -> Retained<NSText
         points(metrics.font_caption()),
         unsafe { NSFontWeightRegular },
     )));
-    count.setTextColor(Some(&color(theme.fg_dim)));
+    count.setTextColor(Some(&color(theme.fg_muted)));
     count.setAlignment(NSTextAlignment::Right);
     count.sizeToFit();
     count.setStringValue(&NSString::from_str(&format!("0/{ADDITIONAL_PROMPT_LIMIT}")));
