@@ -134,13 +134,13 @@ fn fitted(
         )
         .padding_on(
             Sides::RIGHT,
-            Space::px(f32::from(if active && !narrows {
+            Space::px(f32::from(if active && !narrows && !covers_handle {
                 shown
             } else {
                 m.spacing4() + edges.trailing
             })),
         )
-        .when(!active, |header| {
+        .when(!active && !covers_handle, |header| {
             header.group_hover(group.clone(), move |style| {
                 style.padding_on(Sides::RIGHT, Space::px(f32::from(shown)))
             })
