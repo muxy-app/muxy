@@ -188,6 +188,7 @@ impl AppModel {
                 ConnectionState::Ready => tr!("Ready"),
             }
             .to_string(),
+            server: self.server_label(ServerId::local()),
             shortcut: self.quick_shortcut_label(),
             pinned: self.settings.quick_terminal.pinned,
         }

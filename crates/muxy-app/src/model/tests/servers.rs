@@ -332,6 +332,54 @@ fn a_remote_going_offline_leaves_local_panes_live_and_reconnects_when_opened(
 }
 
 #[muxy_ui::test]
+fn a_terminal_that_lost_its_server_says_so_over_its_last_screen_and_reconnects(
+    cx: &mut TestAppContext,
+) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    let session = SessionId::new(1).expect("session");
+    let pane = view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.new_tab(cx);
+        let pane = model.active_pane().expect("pane");
+        model.start_attach(pane, Size { cols: 80, rows: 24 }, cx);
+        model.finish_saves(cx);
+        let attached = Update::Attached {
+            pane,
+            session,
+            attachment: attachment(),
+            created: true,
+        };
+        model.receive(local(1, attached), cx);
+        pane
+    });
+    redraw(cx);
+    let notice = |cx: &mut VisualTestContext| {
+        redraw(cx);
+        cx.debug_bounds(format!("pane-offline-{pane}").leak())
+            .is_some()
+    };
+    assert!(!notice(cx));
+
+    view.update(cx, |model, cx| {
+        let offline = Update::Event(ClientEvent::Disconnected);
+        model.receive(local(1, offline), cx);
+    });
+    assert!(notice(cx));
+
+    let _ = drain_work(&requests);
+    click(cx, format!("pane-connect-{pane}").leak());
+    assert!(
+        drain_work(&requests)
+            .iter()
+            .any(|work| matches!(work, Work::Connect))
+    );
+
+    view.update(cx, connect_local);
+    assert!(!notice(cx));
+}
+
+#[muxy_ui::test]
 fn a_restarted_server_lists_its_existing_sessions_once(cx: &mut TestAppContext) {
     let (boot, requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);

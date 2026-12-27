@@ -466,6 +466,9 @@ impl AppModel {
         self.forget_requests(server);
         self.sync_preferences(cx);
         self.set_server_panes(server, PaneState::Connecting, cx);
+        if server.is_local() {
+            self.refresh_quick_terminal(cx);
+        }
         if !sent {
             self.disconnect(server, cx);
             if server.is_local() {

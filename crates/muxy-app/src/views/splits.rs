@@ -4,9 +4,7 @@ mod header;
 
 pub(crate) use header::Perform;
 
-use muxy_ui::{
-    Align, BorderWidth, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle,
-};
+use muxy_ui::{BorderWidth, Direction, Length, Paint, Radius, Sides, Stack};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -17,6 +15,7 @@ use muxy_ui::runtime::{
     Point, Role, SharedString, Size, Window, WindowId, px,
 };
 
+use super::disconnected::Offline;
 use super::terminal::pane::PaneEvent;
 use crate::l10n::tr;
 use crate::model::AppModel;
@@ -731,72 +730,50 @@ fn pane_content(id: muxy_app_core::PaneId, model: &AppModel, cx: &Context<AppMod
             ))
             .into_any_element();
     }
+    terminal_content(id, model, cx)
+}
+
+fn terminal_content(
+    id: muxy_app_core::PaneId,
+    model: &AppModel,
+    cx: &Context<AppModel>,
+) -> AnyElement {
     let Some(pane) = model.grids.get(&id) else {
         return Stack::block(&model.style()).fill().into_any_element();
     };
-    let offline = model.state.pane_server(id).filter(|server| {
-        !server.is_local()
-            && model.status_of(*server) != crate::model::ServerStatus::Connected
-            && pane.view.read(cx).displayed_grid().is_none()
-    });
     let terminal = CachedRegion::full_size(pane.view.clone());
-    let Some(server) = offline else {
+    let server = model
+        .state
+        .pane_server(id)
+        .unwrap_or_else(muxy_app_core::ServerId::local);
+    let Some(offline) = Offline::of(
+        &id,
+        pane.view.read(cx),
+        model.server_label(server),
+        server.is_local(),
+    ) else {
         return terminal;
     };
+    let notice = offline
+        .render(
+            &model.style(),
+            cx.listener(move |model, _, _, cx| {
+                model.connect_server(server, cx);
+                cx.notify();
+            }),
+        )
+        .on_press(
+            MouseButton::Left,
+            cx.listener(move |model, _, window, cx| {
+                model.focus_pane(id, cx);
+                model.focus_active(window, cx);
+            }),
+        );
     Stack::block(&model.style())
         .relative()
         .fill()
         .child(terminal)
-        .child(offline_notice(id, server, model, cx))
-        .into_any_element()
-}
-
-fn offline_notice(
-    id: muxy_app_core::PaneId,
-    server: muxy_app_core::ServerId,
-    model: &AppModel,
-    cx: &Context<AppModel>,
-) -> AnyElement {
-    let name = model.server_label(server);
-    let connecting = model.status_of(server) != crate::model::ServerStatus::Disconnected;
-    let text = if connecting {
-        tr!("Connecting to %@…", &name)
-    } else {
-        tr!("%@ is disconnected", &name)
-    };
-    Stack::new(&model.style())
-        .direction(Direction::Column)
-        .test_selector(move || format!("pane-offline-{id}"))
-        .absolute()
-        .inset(Sides::ALL, Length::ZERO)
-        .align(Align::Center)
-        .justify(Justify::Center)
-        .gap(Space::S4)
-        .text_style(TextStyle::BODY)
-        .text_paint(Paint::FgMuted)
-        .child(muxy_ui::accessibility::label(
-            SharedString::from(format!("pane-offline-text-{id}")),
-            text,
-        ))
-        .when(!connecting, |notice| {
-            notice.child(
-                Stack::block(&model.style())
-                    .test_selector(move || format!("pane-connect-{id}"))
-                    .child(
-                        muxy_ui::controls::Button::new(
-                            &model.style(),
-                            format!("settings-button-pane-connect-{id}"),
-                            &tr!("Connect"),
-                        )
-                        .on_activate(cx.listener(
-                            move |model, _, _, cx| {
-                                model.connect_server(server, cx);
-                                cx.notify();
-                            },
-                        )),
-                    ),
-            )
-        })
+        .child(notice)
         .into_any_element()
 }
 
