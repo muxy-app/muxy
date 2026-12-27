@@ -38,7 +38,7 @@ use muxy_ui::components::{IconGlyph, SymbolGlyph};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::Checkmark;
 use muxy_ui::navigation::{self, State};
-use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
+use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, ShiftTabPressed};
 use muxy_ui::theme::contrast_ratio;
 use muxy_ui::{CachedRegion, Image, ImageFit, Measure, Scroll};
 
@@ -251,6 +251,9 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             model.move_list_selection(true, window, cx);
         }))
         .on_action(cx.listener(|model, _: &SelectPrevious, window, cx| {
+            model.move_list_selection(false, window, cx);
+        }))
+        .on_action(cx.listener(|model, _: &ShiftTabPressed, window, cx| {
             model.move_list_selection(false, window, cx);
         }))
         .on_action(cx.listener(|model, _: &Confirm, window, cx| {

@@ -102,6 +102,13 @@ tabs.
 | Enhance prompt | `Cmd+Opt+E` |
 | Send / send without Return | `Cmd+Return` / `Cmd+Shift+Return` |
 
+## Lists and pickers
+
+In a list with a search field, the arrow keys move the highlight, and the
+highlighted row shows its actions. `Tab` and `Shift+Tab` step through those
+actions and the buttons at the bottom, and Return or Space presses one. Where
+`Tab` completes a path, start with `Shift+Tab`.
+
 ## Commands without a shortcut
 
 These commands are in the command palette and in **Settings → Keyboard**, where

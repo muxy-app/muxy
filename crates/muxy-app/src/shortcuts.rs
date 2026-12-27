@@ -83,6 +83,7 @@ const UI_ACTIONS: &[(ShortcutId, &dyn Action)] = &[
         &picker::SecondaryConfirm,
     ),
     (ShortcutId::PopoverTabPressed, &picker::TabPressed),
+    (ShortcutId::PopoverShiftTabPressed, &picker::ShiftTabPressed),
     (ShortcutId::PopoverNavigateBack, &picker::NavigateBack),
     (ShortcutId::PopoverDismiss, &picker::Dismiss),
     (ShortcutId::PopoverNextTab, &picker::NextTab),

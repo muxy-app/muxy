@@ -1,5 +1,7 @@
 use crate::accessibility::OnPress;
-use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
+use crate::components::{
+    BUTTON_TAB_INDEX, ButtonInteraction, IconGlyph, SymbolGlyph, h_flex, v_flex,
+};
 use crate::controls::{self, ControlSize, Style, emphasis, pressed};
 use crate::fills::Strengths;
 use crate::icon::Icon;
@@ -32,6 +34,7 @@ actions!(
         NextTab,
         PreviousTab,
         TabPressed,
+        ShiftTabPressed,
         NavigateBack,
     ]
 );
@@ -810,11 +813,21 @@ pub enum PickerEvent {
     Dismissed,
 }
 
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+enum Control {
+    Row {
+        row: SharedString,
+        action: SharedString,
+    },
+    Footer(SharedString),
+}
+
 pub struct Picker {
     config: PickerConfig,
     state: PickerState,
     input: Entity<TextInput>,
     focus_handle: FocusHandle,
+    controls: HashMap<Control, FocusHandle>,
     scroll: ListState,
     theme: Rc<Theme>,
     metrics: Metrics,
@@ -870,6 +883,7 @@ impl Picker {
             state,
             input,
             focus_handle: cx.focus_handle(),
+            controls: HashMap::new(),
             scroll: ListState::new(0, ListAlignment::Top, metrics.scaled(layout.row_height)),
             theme,
             metrics,
@@ -1046,12 +1060,105 @@ impl Picker {
         cx.notify();
     }
 
-    fn select_next(&mut self, _: &SelectNext, _: &mut Window, cx: &mut Context<Self>) {
+    fn select_next(&mut self, _: &SelectNext, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_controls(window, cx);
         self.move_selection(1, cx);
     }
 
-    fn select_previous(&mut self, _: &SelectPrevious, _: &mut Window, cx: &mut Context<Self>) {
+    fn select_previous(&mut self, _: &SelectPrevious, window: &mut Window, cx: &mut Context<Self>) {
+        self.leave_controls(window, cx);
         self.move_selection(-1, cx);
+    }
+
+    fn reachable_controls(&self) -> Vec<Control> {
+        let mut controls = Vec::new();
+        if matches!(self.state.status(), PickerStatus::Ready)
+            && let Some(selected) = self.state.selected_row_id()
+            && let Some(row) = self.state.items().iter().find_map(|item| match item {
+                PickerItem::Row(row) if row.id == selected => Some(row),
+                _ => None,
+            })
+        {
+            controls.extend(
+                row.actions
+                    .iter()
+                    .filter(|action| !action.disabled)
+                    .map(|action| Control::Row {
+                        row: row.id.clone(),
+                        action: action.id.clone(),
+                    }),
+            );
+        }
+        controls.extend(
+            self.config
+                .footer_actions
+                .iter()
+                .filter(|action| !action.disabled)
+                .map(|action| Control::Footer(action.id.clone())),
+        );
+        controls
+    }
+
+    fn focused_control(&self, window: &Window) -> Option<&Control> {
+        self.controls
+            .iter()
+            .find_map(|(control, focus)| focus.is_focused(window).then_some(control))
+    }
+
+    fn leave_controls(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.focused_control(window).is_some() {
+            window.focus(&self.input.focus_handle(cx), cx);
+        }
+    }
+
+    fn cycle_controls(
+        &mut self,
+        backwards: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let mut controls = self.reachable_controls();
+        if controls.is_empty() {
+            return false;
+        }
+        let current = self
+            .focused_control(window)
+            .and_then(|focused| controls.iter().position(|control| control == focused));
+        let next = match current {
+            None if backwards => controls.len().checked_sub(1),
+            None => Some(0),
+            Some(index) if backwards => index.checked_sub(1),
+            Some(index) => Some(index + 1).filter(|next| *next < controls.len()),
+        };
+        if let Some(index) = next {
+            let control = controls.swap_remove(index);
+            window.focus(self.control_focus(control, cx), cx);
+        } else {
+            window.focus(&self.input.focus_handle(cx), cx);
+        }
+        cx.notify();
+        true
+    }
+
+    fn sync_controls(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reachable = self.reachable_controls();
+        match self.focused_control(window) {
+            Some(focused) if !reachable.contains(focused) => {
+                let input = self.input.focus_handle(cx);
+                window.defer(cx, move |window, cx| window.focus(&input, cx));
+            }
+            Some(Control::Row { .. }) => self.scroll_to_selection(true),
+            _ => {}
+        }
+        for control in reachable {
+            self.control_focus(control, cx);
+        }
+    }
+
+    fn control_focus(&mut self, control: Control, cx: &mut Context<Self>) -> &FocusHandle {
+        self.controls
+            .entry(control)
+            .or_insert_with(|| cx.focus_handle().tab_index(BUTTON_TAB_INDEX).tab_stop(true))
     }
 
     fn confirm(&mut self, _: &Confirm, _: &mut Window, cx: &mut Context<Self>) {
@@ -1092,14 +1199,24 @@ impl Picker {
         self.cycle_tab(-1, cx);
     }
 
-    fn tab_pressed(&mut self, _: &TabPressed, _: &mut Window, cx: &mut Context<Self>) {
-        if !self.accepts_submission() {
-            return;
-        }
-        if self.config.completion_on_tab {
-            cx.emit(PickerEvent::CompletionRequested);
-        } else {
+    fn tab_pressed(&mut self, _: &TabPressed, window: &mut Window, cx: &mut Context<Self>) {
+        if self.config.completion_on_tab && self.focused_control(window).is_none() {
+            if self.accepts_submission() {
+                cx.emit(PickerEvent::CompletionRequested);
+            }
+        } else if !self.cycle_controls(false, window, cx) && self.accepts_submission() {
             self.move_selection(1, cx);
+        }
+    }
+
+    fn shift_tab_pressed(
+        &mut self,
+        _: &ShiftTabPressed,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.cycle_controls(true, window, cx) {
+            self.move_selection(-1, cx);
         }
     }
 
@@ -1478,7 +1595,8 @@ impl Picker {
                     }
                     content = content.child(preview);
                 }
-                if let Some(trailing) = row.trailing {
+                let shows_actions = highlighted && !row.actions.is_empty();
+                if let Some(trailing) = row.trailing.filter(|_| !shows_actions) {
                     content = content.child(
                         div()
                             .flex_none()
@@ -1489,7 +1607,7 @@ impl Picker {
                             .child(trailing),
                     );
                 }
-                if let Some(icon) = row.trailing_icon {
+                if let Some(icon) = row.trailing_icon.filter(|_| !shows_actions) {
                     content = content.child(
                         div()
                             .debug_selector({
@@ -1500,7 +1618,7 @@ impl Picker {
                             .child(IconGlyph::new(icon, metrics.icon_md(), secondary)),
                     );
                 }
-                if let Some(badge) = row.badge {
+                if let Some(badge) = row.badge.filter(|_| !shows_actions) {
                     content = content.child(
                         controls::badge(&style, false)
                             .test_selector({
@@ -1511,25 +1629,25 @@ impl Picker {
                             .child(div().min_w(px(0.)).truncate().child(badge)),
                     );
                 }
-                if checked {
-                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
-                }
                 let mut hidden_actions = Vec::new();
                 if !row.actions.is_empty() {
-                    let mut actions = h_flex()
-                        .absolute()
-                        .top_0()
-                        .right(if checked {
-                            row_inset + metrics.icon_md() + metrics.spacing3()
-                        } else {
-                            row_inset
-                        })
-                        .h_full()
-                        .pl(metrics.spacing2())
-                        .gap(metrics.spacing1())
-                        .bg(fill)
-                        .invisible()
-                        .group_hover(group, Styled::visible);
+                    let mut actions = h_flex().flex_none().h_full().gap(metrics.spacing1()).when(
+                        !highlighted,
+                        |actions| {
+                            actions
+                                .absolute()
+                                .top_0()
+                                .right(if checked {
+                                    row_inset + metrics.icon_md() + metrics.spacing3()
+                                } else {
+                                    row_inset
+                                })
+                                .pl(metrics.spacing2())
+                                .bg(fill)
+                                .invisible()
+                                .group_hover(group, Styled::visible)
+                        },
+                    );
                     let mut previous: Option<bool> = None;
                     for action in row.actions {
                         let apart = previous.is_some_and(|kind| kind != action.destructive);
@@ -1537,13 +1655,24 @@ impl Picker {
                         let row_id = row.id.clone();
                         let action_id = action.id.clone();
                         let disabled = action.disabled;
-                        if !disabled {
+                        let accessible = tr!("%@: %@", action.label.as_ref(), row.title.as_ref());
+                        let client_id = format!("picker-client-action-{row_id}-{action_id}");
+                        let focus = highlighted
+                            .then(|| {
+                                self.controls.get(&Control::Row {
+                                    row: row_id.clone(),
+                                    action: action_id.clone(),
+                                })
+                            })
+                            .flatten()
+                            .cloned();
+                        if !disabled && focus.is_none() {
                             let picker = cx.entity().downgrade();
                             let row_id = row_id.clone();
                             let action_id = action_id.clone();
                             hidden_actions.push(crate::accessibility::hidden_button(
-                                format!("picker-client-action-{row_id}-{action_id}"),
-                                tr!("%@: %@", action.label.as_ref(), row.title.as_ref()),
+                                client_id.clone(),
+                                accessible.clone(),
                                 move |_, _, cx| {
                                     let _ = picker.update(cx, |_, cx| {
                                         cx.emit(PickerEvent::RowAction {
@@ -1576,26 +1705,34 @@ impl Picker {
                                 .when(!icon_only, |element| element.px(metrics.spacing3()))
                                 .when(apart, |element| element.ml(metrics.spacing6()))
                                 .justify_center()
-                                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
+                                    window.prevent_default();
                                     cx.stop_propagation();
                                 })
                                 .when(disabled, |element| element.opacity(controls::DISABLED))
                                 .when(!disabled, |element| {
-                                    controls::ghost_surface(
+                                    let element = controls::ghost_surface(
                                         &style,
                                         element,
                                         crate::Radius::SM,
                                         None,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |_, _, _, cx| {
-                                            cx.stop_propagation();
-                                            cx.emit(PickerEvent::RowAction {
-                                                row: row_id.clone(),
-                                                action: action_id.clone(),
-                                            });
-                                        },
-                                    ))
+                                    );
+                                    let run = cx.listener(move |_, _: &gpui::ClickEvent, _, cx| {
+                                        cx.stop_propagation();
+                                        cx.emit(PickerEvent::RowAction {
+                                            row: row_id.clone(),
+                                            action: action_id.clone(),
+                                        });
+                                    });
+                                    match focus {
+                                        Some(focus) => element
+                                            .role(Role::Button)
+                                            .accessibility_id(client_id)
+                                            .aria_label(accessible)
+                                            .button_interaction(run)
+                                            .track_focus(&focus),
+                                        None => element.on_click(run),
+                                    }
                                 })
                                 .when_some(action.icon, |element, icon| {
                                     element.child(Self::render_leading(&icon, color, metrics, cx))
@@ -1610,6 +1747,9 @@ impl Picker {
                         );
                     }
                     content = content.child(actions).children(hidden_actions);
+                }
+                if checked {
+                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
                 }
                 div()
                     .w_full()
@@ -1869,6 +2009,10 @@ impl Picker {
             }),
         )
         .debug_selector(move || id.clone())
+        .when_some(
+            self.controls.get(&Control::Footer(action.id.clone())),
+            InteractiveElement::track_focus,
+        )
         .text_size(if self.config.footer_style == PickerFooterStyle::Compact {
             self.metrics.font_body()
         } else {
@@ -1970,7 +2114,7 @@ impl Picker {
     fn begin_scrollbar_drag(
         &mut self,
         event: &MouseDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(geometry) = self.scrollbar_geometry() else {
@@ -1983,6 +2127,7 @@ impl Picker {
         } else {
             geometry.thumb_length / 2.0
         };
+        self.leave_controls(window, cx);
         self.scroll.scrollbar_drag_started();
         self.scrollbar_drag = Some(grab);
         self.drag_scrollbar_to(event.position.y, geometry);
@@ -2079,6 +2224,7 @@ impl Render for Picker {
             let input = self.input.focus_handle(cx);
             window.defer(cx, move |window, cx| window.focus(&input, cx));
         }
+        self.sync_controls(window, cx);
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
         let geometry = self.geometry(layout, window);
         let surface = popover::surface(&self.theme, self.metrics).when(
@@ -2106,6 +2252,7 @@ impl Render for Picker {
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::tab_pressed))
+            .on_action(cx.listener(Self::shift_tab_pressed))
             .on_action(cx.listener(Self::navigate_back))
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_move(cx.listener(Self::drag_scrollbar))
@@ -2156,6 +2303,9 @@ impl Render for Picker {
             .relative()
             .min_h(px(0.0))
             .flex_grow(1.)
+            .on_scroll(cx.listener(|picker, _, window, cx| {
+                picker.leave_controls(window, cx);
+            }))
             .child(list)
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
@@ -2648,6 +2798,224 @@ mod gpui_regression_tests {
         assert_eq!(
             host.read_with(cx, |host, _| host.events.clone()),
             vec![PickerEvent::Confirmed(PickerSelection::new("old"))]
+        );
+    }
+
+    fn row_with_actions(id: impl Into<SharedString>, actions: &[&'static str]) -> PickerItem {
+        let id = id.into();
+        let mut row = PickerRow::new(id.clone(), id);
+        row.actions = actions
+            .iter()
+            .map(|action| PickerAction::new(*action, *action))
+            .collect();
+        PickerItem::Row(row)
+    }
+
+    fn open_with_controls(
+        cx: &mut TestAppContext,
+        completion_on_tab: bool,
+    ) -> (Entity<Host>, Entity<Picker>, &mut VisualTestContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, completion_on_tab);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(
+                vec![
+                    row_with_actions("feature", &["delete"]),
+                    row_with_actions("topic", &["delete"]),
+                ],
+                cx,
+            );
+            picker.set_footer_actions(
+                vec![
+                    PickerAction::new("refresh", "Refresh"),
+                    PickerAction::new("create", "New Branch"),
+                ],
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        (host, picker, cx)
+    }
+
+    fn ran(host: &Entity<Host>, cx: &mut VisualTestContext) -> Vec<PickerEvent> {
+        host.update(cx, |host, _| {
+            std::mem::take(&mut host.events)
+                .into_iter()
+                .filter(|event| !matches!(event, PickerEvent::SelectionChanged(_)))
+                .collect()
+        })
+    }
+
+    fn row_action(row: &'static str, action: &'static str) -> PickerEvent {
+        PickerEvent::RowAction {
+            row: row.into(),
+            action: action.into(),
+        }
+    }
+
+    #[gpui::test]
+    fn tab_reaches_the_highlighted_rows_actions_then_the_footer(cx: &mut TestAppContext) {
+        let (host, _, cx) = open_with_controls(cx, false);
+
+        cx.simulate_keystrokes("down tab enter");
+        assert_eq!(ran(&host, cx), [row_action("topic", "delete")]);
+
+        cx.simulate_keystrokes("tab space");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::FooterAction("refresh".into())]
+        );
+
+        cx.simulate_keystrokes("shift-tab shift-tab shift-tab enter");
+        assert_eq!(ran(&host, cx), [PickerEvent::FooterAction("create".into())]);
+
+        cx.simulate_keystrokes("tab enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
+    }
+
+    #[gpui::test]
+    fn arrows_take_the_keyboard_from_a_control_back_to_the_list(cx: &mut TestAppContext) {
+        let (host, _, cx) = open_with_controls(cx, false);
+
+        cx.simulate_keystrokes("tab down enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
+
+        cx.simulate_keystrokes("shift-tab down enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("feature"))]
+        );
+
+        cx.simulate_keystrokes("shift-tab up enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
+    }
+
+    #[gpui::test]
+    fn a_focused_row_action_never_moves_to_another_row(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        cx.simulate_keystrokes("tab");
+
+        picker.update(cx, |picker, cx| {
+            picker.set_items(vec![row_with_actions("topic", &["delete"])], cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
+        );
+    }
+
+    #[gpui::test]
+    fn completion_keeps_tab_and_shift_tab_reaches_the_footer(cx: &mut TestAppContext) {
+        let (host, _, cx) = open_with_controls(cx, true);
+
+        cx.simulate_keystrokes("tab");
+        assert_eq!(ran(&host, cx), [PickerEvent::CompletionRequested]);
+
+        cx.simulate_keystrokes("shift-tab enter");
+        assert_eq!(ran(&host, cx), [PickerEvent::FooterAction("create".into())]);
+
+        cx.simulate_keystrokes("shift-tab enter");
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::FooterAction("refresh".into())]
+        );
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn clicking_a_row_action_leaves_the_keyboard_in_the_search_field(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        let action = cx
+            .debug_bounds("picker-action-feature-delete")
+            .expect("row action");
+
+        cx.simulate_click(action.center(), gpui::Modifiers::none());
+        cx.run_until_parked();
+
+        assert_eq!(ran(&host, cx), [row_action("feature", "delete")]);
+        cx.update(|window, cx| {
+            assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
+        });
+    }
+
+    #[gpui::test]
+    fn scrolling_a_focused_row_action_away_keeps_the_keyboard(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        picker.update(cx, |picker, cx| {
+            let rows = (0..80)
+                .map(|index| row_with_actions(format!("row-{index}"), &["delete"]))
+                .collect();
+            picker.set_items(rows, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("tab");
+
+        let title = cx.debug_bounds("tested-popover").expect("panel");
+        cx.simulate_event(gpui::ScrollEvent {
+            position: title.center(),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.0), px(-4000.0))),
+            ..Default::default()
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
+        });
+        cx.simulate_keystrokes("down enter");
+
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("row-1"))]
+        );
+    }
+
+    #[gpui::test]
+    fn a_refresh_keeps_the_focused_row_action_reachable(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        cx.simulate_keystrokes("tab");
+
+        picker.update(cx, |picker, cx| {
+            let rows = (0..80)
+                .map(|index| row_with_actions(format!("row-{index}"), &["delete"]))
+                .chain([row_with_actions("feature", &["delete"])])
+                .collect();
+            picker.set_items(rows, cx);
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(ran(&host, cx), [row_action("feature", "delete")]);
+    }
+
+    #[gpui::test]
+    fn focus_handed_back_to_a_removed_action_returns_to_the_search_field(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        cx.simulate_keystrokes("tab");
+        let action = cx.update(|window, cx| window.focused(cx).expect("focused action"));
+
+        cx.update(Window::blur);
+        picker.update(cx, |picker, cx| {
+            picker.set_items(vec![row_with_actions("topic", &["delete"])], cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.focus(&action, cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+
+        assert_eq!(
+            ran(&host, cx),
+            [PickerEvent::Confirmed(PickerSelection::new("topic"))]
         );
     }
 }
