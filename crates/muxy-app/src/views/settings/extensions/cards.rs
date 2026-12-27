@@ -452,26 +452,23 @@ impl ExtensionsView {
         }
     }
 
-    fn entry_id(entry: &Entry) -> String {
-        match &entry.open {
-            Open::Installed(_) => format!("extension-row-{}", entry.name),
-            Open::Marketplace(source, _) if !source.is_official() => {
-                format!("extension-card-{source}-{}", entry.name)
-            }
-            Open::Marketplace(..) => format!("extension-card-{}", entry.name),
-        }
-    }
-
     fn entry_shell(
         &self,
         shell: collection::Entry,
         entry: &Entry,
         cx: &Context<Self>,
     ) -> Stack<Identified> {
+        let id = match &entry.open {
+            Open::Installed(_) => format!("extension-row-{}", entry.name),
+            Open::Marketplace(source, _) if !source.is_official() => {
+                format!("extension-card-{source}-{}", entry.name)
+            }
+            Open::Marketplace(..) => format!("extension-card-{}", entry.name),
+        };
         let open = entry.open.clone();
         let loading = matches!(&self.loading, Some(Loading::Details(name)) if *name == entry.name);
         shell
-            .button(&self.layout_style(), Self::entry_id(entry))
+            .button(&self.layout_style(), id)
             .label(entry.name.clone())
             .value_only(
                 entry
@@ -583,7 +580,7 @@ impl ExtensionsView {
             )
     }
 
-    fn row_entry(&self, entry: &Entry, cx: &Context<Self>) -> Stack<Identified> {
+    fn row_entry(&self, entry: &Entry, cx: &Context<Self>) -> Stack {
         let byline = Self::byline(&entry.about);
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
@@ -641,6 +638,6 @@ impl ExtensionsView {
                 self.layout_metrics.icon_md(),
                 self.theme.fg_muted,
             ));
-        collection::row_frame(&self.layout_style(), &Self::entry_id(entry)).child(row)
+        collection::row_frame(&self.layout_style()).child(row)
     }
 }

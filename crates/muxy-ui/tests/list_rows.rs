@@ -1,7 +1,8 @@
 use gpui::{
-    AppContext, Context, DevicePixels, HeadlessAppContext, HeadlessAtlas, IntoElement, Keystroke,
-    NoopTextSystem, PlatformAtlas, PlatformHeadlessRenderer, Quad, Render, Scene, Shadow, Size,
-    Window, px, size,
+    AnyWindowHandle, AppContext, Context, DevicePixels, HeadlessAppContext, HeadlessAtlas,
+    IntoElement, Keystroke, MouseButton, MouseDownEvent, NoopTextSystem, PlatformAtlas,
+    PlatformHeadlessRenderer, PlatformInput, Quad, Render, Scene, Shadow, Size, Window, point, px,
+    size,
 };
 use muxy_ui::controls::{FOCUS_ROOM, collection};
 use muxy_ui::theme::{ColorScheme, Metrics, Theme};
@@ -55,7 +56,7 @@ impl Render for Rows {
             .width(Length::px(WIDTH))
             .padding_on(Sides::HORIZONTAL, FOCUS_ROOM)
             .children(["first", "second"].map(|id| {
-                collection::row_frame(&style, id).child(
+                collection::row_frame(&style).child(
                     collection::Entry::Row
                         .button(&style, id)
                         .on_activate(|_, _, _| {})
@@ -65,9 +66,7 @@ impl Render for Rows {
     }
 }
 
-#[test]
-fn the_ring_of_a_focused_row_is_rounded_and_stays_between_its_separators() {
-    let painted = Painted::default();
+fn open_rows(painted: &Painted) -> gpui::Result<(HeadlessAppContext, AnyWindowHandle)> {
     let recorded = painted.clone();
     let mut cx =
         HeadlessAppContext::with_platform(Arc::new(NoopTextSystem), Arc::new(()), move || {
@@ -77,11 +76,18 @@ fn the_ring_of_a_focused_row_is_rounded_and_stays_between_its_separators() {
             })))
         });
     let window = cx
-        .open_window(size(px(400.0), px(300.0)), |_, cx| cx.new(|_| Rows))
-        .expect("headless window");
+        .open_window(size(px(400.0), px(300.0)), |_, cx| cx.new(|_| Rows))?
+        .into();
     cx.run_until_parked();
+    Ok((cx, window))
+}
+
+#[test]
+fn the_ring_of_a_focused_row_is_rounded_and_stays_between_its_separators() {
+    let painted = Painted::default();
+    let (mut cx, window) = open_rows(&painted).expect("headless window");
     let scale = cx
-        .update_window(window.into(), |_, window, cx| {
+        .update_window(window, |_, window, cx| {
             window.draw(cx).clear(cx);
             window.focus_next(cx);
             window.focus_next(cx);
@@ -90,7 +96,7 @@ fn the_ring_of_a_focused_row_is_rounded_and_stays_between_its_separators() {
             window.scale_factor()
         })
         .expect("focus the second row");
-    cx.capture_screenshot(window.into()).expect("inspect scene");
+    cx.capture_screenshot(window).expect("inspect scene");
 
     let style = style();
     let (shadows, quads) = &*painted.lock().expect("painted scene");
@@ -128,4 +134,53 @@ fn the_ring_of_a_focused_row_is_rounded_and_stays_between_its_separators() {
     assert!(outer.bottom() <= below.top());
     assert!(outer.left() >= px(0.0).scale(scale));
     assert!(outer.right() <= px(WIDTH).scale(scale));
+}
+
+#[test]
+fn a_pressed_row_repaints_the_area_its_hover_filled() {
+    let painted = Painted::default();
+    let (mut cx, window) = open_rows(&painted).expect("headless window");
+    let pointer = point(px(150.0), px(130.0));
+    let mut fill_under_pointer = |input: Option<PlatformInput>| {
+        let scale = cx
+            .update_window(window, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                window.simulate_mouse_move(pointer, cx);
+                if let Some(input) = input {
+                    window.dispatch_event(input, cx);
+                }
+                window.draw(cx).clear(cx);
+                window.scale_factor()
+            })
+            .expect("point at the second row");
+        cx.capture_screenshot(window).expect("inspect scene");
+        let hairline = px(1.0).scale(scale);
+        let fills: Vec<_> = painted
+            .lock()
+            .expect("painted scene")
+            .1
+            .iter()
+            .filter(|quad| {
+                let area = quad.bounds.intersect(&quad.content_mask.bounds);
+                area.size.height > hairline && area.contains(&pointer.scale(scale))
+            })
+            .map(|quad| (quad.bounds, quad.background))
+            .collect();
+        let [fill] = fills.as_slice() else {
+            panic!("one fill under the pointer, not {fills:?}");
+        };
+        *fill
+    };
+
+    let (hovered_area, hovered) = fill_under_pointer(None);
+    let (pressed_area, pressed) =
+        fill_under_pointer(Some(PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position: pointer,
+            click_count: 1,
+            ..Default::default()
+        })));
+
+    assert_ne!(pressed, hovered);
+    assert_eq!(pressed_area, hovered_area);
 }
