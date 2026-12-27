@@ -1095,6 +1095,32 @@ fn pressing_a_row_highlights_it_instead_of_the_agent_being_left(cx: &mut TestApp
 }
 
 #[muxy_ui::test]
+fn return_opens_the_agent_the_pointer_lights(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    let [root_pane, _, _, home_pane] = fixture.panes;
+    view.update_in(cx, |model, window, cx| {
+        model.appearance.sidebar_expanded = true;
+        model.appearance.agents_panel_visible = true;
+        model.focus_pane(root_pane, cx);
+        model.focus_agents_panel(window, cx);
+        cx.notify();
+    });
+    redraw(cx);
+    let home = EntryKey::Agent(ServerId::local(), SessionId::new(3).expect("session"));
+    let row = cx
+        .debug_bounds(format!("agents-panel-row-{home}").leak())
+        .expect("row")
+        .center();
+    cx.simulate_keystrokes("down");
+    cx.simulate_mouse_move(row, None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.active_pane(), Some(home_pane));
+    });
+}
+
+#[muxy_ui::test]
 fn reading_a_finish_keeps_the_row_in_place(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     let local = ServerId::local();

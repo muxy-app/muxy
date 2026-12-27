@@ -626,6 +626,12 @@ impl AppModel {
         cx.notify();
     }
 
+    pub(crate) fn highlight_agents_entry(&mut self, key: EntryKey, cx: &mut Context<Self>) {
+        if self.agents_panel.selected.replace(key) != Some(key) {
+            cx.notify();
+        }
+    }
+
     pub(crate) fn open_agents_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.selected_agents_entry(&self.agents_panel_entries()) else {
             return;

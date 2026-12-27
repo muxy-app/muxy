@@ -7,9 +7,9 @@ use crate::theme::{Metrics, Theme};
 use crate::tr;
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AnyElement, App, Bounds, Context, FocusHandle, FontWeight, InteractiveElement, IntoElement,
-    MouseMoveEvent, ParentElement, Pixels, Point, Role, SharedString, Size,
-    StatefulInteractiveElement, Styled, Window, div, point, px,
+    AnyElement, App, Bounds, Context, FocusHandle, FontWeight, HoverListenerMode,
+    InteractiveElement, IntoElement, MouseMoveEvent, ParentElement, Pixels, Point, Role,
+    SharedString, Size, StatefulInteractiveElement, Styled, Window, div, point, px,
 };
 
 use super::{
@@ -131,7 +131,8 @@ impl Popup<'_> {
                 continue;
             };
             let highlighted = level.highlighted == Some(index);
-            let row = popover::row(theme, m, (id, index), !item.disabled, highlighted)
+            let row = popover::menu_row(theme, m, (id, index), !item.disabled, highlighted)
+                .map(|row| follow_pointer::<C, _, false>(row, 0, index, cx))
                 .text_size(m.font_emphasis())
                 .when(item.destructive && !item.disabled, |row| {
                     row.text_color(theme.readable(theme.danger))
@@ -305,6 +306,23 @@ impl<C: Copy + 'static> Panel<'_, C> {
     }
 }
 
+fn follow_pointer<C: Copy + 'static, H: Host<C, NESTED>, const NESTED: bool>(
+    row: Row,
+    level: usize,
+    index: usize,
+    cx: &Context<H>,
+) -> Row {
+    row.on_mouse_move(cx.listener(move |host, event: &MouseMoveEvent, _, cx| {
+        hover::<C, _, NESTED>(host, level, index, event.position, cx);
+    }))
+    .hover_listener_mode(HoverListenerMode::InputModalityIndependent)
+    .on_hover(cx.listener(move |host, hovered: &bool, _, cx| {
+        if !*hovered {
+            update::<C, _, NESTED>(host, cx, |menu| menu.leave(level, index));
+        }
+    }))
+}
+
 fn center(slot: gpui::Div) -> gpui::Div {
     slot.flex().flex_none().items_center().justify_center()
 }
@@ -429,14 +447,7 @@ impl<C: Copy + 'static> Item<C> {
         .when(self.submenu_items().is_some(), |row| {
             row.child(self.chevron(highlighted, popup))
         })
-        .on_mouse_move(cx.listener(move |host, event: &MouseMoveEvent, _, cx| {
-            hover::<C, _>(host, level, index, event.position, cx);
-        }))
-        .on_hover(cx.listener(move |host, hovered: &bool, _, cx| {
-            if !*hovered {
-                update::<C, _, true>(host, cx, |menu| menu.leave(level, index));
-            }
-        }))
+        .map(|row| follow_pointer::<C, _, true>(row, level, index, cx))
         .when(enabled, |row| {
             row.on_press(cx.listener(move |host, _, window, cx| {
                 activate::<C, _, true>(host, Some((level, index)), window, cx);

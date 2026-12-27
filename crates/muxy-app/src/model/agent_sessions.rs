@@ -1,6 +1,6 @@
 mod list;
 
-pub(crate) use list::{Entry, Recency};
+pub(crate) use list::{Entry, Key, Recency};
 
 use std::path::PathBuf;
 
@@ -263,6 +263,25 @@ impl AppModel {
 
     pub(crate) fn move_agent_session(&mut self, backwards: bool, cx: &mut Context<Self>) {
         self.agent_sessions.list.advance(backwards);
+        cx.notify();
+    }
+
+    pub(crate) fn highlight_agent_session(&mut self, key: &Key, cx: &mut Context<Self>) {
+        if self.agent_sessions.list.selected.as_ref() != Some(key) {
+            self.agent_sessions.list.selected = Some(key.clone());
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn highlight_provider_row(&mut self, index: usize, cx: &mut Context<Self>) {
+        if self.agent_sessions.highlighted_provider != index {
+            self.agent_sessions.highlighted_provider = index;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn toggle_unsupported_providers(&mut self, cx: &mut Context<Self>) {
+        self.agent_sessions.show_unsupported = !self.agent_sessions.show_unsupported;
         cx.notify();
     }
 

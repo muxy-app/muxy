@@ -139,16 +139,44 @@ impl<'a> Popover<'a> {
         enabled: bool,
         highlighted: bool,
     ) -> Stack<crate::Identified> {
-        Stack::from_element(
-            self.style,
+        self.focusable_row(
             row(
                 &self.style.theme,
                 self.style.metrics,
                 id,
                 enabled,
                 highlighted,
-            )
-            .when(enabled, |row| {
+            ),
+            enabled,
+        )
+    }
+
+    pub fn menu_row(
+        &self,
+        id: impl Into<ElementId>,
+        enabled: bool,
+        highlighted: bool,
+    ) -> Stack<crate::Identified> {
+        self.focusable_row(
+            menu_row(
+                &self.style.theme,
+                self.style.metrics,
+                id,
+                enabled,
+                highlighted,
+            ),
+            enabled,
+        )
+    }
+
+    fn focusable_row(
+        &self,
+        row: gpui::Stateful<gpui::Div>,
+        enabled: bool,
+    ) -> Stack<crate::Identified> {
+        Stack::from_element(
+            self.style,
+            row.when(enabled, |row| {
                 row.focus_visible(|focus| focus.shadow(focus_ring(self.style, true)))
             }),
         )

@@ -1611,6 +1611,7 @@ fn grouped_rows(style: &Style) -> impl Iterator<Item = Stack<muxy_ui::Identified
         current,
         highlighted,
         focused: highlighted,
+        ..RowState::default()
     };
     [
         ("Rest", state(false, false)),

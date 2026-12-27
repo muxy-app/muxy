@@ -220,6 +220,14 @@ macro_rules! interactions {
             self
         }
 
+        pub fn on_pointer_move(
+            mut self,
+            handler: impl Fn(&gpui::MouseMoveEvent, &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self.element.on_mouse_move(handler);
+            self
+        }
+
         pub fn on_press(
             mut self,
             button: MouseButton,
@@ -471,6 +479,21 @@ macro_rules! identified_interactions {
             let tab_stop = self.options.tab_stop.unwrap_or(true);
             self.tab_stop(tab_stop)
                 .key_context(crate::components::BUTTON_CONTEXT)
+        }
+
+        pub fn on_pointer_leave(
+            mut self,
+            handler: impl Fn(&(), &mut Window, &mut App) + 'static,
+        ) -> Self {
+            self.element = self
+                .element
+                .hover_listener_mode(gpui::HoverListenerMode::InputModalityIndependent)
+                .on_hover(move |hovered, window, cx| {
+                    if !*hovered {
+                        handler(&(), window, cx);
+                    }
+                });
+            self
         }
 
         pub fn on_hover(

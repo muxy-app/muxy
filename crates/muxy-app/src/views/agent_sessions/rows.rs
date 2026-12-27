@@ -1,5 +1,7 @@
 use muxy_ui::grouped_list::{self, RowState};
-use muxy_ui::runtime::{AnyElement, Context, Focusable, IntoElement, Role, SharedString};
+use muxy_ui::runtime::{
+    AnyElement, Context, FluentBuilder, Focusable, IntoElement, Role, SharedString,
+};
 use muxy_ui::{Length, Sides, Space, Stack};
 
 use super::{AppModel, provider_icon};
@@ -30,6 +32,7 @@ pub(super) fn list(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
                                 index,
                                 model.agent_sessions.listing.sessions[index].clone(),
                                 selected,
+                                focused,
                                 model,
                                 cx,
                             )
@@ -92,6 +95,7 @@ fn row(
     index: usize,
     session: Session,
     selected: bool,
+    focused: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -113,8 +117,10 @@ fn row(
     let detail = format!("{} · {}", session.provider.name(), age(&session));
     let state = RowState {
         current: selected,
+        follows_pointer: focused,
         ..RowState::default()
     };
+    let key = (session.provider, session.id.clone());
     Stack::block(style)
         .padding_on(Sides::HORIZONTAL, Space::S2)
         .padding_on(Sides::BOTTOM, Space::scaled(1.0))
@@ -127,6 +133,11 @@ fn row(
                 .padding_on(Sides::HORIZONTAL, Space::S3)
                 .padding_on(Sides::VERTICAL, Space::S2)
                 .tooltip_view(tooltip)
+                .when(focused, |row| {
+                    row.on_pointer_move(cx.listener(move |model, _, _, cx| {
+                        model.highlight_agent_session(&key, cx);
+                    }))
+                })
                 .child(Stack::block(style).fixed().child(provider_icon(
                     session.provider,
                     model.metrics.icon_sm(),

@@ -1352,6 +1352,78 @@ fn decorated_menu_rows_and_their_panel_keep_keyboard_activation(cx: &mut TestApp
 }
 
 #[gpui::test]
+fn return_runs_the_flat_menu_row_the_pointer_lights(cx: &mut TestAppContext) {
+    use gpui::{Context, FocusHandle, IntoElement, Render, Window};
+    use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
+    struct Panel {
+        menu: FlatMenu<u8>,
+        focus: FocusHandle,
+        ran: Vec<u8>,
+    }
+    impl Host<u8, false> for Panel {
+        fn menu(&mut self) -> Option<&mut FlatMenu<u8>> {
+            Some(&mut self.menu)
+        }
+        fn finish(&mut self, command: Option<u8>, _: &mut Window, _: &mut Context<Self>) {
+            self.ran.extend(command);
+        }
+    }
+    impl Render for Panel {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let s = style();
+            Popup {
+                theme: &s.theme,
+                metrics: s.metrics,
+                focus: &self.focus,
+            }
+            .list(
+                &self.menu,
+                List::Anchored("menu"),
+                window,
+                cx,
+                |command, label, row| {
+                    row.test_selector(move || format!("row-{command}"))
+                        .child(label)
+                },
+            )
+        }
+    }
+    cx.update(|cx| muxy_ui::shortcuts::register(muxy_ui::shortcuts::defaults(), cx));
+    let (panel, cx) = cx.add_window_view(|window, cx| {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
+        Panel {
+            menu: FlatMenu::new(
+                vec![
+                    Item::action("First", 1),
+                    Item::action("Second", 2),
+                    Item::action("Third", 3),
+                    Item::action("Blocked", 4).enabled(false),
+                ],
+                gpui::Point::default(),
+            ),
+            focus,
+            ran: Vec::new(),
+        }
+    });
+    let ran = |panel: &gpui::Entity<Panel>, cx: &mut VisualTestContext| {
+        panel.update(cx, |panel, _| std::mem::take(&mut panel.ran))
+    };
+    let third = cx.debug_bounds("row-3").expect("third row").center();
+    let blocked = cx.debug_bounds("row-4").expect("blocked row").center();
+    cx.simulate_keystrokes("down");
+    cx.simulate_mouse_move(third, None, Modifiers::none());
+    cx.simulate_keystrokes("x enter");
+    assert_eq!(ran(&panel, cx), [3]);
+    cx.simulate_keystrokes("up enter");
+    assert_eq!(ran(&panel, cx), [2], "arrows go on from the pointed row");
+    cx.simulate_mouse_move(third, None, Modifiers::none());
+    cx.simulate_mouse_move(blocked, None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    assert_eq!(ran(&panel, cx), [0u8; 0], "nothing is lit on a blocked row");
+}
+
+#[gpui::test]
 fn outlined_button_activates_once_without_pressing_the_header(cx: &mut TestAppContext) {
     use muxy_ui::controls::{Button, ButtonKind};
 

@@ -768,7 +768,7 @@ pub(crate) fn choice_surface(
         })
 }
 
-fn interactive_surface(
+pub(crate) fn interactive_surface(
     style: &Style,
     button: gpui::Stateful<gpui::Div>,
     radius: Radius,

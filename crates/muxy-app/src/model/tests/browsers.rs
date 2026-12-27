@@ -166,7 +166,27 @@ fn suggestions_open_by_key_or_press_and_escape_leaves_the_page_alone(cx: &mut Te
     cx.simulate_click(first, Modifiers::none());
     cx.run_until_parked();
     let guide = "https://docs.example.org/guide".to_owned();
-    assert_eq!(state(cx), (guide, false, false));
+    assert_eq!(state(cx), (guide.clone(), false, false));
+
+    suggest(cx);
+    cx.simulate_mouse_move(first, None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        state(cx).0,
+        guide,
+        "Return takes the suggestion the pointer lights"
+    );
+
+    suggest(cx);
+    cx.simulate_mouse_move(first, None, Modifiers::none());
+    cx.simulate_mouse_move(point(px(1.0), px(1.0)), None, Modifiers::none());
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert!(
+        !state(cx).0.starts_with("https://docs.example.org/"),
+        "with no suggestion lit, Return takes what was typed"
+    );
 }
 
 #[cfg(target_os = "macos")]
