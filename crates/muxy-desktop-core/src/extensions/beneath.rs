@@ -153,16 +153,31 @@ mod tests {
         assert!(held.open_file(Path::new("")).is_err());
     }
 
-    #[cfg(unix)]
+    #[cfg(windows)]
+    #[test]
+    fn an_open_folder_cannot_be_swapped_away() {
+        let root = tempfile::tempdir().unwrap();
+        let (folder, moved) = (root.path().join("folder"), root.path().join("moved"));
+        std::fs::create_dir(&folder).unwrap();
+        let held = Folder::open(&folder).unwrap();
+        assert!(std::fs::rename(&folder, &moved).is_err());
+        drop(held);
+        std::fs::rename(&folder, &moved).unwrap();
+    }
+
     #[test]
     fn a_link_anywhere_on_the_way_is_refused() {
+        #[cfg(unix)]
+        use std::os::unix::fs::{symlink as link_folder, symlink as link_file};
+        #[cfg(windows)]
+        use std::os::windows::fs::{symlink_dir as link_folder, symlink_file as link_file};
+
         let outside = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(outside.path().join("b")).unwrap();
         std::fs::write(outside.path().join("b/c.txt"), "secret").unwrap();
         let folder = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink(outside.path(), folder.path().join("a")).unwrap();
-        std::os::unix::fs::symlink(outside.path().join("b/c.txt"), folder.path().join("c.txt"))
-            .unwrap();
+        link_folder(outside.path(), folder.path().join("a")).unwrap();
+        link_file(outside.path().join("b/c.txt"), folder.path().join("c.txt")).unwrap();
         let held = Folder::open(folder.path()).unwrap();
         assert!(held.open_file(Path::new("a/b/c.txt")).is_err());
         assert!(held.open_file(Path::new("c.txt")).is_err());
