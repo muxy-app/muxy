@@ -317,6 +317,50 @@ fn a_page_opens_no_menu_or_dialog_of_the_browser() {
 }
 
 #[test]
+fn a_page_cannot_ask_the_browser_for_devices_or_freeze_in_a_print_dialog() {
+    let mut page = Fixture::open(&[
+        (
+            "index.html",
+            "<!doctype html><style>html,body{margin:0;height:100%}\
+             button{position:fixed;top:0;bottom:0;width:100px}#paper{left:100px}</style>\
+             <button id=devices></button><button id=paper></button><script src=app.js></script>",
+        ),
+        (
+            "app.js",
+            "const send = message => window.webkit.messageHandlers.app.postMessage(message);\n\
+             const refusal = ask => ask().then(() => 'opened', error => error.name);\n\
+             devices.onclick = async () => send({devices: [\n\
+               await refusal(() => navigator.usb.requestDevice({filters: []})),\n\
+               await refusal(() => navigator.hid.requestDevice({filters: []})),\n\
+               await refusal(() => navigator.serial.requestPort()),\n\
+               typeof window.EyeDropper\n\
+             ]});\n\
+             paper.onclick = () => {\n\
+               window.print();\n\
+               document.execCommand('print');\n\
+               send({printed: true});\n\
+             };",
+        ),
+    ]);
+    page.wait("the page loads", |page| {
+        page.loaded && page.picture.is_some()
+    });
+
+    page.click(50., MouseButton::Left);
+    assert_eq!(
+        page.message("devices"),
+        serde_json::json!([
+            "SecurityError",
+            "SecurityError",
+            "SecurityError",
+            "undefined"
+        ])
+    );
+    page.click(150., MouseButton::Left);
+    page.message("printed");
+}
+
+#[test]
 fn a_character_typed_with_altgr_stays_with_the_page() {
     let previous = unsafe { GetKeyboardLayout(0) };
     let mut installed = [HKL::default(); 64];

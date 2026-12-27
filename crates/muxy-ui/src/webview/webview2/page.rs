@@ -47,8 +47,10 @@ use crate::webview::rules;
 use crate::worker::WorkerPool;
 
 const BRIDGE: &str = include_str!("bridge.js");
-const NO_FILE_PICKERS: &str = "for (const picker of \
-    ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) delete window[picker];";
+const NO_PICKERS: &str = "for (const picker of ['showOpenFilePicker', 'showSaveFilePicker', \
+    'showDirectoryPicker', 'EyeDropper']) delete window[picker];";
+const PERMISSIONS_POLICY: &str = "display-capture=(), usb=(), hid=(), serial=(), bluetooth=()";
+const SANDBOX: &str = "sandbox allow-scripts allow-same-origin allow-forms";
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -561,8 +563,8 @@ impl Page {
             Ok((bytes, kind)) => {
                 let headers = format!(
                     "Content-Type: {kind}\r\nCache-Control: no-store\r\n\
-                     Permissions-Policy: display-capture=()\r\n\
-                     Content-Security-Policy: {}",
+                     Permissions-Policy: {PERMISSIONS_POLICY}\r\n\
+                     Content-Security-Policy: {SANDBOX}; {}",
                     rules::content_security_policy(rules::scheme())
                 );
                 self.respond(&request.args, 200, &headers, &bytes)
@@ -668,7 +670,7 @@ impl Page {
             return;
         };
         let source = format!(
-            "{NO_FILE_PICKERS}\nif (window === window.top) {{\n{BRIDGE}({});\n{}\n}}",
+            "{NO_PICKERS}\nif (window === window.top) {{\n{BRIDGE}({});\n{}\n}}",
             json!(rules::handler()),
             self.script.borrow()
         );
