@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use muxy_app_core::extensions::{Extension, Marketplace};
+use muxy_core::files::replace_file;
 use muxy_core::sync::Unpoison;
 use muxy_core::tr;
 use serde::de::{DeserializeOwned, Error as _};
@@ -677,9 +678,9 @@ pub fn download(details: &ExtensionDetails, directory: &Path) -> Result<tempfile
             return Err(tr!("archive must contain one extension package").into());
         }
         let nested = stage.path().join("nested");
-        std::fs::rename(&roots[0], &nested).map_err(|e| e.to_string())?;
+        replace_file(&roots[0], &nested).map_err(|e| e.to_string())?;
         std::fs::remove_dir_all(&extracted).map_err(|e| e.to_string())?;
-        std::fs::rename(nested, &extracted).map_err(|e| e.to_string())?;
+        replace_file(&nested, &extracted).map_err(|e| e.to_string())?;
     }
     let extension = Extension::load(&extracted)?;
     if extension.name != details.name
@@ -760,7 +761,7 @@ pub fn install(stage: &tempfile::TempDir, directory: &Path, name: &str) -> Resul
         )
         .into());
     }
-    std::fs::rename(package, destination).map_err(|error| error.to_string())
+    replace_file(&package, &destination).map_err(|error| error.to_string())
 }
 
 pub fn update(stage: &tempfile::TempDir, directory: &Path, expected: &Extension) -> Result<()> {
@@ -789,7 +790,7 @@ pub fn update(stage: &tempfile::TempDir, directory: &Path, expected: &Extension)
 }
 
 fn replace(current: &Path, next: &Path, backup: tempfile::TempDir) -> Result<()> {
-    replace_with(current, next, backup, |from, to| std::fs::rename(from, to))
+    replace_with(current, next, backup, replace_file)
 }
 
 fn replace_with(
@@ -799,7 +800,7 @@ fn replace_with(
     mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
 ) -> Result<()> {
     let previous = backup.path().join("package");
-    rename(current, &previous).map_err(|error| error.to_string())?;
+    rename(current, &previous).map_err(|error| not_moved(current, &error))?;
     if let Err(error) = rename(next, current) {
         if let Err(rollback) = rename(&previous, current) {
             let saved = backup.keep().join("package");
@@ -817,6 +818,18 @@ fn replace_with(
         .into());
     }
     Ok(())
+}
+
+fn not_moved(folder: &Path, error: &std::io::Error) -> String {
+    if cfg!(windows) {
+        return tr!(
+            "Could not update the extension (%@). Close File Explorer windows and programs that are using %@, then try again.",
+            error.to_string(),
+            folder.display().to_string()
+        )
+        .into();
+    }
+    error.to_string()
 }
 
 #[cfg(test)]
@@ -1396,6 +1409,41 @@ mod tests {
         let backup = tempfile::tempdir_in(root.path()).unwrap();
         assert!(replace(&current, &root.path().join("missing"), backup).is_err());
         assert_eq!(Extension::load(&current).unwrap().version, "1.0.0");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_update_of_a_folder_in_use_keeps_it_and_says_what_to_close() {
+        let root = tempfile::tempdir().unwrap();
+        let current = root.path().join("reader");
+        package(&current, "reader", "1.0.0");
+        let next = root.path().join("next");
+        package(&next, "reader", "1.1.0");
+        let held = std::fs::File::open(current.join("package.json")).unwrap();
+        let backup = tempfile::tempdir_in(root.path()).unwrap();
+        let error = replace(&current, &next, backup).unwrap_err();
+        drop(held);
+        assert!(error.contains(&current.display().to_string()), "{error}");
+        assert_eq!(Extension::load(&current).unwrap().version, "1.0.0");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_update_waits_for_a_file_that_is_only_briefly_held() {
+        let root = tempfile::tempdir().unwrap();
+        let current = root.path().join("reader");
+        package(&current, "reader", "1.0.0");
+        let next = root.path().join("next");
+        package(&next, "reader", "1.1.0");
+        let held = std::fs::File::open(current.join("package.json")).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            drop(held);
+        });
+        let backup = tempfile::tempdir_in(root.path()).unwrap();
+        replace(&current, &next, backup).unwrap();
+        release.join().unwrap();
+        assert_eq!(Extension::load(&current).unwrap().version, "1.1.0");
     }
 
     #[test]

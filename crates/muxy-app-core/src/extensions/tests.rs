@@ -31,6 +31,36 @@ fn unpacked_packages_require_explicit_enable_and_unload_keeps_sources() {
     assert!(Registry::load(profile.path()).extensions.is_empty());
 }
 
+#[cfg(windows)]
+#[test]
+fn extension_folders_are_paths_windows_programs_accept() {
+    let profile = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    package(source.path(), "files");
+    package(
+        &Registry::empty(profile.path()).directory().join("notes"),
+        "notes",
+    );
+    let accepted = |path: &Path| !path.to_string_lossy().starts_with(r"\\?\");
+    let mut registry = Registry::load(profile.path());
+    let installed = &registry.extensions["notes"];
+    assert!(accepted(&installed.directory));
+    assert!(accepted(&installed.resource("index.html").unwrap()));
+    registry.load_unpacked(source.path()).unwrap();
+    assert!(accepted(registry.source_folder("files").unwrap()));
+    let device_name = source.path().canonicalize().unwrap().join("aux.js");
+    fs::write(device_name, "").unwrap();
+    registry.extensions["files"].resource("aux.js").unwrap();
+
+    fs::write(
+        profile.path().join("extension-folders.json"),
+        json!({"files": source.path().canonicalize().unwrap()}).to_string(),
+    )
+    .unwrap();
+    let restored = Registry::load(profile.path());
+    assert!(accepted(restored.source_folder("files").unwrap()));
+}
+
 #[test]
 fn reloading_replaces_old_load_errors_instead_of_piling_them_up() {
     let profile = tempfile::tempdir().unwrap();
@@ -69,7 +99,7 @@ fn reloading_one_extension_reads_only_it_and_keeps_it_when_broken() {
     registry.load_unpacked(second.path()).unwrap();
     assert_eq!(
         registry.source_folder("first"),
-        Some(first.path().canonicalize().unwrap().as_path())
+        Some(canonicalize(first.path()).unwrap().as_path())
     );
 
     let bump = |root: &Path, name: &str, version: &str| {
@@ -190,7 +220,7 @@ fn a_folder_refused_for_a_loaded_name_is_refused_before_anything_changes() {
     assert!(registry.load_unpacked(other.path()).is_err());
     assert_eq!(
         registry.source_folder("hello"),
-        Some(loaded.path().canonicalize().unwrap().as_path())
+        Some(canonicalize(loaded.path()).unwrap().as_path())
     );
 }
 

@@ -613,7 +613,8 @@ impl AppModel {
     fn load_extension_folder(path: PathBuf, cx: &mut Context<Self>) -> Task<Result<Value, String>> {
         let reading = crate::extensions::io::run(move || {
             let extension = Extension::load(&path)?;
-            let folder = path.canonicalize().map_err(|error| error.to_string())?;
+            let folder =
+                muxy_core::files::canonicalize(&path).map_err(|error| error.to_string())?;
             Ok((extension.name, folder))
         });
         cx.spawn(async move |model, cx| {

@@ -770,6 +770,7 @@
 "Could not stop server: %@" = "Could not stop server: %@";
 "Could not take the password: %@" = "Could not take the password: %@";
 "Could not update the extension (%@) or restore it (%@). The previous version is saved at %@" = "Could not update the extension (%@) or restore it (%@). The previous version is saved at %@";
+"Could not update the extension (%@). Close File Explorer windows and programs that are using %@, then try again." = "Could not update the extension (%@). Close File Explorer windows and programs that are using %@, then try again.";
 "Could not update the extension; the previous version was restored: %@" = "Could not update the extension; the previous version was restored: %@";
 "Could not update the server: %@" = "Could not update the server: %@";
 "Could not use the proxy for SSH: %@" = "Could not use the proxy for SSH: %@";
