@@ -22,7 +22,8 @@ pub enum ToastKind {
 }
 
 impl ToastKind {
-    fn accent(self, theme: &Theme) -> (Icon, Hsla) {
+    #[must_use]
+    pub fn accent(self, theme: &Theme) -> (Icon, Hsla) {
         match self {
             Self::Success => (Icon::CheckCircle, theme.diff_add),
             Self::Warning => (Icon::Alert, theme.warning),

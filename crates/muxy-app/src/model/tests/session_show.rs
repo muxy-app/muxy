@@ -120,6 +120,18 @@ fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) 
             ),
             cx,
         );
+        model.receive(
+            (
+                ServerId::local(),
+                1,
+                Update::EndReason {
+                    pane,
+                    session,
+                    result: Ok(Some(ExitReason::Exited(0))),
+                },
+            ),
+            cx,
+        );
         assert!(model.session_pane(ServerId::local(), session).is_none());
         assert_eq!(tab_count(model, project), tabs);
     });

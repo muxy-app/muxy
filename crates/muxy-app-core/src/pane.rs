@@ -1,4 +1,4 @@
-use muxy_protocol::SessionId;
+use muxy_protocol::{ExitReason, SessionId};
 use serde::{Deserialize, Serialize};
 
 use crate::PaneId;
@@ -10,6 +10,8 @@ pub struct Pane {
     pub content: PaneContent,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub proxy: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ExitReason>,
 }
 
 impl Pane {

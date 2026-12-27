@@ -1677,6 +1677,11 @@ fn attach(
         })
 }
 
+pub fn failed_exit(reason: muxy_protocol::ExitReason) -> bool {
+    use muxy_protocol::ExitReason::{Exited, Signaled};
+    matches!(reason, Exited(code) if code != 0) || matches!(reason, Signaled(_))
+}
+
 pub fn missing_session(error: &ClientError) -> bool {
     matches!(error, ClientError::Server(reply) if reply.code == ErrorCode::UnknownSession)
 }

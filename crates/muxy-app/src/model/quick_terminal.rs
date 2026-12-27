@@ -546,8 +546,10 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let stale = self.state.quick_terminal().is_some_and(|pane| {
-            pane.session()
-                .is_some_and(|id| !sessions.iter().any(|session| session.id == id))
+            pane.failure.is_none()
+                && pane
+                    .session()
+                    .is_some_and(|id| !sessions.iter().any(|session| session.id == id))
         });
         if stale {
             self.close_ended_quick_terminal(cx);

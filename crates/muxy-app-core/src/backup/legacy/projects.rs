@@ -545,6 +545,7 @@ fn import_layout(
                 ),
                 content: PaneContent::Terminal { session: None },
                 proxy: false,
+                failure: None,
             });
             Layout::Leaf(id)
         }));

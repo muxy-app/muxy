@@ -405,6 +405,18 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
             ),
             cx,
         );
+        model.receive(
+            (
+                ServerId::local(),
+                1,
+                Update::EndReason {
+                    pane,
+                    session: missing,
+                    result: Ok(Some(ExitReason::Exited(0))),
+                },
+            ),
+            cx,
+        );
         assert!(model.state.quick_terminal().is_none());
         assert_eq!(model.state.pending_discards(ServerId::local()), []);
         assert!(

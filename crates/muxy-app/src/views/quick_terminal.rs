@@ -1,7 +1,7 @@
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::capabilities::service_error;
-use crate::views::disconnected::Offline;
+use crate::views::disconnected::PaneNotice;
 use crate::views::terminal::pane::TerminalPane;
 use muxy_app_core::ServerId;
 use muxy_core::capability::Feature;
@@ -239,19 +239,24 @@ impl Render for QuickTerminalView {
         }
         let menu = self.render_menu(window, cx);
         let style = &muxy_ui::Style::new(self.model.theme.clone(), self.model.metrics);
-        let offline = terminal.as_ref().and_then(|terminal| {
-            Offline::of(&"quick", terminal.read(cx), self.model.server.clone(), true)
+        let notice = terminal.as_ref().and_then(|terminal| {
+            PaneNotice::of(&"quick", terminal.read(cx), self.model.server.clone(), true)
         });
-        let offline = offline.map(|offline| {
-            offline
+        let notice = notice.map(|notice| {
+            let closes = notice.closes();
+            notice
                 .render(
                     style,
-                    cx.listener(|view, _, window, cx| {
-                        view.update_owner(
-                            |model, cx| model.connect_server(ServerId::local(), cx),
-                            cx,
-                        );
-                        view.focus_terminal(window, cx);
+                    cx.listener(move |view, _, window, cx| {
+                        if closes {
+                            view.update_owner(AppModel::request_close_quick_terminal, cx);
+                        } else {
+                            view.update_owner(
+                                |model, cx| model.connect_server(ServerId::local(), cx),
+                                cx,
+                            );
+                            view.focus_terminal(window, cx);
+                        }
                     }),
                 )
                 .on_press(
@@ -481,7 +486,7 @@ impl Render for QuickTerminalView {
                     .min_height(Length::ZERO)
                     .clip(true)
                     .children(terminal)
-                    .children(offline),
+                    .children(notice),
             )
             .children(accessibility_nodes)
             .children(menu)

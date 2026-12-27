@@ -50,6 +50,7 @@ pub(crate) enum PaneEvent {
     CellSize(ChannelId, muxy_protocol::CellSize),
     Title(String),
     HeaderBackground,
+    ScrolledToTop,
     Bell,
     History(HistoryRequest),
     ImageFrames { image: u32, keys: Vec<u64> },
@@ -184,6 +185,7 @@ pub(crate) struct TerminalPane {
     title_release: Option<Task<()>>,
     title_deadline: Option<std::time::Instant>,
     pub(crate) bell_flashing: bool,
+    pub(crate) scrolled_to_top: bool,
     bell_expiry: Option<Task<()>>,
 
     pub(crate) configured_font_size: f32,
@@ -205,6 +207,19 @@ impl TerminalPane {
         if self.header_background != color {
             self.header_background = color;
             cx.emit(PaneEvent::HeaderBackground);
+        }
+    }
+
+    fn follow_scrolled_to_top(&mut self, cx: &mut Context<Self>) {
+        let top =
+            matches!(self.state, PaneState::Exited { .. })
+                && !self.scroll.rests_at_bottom()
+                && self.scroll.view.as_ref().is_some_and(|view| {
+                    view.history_cursor.is_none() && self.visible_start(view) == 0
+                });
+        if self.scrolled_to_top != top {
+            self.scrolled_to_top = top;
+            cx.emit(PaneEvent::ScrolledToTop);
         }
     }
 
@@ -392,6 +407,7 @@ impl TerminalPane {
             title_release: None,
             title_deadline: None,
             bell_flashing: false,
+            scrolled_to_top: false,
             bell_expiry: None,
         }
     }
@@ -2022,6 +2038,7 @@ impl Render for TerminalPane {
             self.render_count += 1;
         }
         self.refresh_style();
+        self.follow_scrolled_to_top(cx);
         if self.graphics.is_none() && self.grid.is_some() {
             self.refresh_images(cx);
         }

@@ -245,7 +245,8 @@ A setup failure keeps the new worktree; a teardown failure stops removal.
 | The server is offline | Projects stay visible, terminals keep their last screen, and web panes keep working. Edits and closes are replayed on reconnect. |
 | A remote server drops | Its section shows it offline and it reconnects on its own, waiting longer each time, until a login or host key needs you. Its projects never show as failed while offline. |
 | A project's folder is gone | The project shows as failed, also on a remote server. |
-| A terminal ends | Its panes close in every app, including hidden tabs. |
+| A terminal's shell exits cleanly, or someone ends the terminal | Its panes close in every app, including hidden tabs. |
+| A terminal's shell fails, with an exit code other than 0 or by a signal | The desktop app keeps its panes, with the last output, how it ended and **Close**. The terminal UI closes them. |
 | The server stops, or the computer restarts | Tabs and splits stay, each showing its last screen. Once the server is back, every terminal pane starts a new shell in the folder it was last in, and [program resume](../features/server.md#program-resume) starts allowed programs again. |
 | You quit or detach | Terminals keep running. On macOS, only while Muxy is on under Background App Activity; otherwise macOS ends them and the next launch shows how to turn it on. |
 | **End All Sessions and Quit** | After you confirm, every terminal on this computer ends and its panes close. Other panes stay. |

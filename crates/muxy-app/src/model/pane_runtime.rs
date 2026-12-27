@@ -1,6 +1,6 @@
 use muxy_app_core::{PaneId, ServerId};
 use muxy_client::RunGrid;
-use muxy_protocol::SessionMetadata;
+use muxy_protocol::{ExitReason, SessionMetadata};
 
 use super::AppModel;
 use crate::views::terminal::scroll::{Scroll, output_changed};
@@ -8,7 +8,7 @@ use crate::views::terminal::scroll::{Scroll, output_changed};
 #[derive(Default)]
 pub(crate) struct PaneRuntime {
     pub(crate) completed: bool,
-    retained: bool,
+    vanished: bool,
     loaded: bool,
     zoom: Option<f32>,
     snapshot: Option<RunGrid>,
@@ -19,7 +19,7 @@ pub(crate) struct PaneRuntime {
 impl PaneRuntime {
     fn is_default(&self) -> bool {
         !self.completed
-            && !self.retained
+            && !self.vanished
             && !self.loaded
             && self.zoom.is_none()
             && self.snapshot.is_none()
@@ -58,8 +58,20 @@ impl AppModel {
         self.edit_pane_runtime(pane, |runtime| runtime.completed = completed);
     }
 
+    pub(super) fn pane_failure(&self, pane: PaneId) -> Option<ExitReason> {
+        self.state.pane(pane)?.failure
+    }
+
     pub(super) fn pane_retained(&self, pane: PaneId) -> bool {
-        self.pane_runtime_field(pane, |runtime| runtime.retained)
+        self.pane_failure(pane).is_some()
+    }
+
+    pub(super) fn set_pane_vanished(&mut self, pane: PaneId) {
+        self.edit_pane_runtime(pane, |runtime| runtime.vanished = true);
+    }
+
+    pub(super) fn take_pane_vanished(&mut self, pane: PaneId) -> bool {
+        self.edit_pane_runtime(pane, |runtime| std::mem::take(&mut runtime.vanished))
     }
 
     pub(super) fn pane_loaded(&self, pane: PaneId) -> bool {
@@ -134,6 +146,7 @@ impl AppModel {
         for (pane, runtime) in &mut self.pane_runtime {
             if self.state.pane_server(*pane) == Some(server) {
                 runtime.loaded = false;
+                runtime.vanished = false;
             }
         }
         self.pane_runtime.retain(|_, runtime| !runtime.is_default());
