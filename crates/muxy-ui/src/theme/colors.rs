@@ -129,6 +129,10 @@ impl Theme {
         self.popover().blend(self.backdrop.opacity(0.14))
     }
 
+    pub fn selected_fill(&self) -> Hsla {
+        self.bg.blend(self.accent_soft)
+    }
+
     pub fn control_edge(&self) -> Hsla {
         let fills = self.control_fills();
         (EDGE_PERCENT..100)

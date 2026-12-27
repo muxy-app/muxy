@@ -452,23 +452,26 @@ impl ExtensionsView {
         }
     }
 
+    fn entry_id(entry: &Entry) -> String {
+        match &entry.open {
+            Open::Installed(_) => format!("extension-row-{}", entry.name),
+            Open::Marketplace(source, _) if !source.is_official() => {
+                format!("extension-card-{source}-{}", entry.name)
+            }
+            Open::Marketplace(..) => format!("extension-card-{}", entry.name),
+        }
+    }
+
     fn entry_shell(
         &self,
         shell: collection::Entry,
         entry: &Entry,
         cx: &Context<Self>,
     ) -> Stack<Identified> {
-        let id = match &entry.open {
-            Open::Installed(_) => format!("extension-row-{}", entry.name),
-            Open::Marketplace(source, _) if !source.is_official() => {
-                format!("extension-card-{source}-{}", entry.name)
-            }
-            Open::Marketplace(..) => format!("extension-card-{}", entry.name),
-        };
         let open = entry.open.clone();
         let loading = matches!(&self.loading, Some(Loading::Details(name)) if *name == entry.name);
         shell
-            .button(&self.layout_style(), id)
+            .button(&self.layout_style(), Self::entry_id(entry))
             .label(entry.name.clone())
             .value_only(
                 entry
@@ -585,7 +588,8 @@ impl ExtensionsView {
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
         });
-        self.entry_shell(collection::Entry::Row, entry, cx)
+        let row = self
+            .entry_shell(collection::Entry::Row, entry, cx)
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
                 Stack::new(&self.style())
@@ -636,6 +640,7 @@ impl ExtensionsView {
                 Icon::ChevronRight,
                 self.layout_metrics.icon_md(),
                 self.theme.fg_muted,
-            ))
+            ));
+        collection::row_frame(&self.layout_style(), &Self::entry_id(entry)).child(row)
     }
 }

@@ -191,7 +191,7 @@ pub(crate) fn is_dark(window: &Window) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use muxy_ui::controls::{ButtonColors, ButtonKind};
+    use muxy_ui::controls::{ButtonColors, ButtonKind, SwitchColors};
     use muxy_ui::runtime::Color;
 
     use super::*;
@@ -414,7 +414,10 @@ mod tests {
                     ("hovered", colors.hover),
                     ("pressed", colors.pressed),
                 ];
-                for (surface, fill) in button_surfaces(&theme) {
+                for (surface, fill) in button_surfaces(&theme)
+                    .into_iter()
+                    .chain([("selection bar", theme.selected_fill())])
+                {
                     for (state, button) in states {
                         let reached = reached(colors.label, fill.blend(button));
                         if reached < 4.5 {
@@ -423,6 +426,26 @@ mod tests {
                             ));
                         }
                     }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_knob_of_an_off_switch_shows_in_every_state() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            let colors = SwitchColors::new(&theme, false);
+            for (state, track) in [
+                ("at rest", colors.track),
+                ("hovered", colors.hover),
+                ("pressed", colors.pressed),
+            ] {
+                let reached = reached(colors.knob, track);
+                if reached < 3.0 {
+                    failures.push(format!("{name} {state}: {reached:.2}"));
                 }
             }
         }

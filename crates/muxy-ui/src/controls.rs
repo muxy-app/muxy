@@ -8,7 +8,8 @@ use crate::{BorderWidth, ClickInfo, Identified, Length, Paint, Radius, Space, St
 pub use appearance::ButtonColors;
 pub use appearance::ControlSize;
 pub use appearance::DISABLED;
-use appearance::{detached_focus_ring, field_fill, lift, slider_hover_ring, switch_colors};
+pub use appearance::SwitchColors;
+use appearance::{detached_focus_ring, field_fill, lift, slider_hover_ring};
 pub(crate) use appearance::{emphasis, focus_ring, pressed};
 use gpui::prelude::FluentBuilder;
 use gpui::{
@@ -119,12 +120,12 @@ fn switch_surface(switch: Switch) -> gpui::Stateful<gpui::Div> {
     } = switch;
     let selector = id.to_string();
     let Style { theme, metrics } = style;
-    let (track, thumb) = switch_colors(theme, value);
+    let colors = SwitchColors::new(theme, value);
     let knob = div()
         .size(style.length(Length::ICON_MD))
         .flex_none()
         .rounded_full()
-        .bg(thumb)
+        .bg(colors.knob)
         .when(enabled, |knob| {
             knob.shadow(lift(theme.backdrop, metrics.spacing1()))
         });
@@ -142,14 +143,14 @@ fn switch_surface(switch: Switch) -> gpui::Stateful<gpui::Div> {
         .h(metrics.scaled(18.0))
         .px(metrics.spacing1())
         .rounded_full()
-        .bg(track)
+        .bg(colors.track)
         .when(value, Styled::justify_end)
         .when(!enabled, |control| control.opacity(DISABLED))
         .when(enabled, |control| {
             control
                 .cursor_pointer()
-                .hover(|hover| hover.bg(track.blend(theme.hover)))
-                .active(|active| active.bg(track.blend(pressed(theme))))
+                .hover(|hover| hover.bg(colors.hover))
+                .active(|active| active.bg(colors.pressed))
                 .focus_visible(|focus| focus.shadow(detached_focus_ring(style)))
         })
         .child(knob)

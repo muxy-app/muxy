@@ -112,6 +112,23 @@ fn ring(color: Hsla, spread_radius: Pixels, inset: bool) -> BoxShadow {
     }
 }
 
+fn danger_label(theme: &Theme) -> Hsla {
+    let surfaces = [
+        theme.bg,
+        theme.sidebar(),
+        theme.raised(),
+        theme.popover(),
+        theme.footer(),
+        theme.selected_fill(),
+    ];
+    let tint = theme.danger.opacity(0.26);
+    let fills: Vec<_> = surfaces
+        .into_iter()
+        .flat_map(|surface| [surface, surface.blend(tint)])
+        .collect();
+    theme.readable_on(theme.danger, &fills)
+}
+
 pub(super) fn button_fill(theme: &Theme) -> Hsla {
     if theme.bg.l >= 0.5 {
         theme.bg
@@ -152,13 +169,41 @@ pub(crate) fn pressed(theme: &Theme) -> Hsla {
     theme.fg_alpha(0.13)
 }
 
-pub(super) fn switch_colors(theme: &Theme, on: bool) -> (Hsla, Hsla) {
-    if on {
-        return (theme.accent, theme.accent_foreground);
+#[derive(Clone, Copy, Debug)]
+pub struct SwitchColors {
+    pub track: Hsla,
+    pub hover: Hsla,
+    pub pressed: Hsla,
+    pub knob: Hsla,
+}
+
+impl SwitchColors {
+    pub fn new(theme: &Theme, on: bool) -> Self {
+        let track = if on {
+            theme.accent
+        } else {
+            theme.control_edge()
+        };
+        let hover = track.blend(theme.hover);
+        let pressed = track.blend(pressed(theme));
+        let fg_shows = theme.bg.l < 0.5
+            && [track, hover, pressed]
+                .iter()
+                .all(|fill| contrast_ratio(theme.fg, *fill) >= 3.0);
+        let knob = if on {
+            theme.accent_foreground
+        } else if fg_shows {
+            theme.fg
+        } else {
+            theme.bg
+        };
+        Self {
+            track,
+            hover,
+            pressed,
+            knob,
+        }
     }
-    let track = theme.control_edge();
-    let fg_shows = theme.bg.l < 0.5 && contrast_ratio(theme.fg, track) >= 3.0;
-    (track, if fg_shows { theme.fg } else { theme.bg })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -204,18 +249,7 @@ impl ButtonColors {
             }
             ButtonKind::Danger | ButtonKind::RowDanger => {
                 let tint = |strength| theme.danger.opacity(strength);
-                let surfaces = [
-                    theme.bg,
-                    theme.sidebar(),
-                    theme.raised(),
-                    theme.popover(),
-                    theme.footer(),
-                ];
-                let fills: Vec<_> = surfaces
-                    .into_iter()
-                    .flat_map(|surface| [surface, surface.blend(tint(0.26))])
-                    .collect();
-                let label = theme.readable_on(theme.danger, &fills);
+                let label = danger_label(theme);
                 let (fill, hover, pressed) = if kind == ButtonKind::Danger {
                     (tint(0.13), tint(0.2), tint(0.26))
                 } else {

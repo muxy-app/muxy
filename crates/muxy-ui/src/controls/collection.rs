@@ -1,5 +1,5 @@
-use super::appearance::{button_fill, detached_focus_ring, emphasis, tint};
-use super::{ControlSize, DISABLED, card, focus_ring, pressed, toggled};
+use super::appearance::{button_fill, emphasis, tint};
+use super::{ControlSize, DISABLED, FOCUS_ROOM, card, focus_ring, pressed, toggled};
 use crate::components::{IconGlyph, h_flex};
 use crate::form::Form;
 use crate::icon::Icon;
@@ -82,7 +82,7 @@ pub fn row(style: &Style) -> Stack {
 }
 
 fn selection_fill(style: &Style) -> gpui::Hsla {
-    style.theme.bg.blend(style.theme.accent_soft)
+    style.theme.selected_fill()
 }
 
 fn list_row(style: &Style) -> Stack {
@@ -112,6 +112,17 @@ pub fn selection_bar(style: &Style, selected: bool, checkbox: impl IntoElement) 
         )
 }
 
+pub fn row_frame(style: &Style, id: &str) -> Stack<Identified> {
+    let theme = &style.theme;
+    let hover = theme.bg.blend(theme.hover);
+    let active = theme.bg.blend(pressed(theme));
+    Form::new(style)
+        .frame()
+        .id(SharedString::from(format!("{id}-frame")))
+        .hover(|frame| frame.background(hover))
+        .active(|frame| frame.background(active))
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum Entry {
     Card,
@@ -122,28 +133,33 @@ impl Entry {
     pub fn button(self, style: &Style, id: impl Into<SharedString>) -> Stack<Identified> {
         let id = id.into();
         let theme = &style.theme;
-        let fill = theme.bg;
-        let hover = fill.blend(theme.hover);
-        let active = fill.blend(pressed(theme));
         let item = match self {
-            Self::Card => card(style)
-                .flex_layout(Direction::Column)
+            Self::Card => {
+                let fill = theme.bg;
+                let hover = fill.blend(theme.hover);
+                let active = fill.blend(pressed(theme));
+                card(style)
+                    .flex_layout(Direction::Column)
+                    .id(id.clone())
+                    .hover(|card| {
+                        card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
+                            .background(hover)
+                    })
+                    .focus_visible(|card| {
+                        card.border_paint(theme.focus())
+                            .ring(focus_ring(style, false))
+                    })
+                    .active(|card| card.background(active))
+            }
+            Self::Row => row(style)
+                .padding_on(Sides::VERTICAL, Space::S8)
+                .margin(Sides::HORIZONTAL, -FOCUS_ROOM)
+                .padding_on(Sides::HORIZONTAL, FOCUS_ROOM)
+                .radius(Radius::MD)
                 .id(id.clone())
-                .hover(|card| {
-                    card.border_paint(theme.border.blend(theme.fg_alpha(0.2)))
-                        .background(hover)
-                })
-                .focus_visible(|card| {
-                    card.border_paint(theme.focus())
-                        .ring(focus_ring(style, false))
-                }),
-            Self::Row => list_row(style)
-                .id(id.clone())
-                .hover(|row| row.background(hover))
-                .focus_visible(|row| row.background(fill).ring(detached_focus_ring(style))),
+                .focus_visible(|row| row.ring(focus_ring(style, true))),
         };
-        item.active(|item| item.background(active))
-            .role(Role::Button)
+        item.role(Role::Button)
             .accessibility_id(id.clone())
             .test_selector(move || id.to_string())
             .cursor(Cursor::PointingHand)
