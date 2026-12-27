@@ -792,6 +792,41 @@ fn cancelling_the_password_prompt_stops_the_login(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_session_link_is_dropped_with_a_refused_password_prompt(cx: &mut TestAppContext) {
+    let (_directory, socket) = short_socket();
+    let remote = ServerId::new();
+    let mut server = entry(remote, "box");
+    server.password_login = true;
+    let (boot, _local, _remotes) = boot_with(vec![server]);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.passwords.set_socket(socket);
+        connect_local(model, cx);
+        model
+            .state
+            .apply_catalog(remote, &page(2, &[]))
+            .expect("cached remote catalog");
+        let link = muxy_app_core::session_link::SessionLink {
+            session: SessionId::new(7).expect("session"),
+            server: model.state.server_identity(remote),
+            split: None,
+        };
+        model.open_session_link(link, cx);
+        assert!(matches!(model.overlay, Some(Overlay::Password(_))));
+    });
+    cx.run_until_parked();
+    cx.simulate_input("wrong");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.update(cx, |model, cx| {
+        model.receive((remote, model.generation(remote), refused_login()), cx);
+        model.dismiss_overlay(cx);
+        acknowledge_catalog(model, cx);
+        assert!(model.overlay.is_none(), "the prompt doesn't come back");
+    });
+}
+
+#[muxy_ui::test]
 fn a_remote_home_tab_waits_for_the_password_and_opens_once_connected(cx: &mut TestAppContext) {
     let (_directory, socket) = short_socket();
     let remote = ServerId::new();

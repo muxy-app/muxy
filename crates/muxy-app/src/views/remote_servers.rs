@@ -1449,6 +1449,7 @@ impl OverlayView for PasswordPrompt {
     fn on_dismiss(&self, model: &mut AppModel, _: &mut Context<AppModel>) -> Dismissal {
         if !model.can_disconnect_remote(self.server) {
             model.pending_remote = None;
+            model.forget_session_link(self.server);
         }
         Dismissal::Close
     }

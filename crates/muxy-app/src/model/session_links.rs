@@ -54,7 +54,7 @@ impl AppModel {
         }
     }
 
-    pub(super) fn forget_session_link(&mut self, server: ServerId) {
+    pub(crate) fn forget_session_link(&mut self, server: ServerId) {
         if self
             .session_links
             .waiting
