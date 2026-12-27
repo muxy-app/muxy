@@ -189,6 +189,12 @@ impl NativeWebview {
         self.0.take_click()
     }
 
+    #[allow(clippy::unused_self)]
+    pub(crate) fn pressed_outside(&self) {
+        #[cfg(target_os = "windows")]
+        self.0.pressed_outside();
+    }
+
     pub fn set_grips(&self, grips: &[(Bounds<Pixels>, CursorStyle)]) {
         self.0.set_grips(grips);
     }

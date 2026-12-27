@@ -18,11 +18,11 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
 };
 use windows::Win32::Foundation::POINT;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ToUnicode, VIRTUAL_KEY,
-    VK_APPS, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1, VK_F24, VK_HOME,
-    VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_3, VK_OEM_4, VK_OEM_8,
-    VK_OEM_102, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_PRIOR, VK_RETURN,
-    VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    GetDoubleClickTime, GetKeyState, GetKeyboardState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ToUnicode,
+    VIRTUAL_KEY, VK_APPS, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F1,
+    VK_F24, VK_HOME, VK_INSERT, VK_LEFT, VK_LWIN, VK_MENU, VK_NEXT, VK_OEM_1, VK_OEM_3, VK_OEM_4,
+    VK_OEM_8, VK_OEM_102, VK_OEM_COMMA, VK_OEM_MINUS, VK_OEM_PERIOD, VK_OEM_PLUS, VK_PRIOR,
+    VK_RETURN, VK_RIGHT, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, IDC_CROSS, IDC_HAND, IDC_IBEAM, IDC_NO, IDC_SIZENESW, IDC_SIZENS,
@@ -233,6 +233,9 @@ pub(super) fn modifiers() -> Modifiers {
 
 pub(super) fn keystroke(key: u32, scan_code: u32, mut modifiers: Modifiers) -> Option<Keystroke> {
     let virtual_key = VIRTUAL_KEY(u16::try_from(key).ok()?);
+    if modifiers.control && modifiers.alt && types_a_character(key, scan_code) {
+        return None;
+    }
     let name = match virtual_key {
         VK_SPACE => "space",
         VK_BACK => "backspace",
@@ -271,6 +274,19 @@ pub(super) fn keystroke(key: u32, scan_code: u32, mut modifiers: Modifiers) -> O
         key: name,
         key_char: None,
     })
+}
+
+fn types_a_character(key: u32, scan_code: u32) -> bool {
+    let mut state = [0_u8; 256];
+    if unsafe { GetKeyboardState(&mut state) }.is_err() {
+        return false;
+    }
+    let mut buffer = [0_u16; 8];
+    let length = unsafe { ToUnicode(key, scan_code, Some(&state), &mut buffer, 0x4) };
+    length < 0
+        || char::decode_utf16(buffer)
+            .take(usize::from(length > 0))
+            .any(|typed| typed.is_ok_and(|typed| !typed.is_control()))
 }
 
 fn shifts_to_a_symbol(key: VIRTUAL_KEY) -> bool {

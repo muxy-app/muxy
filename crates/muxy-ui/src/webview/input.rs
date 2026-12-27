@@ -11,6 +11,7 @@ pub struct NativeSurface(pub(super) Rc<dyn Surface>);
 
 pub(super) trait Surface {
     fn send(&self, event: Pointer);
+    fn pressed_outside(&self) {}
     fn update_regions(
         &self,
         covers: &[Cover],
@@ -32,8 +33,12 @@ impl NativeSurface {
 }
 
 macro_rules! native_surface {
-    ($page:ty) => {
+    ($page:ty $(, $outside:ident)?) => {
         impl Surface for $page {
+            $(fn pressed_outside(&self) {
+                self.$outside();
+            })?
+
             fn send(&self, event: Pointer) {
                 self.pointer(event);
             }
@@ -58,7 +63,7 @@ macro_rules! native_surface {
 }
 
 native_surface!(crate::browser::NativeBrowser);
-native_surface!(super::NativeWebview);
+native_surface!(super::NativeWebview, pressed_outside);
 #[cfg(feature = "test-support")]
 native_surface!(crate::testing::native::NativeBrowser);
 #[cfg(feature = "test-support")]
@@ -108,6 +113,9 @@ impl PointerState {
         window.on_mouse_event({
             let (state, native, hitbox) = (self.clone(), native.clone(), hitbox.clone());
             move |event: &MouseDownEvent, phase, window, _| {
+                if phase == DispatchPhase::Capture && !hitbox.is_hovered(window) {
+                    native.0.pressed_outside();
+                }
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     state.held.set(Some(event.button));
                     native.send(Pointer::Pressed {

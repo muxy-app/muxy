@@ -192,9 +192,16 @@ impl NativeWebview {
     }
 
     pub(super) fn pointer(&self, event: Pointer) {
-        if let Some(event) = self.gate.admit(event) {
-            self.page.pointer(event);
+        let pressed = matches!(event, Pointer::Pressed { .. });
+        match self.gate.admit(event) {
+            Some(event) => self.page.pointer(event),
+            None if pressed => self.page.release_keyboard(),
+            None => {}
         }
+    }
+
+    pub(super) fn pressed_outside(&self) {
+        self.page.release_keyboard();
     }
 
     #[allow(clippy::unused_self)]

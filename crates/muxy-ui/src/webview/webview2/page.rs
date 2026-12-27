@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, Keystroke, Pixels, Rgba};
+use muxy_core::webview2::OFFLINE_BROWSER_ARGUMENTS;
 use serde_json::{Value, json};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_BOUNDS_MODE_USE_RAW_PIXELS, COREWEBVIEW2_COLOR, COREWEBVIEW2_KEY_EVENT_KIND,
@@ -46,9 +47,8 @@ use crate::webview::rules;
 use crate::worker::WorkerPool;
 
 const BRIDGE: &str = include_str!("bridge.js");
-const OFFLINE: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" \
-    --proxy-server=http://127.0.0.1:1 --proxy-bypass-list=<-loopback> \
-    --webrtc-ip-handling-policy=disable_non_proxied_udp";
+const NO_FILE_PICKERS: &str = "for (const picker of \
+    ['showOpenFilePicker', 'showSaveFilePicker', 'showDirectoryPicker']) delete window[picker];";
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 
@@ -105,7 +105,7 @@ fn start_environment() -> windows::core::Result<()> {
     unsafe {
         scheme.set_treat_as_secure(true);
         scheme.set_has_authority_component(true);
-        options.set_additional_browser_arguments(OFFLINE.to_owned());
+        options.set_additional_browser_arguments(OFFLINE_BROWSER_ARGUMENTS.to_owned());
         options.set_scheme_registrations(vec![Some(ICoreWebView2CustomSchemeRegistration::from(
             scheme,
         ))]);
@@ -337,6 +337,9 @@ impl Page {
         let lost = FocusChangedEventHandler::create(Box::new(move |_, _| {
             if let Some(page) = page.upgrade() {
                 page.holds_focus.set(false);
+                if !page.visible.get() {
+                    page.show(false);
+                }
             }
             Ok(())
         }));
@@ -374,11 +377,15 @@ impl Page {
             Ok(())
         }));
         let page = Rc::downgrade(self);
-        let loading = ContentLoadingEventHandler::create(Box::new(move |_, _| {
-            if let Some(page) = page.upgrade() {
+        let loading = ContentLoadingEventHandler::create(Box::new(move |_, args| {
+            if let (Some(page), Some(args)) = (page.upgrade(), args) {
+                let mut error_page = windows::core::BOOL::default();
+                unsafe { args.IsErrorPage(&raw mut error_page)? };
                 page.replies.borrow_mut().clear();
                 page.generation.set(page.generation.get() + 1);
-                let _ = page.events.try_send(Event::Navigated);
+                if !error_page.as_bool() {
+                    let _ = page.events.try_send(Event::Navigated);
+                }
             }
             Ok(())
         }));
@@ -426,7 +433,11 @@ impl Page {
                 unsafe { args.ProcessFailedKind(&raw mut kind)? };
                 let browser = kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED;
                 if browser {
-                    ENVIRONMENT.set(Environment::Missing);
+                    ENVIRONMENT.with_borrow_mut(|environment| {
+                        if matches!(environment, Environment::Ready(_)) {
+                            *environment = Environment::Missing;
+                        }
+                    });
                 }
                 if browser || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
                     page.replies.borrow_mut().clear();
@@ -550,6 +561,7 @@ impl Page {
             Ok((bytes, kind)) => {
                 let headers = format!(
                     "Content-Type: {kind}\r\nCache-Control: no-store\r\n\
+                     Permissions-Policy: display-capture=()\r\n\
                      Content-Security-Policy: {}",
                     rules::content_security_policy(rules::scheme())
                 );
@@ -656,7 +668,7 @@ impl Page {
             return;
         };
         let source = format!(
-            "if (window === window.top) {{\n{BRIDGE}({});\n{}\n}}",
+            "{NO_FILE_PICKERS}\nif (window === window.top) {{\n{BRIDGE}({});\n{}\n}}",
             json!(rules::handler()),
             self.script.borrow()
         );
@@ -788,6 +800,12 @@ impl Page {
         if !visible {
             self.blur();
         }
+        if visible || !self.holds_focus.get() {
+            self.show(visible);
+        }
+    }
+
+    fn show(&self, visible: bool) {
         if let Some(view) = self.view.get() {
             let _ = unsafe { view.controller.SetIsVisible(visible) };
         }
@@ -836,7 +854,8 @@ impl Page {
     }
 
     pub(super) fn focus(&self) {
-        if self.visible.get()
+        if self.focused.get()
+            && self.visible.get()
             && unsafe { GetActiveWindow() } == self.parent.get()
             && let Some(view) = self.view.get()
         {
@@ -844,6 +863,12 @@ impl Page {
                 view.controller
                     .MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC)
             };
+        }
+    }
+
+    pub(super) fn release_keyboard(&self) {
+        if !self.focused.get() {
+            self.blur();
         }
     }
 
@@ -931,7 +956,17 @@ fn extent(rect: RECT) -> (i32, i32) {
 
 fn restrict(webview: &ICoreWebView2) -> windows::core::Result<()> {
     unsafe {
+        for (method, parameters) in [
+            (w!("Page.enable"), w!("{}")),
+            (
+                w!("Page.setInterceptFileChooserDialog"),
+                w!("{\"enabled\":true}"),
+            ),
+        ] {
+            webview.CallDevToolsProtocolMethod(method, parameters, None)?;
+        }
         let settings = webview.Settings()?;
+        settings.SetAreDefaultContextMenusEnabled(false)?;
         settings.SetAreDefaultScriptDialogsEnabled(false)?;
         settings.SetAreDevToolsEnabled(false)?;
         settings.SetAreHostObjectsAllowed(false)?;

@@ -43,6 +43,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 
 [target.'cfg(windows)'.dependencies]
 gpui = { workspace = true, features = ["windows-manifest"] }
+muxy-core = { path = "../muxy-core" }
 webview2-com = "0.39"
 windows = { version = "0.62", features = [
     "Data_Xml_Dom",

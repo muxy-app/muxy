@@ -46,6 +46,7 @@ flowchart TB
     APP --> APPCORE["muxy-app-core"]
     APP --> CLIENT["muxy-client"]
     UI --> MACROS["muxy-ui-macros"]
+    UI --> CORE["muxy-core"]
     DESKTOP --> APPCORE
     DESKTOP --> CLIENT
     CLI["muxy-cli"] --> APPCORE

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use muxy_core::capability::Capability;
 use muxy_core::tr;
+use muxy_core::webview2::OFFLINE_BROWSER_ARGUMENTS;
 use serde_json::{Value, json};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_PERMISSION_STATE_DENY, COREWEBVIEW2_PROCESS_FAILED_KIND,
@@ -46,10 +47,6 @@ const LOAD_LIMIT: Duration = Duration::from_secs(30);
 const STOP_LIMIT: Duration = Duration::from_secs(2);
 const MAX_REQUEST_BYTES: usize = 8 * 1024 * 1024;
 const INACTIVE: &str = r#"{"ok":false,"error":"script is no longer active"}"#;
-
-const OFFLINE: &str = "--host-resolver-rules=\"MAP * ~NOTFOUND\" \
-    --proxy-server=http://127.0.0.1:1 --proxy-bypass-list=<-loopback> \
-    --webrtc-ip-handling-policy=disable_non_proxied_udp";
 
 const BRIDGE: &str = "(url => {
   const Request = XMLHttpRequest;
@@ -453,7 +450,7 @@ fn exception(details: &Value) -> String {
 
 fn environment(directory: &Path) -> Result<ICoreWebView2Environment, String> {
     let options = CoreWebView2EnvironmentOptions::default();
-    unsafe { options.set_additional_browser_arguments(OFFLINE.to_owned()) };
+    unsafe { options.set_additional_browser_arguments(OFFLINE_BROWSER_ARGUMENTS.to_owned()) };
     let options: ICoreWebView2EnvironmentOptions = options.into();
     let directory = HSTRING::from(directory);
     let (sender, created) = mpsc::channel();

@@ -4824,6 +4824,7 @@ dependencies = [
  "gpui_platform_macos",
  "image",
  "libloading",
+ "muxy-core",
  "muxy-ui-macros",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
