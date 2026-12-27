@@ -266,11 +266,12 @@ fn manifests_reject_escaping_resources_and_invalid_commands() {
     let extension = Extension::load(root.path()).unwrap();
     assert!(extension.resource("../package.json").is_err());
     assert!(extension.resource("/etc/passwd").is_err());
+    let outside = tempfile::NamedTempFile::new().unwrap();
     #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink("/etc/passwd", root.path().join("outside")).unwrap();
-        assert!(extension.resource("outside").is_err());
-    }
+    std::os::unix::fs::symlink(outside.path(), root.path().join("outside")).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(outside.path(), root.path().join("outside")).unwrap();
+    assert!(extension.resource("outside").is_err());
     let path = root.path().join("package.json");
     let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     value["muxy"]["commands"][0]["action"]["tabType"] = json!("absent");

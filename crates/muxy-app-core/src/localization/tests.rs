@@ -9,6 +9,10 @@ use std::path::Path;
 
 use super::plist::{Value, dictionary};
 use super::*;
+#[cfg(unix)]
+use std::os::unix::fs::symlink as link_file;
+#[cfg(windows)]
+use std::os::windows::fs::symlink_file as link_file;
 
 const INFO: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -377,14 +381,11 @@ fn bundles_are_checked_like_main() {
             .unwrap_err()
             .contains("4 MiB")
     );
-    #[cfg(unix)]
-    {
-        fs::remove_file(bundle.join("de.lproj/Localizable.strings")).unwrap();
-        let outside = root.path().join("outside.strings");
-        fs::write(&outside, "\"A\" = \"B\";").unwrap();
-        std::os::unix::fs::symlink(&outside, bundle.join("de.lproj/Localizable.strings")).unwrap();
-        assert!(validate_bundle(&bundle, "de", &mut budget()).is_err());
-    }
+    fs::remove_file(bundle.join("de.lproj/Localizable.strings")).unwrap();
+    let outside = root.path().join("outside.strings");
+    fs::write(&outside, "\"A\" = \"B\";").unwrap();
+    link_file(&outside, bundle.join("de.lproj/Localizable.strings")).unwrap();
+    assert!(validate_bundle(&bundle, "de", &mut budget()).is_err());
 }
 
 #[test]

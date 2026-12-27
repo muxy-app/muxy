@@ -35,6 +35,70 @@ fn a_script_whose_engine_stops_no_longer_counts_as_running(cx: &mut TestAppConte
 }
 
 #[muxy_ui::test]
+fn a_call_without_its_permission_or_against_a_deny_rule_is_refused(cx: &mut TestAppContext) {
+    use muxy_app_core::extensions::{Choice, Extension, Grants, Manifest};
+    let (boot, _requests) = stub_boot(state_with_project());
+    let profile = tempfile::tempdir().expect("profile");
+    let (view, cx) = launch(boot, cx);
+    cx.run_until_parked();
+    view.update_in(cx, |model, window, cx| {
+        let mut engines = Vec::new();
+        let mut calls =
+            [("reader", "files:read"), ("writer", "files:write")].map(|(name, grant)| {
+                let manifest: Manifest =
+                    serde_json::from_value(json!({"permissions": [grant]})).expect("manifest");
+                let registry = &mut model.extensions.registry;
+                registry.extensions.insert(
+                    name.into(),
+                    Extension {
+                        name: name.into(),
+                        version: "1.0.0".into(),
+                        directory: profile.path().into(),
+                        manifest,
+                    },
+                );
+                registry.set_enabled(name, true).expect("enabled");
+                let (script, _) =
+                    muxy_desktop_core::javascript::Script::start(String::new()).expect("script");
+                let (engine, events) = async_channel::bounded(1);
+                engines.push(engine);
+                let script = model.follow_script(name.into(), None, script, events, cx);
+                let (reply, replies) = std::sync::mpsc::sync_channel(1);
+                let call = Call {
+                    owner: name.into(),
+                    epoch: model.extensions.epoch_for(name),
+                    generation: model.servers.local.generation,
+                    project: project_id(&model.state),
+                    verb: "files.write".into(),
+                    args: json!({"path": "notes.txt", "content": "x"}),
+                    reply: Reply::Script(script, reply),
+                    approved: false,
+                };
+                (Some(call), replies)
+            });
+        let writer = calls[1].0.as_ref().expect("call");
+        let request = model.consent_request(writer).expect("valid").expect("asks");
+        let mut grants = Grants::load(profile.path()).expect("grants");
+        grants
+            .remember("writer", &request, Choice::DenyAndRemember)
+            .expect("remembered");
+        model.extensions.grants = Ok(grants);
+        for ((call, replies), error) in calls.iter_mut().zip([
+            "permission denied (files:write)",
+            "user denied consent for files.write",
+        ]) {
+            model.extension_call(call.take().expect("call"), window, cx);
+            let reply = replies.try_recv().expect("an answer without a prompt");
+            let reply: Value = serde_json::from_str(&reply).expect("reply");
+            assert_eq!(
+                (&reply["ok"], &reply["error"]),
+                (&json!(false), &json!(error))
+            );
+        }
+    });
+}
+
+#[muxy_ui::test]
 fn exec_consent_preflight_validates_sync_and_async_commands(cx: &mut TestAppContext) {
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);

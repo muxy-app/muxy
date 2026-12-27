@@ -1,6 +1,10 @@
 use std::cell::RefCell;
 
 use super::*;
+#[cfg(unix)]
+use std::os::unix::fs::{symlink as link_folder, symlink as link_file};
+#[cfg(windows)]
+use std::os::windows::fs::{symlink_dir as link_folder, symlink_file as link_file};
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
@@ -357,9 +361,9 @@ fn what_gets_sent_is_what_was_there_when_the_user_was_asked() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn staging_refuses_what_changed_since_it_was_listed() {
+    let outside = tempfile::NamedTempFile::new().unwrap().into_temp_path();
     let linked_files = |change: &str| {
         let source = tempfile::tempdir().unwrap();
         ready_package(source.path());
@@ -367,7 +371,7 @@ fn staging_refuses_what_changed_since_it_was_listed() {
         let readme = source.path().join("README.md");
         fs::remove_file(&readme).unwrap();
         if change == "link" {
-            std::os::unix::fs::symlink("/etc/hosts", &readme).unwrap();
+            link_file(&outside, &readme).unwrap();
         }
         stage(source.path(), &files).unwrap_err()
     };
@@ -378,23 +382,25 @@ fn staging_refuses_what_changed_since_it_was_listed() {
     ready_package(&folder.path().join("real"));
     let files = check(&folder.path().join("real")).files;
     let link = folder.path().join("link");
-    std::os::unix::fs::symlink(folder.path().join("real"), &link).unwrap();
+    link_folder(folder.path().join("real"), &link).unwrap();
     assert!(stage(&link, &files).is_err(), "a linked folder is refused");
 }
 
-#[cfg(unix)]
 #[test]
 fn a_link_doesnt_count_as_a_required_file_and_pipes_are_never_sent() {
+    let outside = tempfile::NamedTempFile::new().unwrap();
     let folder = tempfile::tempdir().unwrap();
     ready_package(folder.path());
     fs::remove_file(folder.path().join("README.md")).unwrap();
-    std::os::unix::fs::symlink("/etc/hosts", folder.path().join("README.md")).unwrap();
-    let pipe = folder.path().join("pipe");
-    let made = std::process::Command::new("mkfifo")
-        .arg(&pipe)
-        .status()
-        .unwrap();
-    assert!(made.success());
+    link_file(outside.path(), folder.path().join("README.md")).unwrap();
+    #[cfg(unix)]
+    {
+        let made = std::process::Command::new("mkfifo")
+            .arg(folder.path().join("pipe"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+    }
     let readiness = check(folder.path());
     assert!(readiness.problems.join(" ").contains("README.md"));
     assert!(!readiness.files.iter().any(|file| file == Path::new("pipe")));
