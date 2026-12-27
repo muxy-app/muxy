@@ -370,7 +370,7 @@ const RETIRED: [&str; 9] = [
     "voice.pause",
 ];
 
-const YIELDING: [ShortcutId; 76] = [
+const YIELDING: [ShortcutId; 77] = [
     ShortcutId::OpenSettings,
     ShortcutId::NewHomeTab,
     ShortcutId::NewTabInProject,
@@ -430,6 +430,7 @@ const YIELDING: [ShortcutId; 76] = [
     ShortcutId::BrowserInspect,
     ShortcutId::FormNextControl,
     ShortcutId::FormPreviousControl,
+    ShortcutId::PopoverShiftTabPressed,
     ShortcutId::SwitchProject,
     ShortcutId::RenameTab,
     ShortcutId::MoveTabLeft,

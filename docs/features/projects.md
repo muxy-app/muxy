@@ -99,7 +99,9 @@ worktrees: the current one first, then the most recently used, so `Down` and
 Return goes back to the previous one. Type to filter, then press Return to
 switch. Each worktree can be renamed, hidden or removed from its row, and **New
 Worktree…** sits at the bottom. Turn off **Settings → Appearance → Order the
-worktree switcher by recent use** to list them in sidebar order.
+worktree switcher by recent use** to list them in sidebar order. `Tab` and
+`Shift+Tab` step from the list to the highlighted row's actions and the buttons
+at the bottom.
 
 **New Worktree…** (`Cmd+Opt+N`, from the current project or worktree) asks
 for:

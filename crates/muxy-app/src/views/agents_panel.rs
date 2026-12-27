@@ -5,7 +5,7 @@ use muxy_ui::grouped_list::{self, ActionState, RowState};
 use muxy_ui::icon::Icon;
 use muxy_ui::navigation::{self, State};
 use muxy_ui::panel::{PanelFrame, PanelSizeBounds, PanelSizing, PanelStyle};
-use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious};
+use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, ShiftTabPressed};
 use muxy_ui::runtime::{
     self, AnyElement, Color, Context, FluentBuilder, FontWeight, IntoElement, MouseButton, Role,
     SharedString, Window, px,
@@ -688,6 +688,9 @@ fn body(
             model.move_agents_selection(1, cx);
         }))
         .on_action(cx.listener(|model, _: &SelectPrevious, _, cx| {
+            model.move_agents_selection(-1, cx);
+        }))
+        .on_action(cx.listener(|model, _: &ShiftTabPressed, _, cx| {
             model.move_agents_selection(-1, cx);
         }))
         .on_action(cx.listener(|model, _: &Confirm, window, cx| {

@@ -2797,6 +2797,7 @@
 "popover secondary confirm" = "popover secondary confirm";
 "popover select next" = "popover select next";
 "popover select previous" = "popover select previous";
+"popover shift tab pressed" = "popover shift tab pressed";
 "popover tab pressed" = "popover tab pressed";
 "previous project" = "previous project";
 "previous prompt" = "previous prompt";

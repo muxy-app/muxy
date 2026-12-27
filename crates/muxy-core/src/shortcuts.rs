@@ -189,6 +189,7 @@ pub enum ShortcutId {
     PopoverConfirm,
     PopoverSecondaryConfirm,
     PopoverTabPressed,
+    PopoverShiftTabPressed,
     PopoverNavigateBack,
     PopoverDismiss,
     PopoverNextTab,
@@ -1209,9 +1210,9 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "popover.select_previous",
-        keys: &["up", "shift-tab"],
+        keys: &["up"],
         contexts: &[Some("Picker")],
-        key_contexts: &[&[Some("Picker")], &[Some("Picker")]],
+        key_contexts: &[&[Some("Picker")]],
     },
     Shortcut {
         id: "popover.confirm",
@@ -1231,6 +1232,12 @@ pub const ALL: &[Shortcut] = &[
     Shortcut {
         id: "popover.tab_pressed",
         keys: &["tab"],
+        contexts: &[Some("Picker")],
+        key_contexts: &[&[Some("Picker")]],
+    },
+    Shortcut {
+        id: "popover.shift_tab_pressed",
+        keys: &["shift-tab"],
         contexts: &[Some("Picker")],
         key_contexts: &[&[Some("Picker")]],
     },

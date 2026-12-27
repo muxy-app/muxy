@@ -18,6 +18,9 @@ hidden: **Switch Branch…**, **New Branch…**, **Git Changes…**, **Commit…
   them, one at a time or all at once. `Cmd+Return` stages or unstages the
   highlighted file.
 
+In both lists, the highlighted row shows its actions. `Tab` and `Shift+Tab` step
+through them and the buttons at the bottom, and Return or Space presses one.
+
 ## Commit and push
 
 **Commit** asks the AI for a commit message, then commits. Before it starts,

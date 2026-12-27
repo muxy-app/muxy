@@ -14,7 +14,7 @@ use muxy_ui::panel::{
     PanelAction, PanelChrome, PanelControl, PanelFrame, PanelId, PanelMode, PanelPlacement,
     PanelPosition, PanelSizeBounds, PanelSizing, PanelStyle,
 };
-use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, TabPressed};
+use muxy_ui::picker::{Confirm, Dismiss, SelectNext, SelectPrevious, ShiftTabPressed, TabPressed};
 use muxy_ui::runtime::{
     AnyElement, Context, FluentBuilder, Focusable, IntoElement, MouseButton, Role, Window, px,
 };
@@ -384,6 +384,9 @@ fn body(model: &AppModel, cx: &mut Context<AppModel>) -> Stack<Identified> {
         .on_action(
             cx.listener(|model, _: &SelectPrevious, _, cx| model.move_agent_session(true, cx)),
         )
+        .on_action(cx.listener(|model, _: &ShiftTabPressed, _, cx| {
+            model.move_agent_session(true, cx);
+        }))
         .on_action(cx.listener(|model, _: &Confirm, _, cx| model.resume_selected_agent_session(cx)))
         .on_action(cx.listener(|model, _: &TabPressed, window, cx| {
             model.toggle_session_providers(window, cx);

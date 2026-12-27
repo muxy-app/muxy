@@ -238,7 +238,6 @@ const DEFAULTS: &[(&str, &dyn Action, &[&str])] = &[
     ),
     ("down", &picker::SelectNext, PICKER),
     ("up", &picker::SelectPrevious, PICKER),
-    ("shift-tab", &picker::SelectPrevious, PICKER),
     ("enter", &picker::Confirm, PICKER),
     ("alt-enter", &picker::SecondaryConfirm, PICKER),
     (
@@ -247,6 +246,7 @@ const DEFAULTS: &[(&str, &dyn Action, &[&str])] = &[
         PICKER,
     ),
     ("tab", &picker::TabPressed, PICKER),
+    ("shift-tab", &picker::ShiftTabPressed, PICKER),
     ("alt-backspace", &picker::NavigateBack, PICKER),
     ("alt-left", &picker::NavigateBack, PICKER),
     ("escape", &picker::Dismiss, PICKER),
