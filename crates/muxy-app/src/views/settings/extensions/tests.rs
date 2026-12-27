@@ -411,7 +411,7 @@ fn rows_offer_an_agent_for_their_kind_of_extension(cx: &mut TestAppContext) {
     });
     drop(task);
     let view = open_view(&model, cx);
-    let folder = source.path().canonicalize().unwrap();
+    let folder = muxy_core::files::canonicalize(source.path()).unwrap();
     view.update(cx, |view, cx| {
         view.agent_task(
             AgentTask::Edit {

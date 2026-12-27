@@ -41,7 +41,7 @@ pub(crate) fn parse(words: &[&str]) -> io::Result<Dev> {
 }
 
 pub(crate) fn run(dev: &Dev) -> Result<(), Box<dyn Error>> {
-    let folder = fs::canonicalize(&dev.folder)
+    let folder = muxy_core::files::canonicalize(&dev.folder)
         .map_err(|error| format!("can't open {}: {error}", dev.folder.display()))?;
     let package = Package::read(&folder)?;
     let mut round = 1;

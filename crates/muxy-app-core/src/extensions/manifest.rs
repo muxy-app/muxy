@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
+use muxy_core::files::{canonicalize, without_verbatim_prefix};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 
@@ -663,7 +664,7 @@ impl Extension {
             let extension = Self {
                 name: name.into(),
                 version: version.into(),
-                directory: root.canonicalize().map_err(|e| e.to_string())?,
+                directory: canonicalize(&root).map_err(|e| e.to_string())?,
                 manifest: serde_json::from_value(manifest)
                     .map_err(|e| format!("invalid manifest: {e}"))?,
             };
@@ -682,15 +683,16 @@ impl Extension {
         {
             return Err(format!("'{relative}' escapes the extension directory"));
         }
-        let path = self
-            .directory
-            .join(path)
-            .canonicalize()
+        let (directory, path) = std::fs::canonicalize(&self.directory)
+            .and_then(|directory| {
+                let path = std::fs::canonicalize(directory.join(path))?;
+                Ok((directory, path))
+            })
             .map_err(|_| format!("'{relative}' was not found"))?;
-        if !path.starts_with(&self.directory) {
+        if !path.starts_with(&directory) {
             return Err(format!("'{relative}' escapes the extension directory"));
         }
-        Ok(path)
+        Ok(without_verbatim_prefix(path))
     }
 
     pub fn resource(&self, relative: &str) -> Result<PathBuf, String> {

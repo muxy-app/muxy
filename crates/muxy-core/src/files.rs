@@ -228,12 +228,16 @@ pub fn replace_file(source: &Path, target: &Path) -> io::Result<()> {
 }
 
 pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
-    let path = fs::canonicalize(path)?;
+    fs::canonicalize(path).map(without_verbatim_prefix)
+}
+
+#[must_use]
+pub fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
     #[cfg(windows)]
     if let Some(plain) = path.to_str().and_then(strip_verbatim) {
-        return Ok(PathBuf::from(plain));
+        return PathBuf::from(plain);
     }
-    Ok(path)
+    path
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]

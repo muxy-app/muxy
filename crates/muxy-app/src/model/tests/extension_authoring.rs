@@ -477,7 +477,10 @@ fn a_status_shows_only_that_extensions_load_errors(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let hello = folder.path().join("hello");
     write_package(&hello, "hello", "1.0.0");
-    let path = hello.canonicalize().unwrap().display().to_string();
+    let path = muxy_core::files::canonicalize(&hello)
+        .unwrap()
+        .display()
+        .to_string();
     call(&model, cx, "extension.load", json!({"path": path})).unwrap();
     model.update(cx, |model, _| {
         let errors = &mut model.extensions.registry.errors;
