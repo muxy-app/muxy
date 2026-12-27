@@ -27,6 +27,9 @@ quit the app, and every app shows the same screen and history.
   the one under the pointer, shows buttons there to split it right or down,
   float it, maximize it, or close it. In a narrow pane, the buttons that would
   crowd out its name move into a **More Actions** button.
+  Beside the window controls, a pane with room for only one button shows **More
+  Actions**, which then holds Close too. If even that button needs the title's
+  place, the focused pane hides its title; `Cmd`-drag still moves the pane.
   Drag a pane by its title to move it, as with `Cmd`-drag; in a tab window, the
   empty part of the top pane header moves the window instead. Right-click the
   header for the same menu as the terminal.

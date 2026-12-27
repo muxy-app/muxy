@@ -1014,3 +1014,41 @@ fn a_narrow_pane_keeps_its_name_and_moves_buttons_into_a_menu(cx: &mut TestAppCo
     });
     assert!(labels >= 2);
 }
+
+#[muxy_ui::test]
+fn a_resized_pane_header_fits_its_buttons_in_the_first_frame(cx: &mut TestAppContext) {
+    let (state, tab, panes) = split_state();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1000.0), px(600.0)));
+    view.update(cx, |model, cx| {
+        attach_panes(model, &panes, cx);
+        model.focus_pane(panes[0], cx);
+    });
+    muxy_ui::testing::accessibility_tree(cx);
+    let labels = |window: &mut Window| {
+        let tree = window.debug_a11y_tree_json().expect("accessibility tree");
+        let tree: serde_json::Value = serde_json::from_str(&tree).expect("tree");
+        let mut labels: Vec<_> = tree["nodes"]
+            .as_object()
+            .expect("nodes")
+            .values()
+            .filter_map(|node| node["aria"]["label"].as_str().map(str::to_owned))
+            .collect();
+        labels.sort();
+        labels
+    };
+    let first = cx.update(|window, cx| {
+        view.update(cx, |model, cx| {
+            model.state.set_ratio(tab, &[], 0.2).expect("ratio");
+            cx.notify();
+        });
+        window.refresh();
+        window.draw(cx).clear(cx);
+        labels(window)
+    });
+    redraw(cx);
+    let settled = cx.update(|window, _| labels(window));
+    assert!(settled.iter().any(|label| label == "More Actions"));
+    assert_eq!(first, settled);
+}
