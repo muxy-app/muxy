@@ -1208,7 +1208,8 @@ impl AppModel {
             for folder in std::mem::take(&mut self.pending_folders) {
                 if let Some(error) = folder.unreadable {
                     let path = folder.path.display().to_string();
-                    self.fail(tr!("Could not open %@: %@", path, error).to_string(), cx);
+                    let message = tr!("Could not open %@: %@", path, error).to_string();
+                    self.fail_detail(message, "", cx);
                 } else if folder.own_window {
                     self.open_folder_in_window(folder.path, cx);
                 } else {
@@ -1227,9 +1228,16 @@ impl AppModel {
         };
         let before = tabs(self);
         self.open_folder(folder, cx);
-        if let Some(tab) = tabs(self).into_iter().find(|tab| !before.contains(tab)) {
+        let opened = tabs(self).into_iter().find(|tab| !before.contains(tab));
+        if let Some(tab) = opened {
             let bounds = self.cascaded_window_bounds(cx);
             self.move_tab_to_window(tab, None, bounds, cx);
+        }
+        if !opened
+            .and_then(|tab| self.tab(tab))
+            .is_some_and(muxy_app_core::Tab::detached)
+        {
+            self.raise_main_window(cx);
         }
     }
 

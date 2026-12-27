@@ -770,7 +770,42 @@ fn a_service_folder_that_cannot_be_opened_shows_why_and_adds_nothing(cx: &mut Te
             assert_eq!(model.state.projects().len(), 2);
             assert_eq!(model.state.tab_windows().count(), 0);
         });
+        view.update(cx, |model, _| {
+            model.dismiss_banner(banners::BannerKind::Error);
+            assert_eq!(model.visible_error(), None);
+        });
+        services.try_send(service(&[&folder], true)).expect("send");
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| assert!(model.visible_error().is_some()));
     }
+}
+
+#[muxy_ui::test]
+fn a_service_folder_that_gets_no_window_brings_the_main_window_forward(cx: &mut TestAppContext) {
+    let (state, places) = sidebar_filter::places();
+    let folder = state
+        .project(places.docs)
+        .expect("worktree")
+        .directory
+        .clone();
+    std::fs::remove_file(folder.join(".git")).expect("marker");
+    let (boot, _requests) = stub_boot(state);
+    let (services, requests) = async_channel::unbounded();
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        AppModel::open_services_from(requests, cx);
+        acknowledge_catalog(model, cx);
+    });
+    cx.deactivate_window();
+    cx.run_until_parked();
+    assert!(!cx.update(|window, _| window.is_window_active()));
+    services.try_send(service(&[&folder], true)).expect("send");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.state.tab_windows().count(), 0);
+        assert!(model.visible_error().is_some());
+    });
+    assert!(cx.update(|window, _| window.is_window_active()));
 }
 
 #[muxy_ui::test]
