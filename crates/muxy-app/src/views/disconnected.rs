@@ -83,7 +83,8 @@ impl Offline {
             PaneState::Live | PaneState::Exited { .. } => return None,
         };
         let strip = pane.displayed_grid().map(|screen| {
-            if screen.cursor.row < screen.size.rows / 2 {
+            let rows = pane.viewport().unwrap_or(screen.size).rows;
+            if pane.find.is_some() || screen.cursor.row < rows / 2 {
                 Strip::Bottom
             } else {
                 Strip::Top
