@@ -241,8 +241,9 @@ fn connecting_several_servers_asks_only_for_the_first_missing_password(cx: &mut 
     cx.simulate_input("hunter2");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
-    view.read_with(cx, |model, _| {
+    view.update(cx, |model, cx| {
         assert_eq!(model.connection(first), ConnectionState::Connecting);
+        model.receive((first, 1, Update::Connected(vec![])), cx);
         assert_eq!(model.connection(second), ConnectionState::Disconnected);
         assert!(model.overlay.is_none(), "the second one is left for later");
     });

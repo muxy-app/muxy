@@ -47,6 +47,14 @@ impl PendingRemote {
 
 static NEXT_INSTALL: AtomicU64 = AtomicU64::new(0);
 
+fn refused_password(destination: &str) -> String {
+    tr!(
+        "SSH refused the login to %@. Check the password and try again.",
+        destination
+    )
+    .to_string()
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum Install {
     Running(u64),
@@ -286,6 +294,7 @@ impl AppModel {
         };
         let (target, once) = target;
         let answers = self.servers.passwords.shared();
+        let password_login = entry.password_login;
         let pending = if install.is_some() {
             ConnectionTest::Installing
         } else {
@@ -305,6 +314,13 @@ impl AppModel {
                     Ok(version) => ConnectionTest::Succeeded(version),
                     Err(crate::boot::ProbeFailure::NotInstalled(error)) => {
                         ConnectionTest::NotInstalled(error)
+                    }
+                    Err(crate::boot::ProbeFailure::Refused(error)) => {
+                        ConnectionTest::Failed(if password_login {
+                            refused_password(target.destination())
+                        } else {
+                            error
+                        })
                     }
                     Err(crate::boot::ProbeFailure::Other(error)) => ConnectionTest::Failed(error),
                 },
@@ -739,17 +755,21 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn restart_patience(&mut self, server: ServerId) {
+        if let Some(pending) = &mut self.pending_remote
+            && pending.server == server
+        {
+            pending.asked = std::time::Instant::now();
+        }
+    }
+
     pub(crate) fn remember_password(
         &mut self,
         server: ServerId,
         password: String,
         cx: &mut Context<Self>,
     ) {
-        if let Some(pending) = &mut self.pending_remote
-            && pending.server == server
-        {
-            pending.asked = std::time::Instant::now();
-        }
+        self.restart_patience(server);
         let Some(entry) = self
             .settings
             .server(server)
@@ -773,14 +793,30 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn accepts_prompts(&self) -> bool {
-        !self.quitting() && !self.dialogs.is_open()
+    pub(crate) fn cancel_password_login(&mut self, server: ServerId, cx: &mut Context<Self>) {
+        self.pending_remote = None;
+        self.forget_session_link(server);
+        if self.can_disconnect_remote(server) {
+            self.servers.passwords.forget(server);
+            self.retire_remote_connection(server, cx);
+        }
     }
 
-    pub(crate) fn server_failed_login(&self, server: ServerId) -> bool {
-        self.servers.get(server).is_some_and(|runtime| {
-            runtime.failure == Some(muxy_client::RemoteReason::AuthenticationFailed)
-        })
+    pub(super) fn name_refused_password(
+        &self,
+        server: ServerId,
+        reason: Option<muxy_client::RemoteReason>,
+    ) -> Option<String> {
+        reason.filter(|reason| *reason == muxy_client::RemoteReason::AuthenticationFailed)?;
+        let entry = self
+            .settings
+            .server(server)
+            .filter(|entry| entry.password_login)?;
+        Some(refused_password(&entry.ssh))
+    }
+
+    pub(crate) fn accepts_prompts(&self) -> bool {
+        !self.quitting() && !self.dialogs.is_open()
     }
 
     pub(crate) fn status_of(&self, server: ServerId) -> ServerStatus {

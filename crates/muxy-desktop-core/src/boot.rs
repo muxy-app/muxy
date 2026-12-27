@@ -155,6 +155,7 @@ pub type Probe = Arc<dyn Fn(&SshTarget) -> Result<String, ProbeFailure> + Send +
 #[derive(Debug)]
 pub enum ProbeFailure {
     NotInstalled(String),
+    Refused(String),
     Other(String),
 }
 
@@ -289,6 +290,10 @@ fn probe(host: &SshTarget) -> Result<String, ProbeFailure> {
                 reason: muxy_client::RemoteReason::NotInstalled,
                 ..
             } => ProbeFailure::NotInstalled(message),
+            ClientError::Remote {
+                reason: muxy_client::RemoteReason::AuthenticationFailed,
+                ..
+            } => ProbeFailure::Refused(message),
             _ => ProbeFailure::Other(message),
         }
     })?;

@@ -41,6 +41,8 @@ On Linux hosts that end your processes when you log out, run
   other than plain `ssh <host>` wait for you to connect. Open one of their
   projects or choose **Connect**. Muxy keeps passwords in memory only until you
   quit. Renaming or removing a remote project waits for its server to connect.
+- The password prompt stays until the server connects. If the login fails, it
+  says why and you can try again; **Cancel** stops trying.
 - If a server is unreachable or its connection drops, Muxy retries with longer
   waits. It stops retrying when it needs you, for example for a password or a
   new host key.
