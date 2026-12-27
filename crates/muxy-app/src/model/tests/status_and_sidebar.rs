@@ -2,7 +2,6 @@ use super::git::registered_current_project;
 use super::worktrees::pruning_fixture;
 use super::*;
 use crate::views::workspace::commands::run_extension_command;
-use muxy_app_core::settings::SidebarView;
 use muxy_protocol::{GitAction, GitPullRequestAction, GitReply, GitRequest};
 use muxy_ui::runtime;
 
@@ -278,6 +277,7 @@ mod remote_server {
     use super::super::servers::{connect_remote, entry};
     use super::*;
     use crate::views::workspace::RestartServer;
+    use muxy_app_core::settings::SidebarView;
 
     #[muxy_ui::test]
     fn the_restart_shortcut_leaves_a_paired_computer_running(cx: &mut TestAppContext) {
