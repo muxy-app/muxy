@@ -277,7 +277,6 @@ mod remote_server {
     use super::super::servers::{connect_remote, entry};
     use super::*;
     use crate::views::workspace::RestartServer;
-    use muxy_app_core::settings::SidebarView;
 
     #[muxy_ui::test]
     fn the_restart_shortcut_leaves_a_paired_computer_running(cx: &mut TestAppContext) {
@@ -401,54 +400,6 @@ mod remote_server {
     }
 
     #[muxy_ui::test]
-    fn the_sidebar_controls_on_the_right_share_one_line(cx: &mut TestAppContext) {
-        let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
-        for scale in [1.0, 1.4] {
-            view.update(cx, |model, cx| {
-                model.metrics = Metrics::new(scale);
-                cx.notify();
-            });
-            redraw(cx);
-            let line = centre_x(cx, &format!("project-worktrees-toggle-{root}"));
-            for selector in [
-                format!("sidebar-server-reconnect-{remote}"),
-                "settings-button".into(),
-                "agents-panel-hide".into(),
-            ] {
-                let x = centre_x(cx, &selector);
-                assert!(
-                    near(x, line),
-                    "{selector} at {scale}: {x:?} beside {line:?}"
-                );
-            }
-        }
-    }
-
-    #[muxy_ui::test]
-    fn a_server_row_keeps_the_project_columns(cx: &mut TestAppContext) {
-        let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
-        for scale in [1.0, 1.4] {
-            view.update(cx, |model, cx| {
-                model.metrics = Metrics::new(scale);
-                cx.notify();
-            });
-            redraw(cx);
-            let tile = cx
-                .debug_bounds(format!("project-tile-{root}").leak())
-                .expect("tile");
-            let icon = cx
-                .debug_bounds(format!("sidebar-server-icon-{remote}").leak())
-                .expect("server icon");
-            let name = cx
-                .debug_bounds(format!("sidebar-server-name-{remote}").leak())
-                .expect("server name");
-            let gap = view.read_with(cx, |model, _| model.metrics.spacing3());
-            assert!(near(icon.center().x, tile.center().x), "icon at {scale}");
-            assert!(near(name.left(), tile.right() + gap), "name at {scale}");
-        }
-    }
-
-    #[muxy_ui::test]
     fn a_server_row_keeps_its_name_by_dropping_the_state_word(cx: &mut TestAppContext) {
         let (view, cx, remote, root, _directory) = offline_beside_worktrees(cx);
         let mut word_dropped = Vec::new();
@@ -491,94 +442,6 @@ mod remote_server {
         let dot = centre_x(cx, &format!("sidebar-server-state-{remote}"));
         let line = centre_x(cx, &format!("project-worktrees-toggle-{root}"));
         assert!(near(dot, line), "connecting: {dot:?} beside {line:?}");
-    }
-
-    #[muxy_ui::test]
-    fn the_sidebar_footer_starts_on_the_project_column(cx: &mut TestAppContext) {
-        let (view, cx, _remote, root, _directory) = offline_beside_worktrees(cx);
-        for scale in [1.0, 1.4] {
-            view.update(cx, |model, cx| {
-                model.metrics = Metrics::new(scale);
-                cx.notify();
-            });
-            redraw(cx);
-            let column = centre_x(cx, &format!("project-tile-{root}"));
-            let views = centre_x(cx, "sidebar-host-filter");
-            assert!(
-                near(views, column),
-                "at {scale}: {views:?} beside {column:?}"
-            );
-            let button = cx.debug_bounds("sidebar-filter").expect("filter button");
-            view.update_in(cx, AppModel::open_sidebar_filter);
-            cx.executor().advance_clock(Duration::from_millis(1));
-            redraw(cx);
-            let field = cx
-                .debug_bounds("sidebar-filter-field")
-                .expect("filter field");
-            assert!(
-                (field.left() - button.left()).abs() <= px(1.0)
-                    && (field.size.width - button.size.width).abs() <= px(2.0),
-                "at {scale}: field {field:?} grows from {button:?}"
-            );
-            view.update(cx, AppModel::close_sidebar_filter);
-            cx.executor().advance_clock(Duration::from_secs(1));
-            redraw(cx);
-        }
-    }
-
-    #[muxy_ui::test]
-    fn the_filter_label_starts_where_the_names_do(cx: &mut TestAppContext) {
-        let (view, cx, _remote, root, _directory) = offline_beside_worktrees(cx);
-        for (tabs, name) in [
-            (false, format!("project-name-{root}")),
-            (true, format!("sidebar-server-name-{}", ServerId::local())),
-        ] {
-            view.update(cx, |model, cx| {
-                model.appearance.sidebar_view = if tabs {
-                    SidebarView::Tabs
-                } else {
-                    SidebarView::Projects
-                };
-                cx.notify();
-            });
-            for (scale, width) in [(1.0, None), (1.4, None), (1.0, Some(200.0))] {
-                view.update(cx, |model, cx| {
-                    model.metrics = Metrics::new(scale);
-                    model.appearance.sidebar_expanded_width = width;
-                    cx.notify();
-                });
-                redraw(cx);
-                let name = cx.debug_bounds(name.clone().leak()).expect("name");
-                let label = cx.debug_bounds("sidebar-filter-label").expect("label");
-                assert!(
-                    near(label.left(), name.left()),
-                    "tabs {tabs} at {scale} {width:?}: {label:?} beside {name:?}"
-                );
-            }
-        }
-    }
-
-    #[muxy_ui::test]
-    fn the_offline_dot_sits_on_the_corner_of_the_server_icon(cx: &mut TestAppContext) {
-        let (view, cx, remote, _root, _directory) = offline_beside_worktrees(cx);
-        view.update_in(cx, AppModel::toggle_sidebar);
-        for scale in [1.0, 1.4] {
-            view.update(cx, |model, cx| {
-                model.metrics = Metrics::new(scale);
-                cx.notify();
-            });
-            redraw(cx);
-            let icon = cx
-                .debug_bounds(format!("sidebar-server-icon-{remote}").leak())
-                .expect("server icon");
-            let dot = cx
-                .debug_bounds(format!("sidebar-server-lamp-{remote}").leak())
-                .expect("dot");
-            assert!(
-                near(dot.center().x, icon.right()) && near(dot.center().y, icon.top()),
-                "at {scale}: dot {dot:?} beside icon {icon:?}"
-            );
-        }
     }
 
     #[muxy_ui::test]

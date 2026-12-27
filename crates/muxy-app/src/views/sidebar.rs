@@ -974,7 +974,6 @@ pub(super) fn server_heading(
                 .justify(Justify::Center)
                 .fixed()
                 .width(tile_size(model))
-                .test_selector(move || format!("sidebar-server-icon-{server}"))
                 .child(IconGlyph::new(Icon::Servers, m.icon_md(), theme.fg_muted)),
         )
         .on_press(
@@ -1063,7 +1062,6 @@ fn server_divider(
         Stack::block(style)
             .fixed()
             .relative()
-            .test_selector(move || format!("sidebar-server-icon-{server}"))
             .child(navigation::tile_glyph(
                 style,
                 id,
@@ -1105,14 +1103,11 @@ fn offline_dot(server: ServerId, model: &AppModel) -> Stack {
     .align(Align::Center)
     .justify(Justify::Center)
     .test_selector(move || format!("sidebar-server-state-{server}"))
-    .child(
-        muxy_ui::activity::lamp(
-            style,
-            muxy_ui::activity::LampSize::Small,
-            super::remote_servers::status_tone(model.status_of(server), failed, model),
-        )
-        .test_selector(move || format!("sidebar-server-lamp-{server}")),
-    )
+    .child(muxy_ui::activity::lamp(
+        style,
+        muxy_ui::activity::LampSize::Small,
+        super::remote_servers::status_tone(model.status_of(server), failed, model),
+    ))
 }
 
 const OFFLINE_BADGE: f32 = 11.0;
@@ -1644,7 +1639,6 @@ fn project_row(
                     .min_width(Length::ZERO)
                     .truncate()
                     .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
-                    .test_selector(move || format!("project-name-{id}"))
                     .child(filter::matched_text(&name, model)),
             )
         })

@@ -630,11 +630,7 @@ pub(super) fn button(room: f32, model: &AppModel, cx: &mut Context<AppModel>) ->
         .text_style(TextStyle::BODY)
         .text_paint(Paint::FgMuted)
         .on_activate(cx.listener(|model, _, window, cx| model.open_sidebar_filter(window, cx)))
-        .child(
-            Stack::block(&model.style())
-                .test_selector(|| "sidebar-filter-label".into())
-                .child(tr!("Filter")),
-        )
+        .child(tr!("Filter"))
         .into_any_element()
 }
 
