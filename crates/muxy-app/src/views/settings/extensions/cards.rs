@@ -580,12 +580,13 @@ impl ExtensionsView {
             )
     }
 
-    fn row_entry(&self, entry: &Entry, cx: &Context<Self>) -> Stack<Identified> {
+    fn row_entry(&self, entry: &Entry, cx: &Context<Self>) -> Stack {
         let byline = Self::byline(&entry.about);
         let agent = entry.installed.as_ref().and_then(|(extension, unpacked)| {
             self.agent_button("extension-row-agent", extension, *unpacked, cx)
         });
-        self.entry_shell(collection::Entry::Row, entry, cx)
+        let row = self
+            .entry_shell(collection::Entry::Row, entry, cx)
             .child(self.icon_tile(entry.art.icon.as_ref(), self.metrics.scaled(40.0), cx))
             .child(
                 Stack::new(&self.style())
@@ -636,6 +637,7 @@ impl ExtensionsView {
                 Icon::ChevronRight,
                 self.layout_metrics.icon_md(),
                 self.theme.fg_muted,
-            ))
+            ));
+        collection::row_frame(&self.layout_style()).child(row)
     }
 }

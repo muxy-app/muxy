@@ -185,7 +185,7 @@ fn rule_row(
             format!("settings-button-file-rule-remove-{index}"),
             &label,
         )
-        .kind(ButtonKind::Danger)
+        .kind(ButtonKind::RowDanger)
         .size(controls::ControlSize::Small)
         .named(&tr!("%@: %@", &rule.pattern, &label))
         .enabled(enabled)

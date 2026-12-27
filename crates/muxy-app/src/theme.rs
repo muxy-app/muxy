@@ -191,6 +191,7 @@ pub(crate) fn is_dark(window: &Window) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use muxy_ui::controls::{ButtonColors, ButtonKind, SwitchColors};
     use muxy_ui::runtime::Color;
 
     use super::*;
@@ -382,6 +383,107 @@ mod tests {
                 let caret = reached(theme.caret(), fill);
                 if caret < 3.0 {
                     failures.push(format!("{name} caret on {surface}: {caret:.2}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    fn button_surfaces(theme: &Theme) -> [(&'static str, Color); 4] {
+        [
+            ("page", theme.bg),
+            ("sidebar", theme.sidebar()),
+            ("popover", muxy_ui::popover::surface_color(theme)),
+            ("dialog footer", theme.footer()),
+        ]
+    }
+
+    #[test]
+    fn filled_and_danger_button_labels_are_readable_in_every_state() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            for kind in [
+                ButtonKind::Primary,
+                ButtonKind::Danger,
+                ButtonKind::RowDanger,
+            ] {
+                let colors = ButtonColors::new(&theme, kind);
+                let states = [
+                    ("at rest", colors.fill),
+                    ("hovered", colors.hover),
+                    ("pressed", colors.pressed),
+                ];
+                for (surface, fill) in button_surfaces(&theme)
+                    .into_iter()
+                    .chain([("selection bar", theme.selected_fill())])
+                {
+                    for (state, button) in states {
+                        let reached = reached(colors.label, fill.blend(button));
+                        if reached < 4.5 {
+                            failures.push(format!(
+                                "{name} {kind:?} {state} on {surface}: {reached:.2}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_knob_of_an_off_switch_shows_in_every_state() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            let colors = SwitchColors::new(&theme, false);
+            for (state, track) in [
+                ("at rest", colors.track),
+                ("hovered", colors.hover),
+                ("pressed", colors.pressed),
+            ] {
+                let reached = reached(colors.knob, track);
+                if reached < 3.0 {
+                    failures.push(format!("{name} {state}: {reached:.2}"));
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_primary_button_visibly_reacts_to_the_pointer_in_every_bundled_theme() -> std::io::Result<()>
+    {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            let colors = ButtonColors::new(&theme, ButtonKind::Primary);
+            let hovered = muxy_ui::theme::contrast_ratio(colors.hover, colors.fill);
+            let pressed = muxy_ui::theme::contrast_ratio(colors.pressed, colors.hover);
+            if hovered < 1.1 || pressed < 1.05 {
+                failures.push(format!("{name}: hover {hovered:.2}, pressed {pressed:.2}"));
+            }
+        }
+        assert!(failures.is_empty(), "{failures:#?}");
+        Ok(())
+    }
+
+    #[test]
+    fn the_focus_ring_and_control_edges_show_in_every_bundled_theme() -> std::io::Result<()> {
+        let mut failures = Vec::new();
+        for (name, theme) in themes()? {
+            for (surface, fill) in button_surfaces(&theme)
+                .into_iter()
+                .chain([("field", theme.sunken())])
+            {
+                let ring = reached(theme.focus(), fill);
+                if ring < 3.0 {
+                    failures.push(format!("{name} focus ring on {surface}: {ring:.2}"));
+                }
+                let edge = reached(theme.control_edge(), fill);
+                if edge < 3.0 && surface != "dialog footer" {
+                    failures.push(format!("{name} control edge on {surface}: {edge:.2}"));
                 }
             }
         }

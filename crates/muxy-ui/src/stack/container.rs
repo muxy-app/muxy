@@ -204,6 +204,11 @@ macro_rules! interactions {
             self
         }
 
+        pub fn focus_visible(mut self, build: impl FnOnce(StateStyle) -> StateStyle) -> Self {
+            self.element = self.element.focus_visible(state_style(&self.style, build));
+            self
+        }
+
         pub fn group_hover(
             mut self,
             name: impl Into<SharedString>,

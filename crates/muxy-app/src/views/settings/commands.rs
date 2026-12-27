@@ -79,7 +79,7 @@ fn delete_button(
         format!("settings-button-delete-{id}"),
         &tr!("Delete"),
     )
-    .kind(ButtonKind::Danger)
+    .kind(ButtonKind::RowDanger)
     .size(controls::ControlSize::Small)
     .named(&tr!("Delete %@", &command.name))
     .on_activate(cx.listener(move |pane, _, window, cx| {

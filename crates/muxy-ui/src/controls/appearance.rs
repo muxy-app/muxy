@@ -90,18 +90,43 @@ pub(super) fn tint(theme: &Theme, color: Hsla, fill: Hsla, minimum: f32) -> Hsla
     theme.fg
 }
 
-pub(super) fn focus_color(theme: &Theme) -> Hsla {
-    emphasis(theme, theme.accent, theme.bg)
+pub(crate) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
+    vec![ring(style.theme.focus(), style.space(Space::S1), inset)]
 }
 
-pub(crate) fn focus_ring(style: &Style, inset: bool) -> Vec<BoxShadow> {
-    vec![BoxShadow {
-        color: focus_color(&style.theme).opacity(0.8),
+pub(super) fn detached_focus_ring(style: &Style) -> Vec<BoxShadow> {
+    let width = style.space(Space::S1);
+    vec![
+        ring(style.theme.focus(), width * 2., false),
+        ring(style.theme.bg, width, false),
+    ]
+}
+
+fn ring(color: Hsla, spread_radius: Pixels, inset: bool) -> BoxShadow {
+    BoxShadow {
+        color,
         offset: point(px(0.), px(0.)),
         blur_radius: px(0.),
-        spread_radius: style.space(Space::S1),
+        spread_radius,
         inset,
-    }]
+    }
+}
+
+fn danger_label(theme: &Theme) -> Hsla {
+    let surfaces = [
+        theme.bg,
+        theme.sidebar(),
+        theme.raised(),
+        theme.popover(),
+        theme.footer(),
+        theme.selected_fill(),
+    ];
+    let tint = theme.danger.opacity(0.26);
+    let fills: Vec<_> = surfaces
+        .into_iter()
+        .flat_map(|surface| [surface, surface.blend(tint)])
+        .collect();
+    theme.readable_on(theme.danger, &fills)
 }
 
 pub(super) fn button_fill(theme: &Theme) -> Hsla {
@@ -110,10 +135,6 @@ pub(super) fn button_fill(theme: &Theme) -> Hsla {
     } else {
         theme.popover().blend(theme.surface)
     }
-}
-
-pub(super) fn field_edge(theme: &Theme) -> Hsla {
-    theme.border_solid().blend(theme.fg_alpha(0.1))
 }
 
 pub(super) fn field_fill(theme: &Theme) -> Hsla {
@@ -148,7 +169,45 @@ pub(crate) fn pressed(theme: &Theme) -> Hsla {
     theme.fg_alpha(0.13)
 }
 
-pub(super) struct ButtonColors {
+#[derive(Clone, Copy, Debug)]
+pub struct SwitchColors {
+    pub track: Hsla,
+    pub hover: Hsla,
+    pub pressed: Hsla,
+    pub knob: Hsla,
+}
+
+impl SwitchColors {
+    pub fn new(theme: &Theme, on: bool) -> Self {
+        let track = if on {
+            theme.accent
+        } else {
+            theme.control_edge()
+        };
+        let hover = track.blend(theme.hover);
+        let pressed = track.blend(pressed(theme));
+        let fg_shows = theme.bg.l < 0.5
+            && [track, hover, pressed]
+                .iter()
+                .all(|fill| contrast_ratio(theme.fg, *fill) >= 3.0);
+        let knob = if on {
+            theme.accent_foreground
+        } else if fg_shows {
+            theme.fg
+        } else {
+            theme.bg
+        };
+        Self {
+            track,
+            hover,
+            pressed,
+            knob,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ButtonColors {
     pub fill: Hsla,
     pub edge: Hsla,
     pub label: Hsla,
@@ -159,19 +218,23 @@ pub(super) struct ButtonColors {
 }
 
 impl ButtonColors {
-    pub(super) fn new(theme: &Theme, kind: ButtonKind) -> Self {
+    pub fn new(theme: &Theme, kind: ButtonKind) -> Self {
         let clear = gpui::transparent_black();
         let light = theme.bg.l >= 0.5;
         match kind {
-            ButtonKind::Primary => Self {
-                fill: theme.accent,
-                edge: clear,
-                label: theme.accent_foreground,
-                icon: theme.accent_foreground.opacity(0.8),
-                hover: theme.accent.blend(theme.fg_alpha(0.09)),
-                pressed: theme.accent.blend(theme.fg_alpha(0.18)),
-                raised: light,
-            },
+            ButtonKind::Primary => {
+                let fill = theme.readable_over(theme.accent, theme.accent_foreground);
+                let darkened = |strength| fill.blend(gpui::black().opacity(strength));
+                Self {
+                    fill,
+                    edge: clear,
+                    label: theme.accent_foreground,
+                    icon: theme.accent_foreground.opacity(0.8),
+                    hover: darkened(0.12),
+                    pressed: darkened(0.22),
+                    raised: light,
+                }
+            }
             ButtonKind::Secondary => {
                 let fill = button_fill(theme);
                 Self {
@@ -184,15 +247,20 @@ impl ButtonColors {
                     raised: light,
                 }
             }
-            ButtonKind::Danger => {
-                let pressed = theme.danger.opacity(0.26);
-                let label = theme.readable_over(theme.danger, theme.raised().blend(pressed));
+            ButtonKind::Danger | ButtonKind::RowDanger => {
+                let tint = |strength| theme.danger.opacity(strength);
+                let label = danger_label(theme);
+                let (fill, hover, pressed) = if kind == ButtonKind::Danger {
+                    (tint(0.13), tint(0.2), tint(0.26))
+                } else {
+                    (clear, tint(0.13), tint(0.2))
+                };
                 Self {
-                    fill: theme.danger.opacity(0.13),
+                    fill,
                     edge: clear,
                     label,
                     icon: label,
-                    hover: theme.danger.opacity(0.2),
+                    hover,
                     pressed,
                     raised: false,
                 }
@@ -215,9 +283,9 @@ impl ButtonColors {
                 Self {
                     fill,
                     edge: if recording {
-                        focus_color(theme)
+                        theme.focus()
                     } else {
-                        field_edge(theme)
+                        theme.control_edge()
                     },
                     label: if recording { theme.fg_muted } else { theme.fg },
                     icon: theme.fg_muted,

@@ -947,6 +947,11 @@ macro_rules! typography {
 }
 
 impl StateStyle<'_> {
+    pub(crate) fn ring(mut self, shadows: Vec<gpui::BoxShadow>) -> Self {
+        self.element = self.element.shadow(shadows);
+        self
+    }
+
     pub fn padding_on(mut self, sides: Sides, padding: Space) -> Self {
         set_edges(
             &mut self.element.style().padding,
@@ -1240,6 +1245,15 @@ impl VirtualList {
     pub fn new(
         style: &Style,
         state: &crate::VirtualListState,
+        render: impl FnMut(usize, &dyn Fn(&FocusHandle) -> bool, &mut App) -> AnyElement + 'static,
+    ) -> Self {
+        Self::inset(style, state, Space::ZERO, render)
+    }
+
+    pub fn inset(
+        style: &Style,
+        state: &crate::VirtualListState,
+        sides: Space,
         mut render: impl FnMut(usize, &dyn Fn(&FocusHandle) -> bool, &mut App) -> AnyElement + 'static,
     ) -> Self {
         let list = gpui::list(state.0.clone(), move |index, window, cx| {
@@ -1247,7 +1261,7 @@ impl VirtualList {
         });
         Self {
             style: style.clone(),
-            element: div().child(list.size_full()),
+            element: div().child(list.size_full().px(style.space(sides))),
             options: Options::default(),
         }
     }

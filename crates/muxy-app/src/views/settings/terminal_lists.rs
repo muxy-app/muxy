@@ -194,7 +194,7 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-remove-{index}"),
-                        controls::Button::danger(&tr!("Remove"))
+                        controls::Button::row_danger(&tr!("Remove"))
                             .named(&tr!("Remove %@", name))
                             .size(controls::ControlSize::Small),
                         Change::TerminalEdit(TerminalEdit::Fallbacks(removed)),
@@ -268,7 +268,7 @@ pub(super) fn codepoint_maps(
                     delete_button(
                         pane,
                         &format!("codepoint-delete-{index}"),
-                        controls::Button::danger(&tr!("Delete"))
+                        controls::Button::row_danger(&tr!("Delete"))
                             .named(&tr!("Delete %@", &row))
                             .enabled(!editing)
                             .size(controls::ControlSize::Small),
@@ -371,7 +371,7 @@ pub(super) fn bindings(
                     delete_button(
                         pane,
                         &format!("keybind-delete-{index}"),
-                        controls::Button::danger(&tr!("Delete"))
+                        controls::Button::row_danger(&tr!("Delete"))
                             .named(&tr!("Delete %@", &row))
                             .enabled(!editing)
                             .size(controls::ControlSize::Small),
