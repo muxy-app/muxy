@@ -1,6 +1,9 @@
 use crate::theme::Theme;
 use gpui::Hsla;
 
+pub(crate) const HOVER: f32 = 0.06;
+pub(crate) const PRESSED: f32 = 0.13;
+
 pub(crate) struct Strengths {
     pub hover: f32,
     pub current: f32,
@@ -10,20 +13,11 @@ pub(crate) struct Strengths {
 
 impl Strengths {
     pub(crate) fn of(theme: &Theme) -> Self {
-        if theme.bg.l >= 0.5 {
-            Self {
-                hover: 0.04,
-                current: 0.08,
-                current_tab: 0.06,
-                pressed: 0.1,
-            }
-        } else {
-            Self {
-                hover: 0.06,
-                current: 0.13,
-                current_tab: 0.06,
-                pressed: 0.13,
-            }
+        Self {
+            hover: HOVER,
+            current: if theme.bg.l >= 0.5 { 0.1 } else { 0.13 },
+            current_tab: 0.06,
+            pressed: PRESSED,
         }
     }
 }

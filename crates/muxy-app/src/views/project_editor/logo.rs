@@ -531,7 +531,6 @@ fn footer(model: &AppModel, cx: &mut Context<AppModel>) -> impl IntoElement {
         .pinned_footer()
         .child(
             muxy_ui::controls::Button::new(style, "settings-button-logo-cancel", &tr!("Cancel"))
-                .kind(muxy_ui::controls::ButtonKind::Ghost)
                 .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
                 .test_selector(|| "logo-cancel".into()),
         )

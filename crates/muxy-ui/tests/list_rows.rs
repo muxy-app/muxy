@@ -4,6 +4,7 @@ use gpui::{
     PlatformHeadlessRenderer, PlatformInput, Quad, Render, Scene, Shadow, Size, Window, point, px,
     size,
 };
+use muxy_ui::bars::{BarState, bar_button};
 use muxy_ui::controls::{FOCUS_ROOM, collection};
 use muxy_ui::theme::{ColorScheme, Metrics, Theme};
 use muxy_ui::{BorderWidth, Length, Radius, Sides, Stack, Style};
@@ -66,7 +67,22 @@ impl Render for Rows {
     }
 }
 
+struct OpenButton;
+
+impl Render for OpenButton {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        bar_button(&style(), "open", "Open", BarState::Open, |_, _| gpui::Empty)
+    }
+}
+
 fn open_rows(painted: &Painted) -> gpui::Result<(HeadlessAppContext, AnyWindowHandle)> {
+    open(painted, || Rows)
+}
+
+fn open<V: Render>(
+    painted: &Painted,
+    view: fn() -> V,
+) -> gpui::Result<(HeadlessAppContext, AnyWindowHandle)> {
     let recorded = painted.clone();
     let mut cx =
         HeadlessAppContext::with_platform(Arc::new(NoopTextSystem), Arc::new(()), move || {
@@ -76,7 +92,7 @@ fn open_rows(painted: &Painted) -> gpui::Result<(HeadlessAppContext, AnyWindowHa
             })))
         });
     let window = cx
-        .open_window(size(px(400.0), px(300.0)), |_, cx| cx.new(|_| Rows))?
+        .open_window(size(px(400.0), px(300.0)), |_, cx| cx.new(|_| view()))?
         .into();
     cx.run_until_parked();
     Ok((cx, window))
@@ -183,4 +199,48 @@ fn a_pressed_row_repaints_the_area_its_hover_filled() {
 
     assert_ne!(pressed, hovered);
     assert_eq!(pressed_area, hovered_area);
+}
+
+#[test]
+fn an_open_toolbar_button_still_reacts_to_the_pointer_and_a_press() {
+    let painted = Painted::default();
+    let (mut cx, window) = open(&painted, || OpenButton).expect("headless window");
+    let button = point(px(8.0), px(8.0));
+    let mut fill = |pointer, input: Option<PlatformInput>| {
+        let scale = cx
+            .update_window(window, |_, window, cx| {
+                window.draw(cx).clear(cx);
+                window.simulate_mouse_move(pointer, cx);
+                if let Some(input) = input {
+                    window.dispatch_event(input, cx);
+                }
+                window.draw(cx).clear(cx);
+                window.scale_factor()
+            })
+            .expect("move the pointer");
+        cx.capture_screenshot(window).expect("inspect scene");
+        painted
+            .lock()
+            .expect("painted scene")
+            .1
+            .iter()
+            .find(|quad| quad.bounds.contains(&button.scale(scale)))
+            .map(|quad| quad.background)
+            .expect("the button's fill")
+    };
+
+    let rest = fill(point(px(200.0), px(200.0)), None);
+    let hovered = fill(button, None);
+    let pressed = fill(
+        button,
+        Some(PlatformInput::MouseDown(MouseDownEvent {
+            button: MouseButton::Left,
+            position: button,
+            click_count: 1,
+            ..Default::default()
+        })),
+    );
+
+    assert_ne!(hovered, rest);
+    assert_ne!(pressed, hovered);
 }

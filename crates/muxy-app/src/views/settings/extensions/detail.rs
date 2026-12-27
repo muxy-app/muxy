@@ -161,7 +161,7 @@ impl ExtensionsView {
             .or(details.current_version.as_ref());
         let mut badges: Vec<(SharedString, bool)> = Vec::new();
         if details.about.official {
-            badges.push((tr!("Official"), true));
+            badges.push((tr!("Official"), false));
         }
         if !details.source.is_official() && !local.is_some_and(|(_, _, unpacked)| *unpacked) {
             badges.push((tr!("from %@", details.source.to_string()), false));

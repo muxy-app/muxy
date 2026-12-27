@@ -183,7 +183,6 @@ fn render(
                 .child(Spacer::new(style))
                 .child(
                     controls::Button::new(style, "settings-button-pair-cancel", &tr!("Cancel"))
-                        .kind(controls::ButtonKind::Ghost)
                         .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx))),
                 )
                 .child(

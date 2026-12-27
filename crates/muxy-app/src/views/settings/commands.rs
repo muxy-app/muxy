@@ -132,7 +132,6 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                 format!("settings-button-unassign-{id}"),
                 &tr!("Unassign"),
             )
-            .kind(ButtonKind::Ghost)
             .size(controls::ControlSize::Small)
             .named(&tr!("Unassign %@", &command.name))
             .enabled(chord.is_some())

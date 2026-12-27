@@ -1,6 +1,7 @@
 use crate::accessibility::OnPress;
 use crate::components::{IconGlyph, SymbolGlyph, h_flex, v_flex};
 use crate::controls::{self, ControlSize, Style, emphasis, pressed};
+use crate::fills::Strengths;
 use crate::icon::Icon;
 use crate::popover;
 use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_width};
@@ -1301,10 +1302,10 @@ impl Picker {
                 let surface = popover::surface_color(&self.theme);
                 let mut fill = surface;
                 if marked {
-                    fill = fill.blend(self.theme.accent_soft);
+                    fill = fill.blend(self.theme.fg_alpha(Strengths::of(&self.theme).current));
                 }
                 if highlighted {
-                    fill = fill.blend(self.theme.fg_alpha(if layout.dense { 0.09 } else { 0.12 }));
+                    fill = fill.blend(self.theme.hover);
                 }
                 let accent = emphasis(&self.theme, self.theme.accent, fill);
                 let secondary = self

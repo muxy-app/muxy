@@ -28,6 +28,8 @@ use crate::model::{
 };
 use muxy_desktop_core::repository_actions::Action as AiAction;
 
+const PATH: &str = "status-path";
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum Density {
     Full,
@@ -292,7 +294,7 @@ fn path_actions(model: &AppModel, cx: &Context<AppModel>) -> Option<AnyElement> 
             "status-path-actions",
             tr!("Actions for %@", tr!("Folder").as_ref()),
             cx.listener(move |model, position, window, cx| {
-                model.open_menu(path_items(id, local), *position, window, cx);
+                model.open_menu_from(&PATH.into(), path_items(id, local), *position, window, cx);
             }),
         )
         .into_any_element()
@@ -322,7 +324,8 @@ fn path_chip(
     let path = model.project_path_label(project);
     let name = folder_name(&path);
     let shown = limit.map(|limit| keep_end(&path, limit));
-    let mut item = StatusItem::new(&model.style(), "status-path", name)
+    let mut item = StatusItem::new(&model.style(), PATH, name)
+        .when(model.menu_opened_from(&PATH.into()), |item| item.open(true))
         .icon(Icon::Folder)
         .when_some(shown, StatusItem::label)
         .tooltip(path)
@@ -336,7 +339,13 @@ fn path_chip(
                 }
             }))
             .on_menu(cx.listener(move |model, event: &PressInfo, window, cx| {
-                model.open_menu(path_items(id, local), event.position, window, cx);
+                model.open_menu_from(
+                    &PATH.into(),
+                    path_items(id, local),
+                    event.position,
+                    window,
+                    cx,
+                );
             }));
     }
     Some(item.into_any_element())

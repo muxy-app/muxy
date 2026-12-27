@@ -105,7 +105,7 @@ impl ExtensionsView {
                         )),
                 );
             if marketplace.is_official() {
-                row = row.child(self.badge(tr!("Official"), true));
+                row = row.child(self.badge(tr!("Official"), false));
             } else {
                 if unavailable {
                     row = row.child(self.badge(tr!("Unavailable"), false));

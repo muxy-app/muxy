@@ -1556,7 +1556,7 @@ impl ExtensionsView {
                 self.styled_button(
                     format!("extension-rule-remove-{index}"),
                     tr_key!("Remove"),
-                    ButtonKind::Ghost,
+                    ButtonKind::Secondary,
                     move |view, _, cx| view.remove_rule(&owner, removed.clone(), cx),
                     cx,
                 )
@@ -1635,7 +1635,7 @@ impl ExtensionsView {
         Some(self.styled_button(
             format!("{id}-{}", extension.name),
             label,
-            ButtonKind::Ghost,
+            ButtonKind::Secondary,
             move |view, _, cx| view.agent_task(task.clone(), cx),
             cx,
         ))

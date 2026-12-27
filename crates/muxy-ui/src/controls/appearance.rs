@@ -1,4 +1,5 @@
 use super::ButtonKind;
+use crate::fills::PRESSED;
 use crate::text_input::InputStyle;
 use crate::theme::{Theme, contrast_ratio};
 use crate::{Length, Radius, Space, Style, TextStyle};
@@ -76,6 +77,8 @@ impl ControlSize {
 
 pub const DISABLED: f32 = 0.45;
 
+const PRIMARY_HOVER: f32 = 0.12;
+
 pub(crate) fn emphasis(theme: &Theme, color: Hsla, fill: Hsla) -> Hsla {
     tint(theme, color, fill, 3.0)
 }
@@ -112,6 +115,11 @@ fn ring(color: Hsla, spread_radius: Pixels, inset: bool) -> BoxShadow {
     }
 }
 
+pub(super) fn accent_badge_label(theme: &Theme) -> Hsla {
+    let surface = theme.selected_fill().blend(theme.accent_soft);
+    tint(theme, theme.accent, surface, 4.5)
+}
+
 fn danger_label(theme: &Theme) -> Hsla {
     let surfaces = [
         theme.bg,
@@ -119,7 +127,7 @@ fn danger_label(theme: &Theme) -> Hsla {
         theme.raised(),
         theme.popover(),
         theme.footer(),
-        theme.selected_fill(),
+        theme.selection_bar_fill(),
     ];
     let tint = theme.danger.opacity(0.26);
     let fills: Vec<_> = surfaces
@@ -166,7 +174,7 @@ pub(super) fn lift(color: Hsla, blur_radius: Pixels) -> Vec<BoxShadow> {
 }
 
 pub(crate) fn pressed(theme: &Theme) -> Hsla {
-    theme.fg_alpha(0.13)
+    theme.fg_alpha(PRESSED)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -224,14 +232,17 @@ impl ButtonColors {
         match kind {
             ButtonKind::Primary => {
                 let fill = theme.readable_over(theme.accent, theme.accent_foreground);
-                let darkened = |strength| fill.blend(gpui::black().opacity(strength));
+                let shows =
+                    contrast_ratio(fill, fill.blend(gpui::black().opacity(PRIMARY_HOVER))) >= 1.1;
+                let shade = if shows { gpui::black() } else { gpui::white() };
+                let shaded = |strength| fill.blend(shade.opacity(strength));
                 Self {
                     fill,
                     edge: clear,
                     label: theme.accent_foreground,
                     icon: theme.accent_foreground.opacity(0.8),
-                    hover: darkened(0.12),
-                    pressed: darkened(0.22),
+                    hover: shaded(PRIMARY_HOVER),
+                    pressed: shaded(0.22),
                     raised: light,
                 }
             }
@@ -317,18 +328,37 @@ mod tests {
     use crate::assets::Assets;
 
     #[test]
-    fn a_plain_button_stands_apart_from_a_popover_in_every_dark_bundled_theme() -> gpui::Result<()>
-    {
+    fn a_plain_button_stands_apart_from_what_holds_it_in_every_dark_bundled_theme()
+    -> gpui::Result<()> {
         let vanishing: Vec<_> = Assets::default()
             .themes()?
             .into_iter()
             .filter_map(|(name, scheme)| {
                 let theme = Theme::from_scheme(&scheme);
-                let ratio = contrast_ratio(button_fill(&theme), theme.popover());
+                let ratio = [theme.popover(), theme.selection_bar_fill()]
+                    .map(|surface| contrast_ratio(button_fill(&theme), surface))
+                    .into_iter()
+                    .fold(f32::MAX, f32::min);
                 (theme.bg.l < 0.5 && ratio < 1.1).then_some((name, ratio))
             })
             .collect();
         assert!(vanishing.is_empty(), "{vanishing:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn an_accent_badge_is_readable_on_a_selected_row_in_every_bundled_theme() -> gpui::Result<()> {
+        let faint: Vec<_> = Assets::default()
+            .themes()?
+            .into_iter()
+            .filter_map(|(name, scheme)| {
+                let theme = Theme::from_scheme(&scheme);
+                let fill = theme.selected_fill().blend(theme.accent_soft);
+                let ratio = contrast_ratio(accent_badge_label(&theme), fill);
+                (ratio < 4.5).then_some((name, ratio))
+            })
+            .collect();
+        assert!(faint.is_empty(), "{faint:?}");
         Ok(())
     }
 }

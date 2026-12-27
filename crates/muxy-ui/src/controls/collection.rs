@@ -1,4 +1,4 @@
-use super::appearance::{button_fill, emphasis, tint};
+use super::appearance::{button_fill, emphasis};
 use super::{ControlSize, DISABLED, FOCUS_ROOM, card, focus_ring, pressed, toggled};
 use crate::components::{IconGlyph, h_flex};
 use crate::form::Form;
@@ -102,7 +102,9 @@ pub fn selectable_row(style: &Style, selected: bool) -> Stack {
 pub fn selection_bar(style: &Style, selected: bool, checkbox: impl IntoElement) -> Stack {
     Form::new(style)
         .action_row()
-        .when(selected, |bar| bar.background(selection_fill(style)))
+        .when(selected, |bar| {
+            bar.background(style.theme.selection_bar_fill())
+        })
         .child(
             Stack::new(style)
                 .fixed()
@@ -300,7 +302,7 @@ impl Filter {
             .when(selected, |button| {
                 button
                     .background(fill)
-                    .text_paint(tint(theme, theme.accent, fill, 4.5))
+                    .text_paint(Paint::Fg)
                     .text_style(TextStyle::default().weight(FontWeight::MEDIUM))
             })
             .map(|button| match self {
@@ -311,7 +313,7 @@ impl Filter {
                     .radius(Radius::FULL)
                     .border_width(Sides::ALL, BorderWidth::Hairline)
                     .border_paint(if selected {
-                        theme.accent.opacity(0.5)
+                        theme.control_edge()
                     } else {
                         theme.border
                     })

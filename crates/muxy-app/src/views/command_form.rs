@@ -283,7 +283,6 @@ fn render(
             .child(Spacer::new(style))
             .child(
                 controls::Button::new(style, "settings-button-command-cancel", &tr!("Cancel"))
-                    .kind(ButtonKind::Ghost)
                     .on_activate(cx.listener(|model, _, _, cx| model.dismiss_overlay(cx)))
                     .test_selector(|| "command-cancel".into()),
             )
@@ -335,7 +334,6 @@ fn shortcut_control(
                 "settings-button-command-unassign-shortcut",
                 &tr!("Unassign"),
             )
-            .kind(ButtonKind::Ghost)
             .enabled(form.shortcut.is_some())
             .on_activate(cx.listener(|model, _, _, cx| {
                 model.change_command_form(|form| form.shortcut = None, cx);

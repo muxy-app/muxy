@@ -282,7 +282,7 @@ impl SettingsView {
             .align(Align::Center)
             .justify(Justify::SpaceBetween)
             .gap(Space::S6)
-            .child(controls::badge(&self.layout_style(), true).child(
+            .child(controls::badge(&self.layout_style(), false).child(
                 if self.category == Category::LocalServer {
                     tr!("Local Server")
                 } else {
