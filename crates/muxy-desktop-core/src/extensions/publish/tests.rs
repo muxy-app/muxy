@@ -363,7 +363,7 @@ fn what_gets_sent_is_what_was_there_when_the_user_was_asked() {
 
 #[test]
 fn staging_refuses_what_changed_since_it_was_listed() {
-    let outside = tempfile::NamedTempFile::new().unwrap();
+    let outside = tempfile::NamedTempFile::new().unwrap().into_temp_path();
     let linked_files = |change: &str| {
         let source = tempfile::tempdir().unwrap();
         ready_package(source.path());
@@ -371,7 +371,7 @@ fn staging_refuses_what_changed_since_it_was_listed() {
         let readme = source.path().join("README.md");
         fs::remove_file(&readme).unwrap();
         if change == "link" {
-            link_file(outside.path(), &readme).unwrap();
+            link_file(&outside, &readme).unwrap();
         }
         stage(source.path(), &files).unwrap_err()
     };
