@@ -24,6 +24,7 @@ struct Server {
     ended: Arc<Mutex<Option<ExitReason>>>,
     closed: Arc<Mutex<Vec<SessionId>>>,
     references: Arc<Mutex<Vec<SessionId>>>,
+    unsaved: Arc<AtomicBool>,
 }
 
 struct Connection {
@@ -40,6 +41,7 @@ impl Server {
             ended: Arc::default(),
             closed: Arc::default(),
             references: Arc::default(),
+            unsaved: Arc::default(),
         })
     }
 
@@ -134,6 +136,12 @@ impl Server {
                 }),
                 process: None,
             },
+            RequestBody::ReadSavedScreen(_) if self.unsaved.load(Ordering::Acquire) => {
+                ReplyBody::Error(ErrorReply {
+                    code: ErrorCode::SavedContentUnavailable,
+                    message: "not saved".into(),
+                })
+            }
             RequestBody::ReadSavedScreen(_) => {
                 let size = Size { cols: 40, rows: 10 };
                 ReplyBody::SavedScreen(SavedScreen {
@@ -280,6 +288,27 @@ fn a_failed_shell_keeps_its_pane_and_last_output_until_it_is_closed() -> Test {
             *lock(&server.closed) == [server.session]
         })?;
     }
+    Ok(())
+}
+
+#[test]
+fn a_failed_shell_keeps_its_last_screen_when_the_server_could_not_save_it() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    server.unsaved.store(true, Ordering::Release);
+    let connection = server.connect()?;
+    let worker = start(&directory, connection.client.clone())?;
+    wait("the running shell", || shows(&worker, "running"))?;
+
+    server.end(&connection, ExitReason::Exited(1))?;
+
+    wait("the pane to settle", || {
+        lock(&worker.shared)
+            .views
+            .values()
+            .any(|view| view.restored)
+    })?;
+    assert!(shows(&worker, "running"));
     Ok(())
 }
 

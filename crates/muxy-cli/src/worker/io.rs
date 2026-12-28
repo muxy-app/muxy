@@ -62,18 +62,20 @@ impl View {
         screen: Option<SavedScreen>,
         last: Option<Self>,
     ) -> Self {
-        let mut screen = screen.unwrap_or_else(|| SavedScreen {
-            graphics: Graphics::default(),
-            size: viewport,
-            rows: Vec::new(),
-            cursor: Cursor {
-                shape: CursorShape::default(),
-                row: 0,
-                col: 0,
-                visible: false,
-            },
-            reason: None,
-        });
+        let mut screen = screen
+            .or_else(|| last.as_ref().map(Self::last_screen))
+            .unwrap_or_else(|| SavedScreen {
+                graphics: Graphics::default(),
+                size: viewport,
+                rows: Vec::new(),
+                cursor: Cursor {
+                    shape: CursorShape::default(),
+                    row: 0,
+                    col: 0,
+                    visible: false,
+                },
+                reason: None,
+            });
         screen.graphics = Graphics::default();
         end_below_output(&mut screen.rows, viewport);
         let (title, process) = last.map_or_default(|view| (view.title, view.process));
@@ -88,6 +90,23 @@ impl View {
             ended: true,
             restored: true,
             scroll: Scroll::default(),
+        }
+    }
+
+    fn last_screen(&self) -> SavedScreen {
+        let grid = &self.terminal.grid;
+        SavedScreen {
+            graphics: Graphics::default(),
+            size: grid.size,
+            rows: (0..)
+                .zip(&grid.rows)
+                .map(|(index, runs)| Row {
+                    index,
+                    runs: runs.clone(),
+                })
+                .collect(),
+            cursor: grid.cursor,
+            reason: None,
         }
     }
 
