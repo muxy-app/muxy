@@ -739,11 +739,26 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) {
         let query = query.to_lowercase();
+        let chosen = match &self.overlay {
+            Some(Overlay::GitForm(form)) => {
+                let target = if base {
+                    &form.base
+                } else {
+                    &form.existing_branch
+                };
+                target.read(cx).text().to_owned()
+            }
+            _ => String::new(),
+        };
         let items = self.git.projects.get(&project).map_or_default(|r| {
             r.branches
                 .iter()
                 .filter(|b| (base || !b.checked_out) && b.name.to_lowercase().contains(&query))
-                .map(|b| PickerItem::Row(PickerRow::new(b.name.clone(), b.name.clone())))
+                .map(|b| {
+                    let mut row = PickerRow::new(b.name.clone(), b.name.clone());
+                    row.current = b.name == chosen;
+                    PickerItem::Row(row)
+                })
                 .collect()
         });
         chooser.update(cx, |picker, cx| picker.set_items(items, cx));
@@ -756,10 +771,6 @@ impl AppModel {
         if form.project != project {
             return;
         }
-        if let Some((chooser, _)) = &form.chooser {
-            let query = chooser.read(cx).query().to_string();
-            self.worktree_branch_choices(project, chooser, &query, !form.existing, cx);
-        }
         if form.existing_branch.read(cx).text().is_empty()
             && let Some(branch) = self
                 .git
@@ -770,17 +781,20 @@ impl AppModel {
             form.existing_branch
                 .update(cx, |input, cx| input.set_text(branch.name.clone(), cx));
         }
-        if form.base.read(cx).text() != "HEAD" {
-            return;
-        }
-        if let Some(branch) = self.git.projects.get(&project).and_then(|r| {
-            r.branches
-                .iter()
-                .find(|b| b.default)
-                .or_else(|| r.branches.iter().find(|b| b.current))
-        }) {
+        if form.base.read(cx).text() == "HEAD"
+            && let Some(branch) = self.git.projects.get(&project).and_then(|r| {
+                r.branches
+                    .iter()
+                    .find(|b| b.default)
+                    .or_else(|| r.branches.iter().find(|b| b.current))
+            })
+        {
             form.base
                 .update(cx, |input, cx| input.set_text(branch.name.clone(), cx));
+        }
+        if let Some((chooser, _)) = &form.chooser {
+            let query = chooser.read(cx).query().to_string();
+            self.worktree_branch_choices(project, chooser, &query, !form.existing, cx);
         }
     }
 

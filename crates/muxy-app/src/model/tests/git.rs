@@ -528,6 +528,42 @@ fn tab_cycles_enabled_controls_in_git_forms(cx: &mut TestAppContext) {
     );
 }
 
+#[muxy_ui::test]
+fn a_base_list_opened_while_branches_load_highlights_the_default_branch(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_git_form(project, true, cx);
+    });
+    cx.run_until_parked();
+    click_form(cx, "settings-picker-git-base");
+    view.update(cx, |model, cx| {
+        let branches = ["feature", "main"].map(|name| muxy_protocol::GitBranch {
+            name: name.into(),
+            current: name == "main",
+            checked_out: name == "main",
+            default: name == "main",
+        });
+        model.receive_git(
+            &GitRequest {
+                project,
+                action: GitAction::Branches,
+            },
+            Ok(GitReply::Branches(branches.into())),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    let highlighted: Vec<_> = muxy_ui::testing::accessibility_tree(cx)
+        .into_iter()
+        .filter(|node| node["role"] == "MenuItem" && node["selected"] == true)
+        .map(|node| node["label"].clone())
+        .collect();
+    assert_eq!(highlighted, ["main"]);
+}
+
 fn answer_git(
     view: &Entity<AppModel>,
     cx: &mut VisualTestContext,
