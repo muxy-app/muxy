@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 
+use muxy_core::tr_key;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -291,9 +292,9 @@ impl AppState {
         };
         if source.id == anchor.id && source.tabs.len() == 1 {
             target.sync_groups(focused);
-            return Err(AppError::InvalidState(
-                "a group's only tab can't split off".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "A group's only tab can't split off."
+            )));
         }
         let anchor = anchor.id;
         groups.remove(tab);
@@ -391,9 +392,9 @@ impl AppState {
             .iter()
             .any(|candidate| [tab, other].contains(&candidate.id) && candidate.detached())
         {
-            return Err(AppError::InvalidState(
-                "a tab in its own window can't join a group".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "A tab in a window of its own can't join a group."
+            )));
         }
         if !project.tabs.iter().any(|candidate| candidate.id == other) {
             return Err(AppError::InvalidState(

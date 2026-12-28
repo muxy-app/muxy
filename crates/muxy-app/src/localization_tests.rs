@@ -4,8 +4,9 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 const CATALOG: &str = "localization/en.lproj/Localizable.strings";
-const SOURCES: [&str; 5] = [
+const SOURCES: [&str; 6] = [
     "muxy-app/src",
+    "muxy-client/src",
     "muxy-ui/src",
     "muxy-core/src",
     "muxy-app-core/src",

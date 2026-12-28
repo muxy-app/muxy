@@ -1,4 +1,5 @@
 use crate::{AppError, AppState, PaneId, Project, ProjectId, ProjectStatus, ServerId};
+use muxy_core::tr_key;
 use muxy_protocol::{
     CatalogPage, OperationId, ProjectDescriptor, ProjectIntent, ProjectMutation, ProjectPatch,
     ServerIdentity, ServerPath,
@@ -8,12 +9,8 @@ use std::path::{Path, PathBuf};
 
 pub(crate) fn checked_server_path(directory: impl AsRef<Path>) -> Result<ServerPath, AppError> {
     let directory = directory.as_ref();
-    ServerPath::from_path(directory).map_err(|_| {
-        AppError::InvalidState(format!(
-            "{} is not a valid Unicode path",
-            directory.display()
-        ))
-    })
+    ServerPath::from_path(directory)
+        .map_err(|_| AppError::NotUnicode(directory.display().to_string()))
 }
 
 impl Project {
@@ -67,10 +64,7 @@ impl Project {
         self.logo_hash = None;
         self.color = descriptor.color.parse()?;
         self.directory = descriptor.directory.to_path_buf().map_err(|_| {
-            AppError::InvalidState(format!(
-                "project {} has a path that is not valid Unicode",
-                descriptor.id
-            ))
+            AppError::NotUnicode(String::from_utf8_lossy(&descriptor.directory.0).into_owned())
         })?;
         self.kind = descriptor.kind;
         self.parent_id = descriptor.parent_id;
@@ -146,9 +140,9 @@ impl AppState {
             .validate()
             .map_err(|_| AppError::InvalidState("invalid project metadata".into()))?;
         if self.project_intents(server).len() >= 1024 {
-            return Err(AppError::InvalidState(
-                "pending project edits are full; reconnect before editing more projects".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "Too many project changes are waiting. Connect to the server before making more."
+            )));
         }
         let intents = &mut self.servers.entry(server).or_default().project_intents;
         intents.push(ProjectIntent {

@@ -1,6 +1,7 @@
 use std::io::Read;
 use std::sync::mpsc::{Receiver, Sender};
 
+use muxy_core::tr;
 use muxy_protocol::transport::StreamCancellation;
 use muxy_protocol::wire::Decoder;
 use muxy_protocol::{
@@ -250,6 +251,6 @@ impl Router<'_> {
 fn unreadable_reply() -> ErrorReply {
     ErrorReply {
         code: ErrorCode::Unsupported,
-        message: "The server replied in a form this app can't read. Update Muxy.".into(),
+        message: tr!("The server replied in a form this app can't read. Update Muxy.").into_owned(),
     }
 }

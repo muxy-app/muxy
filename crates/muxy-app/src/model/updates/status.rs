@@ -73,7 +73,7 @@ impl AppModel {
             };
             return Some(
                 UpdateDetails::new(
-                    tr!("Server update paused"),
+                    tr!("Server update failed"),
                     self.updates
                         .server_error
                         .clone()

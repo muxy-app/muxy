@@ -555,7 +555,11 @@ impl AppModel {
                 self.composer
                     .enhancement_previews
                     .insert(key.clone(), preview);
-                self.fail_detail(error.to_string(), "", cx);
+                self.fail_detail(
+                    tr!("Could not save the draft: %@", error.to_string()).to_string(),
+                    "",
+                    cx,
+                );
             }
         }
     }

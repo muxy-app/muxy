@@ -29,7 +29,7 @@ start with defaults.
 
 ## The server won't start
 
-If `muxy` reports `request timed out`, run the server in the foreground to see
+If `muxy` reports `The server didn't answer in time`, run the server in the foreground to see
 the error, often a typo in `server.toml`:
 
 ```bash

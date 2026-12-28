@@ -244,11 +244,7 @@ impl AppModel {
         let revision = match result {
             Ok(revision) => revision,
             Err(error) => {
-                let message = match error {
-                    ClientError::Server(reply) => reply.message,
-                    error => error.to_string(),
-                };
-                self.fail(self.server_message(server, &message), cx);
+                self.fail(self.server_message(server, &error.to_string()), cx);
                 return;
             }
         };

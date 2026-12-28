@@ -77,7 +77,6 @@ impl RemoteFolders {
                         {
                             older.store(true, Ordering::Relaxed);
                         }
-                        Err(muxy_client::ClientError::Server(error)) => return Err(error.message),
                         Err(error) => return Err(error.to_string()),
                     }
                 }

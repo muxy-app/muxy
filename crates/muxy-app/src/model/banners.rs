@@ -342,6 +342,7 @@ impl AppModel {
 
     fn replace_error(&mut self, error: Option<String>, detail: Option<String>) {
         let outage = self.servers.local.connection != ConnectionState::Ready;
+        self.errors_raised = self.errors_raised.wrapping_add(u64::from(error.is_some()));
         if self.error == error && self.error_detail == detail {
             self.error_outage = outage;
             return;
@@ -378,6 +379,19 @@ impl AppModel {
         if self.error_outage {
             self.set_banner_error(None);
         }
+    }
+
+    pub(crate) fn take_error_raised_since(&mut self, raised: u64) -> Option<String> {
+        let error = self
+            .error
+            .clone()
+            .filter(|_| self.errors_raised != raised)?;
+        self.resolve_error(&error);
+        Some(error)
+    }
+
+    pub(crate) fn errors_raised(&self) -> u64 {
+        self.errors_raised
     }
 
     pub(super) fn resolve_error(&mut self, message: &str) {

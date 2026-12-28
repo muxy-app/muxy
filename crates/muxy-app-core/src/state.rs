@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, HashSet};
+use std::io::Write;
 use std::path::PathBuf;
 
+use muxy_core::tr_key;
 use muxy_protocol::{ExitReason, SessionId};
 use serde::{Deserialize, Serialize};
 
@@ -88,6 +90,14 @@ impl TryFrom<StoredState> for AppState {
     type Error = AppError;
 
     fn try_from(stored: StoredState) -> Result<Self, Self::Error> {
+        Self::restore(stored).inspect_err(|error| {
+            let _ = writeln!(std::io::stderr(), "muxy: saved state refused: {error:?}");
+        })
+    }
+}
+
+impl AppState {
+    fn restore(stored: StoredState) -> Result<Self, AppError> {
         if !(1..=VERSION).contains(&stored.version) {
             return Err(AppError::UnsupportedVersion(stored.version));
         }
@@ -495,20 +505,18 @@ impl AppState {
         customize: impl FnOnce(&mut muxy_protocol::ProjectDescriptor),
     ) -> Result<ProjectId, AppError> {
         if server.is_local() && !(directory.is_absolute() && directory.is_dir()) {
-            return Err(AppError::InvalidState(
-                "project path must be an existing absolute directory".into(),
-            ));
+            return Err(AppError::Refused(tr_key!("Choose a folder that exists.")));
         }
         let path = crate::catalog::checked_server_path(directory)?;
         if !path.is_absolute() {
-            return Err(AppError::InvalidState(
-                "project path must be absolute".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "Choose a folder with a full path."
+            )));
         }
         if !server.is_local() && self.server_identity(server).is_none() {
-            return Err(AppError::InvalidState(
-                "connect to the server before adding projects to it".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "Connect to the server before adding projects to it."
+            )));
         }
         let mut descriptor = muxy_protocol::ProjectDescriptor::new(
             path,
@@ -532,9 +540,7 @@ impl AppState {
         let project = self.project_mut(id)?;
         project.require_available()?;
         if name.trim().is_empty() {
-            return Err(AppError::InvalidState(
-                "project name cannot be empty".into(),
-            ));
+            return Err(AppError::Refused(tr_key!("Enter a project name.")));
         }
         self.patch_project(id, muxy_protocol::ProjectPatch::Name(name.trim().into()))?;
         name.trim().clone_into(&mut self.project_mut(id)?.name);
@@ -670,9 +676,9 @@ impl AppState {
     ) -> Result<Vec<SessionId>, AppError> {
         let project = self.project(id).ok_or(AppError::UnknownProject(id))?;
         if project.server_required {
-            return Err(AppError::InvalidState(
-                "Update the server before removing its Home project".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "Update the server before removing its Home project."
+            )));
         }
         self.queue_project(project.server_id, mutation)?;
         Ok(self.forget_project_family(id))
@@ -1192,9 +1198,9 @@ impl AppState {
             return Err(AppError::UnknownTab { project, tab });
         };
         if target.detached() {
-            return Err(AppError::InvalidState(
-                "the tab shows in a window of its own".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "That tab is in a window of its own."
+            )));
         }
         self.window.selected_tab.insert(project, tab);
         self.window.current_project = Some(project);
@@ -1425,9 +1431,9 @@ impl AppState {
                     .iter()
                     .any(|tab| tab.id == *selected && tab.detached())
             {
-                return Err(AppError::InvalidState(
-                    "a tab in its own window can't be selected".into(),
-                ));
+                return Err(AppError::Refused(tr_key!(
+                    "That tab is in a window of its own."
+                )));
             }
             if let Some(groups) = &project.groups {
                 let order: Vec<_> = project.listed_tabs().map(|tab| tab.id).collect();

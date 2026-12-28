@@ -174,7 +174,9 @@ impl Project {
 
     pub(crate) fn require_available(&self) -> Result<(), AppError> {
         if self.status == ProjectStatus::Missing {
-            Err(AppError::InvalidState("project folder is missing".into()))
+            Err(AppError::Refused(tr_key!(
+                "The project's folder is missing."
+            )))
         } else {
             Ok(())
         }

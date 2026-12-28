@@ -1,6 +1,7 @@
 use std::io;
 use std::time::Duration;
 
+use muxy_core::tr;
 use muxy_protocol::transport::{ByteStream, tls};
 use muxy_protocol::{
     DeviceCredential, DeviceId, DeviceKind, ErrorCode, ErrorReply, Feature, PairRequest, Paired,
@@ -108,9 +109,10 @@ impl Client {
             Err(ClientError::Server(error)) if error.code == ErrorCode::Unsupported => {
                 Err(ClientError::Server(ErrorReply {
                     code: ErrorCode::Unsupported,
-                    message:
+                    message: tr!(
                         "This server can't add addresses to a pairing code. Update Muxy on it."
-                            .into(),
+                    )
+                    .into_owned(),
                 }))
             }
             Err(error) => Err(error),

@@ -351,7 +351,10 @@ impl AppModel {
                 let _ = sender.try_send(result);
             },
         ) {
-            self.fail(error.to_string(), cx);
+            self.fail(
+                tr!("Could not import cookies: %@", error.to_string()).to_string(),
+                cx,
+            );
             return;
         }
         let name = profile.name().to_owned();

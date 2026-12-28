@@ -77,7 +77,8 @@ impl AppModel {
         match result {
             Ok(revision) => runtime.catalog.dirty = runtime.catalog.dirty.max(revision),
             Err(ClientError::Server(error)) if error.code != ErrorCode::PersistenceFailed => {
-                self.fail(self.server_message(server, &error.message), cx);
+                let message = ClientError::Server(error).to_string();
+                self.fail(self.server_message(server, &message), cx);
             }
             Err(error) => {
                 self.fail(

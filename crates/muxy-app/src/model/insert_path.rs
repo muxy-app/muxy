@@ -90,7 +90,6 @@ fn lister(client: muxy_client::Client, name: String) -> Lister {
             {
                 Err(tr!("Update Muxy on %@ to browse its files.", &name).to_string())
             }
-            Err(muxy_client::ClientError::Server(error)) => Err(error.message),
             Err(error) => Err(error.to_string()),
         },
     )

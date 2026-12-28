@@ -112,8 +112,11 @@ fn unavailable_pull_request_status_explains_its_own_failure(cx: &mut TestAppCont
                 project,
                 action: GitAction::DeleteBranch("old".into()),
             },
-            Err(muxy_client::ClientError::Protocol(
-                "branch is checked out".into(),
+            Err(muxy_client::ClientError::Server(
+                muxy_protocol::ErrorReply {
+                    code: muxy_protocol::ErrorCode::BadRequest,
+                    message: "branch is checked out".into(),
+                },
             )),
             cx,
         );
@@ -124,8 +127,11 @@ fn unavailable_pull_request_status_explains_its_own_failure(cx: &mut TestAppCont
         while let Some(request) = pending.pop() {
             model.receive_git(
                 &request,
-                Err(muxy_client::ClientError::Protocol(
-                    "gh is not signed in".into(),
+                Err(muxy_client::ClientError::Server(
+                    muxy_protocol::ErrorReply {
+                        code: muxy_protocol::ErrorCode::BadRequest,
+                        message: "gh is not signed in".into(),
+                    },
                 )),
                 cx,
             );

@@ -251,6 +251,7 @@ impl AppModel {
         };
         let project = cropper.project;
         let result = cropper.encode();
+        let earlier = self.errors_raised();
         match result {
             Ok(logo)
                 if self.edit_project(
@@ -261,8 +262,9 @@ impl AppModel {
                 self.dismiss_overlay(cx);
             }
             Ok(_) => {
+                let raised = self.take_error_raised_since(earlier);
                 if let Some(Overlay::ProjectLogo(cropper)) = &mut self.overlay {
-                    cropper.error.clone_from(&self.error);
+                    cropper.error = raised;
                 }
             }
             Err(error) => {

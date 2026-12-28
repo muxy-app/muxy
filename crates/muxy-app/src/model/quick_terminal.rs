@@ -255,7 +255,14 @@ impl AppModel {
         if recording {
             self.quick.shortcuts.stop();
         } else if let Err(error) = self.quick.shortcuts.start() {
-            self.fail(error.to_string(), cx);
+            self.fail(
+                tr!(
+                    "Could not turn on the Quick Terminal shortcut: %@",
+                    error.to_string()
+                )
+                .to_string(),
+                cx,
+            );
         }
         self.sync_preferences(cx);
     }
