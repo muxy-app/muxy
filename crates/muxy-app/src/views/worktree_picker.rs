@@ -86,13 +86,6 @@ impl AppModel {
             cx,
         );
         self.update_worktree_switcher(cx);
-        if let Some(current) = self.state.current_project_id().map(|id| id.to_string())
-            && let Some(Overlay::Worktrees(switcher)) = &self.overlay
-        {
-            switcher.picker.update(cx, |picker, cx| {
-                let _ = picker.select_row(&current, cx);
-            });
-        }
     }
 
     pub(crate) fn update_worktree_switcher(&mut self, cx: &mut Context<Self>) {

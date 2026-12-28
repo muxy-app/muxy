@@ -508,6 +508,10 @@ impl PickerItem {
             Self::Section(_) | Self::Row(_) => None,
         }
     }
+
+    fn is_current(&self) -> bool {
+        matches!(self, Self::Row(row) if row.current)
+    }
 }
 
 fn same_rows(current: &[PickerItem], next: &[PickerItem]) -> bool {
@@ -548,6 +552,7 @@ pub enum PickerStatus {
 #[derive(Clone, Debug, Default)]
 struct PickerTabState {
     query: String,
+    listed_query: String,
     items: Vec<PickerItem>,
     selected_id: Option<SharedString>,
     status: PickerStatus,
@@ -608,16 +613,39 @@ impl PickerState {
         self.active_state_mut().query = query.into();
     }
 
+    fn searched(&self) -> bool {
+        self.active.query != self.active.listed_query
+    }
+
     pub fn set_items(&mut self, items: Vec<PickerItem>) {
-        let previous = self.active_state().selected_id.clone();
-        let selected_id = previous
+        let searched = self.searched();
+        let state = self.active_state();
+        let searching = !state.query.trim().is_empty();
+        let cleared = searched && !searching && items.iter().any(PickerItem::is_current);
+        let selected_id = state
+            .selected_id
+            .clone()
             .filter(|selected| {
+                let left_behind = cleared
+                    || searched
+                        && state.items.iter().any(|item| {
+                            item.is_current() && item.selectable_id() == Some(selected)
+                        });
+                !left_behind
+                    && items
+                        .iter()
+                        .any(|item| item.selectable_id() == Some(selected))
+            })
+            .or_else(|| {
                 items
                     .iter()
-                    .any(|item| item.selectable_id() == Some(selected))
-            })
-            .or_else(|| items.iter().find_map(PickerItem::selectable_id).cloned());
+                    .filter(|item| !searching && item.is_current())
+                    .chain(&items)
+                    .find_map(PickerItem::selectable_id)
+                    .cloned()
+            });
         let state = self.active_state_mut();
+        state.listed_query.clone_from(&state.query);
         state.items = items;
         state.selected_id = selected_id;
         state.status = PickerStatus::Ready;
@@ -836,6 +864,7 @@ pub struct Picker {
     scope: Option<SharedString>,
     dropdown: Option<(popover::PopoverAnchor, DropdownWidth)>,
     scrollbar_drag: Option<Pixels>,
+    center_selection: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -892,6 +921,7 @@ impl Picker {
             scope: None,
             dropdown: None,
             scrollbar_drag: None,
+            center_selection: false,
             _subscriptions: vec![subscription],
         }
     }
@@ -969,7 +999,7 @@ impl Picker {
     }
 
     pub fn set_items(&mut self, items: Vec<PickerItem>, cx: &mut Context<Self>) {
-        if self.state.items() == items {
+        if self.state.items() == items && !self.state.searched() {
             return;
         }
         let refreshed = same_rows(self.state.items(), &items);
@@ -977,11 +1007,11 @@ impl Picker {
         self.state.set_items(items);
         if refreshed {
             self.scroll.remeasure_items(0..self.state.item_count());
+            if self.state.active.selected_id != selected {
+                self.scroll_to_selection(false);
+            }
         } else {
-            self.scroll.reset(self.state.item_count());
-        }
-        if !refreshed || self.state.active.selected_id != selected {
-            self.scroll_to_selection(false);
+            self.reset_list();
         }
         cx.notify();
     }
@@ -1041,8 +1071,7 @@ impl Picker {
         let query = self.state.query().to_owned();
         self.input.update(cx, |input, cx| input.set_text(query, cx));
         cx.emit(PickerEvent::TabChanged(self.state.active_tab.clone()));
-        self.scroll.reset(self.state.item_count());
-        self.scroll_to_selection(false);
+        self.reset_list();
         cx.notify();
         Ok(())
     }
@@ -1254,13 +1283,38 @@ impl Picker {
         let _ = self.activate_tab(&tab, cx);
     }
 
+    fn reset_list(&mut self) {
+        self.scroll.reset(self.state.item_count());
+        self.center_selection = true;
+    }
+
+    fn selected_index(&self) -> Option<usize> {
+        let selected = self.state.selected_row_id()?;
+        self.state.items().iter().position(|item| {
+            item.selectable_id()
+                .is_some_and(|candidate| candidate.as_ref() == selected)
+        })
+    }
+
+    fn center_new_list(&mut self, layout: PickerLayout, panel_height: f32) {
+        if !self.center_selection {
+            return;
+        }
+        let Some(index) = self.selected_index() else {
+            return;
+        };
+        self.center_selection = false;
+        let heights = scrollbar_item_heights(layout, self.metrics.multiplier(), self.state.items());
+        let visible = panel_height - self.fitted_height(layout, &[])
+            + f32::from(self.metrics.scaled(layout.status_height));
+        let above = heights[..index].iter().sum::<f32>();
+        let offset = above - (visible - heights[index]) / 2.0;
+        self.scroll
+            .scroll_to(scrollbar_list_offset(&heights, offset));
+    }
+
     fn scroll_to_selection(&self, keyboard_navigation: bool) {
-        if let Some(selected) = self.state.selected_row_id()
-            && let Some(index) = self.state.items().iter().position(|item| {
-                item.selectable_id()
-                    .is_some_and(|candidate| candidate.as_ref() == selected)
-            })
-        {
+        if let Some(index) = self.selected_index() {
             let first = self.state.items()[..index]
                 .iter()
                 .all(|item| matches!(item, PickerItem::Section(_)));
@@ -2231,6 +2285,7 @@ impl Render for Picker {
         self.sync_controls(window, cx);
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
         let geometry = self.geometry(layout, window);
+        self.center_new_list(layout, geometry.height);
         let surface = popover::surface(&self.theme, self.metrics).when(
             self.config.presentation == PickerPresentation::Modal,
             |surface| {
@@ -2360,6 +2415,31 @@ mod tests {
             PickerItem::section("Remote Branches"),
             PickerItem::row("origin/main"),
         ]
+    }
+
+    #[test]
+    fn a_search_highlights_its_first_match_instead_of_the_current_choice() {
+        let fonts = |names: &[&str]| {
+            names
+                .iter()
+                .map(|&name| {
+                    let mut row = PickerRow::new(name, name);
+                    row.current = name == "SF Mono";
+                    PickerItem::Row(row)
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut state = PickerState::new(["fonts"]);
+        state.set_items(fonts(&["Menlo", "Monaco", "SF Mono"]));
+        assert_eq!(state.selected_row_id(), Some("SF Mono"));
+
+        state.set_query("mon");
+        state.set_items(fonts(&["Monaco", "SF Mono"]));
+        assert_eq!(state.selected_row_id(), Some("Monaco"));
+
+        state.set_query("");
+        state.set_items(fonts(&["Menlo", "Monaco", "SF Mono"]));
+        assert_eq!(state.selected_row_id(), Some("SF Mono"));
     }
 
     #[test]
@@ -2566,6 +2646,55 @@ mod gpui_regression_tests {
             assert_eq!(
                 host.events.last(),
                 Some(&PickerEvent::Confirmed(PickerSelection::new("branch-78")))
+            );
+        });
+    }
+
+    #[gpui::test]
+    fn a_search_that_keeps_every_row_still_highlights_the_first(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        let rows = || {
+            ["Menlo", "SF Mono"].map(|name| {
+                let mut row = PickerRow::new(name, name);
+                row.current = name == "SF Mono";
+                PickerItem::Row(row)
+            })
+        };
+        picker.update(cx, |picker, cx| picker.set_items(rows().into(), cx));
+        cx.run_until_parked();
+        cx.simulate_input("m");
+        picker.update(cx, |picker, cx| picker.set_items(rows().into(), cx));
+        picker.read_with(cx, |picker, _| {
+            assert_eq!(picker.selected_row_id(), Some("Menlo"));
+        });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn a_list_opens_at_the_current_choice(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(
+                (0..80)
+                    .map(|index| {
+                        let mut row =
+                            PickerRow::new(format!("font-{index}"), format!("font-{index}"));
+                        row.current = index == 60;
+                        PickerItem::Row(row)
+                    })
+                    .collect(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("picker-row-font-60").is_some());
+        cx.simulate_keystrokes("enter");
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [PickerEvent::Confirmed(PickerSelection::new("font-60"))]
             );
         });
     }
