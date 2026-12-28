@@ -25,7 +25,6 @@ pub enum List {
     Pointer(&'static str),
 }
 
-const CHECKMARK: f32 = 12.0;
 const SWATCH: f32 = 10.0;
 const CHEVRON: f32 = 10.0;
 const ICON: f32 = 16.0;
@@ -155,8 +154,9 @@ impl Popup<'_> {
             let row = decorate(command, item.label.clone(), row);
             panel = panel.child(row.when_some(item.checked, |row, checked| {
                 row.child(div().flex_1().min_w(m.spacing6())).child(
-                    center(div()).size(m.icon_sm()).when(checked, |slot| {
-                        slot.child(IconGlyph::new(Icon::Check, m.icon_sm(), theme.fg))
+                    center(div()).size(m.scaled(ICON)).when(checked, |slot| {
+                        let fill = popover::row_fill(theme, highlighted);
+                        slot.child(popover::current_mark(theme, m, fill))
                     }),
                 )
             }));
@@ -392,19 +392,6 @@ impl<C: Copy + 'static> Item<C> {
         })
         .font_weight(FontWeight::NORMAL)
         .text_size(m.font_emphasis())
-        .when(columns.checkmarks, |row| {
-            row.child(center(div()).w(m.scaled(CHECKMARK)).when(
-                self.checked == Some(true)
-                    && matches!(self.checkmark, Checkmark::Leading | Checkmark::WhenChecked),
-                |mark| {
-                    mark.child(self.part("check").flex().child(IconGlyph::new(
-                        Icon::Check,
-                        m.scaled(CHECKMARK),
-                        theme.fg,
-                    )))
-                },
-            ))
-        })
         .when(columns.swatches, |row| {
             row.child(
                 self.part("swatch")
@@ -443,9 +430,11 @@ impl<C: Copy + 'static> Item<C> {
                     .child(shortcut),
             )
         })
-        .when(columns.trailing, |row| row.child(self.trailing_mark(popup)))
+        .when(columns.marks && self.submenu_items().is_none(), |row| {
+            row.child(self.trailing_mark(highlighted && enabled, popup))
+        })
         .when(self.submenu_items().is_some(), |row| {
-            row.child(self.chevron(highlighted, popup))
+            row.child(self.chevron(columns.marks, highlighted, popup))
         })
         .map(|row| follow_pointer::<C, _, true>(row, level, index, cx))
         .when(enabled, |row| {
@@ -470,13 +459,14 @@ impl<C: Copy + 'static> Item<C> {
         }
     }
 
-    fn trailing_mark(&self, popup: &Popup) -> gpui::Div {
+    fn trailing_mark(&self, highlighted: bool, popup: &Popup) -> gpui::Div {
         let m = popup.metrics;
         let theme = popup.theme;
         let slot = center(self.part("trailing")).size(m.scaled(ICON));
         match (self.checkmark, self.checked) {
-            (Checkmark::Trailing, Some(true)) => {
-                slot.child(IconGlyph::new(Icon::Check, m.icon_md(), theme.fg))
+            (Checkmark::Check, Some(true)) => {
+                let fill = popover::row_fill(theme, highlighted);
+                slot.child(popover::current_mark(theme, m, fill))
             }
             (Checkmark::Checkbox, Some(checked)) => slot.child(checkbox_mark(
                 &crate::Style::new(theme.clone(), m),
@@ -492,7 +482,7 @@ impl<C: Copy + 'static> Item<C> {
         div().debug_selector(move || format!("menu-{part}-{label}"))
     }
 
-    fn chevron(&self, highlighted: bool, popup: &Popup) -> gpui::Div {
+    fn chevron(&self, in_marks: bool, highlighted: bool, popup: &Popup) -> gpui::Div {
         let theme = popup.theme;
         let color = if highlighted || self.disabled {
             theme.fg
@@ -501,33 +491,28 @@ impl<C: Copy + 'static> Item<C> {
         };
         let size = popup.metrics.scaled(CHEVRON);
         center(self.part("chevron"))
-            .size(size)
+            .size(if in_marks {
+                popup.metrics.scaled(ICON)
+            } else {
+                size
+            })
             .child(IconGlyph::new(Icon::ChevronRight, size, color))
     }
 }
 
 #[derive(Clone, Copy)]
-#[allow(clippy::struct_excessive_bools, reason = "Independent menu columns")]
 struct Columns {
-    checkmarks: bool,
     swatches: bool,
     icons: bool,
-    trailing: bool,
+    marks: bool,
 }
 
 impl Columns {
     fn of<C>(items: &[Item<C>]) -> Self {
         Self {
-            checkmarks: items.iter().any(|item| match item.checkmark {
-                Checkmark::Leading => item.checked.is_some(),
-                Checkmark::WhenChecked => item.checked == Some(true),
-                _ => false,
-            }),
             swatches: items.iter().any(|item| item.swatch.is_some()),
             icons: items.iter().any(|item| item.icon.is_some()),
-            trailing: items
-                .iter()
-                .any(|item| matches!(item.checkmark, Checkmark::Trailing | Checkmark::Checkbox)),
+            marks: items.iter().any(|item| item.checked.is_some()),
         }
     }
 }
@@ -547,10 +532,9 @@ impl<C: Copy> Panel<'_, C> {
         };
 
         let leading = [
-            (columns.checkmarks, CHECKMARK),
             (columns.swatches, SWATCH),
             (columns.icons, ICON),
-            (columns.trailing, ICON),
+            (columns.marks, ICON),
         ]
         .into_iter()
         .filter(|(visible, _)| *visible)
@@ -570,7 +554,7 @@ impl<C: Copy> Panel<'_, C> {
                 row_width += m.scaled(popover::ROW_PADDING)
                     + measure(shortcut, m.font_body(), FontWeight::NORMAL);
             }
-            if item.submenu_items().is_some() {
+            if item.submenu_items().is_some() && !columns.marks {
                 row_width += m.scaled(CHEVRON + popover::ROW_PADDING);
             }
             width = width.max(row_width);

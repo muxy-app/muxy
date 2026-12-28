@@ -17,7 +17,7 @@ use muxy_protocol::{
 };
 use muxy_ui::picker::{
     DropdownWidth, Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerRow,
-    PickerSelectionStyle, PickerStatus,
+    PickerStatus,
 };
 use muxy_ui::runtime::{
     self, AnyElement, AppContext, Context, Entity, Focusable, IntoElement, Window,
@@ -257,7 +257,6 @@ impl AppModel {
                             String::from_utf8_lossy(&file.path.0).into_owned(),
                         );
                         row.selected = picker.selected.contains(&file.path);
-                        row.selection_style = PickerSelectionStyle::Highlight;
                         row.detail = Some(if file.conflicted() {
                             tr!("Conflict")
                         } else if file.untracked() {

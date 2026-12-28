@@ -48,9 +48,7 @@ pub struct Item<C, const NESTED: bool = true> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Checkmark {
-    Leading,
-    WhenChecked,
-    Trailing,
+    Check,
     Checkbox,
 }
 
@@ -114,7 +112,7 @@ impl<C: Copy, const NESTED: bool> Item<C, NESTED> {
             kind,
             disabled: false,
             checked: None,
-            checkmark: Checkmark::Leading,
+            checkmark: Checkmark::Check,
             swatch: None,
             icon: None,
             separator_before: false,

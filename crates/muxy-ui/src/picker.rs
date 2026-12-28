@@ -422,12 +422,6 @@ impl PickerAction {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum PickerSelectionStyle {
-    Checkmark,
-    Highlight,
-}
-
 #[derive(Clone, Debug, PartialEq)]
 #[allow(
     clippy::struct_excessive_bools,
@@ -446,7 +440,6 @@ pub struct PickerRow {
     pub nested: bool,
     pub current: bool,
     pub selected: bool,
-    pub selection_style: PickerSelectionStyle,
     pub disabled: bool,
 }
 
@@ -465,7 +458,6 @@ impl PickerRow {
             nested: false,
             current: false,
             selected: false,
-            selection_style: PickerSelectionStyle::Checkmark,
             disabled: false,
         }
     }
@@ -1470,11 +1462,10 @@ impl Picker {
             PickerItem::Row(row) => {
                 let highlighted = self.state.selected_row_id() == Some(row.id.as_ref());
                 let saved = row.selected || row.current;
-                let marked = saved && row.selection_style == PickerSelectionStyle::Highlight;
                 let row_inset = metrics.scaled(layout.row_inset);
                 let surface = popover::surface_color(&self.theme);
                 let mut fill = surface;
-                if marked {
+                if row.selected {
                     fill = fill.blend(self.theme.fg_alpha(Strengths::of(&self.theme).current));
                 }
                 if highlighted {
@@ -1497,7 +1488,7 @@ impl Picker {
                         })
                         .gap(metrics.scaled(layout.item_gap))
                         .rounded(metrics.scaled(layout.row_radius))
-                        .when(marked || highlighted, |row| row.bg(fill))
+                        .when(row.selected || highlighted, |row| row.bg(fill))
                         .when(!row.disabled, |row| {
                             row.active(|active| active.bg(fill.blend(pressed(&self.theme))))
                         });
@@ -1562,8 +1553,8 @@ impl Picker {
                                 },
                             ))
                     });
-                let checked = saved && row.selection_style == PickerSelectionStyle::Checkmark;
-                if marked {
+                let marks = self.state.items().iter().any(PickerItem::is_current);
+                if row.selected {
                     content = content.child(
                         div()
                             .absolute()
@@ -1693,8 +1684,8 @@ impl Picker {
                             actions
                                 .absolute()
                                 .top_0()
-                                .right(if checked {
-                                    row_inset + metrics.icon_md() + metrics.spacing3()
+                                .right(if marks {
+                                    row_inset + metrics.icon_md() + metrics.scaled(layout.item_gap)
                                 } else {
                                     row_inset
                                 })
@@ -1804,8 +1795,12 @@ impl Picker {
                     }
                     content = content.child(actions).children(hidden_actions);
                 }
-                if checked {
-                    content = content.child(IconGlyph::new(Icon::Check, metrics.icon_md(), accent));
+                if marks {
+                    let mut slot = div().flex_none().w(metrics.icon_md());
+                    if row.current {
+                        slot = slot.child(popover::current_mark(&self.theme, metrics, fill));
+                    }
+                    content = content.child(slot);
                 }
                 div()
                     .w_full()
