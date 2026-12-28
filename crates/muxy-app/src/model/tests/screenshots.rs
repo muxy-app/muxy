@@ -1393,6 +1393,7 @@ impl Screens<'_> {
         let model = QuickTerminalViewModel {
             appearance: effective_appearance(configuration, AccessibilityPreferences::default()),
             configuration,
+            lamp: theme.diff_add,
             theme,
             metrics,
             status: "Ready".into(),

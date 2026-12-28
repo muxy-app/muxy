@@ -1110,7 +1110,7 @@ fn offline_dot(server: ServerId, model: &AppModel) -> Stack {
     .child(muxy_ui::activity::lamp(
         style,
         muxy_ui::activity::LampSize::Small,
-        super::remote_servers::status_tone(model.status_of(server), failed, model),
+        super::remote_servers::status_tone(model.status_of(server), failed, &model.theme),
     ))
 }
 
@@ -1240,7 +1240,7 @@ fn server_state(server: ServerId, word: Option<SharedString>, model: &AppModel) 
             .child(muxy_ui::activity::lamp(
                 style,
                 muxy_ui::activity::LampSize::Small,
-                super::remote_servers::status_tone(state, failed, model),
+                super::remote_servers::status_tone(state, failed, &model.theme),
             ))
             .children(word),
     )

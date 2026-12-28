@@ -27,6 +27,11 @@ flowchart LR
 - When the desktop app loses its connection, terminals keep their last screen
   and say so over it, with **Connect**. What you type isn't sent until the app
   is connected again.
+- The desktop app reconnects by itself. If this computer's server dies without
+  shutting down, as after `kill -9` or a hard crash, the app starts a new one. A
+  server that shut down, as after `muxy server stop --force` or a plain `kill`,
+  stays stopped until you press **Connect** or something else starts it. After
+  **Stop Server** in the app, it waits for **Connect**.
 
 ## Sessions
 

@@ -18,10 +18,11 @@ use muxy_ui::task::{after, each};
 use std::rc::Rc;
 
 use super::close_check::CloseCheck;
-use super::{AppModel, ConnectionState, Quitting};
+use super::{AppModel, ConnectionState, Quitting, ServerStatus};
 use crate::boot::{CloseCheckId, Work};
 use crate::l10n::tr;
 use crate::views::quick_terminal::{QuickTerminalView, QuickTerminalViewModel};
+use crate::views::remote_servers::status_tone;
 use crate::views::terminal::colors::Palette;
 use muxy_ui::theme::Theme;
 
@@ -177,17 +178,25 @@ impl AppModel {
 
     fn quick_view_model(&self, theme: Rc<Theme>) -> QuickTerminalViewModel {
         let configuration = self.quick_configuration();
+        let failed = self.server_error(ServerId::local()).is_some();
+        let (status, lamp) = match self.connection(ServerId::local()) {
+            ConnectionState::Connecting => (
+                tr!("Connecting…"),
+                status_tone(ServerStatus::Connecting, failed, &theme),
+            ),
+            ConnectionState::Disconnected => (
+                tr!("Disconnected"),
+                status_tone(ServerStatus::Disconnected, failed, &theme),
+            ),
+            ConnectionState::Ready => (tr!("Ready"), theme.diff_add),
+        };
         QuickTerminalViewModel {
             configuration,
             appearance: effective_appearance(configuration, self.quick.accessibility),
             theme,
             metrics: self.metrics,
-            status: match self.connection(ServerId::local()) {
-                ConnectionState::Connecting => tr!("Connecting…"),
-                ConnectionState::Disconnected => tr!("Disconnected"),
-                ConnectionState::Ready => tr!("Ready"),
-            }
-            .to_string(),
+            status: status.to_string(),
+            lamp,
             server: self.server_label(ServerId::local()),
             shortcut: self.quick_shortcut_label(),
             pinned: self.settings.quick_terminal.pinned,

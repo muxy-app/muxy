@@ -150,6 +150,8 @@ impl AppModel {
         if reconnect {
             self.updates.phase = ServerUpdatePhase::Reconnecting;
             self.connect_to_server(ServerId::local(), true, cx);
+        } else {
+            self.schedule_reconnect(ServerId::local(), None, cx);
         }
     }
 
@@ -270,7 +272,7 @@ impl AppModel {
         self.updates.phase = ServerUpdatePhase::Idle;
         self.updates.server_error = None;
         if let Some(installation) = self.updates.installation.clone() {
-            let socket = self.path.with_file_name("server.sock");
+            let socket = self.server_socket();
             cx.background_executor()
                 .spawn(async move {
                     if let Err(error) = installation.cleanup(&socket) {
@@ -456,7 +458,7 @@ impl AppModel {
     }
 
     fn discard_update(&self, update: PreparedUpdate, cx: &Context<Self>) {
-        let socket = self.path.with_file_name("server.sock");
+        let socket = self.server_socket();
         cx.background_executor()
             .spawn(async move {
                 if let Err(error) = update.discard(&socket) {
