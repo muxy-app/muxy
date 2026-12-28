@@ -77,6 +77,7 @@
 "%@'s response exceeded the 256 KB output limit" = "%@'s response exceeded the 256 KB output limit";
 "%@, but %@" = "%@, but %@";
 "%@. Open the pull request from the published branch %@ on GitHub." = "%@. Open the pull request from the published branch %@ on GitHub.";
+"%@. Opens server actions" = "%@. Opens server actions";
 "%@. The commit is saved locally; push it when you're ready." = "%@. The commit is saved locally; push it when you're ready.";
 "%@. The commit is saved on %@; push it and open the pull request manually." = "%@. The commit is saved on %@; push it and open the pull request manually.";
 "%@. Your changes are still uncommitted on %@." = "%@. Your changes are still uncommitted on %@.";
@@ -1560,7 +1561,6 @@
 "No other browsers were found on this computer." = "No other browsers were found on this computer.";
 "No other terminals in this project" = "No other terminals in this project";
 "No output yet. Logs are also written to %@." = "No output yet. Logs are also written to %@.";
-"No owner" = "No owner";
 "No pending updates." = "No pending updates.";
 "No permissions requested." = "No permissions requested.";
 "No projects" = "No projects";

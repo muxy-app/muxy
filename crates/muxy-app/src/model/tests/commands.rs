@@ -105,6 +105,82 @@ fn palette_queries_still_run_the_commands_they_found_first(cx: &mut TestAppConte
     });
 }
 
+#[muxy_ui::test]
+fn the_empty_palette_offers_the_last_run_command_first(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.new_tab(cx);
+        model.split_pane(Direction::Right, cx);
+    });
+    let zoomed = |model: &AppModel| {
+        let tab = model.active_tab().and_then(|tab| model.tab(tab));
+        tab.expect("tab").zoomed.is_some()
+    };
+    let palette = ShortcutId::ToggleCommandPalette.definition().keys[0];
+    cx.simulate_keystrokes(palette);
+    cx.simulate_input("zoom");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| assert!(zoomed(model)));
+    cx.simulate_keystrokes(palette);
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| assert!(!zoomed(model)));
+}
+
+#[muxy_ui::test]
+fn a_search_runs_its_first_match_rather_than_a_recent_one(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    let palette = ShortcutId::ToggleCommandPalette.definition().keys[0];
+    cx.simulate_keystrokes(palette);
+    cx.simulate_input("toggle sidebar");
+    cx.simulate_keystrokes("enter");
+    let expanded = view.read_with(cx, |model, _| model.appearance.sidebar_expanded);
+    cx.simulate_keystrokes(palette);
+    cx.simulate_input("toggle");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.appearance.sidebar_expanded, expanded);
+    });
+}
+
+#[muxy_ui::test]
+fn a_choice_made_on_a_palette_page_makes_the_page_recent(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_keystrokes(ShortcutId::ToggleCommandPalette.definition().keys[0]);
+    cx.simulate_input("change theme");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| {
+        assert_eq!(
+            model.appearance.command_recent,
+            [crate::views::theme_picker::PAGE_ID]
+        );
+    });
+}
+
+#[muxy_ui::test]
+fn only_a_search_shows_commands_that_cannot_run(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    let zoom = ShortcutId::ToggleZoomPane.name();
+    view.update(cx, |model, cx| {
+        let registry = model.command_registry(true, cx);
+        let ids = |query: &str| -> Vec<_> {
+            registry
+                .items(query)
+                .into_iter()
+                .filter_map(muxy_ui::picker::PickerItem::row_data)
+                .map(|row| row.id)
+                .collect()
+        };
+        assert!(!ids("").iter().any(|id| id == zoom));
+        assert!(ids("zoom").iter().any(|id| id == zoom));
+    });
+}
+
 fn menu_actions(
     items: &[runtime::MenuItem],
     actions: &mut Vec<(String, Box<dyn runtime::Action>)>,

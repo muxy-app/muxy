@@ -153,12 +153,14 @@ impl<A> Command<A> {
 #[derive(Clone)]
 pub struct Registry<A> {
     commands: Vec<Command<A>>,
+    recent: Option<Vec<SharedString>>,
 }
 
 impl<A> fmt::Debug for Registry<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Registry")
             .field("commands", &self.commands)
+            .field("recent", &self.recent)
             .finish()
     }
 }
@@ -167,6 +169,7 @@ impl<A> Default for Registry<A> {
     fn default() -> Self {
         Self {
             commands: Vec::new(),
+            recent: None,
         }
     }
 }
@@ -200,12 +203,40 @@ impl<A> Registry<A> {
         }
     }
 
+    pub fn launcher(&mut self, recent: impl IntoIterator<Item = impl Into<SharedString>>) {
+        self.recent = Some(recent.into_iter().map(Into::into).collect());
+    }
+
     pub fn items(&self, query: &str) -> Vec<PickerItem> {
+        if let Some(recent) = &self.recent
+            && query.trim().is_empty()
+        {
+            return self.launcher_items(recent);
+        }
         let query = query.to_lowercase();
         self.commands
             .iter()
             .filter(|command| command.matches(&query))
             .map(Command::row)
+            .collect()
+    }
+
+    fn launcher_items(&self, recent: &[SharedString]) -> Vec<PickerItem> {
+        let enabled = || self.commands.iter().filter(|command| !command.disabled);
+        let first: Vec<_> = recent
+            .iter()
+            .filter_map(|id| enabled().find(|command| command.id == *id))
+            .collect();
+        if first.is_empty() {
+            return enabled().map(Command::row).collect();
+        }
+        let rest = enabled()
+            .filter(|command| !recent.contains(&command.id))
+            .map(Command::row);
+        std::iter::once(PickerItem::section(tr!("Recent")))
+            .chain(first.iter().map(|command| command.row()))
+            .chain(std::iter::once(PickerItem::section(tr!("Commands"))))
+            .chain(rest)
             .collect()
     }
 }
@@ -229,6 +260,7 @@ pub struct CommandPalette<A> {
     picker: Entity<Picker>,
     page: Page<A>,
     parents: Vec<Page<A>>,
+    used: Option<SharedString>,
     _subscription: Subscription,
 }
 
@@ -290,8 +322,12 @@ impl<A: Clone + 'static> CommandPalette<A> {
         let picker = cx.new(|cx| Picker::new(config, theme, metrics, cx));
         let subscription = cx.subscribe(&picker, |palette: &mut Self, _, event, cx| match event {
             PickerEvent::QueryChanged { query, .. } => {
+                let changed = palette.page.query != query.as_ref();
                 palette.page.query = query.to_string();
                 palette.refresh(cx);
+                if changed && palette.page.registry.recent.is_some() {
+                    palette.select_first(cx);
+                }
             }
             PickerEvent::SelectionChanged(selection) => {
                 palette.page.selected = Some(selection.id.clone());
@@ -312,6 +348,7 @@ impl<A: Clone + 'static> CommandPalette<A> {
                 selected: None,
             },
             parents: Vec::new(),
+            used: None,
             _subscription: subscription,
         };
         palette.refresh(cx);
@@ -321,6 +358,18 @@ impl<A: Clone + 'static> CommandPalette<A> {
     pub fn set_appearance(&self, theme: Rc<Theme>, metrics: Metrics, cx: &mut Context<Self>) {
         self.picker
             .update(cx, |picker, cx| picker.set_appearance(theme, metrics, cx));
+    }
+
+    pub fn used(&self) -> Option<&SharedString> {
+        self.used.as_ref()
+    }
+
+    fn root_command(&self, id: &SharedString) -> Option<SharedString> {
+        match self.parents.first() {
+            Some(root) if root.id.is_none() => self.parents.get(1).unwrap_or(&self.page).id.clone(),
+            None if self.page.id.is_none() => Some(id.clone()),
+            _ => None,
+        }
     }
 
     pub fn set_current(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -373,6 +422,22 @@ impl<A: Clone + 'static> CommandPalette<A> {
         });
     }
 
+    fn select_first(&mut self, cx: &mut Context<Self>) {
+        let first = self
+            .page
+            .registry
+            .items(&self.page.query)
+            .into_iter()
+            .filter_map(PickerItem::row_data)
+            .find(|row| !row.disabled);
+        if let Some(row) = first {
+            self.picker.update(cx, |picker, cx| {
+                let _ = picker.select_row(&row.id, cx);
+            });
+            self.page.selected = Some(row.id);
+        }
+    }
+
     fn confirm(&mut self, id: &str, cx: &mut Context<Self>) {
         let Some(command) = self
             .page
@@ -388,6 +453,9 @@ impl<A: Clone + 'static> CommandPalette<A> {
         else {
             return;
         };
+        if matches!(command.target, Target::Action(_)) {
+            self.used = self.root_command(&command.id);
+        }
         match command.target {
             Target::Action(action) if command.keep_open => {
                 self.page.selected = Some(command.id);

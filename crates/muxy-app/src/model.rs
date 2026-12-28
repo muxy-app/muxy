@@ -2910,6 +2910,7 @@ impl AppModel {
         self.extension_client(server, cx);
         self.refresh_activity(server, cx);
         self.sync_references(cx);
+        self.refresh_session_picker(cx);
         if let Some(runtime) = self.servers.get_mut(server) {
             runtime.catalog.pending = false;
             runtime.catalog.replaying = false;
@@ -3535,7 +3536,11 @@ impl AppModel {
             metadata.process.as_ref(),
             &metadata.directory,
         );
+        self.keep_session_metadata(server, session, metadata, cx);
         let panes: Vec<_> = self.state.session_panes(server, session).collect();
+        if panes.is_empty() {
+            return;
+        }
         let mut moved = false;
         for pane in panes {
             let held = self

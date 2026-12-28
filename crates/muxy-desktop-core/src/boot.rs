@@ -349,6 +349,7 @@ pub enum Work {
         project: muxy_protocol::ProjectId,
     },
     LocateSession(SessionId),
+    WatchSessionMetadata,
     ProjectLayouts {
         project: muxy_protocol::ProjectId,
         request: u64,
@@ -476,6 +477,7 @@ impl Work {
             Self::Git(..) => "Git",
             Self::ProjectSessions { .. } => "ProjectSessions",
             Self::LocateSession(..) => "LocateSession",
+            Self::WatchSessionMetadata => "WatchSessionMetadata",
             Self::ProjectLayouts { .. } => "ProjectLayouts",
             Self::LoadProjectLayout { .. } => "LoadProjectLayout",
             Self::ReadCatalog => "ReadCatalog",
@@ -1487,6 +1489,12 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
         Work::Mouse(channel, event) => client.send_mouse(channel, event),
         Work::CellSize(channel, cell) => client.send_cell_size(channel, cell),
         Work::Ack(channel, seq) => client.ack(channel, seq),
+        Work::WatchSessionMetadata => match client.watch_session_metadata() {
+            Err(ClientError::Server(reply)) if reply.code == ErrorCode::Unsupported => {
+                return None;
+            }
+            result => result,
+        },
         Work::Connect
         | Work::ConnectWithSsh(_)
         | Work::Disconnect

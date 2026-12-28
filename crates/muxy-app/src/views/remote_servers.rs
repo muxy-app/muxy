@@ -260,7 +260,10 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                 .group(group.clone())
                 .role(Role::TreeItem)
                 .label(name.clone())
-                .description(status_label(server))
+                .description(tr!(
+                    "%@. Opens server actions",
+                    status_label(server).as_ref()
+                ))
                 .test_selector(move || format!("remote-server-{id}"))
                 .on_click(cx.listener(move |model, _, window, cx| {
                     model.open_remote_servers(id, window, cx);
@@ -297,6 +300,11 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                         )
                         .child(edit_button(id, &name, group, model, cx)),
                 )
+                .child(IconGlyph::new(
+                    Icon::ChevronRight,
+                    m.icon_sm(),
+                    model.theme.fg_muted,
+                ))
                 .child(row_menu_action(id, &name, model, cx)),
         )
         .children(error.map(|error| {
