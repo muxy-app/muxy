@@ -1261,6 +1261,10 @@ impl Picker {
                     .is_some_and(|candidate| candidate.as_ref() == selected)
             })
         {
+            let first = self.state.items()[..index]
+                .iter()
+                .all(|item| matches!(item, PickerItem::Section(_)));
+            let index = if first { 0 } else { index };
             if keyboard_navigation && self.scroll.bounds_for_item(index).is_none() {
                 self.scroll.scroll_to(ListOffset {
                     item_ix: index,
@@ -2564,6 +2568,33 @@ mod gpui_regression_tests {
                 Some(&PickerEvent::Confirmed(PickerSelection::new("branch-78")))
             );
         });
+    }
+
+    #[gpui::test]
+    fn returning_to_the_first_row_shows_the_heading_above_it(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            let rows = (0..80).map(|index| PickerItem::row(format!("branch-{index}")));
+            picker.set_items(
+                std::iter::once(PickerItem::section("Recent"))
+                    .chain(rows)
+                    .collect(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        let top = |cx: &mut VisualTestContext| {
+            picker.read_with(cx, |picker, _| picker.scroll.logical_scroll_top().item_ix)
+        };
+        cx.simulate_keystrokes("up");
+        cx.run_until_parked();
+        assert!(top(cx) > 1);
+        picker.update(cx, |picker, cx| {
+            picker.select_row("branch-0", cx).expect("first row");
+        });
+        cx.run_until_parked();
+        assert_eq!(top(cx), 0);
     }
 
     #[gpui::test]
