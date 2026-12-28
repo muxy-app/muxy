@@ -307,12 +307,18 @@ impl AppModel {
                 source
                     .read_cookies()
                     .map(Imported::Cookies)
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| cookies_failed(&error.to_string()))
             } else {
                 reader
                     .import_from(&source, &ImportOptions::default())
                     .map(Imported::History)
-                    .map_err(|error| error.to_string())
+                    .map_err(|error| {
+                        tr!(
+                            "Could not import history and bookmarks: %@",
+                            error.to_string()
+                        )
+                        .to_string()
+                    })
             }
         });
         then(cx, read, move |model, outcome, cx| match outcome {
@@ -351,7 +357,7 @@ impl AppModel {
                 let _ = sender.try_send(result);
             },
         ) {
-            self.fail(error.to_string(), cx);
+            self.fail(cookies_failed(&error.to_string()), cx);
             return;
         }
         let name = profile.name().to_owned();
@@ -369,7 +375,7 @@ impl AppModel {
                     .to_string(),
                     cx,
                 ),
-                Ok(Err(error)) => model.fail(profile_error(error), cx),
+                Ok(Err(error)) => model.fail(cookies_failed(&profile_error(error)), cx),
                 Err(_) => {}
             },
         )
@@ -380,6 +386,10 @@ impl AppModel {
 enum Imported {
     History(polybrowser::ImportReport),
     Cookies(Vec<polybrowser::Cookie>),
+}
+
+fn cookies_failed(reason: &str) -> String {
+    tr!("Could not import cookies: %@", reason).to_string()
 }
 
 fn parse_id(id: &str) -> Result<ProfileId, String> {

@@ -1030,7 +1030,9 @@ fn open_tab_window(model: runtime::WeakEntity<AppModel>, id: TabWindowId, cx: &m
         cx.new(|cx| TabWindowView::new(owner, id, window, cx))
     });
     cx.spawn(async move |cx| {
-        let opened = opened.await.map_err(|error| error.to_string());
+        let opened = opened
+            .await
+            .map_err(|error| tr!("Could not open the window: %@", error.to_string()).to_string());
         let handle = opened.as_ref().ok().copied();
         if model
             .update(cx, |model, cx| {

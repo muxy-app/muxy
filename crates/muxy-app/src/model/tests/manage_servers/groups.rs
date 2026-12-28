@@ -1,4 +1,5 @@
 use super::*;
+use crate::views::overlays::Overlay;
 use muxy_ui::runtime;
 
 pub(super) fn grouped(id: ServerId, name: &str, group: Option<&str>) -> ServerEntry {
@@ -165,7 +166,10 @@ fn group_headings_rename_and_delete_and_rows_start_new_groups(cx: &mut TestAppCo
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     assert!(
-        view.read_with(cx, |model, _| model.error.is_some()),
+        view.read_with(cx, |model, _| matches!(
+            &model.overlay,
+            Some(Overlay::ProjectEditor(editor)) if editor.error.is_some()
+        )),
         "a new group needs a name"
     );
     cx.simulate_input("Personal");

@@ -1,5 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 
+use muxy_core::tr_key;
 use serde::{Deserialize, Serialize};
 
 use crate::{AppError, AppState, Project, ProjectId, WorkspaceId};
@@ -75,9 +76,9 @@ impl AppState {
             .project(project)
             .ok_or(AppError::UnknownProject(project))?;
         if candidate.parent_id.is_some() {
-            return Err(AppError::InvalidState(
-                "only top-level projects can join a workspace".into(),
-            ));
+            return Err(AppError::Refused(tr_key!(
+                "Only top-level projects can join a workspace."
+            )));
         }
         let projects = &mut self.workspace_mut(id)?.projects;
         if member {
@@ -138,9 +139,7 @@ impl AppState {
 fn workspace_name(name: &str) -> Result<String, AppError> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(AppError::InvalidState(
-            "workspace name cannot be empty".into(),
-        ));
+        return Err(AppError::Refused(tr_key!("Enter a workspace name.")));
     }
     Ok(name.to_owned())
 }

@@ -442,11 +442,12 @@ impl BrowserView {
     pub(crate) fn toggle_inspector(&mut self) -> Result<(), String> {
         let browser = self.native.browser();
         if browser.is_devtools_open() {
-            browser.close_devtools()
+            browser.close_devtools().map_err(|error| error.to_string())
         } else {
-            browser.open_devtools()
+            browser.open_devtools().map_err(|error| {
+                tr!("Could not open the inspector: %@", error.to_string()).to_string()
+            })
         }
-        .map_err(|error| error.to_string())
     }
 
     pub(crate) fn toggle_element_picker(&mut self, cx: &mut Context<Self>) {

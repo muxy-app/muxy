@@ -1,5 +1,5 @@
 use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement, backdrop, place};
-use crate::l10n::translate;
+use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 use muxy_app_core::PROJECT_COLORS;
 use muxy_ui::menu::{self, Popup};
@@ -346,7 +346,10 @@ impl menu::Host<Command> for AppModel {
                 if let Some(view) = self.browser_view(pane)
                     && let Err(error) = view.read(cx).native.browser().open_devtools()
                 {
-                    self.fail(error.to_string(), cx);
+                    self.fail(
+                        tr!("Could not open the inspector: %@", error.to_string()).to_string(),
+                        cx,
+                    );
                 }
             }
         }

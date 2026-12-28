@@ -1363,7 +1363,7 @@ impl Gallery {
             ),
             (
                 ToastKind::Warning,
-                "Server update paused",
+                "Server update failed",
                 "Could not reconnect to the updated server.",
             ),
             (

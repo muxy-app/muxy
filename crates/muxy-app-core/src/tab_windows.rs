@@ -1,3 +1,4 @@
+use muxy_core::tr_key;
 use muxy_protocol::{SessionId, SessionInfo};
 use serde::{Deserialize, Serialize};
 
@@ -149,11 +150,13 @@ impl Project {
 }
 
 fn not_movable() -> AppError {
-    AppError::InvalidState("tabs and panes move only between projects on the same computer".into())
+    AppError::Refused(tr_key!(
+        "Tabs and panes move only between projects on the same computer."
+    ))
 }
 
 pub(crate) fn only_terminals_float() -> AppError {
-    AppError::InvalidState("only terminals can float".into())
+    AppError::Refused(tr_key!("Only terminals can float."))
 }
 
 fn is_terminal(pane: &crate::Pane) -> bool {

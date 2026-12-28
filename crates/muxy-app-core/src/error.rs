@@ -3,6 +3,9 @@ use std::fmt;
 use std::io;
 use std::path::PathBuf;
 
+use muxy_core::l10n::translate;
+use muxy_core::tr;
+
 use crate::{PaneId, ProjectId, ServerId, TabId};
 
 #[derive(Debug)]
@@ -27,6 +30,8 @@ pub enum AppError {
     },
     UnsupportedVersion(u32),
     InvalidState(String),
+    Refused(&'static str),
+    NotUnicode(String),
     Io {
         path: PathBuf,
         source: io::Error,
@@ -39,36 +44,43 @@ pub enum AppError {
 
 impl fmt::Display for AppError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::HomeDirectoryUnavailable => {
-                formatter.write_str("OS home directory is unavailable")
-            }
-            Self::ServerChanged(_) => formatter.write_str(
-                "invalid app state: server identity changed; original desktop state preserved",
+        let text = match self {
+            Self::HomeDirectoryUnavailable => tr!("Muxy couldn't find your home folder."),
+            Self::ServerChanged(_) => tr!(
+                "This server's identity changed, so Muxy kept your tabs and projects as they were."
             ),
-            Self::DuplicateServer { .. } => formatter.write_str(
-                "invalid app state: this server is already listed under another name; original desktop state preserved",
+            Self::DuplicateServer { .. } => tr!(
+                "This server is already listed under another name, so Muxy kept your tabs and projects as they were."
             ),
-            Self::UnknownProject(id) => write!(formatter, "project {id} does not exist"),
-            Self::UnknownTab { project, tab } => {
-                write!(formatter, "tab {tab} does not belong to project {project}")
+            Self::UnknownProject(_) => tr!("That project no longer exists."),
+            Self::UnknownTab { .. } => tr!("That tab is no longer in this project."),
+            Self::TabNotFound(_) => tr!("That tab no longer exists."),
+            Self::UnknownPane(_) => tr!("That pane no longer exists."),
+            Self::NotTerminal(_) => tr!("That only works in a terminal."),
+            Self::InvalidTabIndex { .. } => tr!("The tabs changed. Try again."),
+            Self::UnsupportedVersion(_) => tr!(
+                "Another version of Muxy saved your tabs and projects. Update Muxy to open them."
+            ),
+            Self::InvalidState(_) => {
+                tr!("Muxy's tabs and projects don't add up, so nothing was changed.")
             }
-            Self::TabNotFound(id) => write!(formatter, "tab {id} does not exist"),
-            Self::UnknownPane(id) => write!(formatter, "pane {id} does not exist"),
-            Self::NotTerminal(id) => write!(formatter, "pane {id} is not a terminal"),
-            Self::InvalidTabIndex { index, len } => {
-                write!(
-                    formatter,
-                    "tab index {index} is out of range for {len} tabs"
-                )
-            }
-            Self::UnsupportedVersion(version) => {
-                write!(formatter, "unsupported app state version {version}")
-            }
-            Self::InvalidState(message) => write!(formatter, "invalid app state: {message}"),
-            Self::Io { path, source } => write!(formatter, "{}: {source}", path.display()),
-            Self::Json { path, source } => write!(formatter, "{}: {source}", path.display()),
-        }
+            Self::Refused(reason) => translate(reason),
+            Self::NotUnicode(folder) => tr!(
+                "Muxy can't use the folder %@, because its name isn't valid Unicode.",
+                folder
+            ),
+            Self::Io { path, source } => tr!(
+                "Muxy couldn't read or write %@: %@",
+                path.display().to_string(),
+                source.to_string()
+            ),
+            Self::Json { path, source } => tr!(
+                "Muxy couldn't read the data in %@: %@",
+                path.display().to_string(),
+                source.to_string()
+            ),
+        };
+        formatter.write_str(&text)
     }
 }
 

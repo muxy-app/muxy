@@ -74,13 +74,6 @@ impl RemoteFiles {
                 &self.name
             )
             .to_string()),
-            Err(ClientError::Server(error)) => Err(tr!(
-                "Could not send %@ to %@: %@",
-                name,
-                &self.name,
-                &error.message
-            )
-            .to_string()),
             Err(error) => Err(tr!(
                 "Could not send %@ to %@: %@",
                 name,
@@ -173,7 +166,6 @@ impl RemoteFiles {
             Err(ClientError::UnexpectedReply(_)) => {
                 Err(tr!("The server sent something other than the file.").to_string())
             }
-            Err(ClientError::Server(error)) => Err(error.message),
             Err(error) => Err(error.to_string()),
         }
     }

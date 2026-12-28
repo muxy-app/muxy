@@ -5,6 +5,8 @@ use muxy_ui::runtime::{Modifiers, TestAppContext, VisualTestContext, point, px};
 use super::*;
 use crate::model::banners::TOAST_TRANSITION;
 use crate::model::tests::support::{connect_local, local};
+use crate::views::overlays::Overlay;
+use crate::views::project_editor::Field;
 
 fn open(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
     let (boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
@@ -214,4 +216,46 @@ fn the_dismiss_shortcut_reaches_the_shell_when_nothing_is_shown(cx: &mut TestApp
             .iter()
             .any(|work| matches!(work, Work::Input(..)))
     );
+}
+
+#[muxy_ui::test]
+fn a_refused_rename_is_reported_only_in_its_form(cx: &mut TestAppContext) {
+    let mut state = AppState::bootstrap().expect("state");
+    let project = state
+        .add_project(ServerId::local(), crate::test_support::project_directory())
+        .expect("project");
+    let (boot, _requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    cx.update(|window, _| window.activate_window());
+    view.update_in(cx, |model, window, cx| {
+        let at = point(px(0.0), px(0.0));
+        model.open_project_editor(project, Field::Name, at, window, cx);
+    });
+    cx.run_until_parked();
+    for _ in 0..2 {
+        cx.simulate_keystrokes("backspace enter");
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            let Some(Overlay::ProjectEditor(editor)) = &model.overlay else {
+                panic!("the form closed");
+            };
+            assert!(editor.error.is_some());
+            assert_eq!(model.problems().count(), 0);
+        });
+    }
+}
+
+#[muxy_ui::test]
+fn a_form_reports_a_repeated_failure_and_leaves_the_earlier_one_standing(cx: &mut TestAppContext) {
+    let (view, cx) = open(cx);
+    view.update(cx, |model, cx| {
+        model.fail("disk full".into(), cx);
+        let earlier = model.earlier_errors();
+        model.fail("disk full".into(), cx);
+        assert_eq!(
+            model.take_error_raised_since(&earlier).as_deref(),
+            Some("disk full")
+        );
+        assert!(model.problems().any(|problem| problem.title == "disk full"));
+    });
 }

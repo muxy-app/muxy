@@ -38,7 +38,7 @@ pub(crate) struct Editor {
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
-    error: Option<String>,
+    pub(crate) error: Option<String>,
 }
 
 impl AppModel {
@@ -178,6 +178,7 @@ impl AppModel {
         };
         let target = editor.target;
         let text = editor.input.read(cx).text().trim().to_owned();
+        let earlier = self.earlier_errors();
         let saved = match target {
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
             Target::Project(id) => self.edit_project(|state| state.rename_project(id, &text), cx),
@@ -198,8 +199,11 @@ impl AppModel {
         };
         if saved {
             self.dismiss_overlay(cx);
-        } else if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
-            editor.error.clone_from(&self.error);
+        } else {
+            let raised = self.take_error_raised_since(&earlier);
+            if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
+                editor.error = raised;
+            }
         }
         cx.notify();
     }

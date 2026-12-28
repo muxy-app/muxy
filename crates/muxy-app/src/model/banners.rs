@@ -38,6 +38,11 @@ pub(crate) struct KeptProblem {
     outage: bool,
 }
 
+pub(crate) struct EarlierErrors {
+    raised: u64,
+    standing: Vec<String>,
+}
+
 pub(crate) struct Toast {
     pub(crate) source: ToastSource,
     pub(crate) kind: ToastKind,
@@ -342,6 +347,7 @@ impl AppModel {
 
     fn replace_error(&mut self, error: Option<String>, detail: Option<String>) {
         let outage = self.servers.local.connection != ConnectionState::Ready;
+        self.errors_raised = self.errors_raised.wrapping_add(u64::from(error.is_some()));
         if self.error == error && self.error_detail == detail {
             self.error_outage = outage;
             return;
@@ -377,6 +383,31 @@ impl AppModel {
         self.kept_problems.retain(|kept| !kept.outage);
         if self.error_outage {
             self.set_banner_error(None);
+        }
+    }
+
+    pub(crate) fn take_error_raised_since(&mut self, before: &EarlierErrors) -> Option<String> {
+        let error = self
+            .error
+            .clone()
+            .filter(|_| self.errors_raised != before.raised)?;
+        if !before.standing.contains(&error) {
+            self.resolve_error(&error);
+        }
+        Some(error)
+    }
+
+    pub(crate) fn earlier_errors(&self) -> EarlierErrors {
+        EarlierErrors {
+            raised: self.errors_raised,
+            standing: self
+                .kept_problems
+                .iter()
+                .filter(|kept| kept.kind == ToastKind::Error)
+                .map(|kept| &kept.title)
+                .chain(&self.error)
+                .cloned()
+                .collect(),
         }
     }
 
