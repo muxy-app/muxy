@@ -1007,9 +1007,7 @@ impl Picker {
         self.state.set_items(items);
         if refreshed {
             self.scroll.remeasure_items(0..self.state.item_count());
-            if self.state.active.selected_id != selected {
-                self.scroll_to_selection(false);
-            }
+            self.center_selection |= self.state.active.selected_id != selected;
         } else {
             self.reset_list();
         }
@@ -2697,6 +2695,39 @@ mod gpui_regression_tests {
                 [PickerEvent::Confirmed(PickerSelection::new("font-60"))]
             );
         });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn clearing_a_search_that_kept_every_row_shows_the_current_choice(cx: &mut TestAppContext) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        let list = |cx: &mut VisualTestContext| {
+            picker.update(cx, |picker, cx| {
+                picker.set_items(
+                    (0..80)
+                        .map(|index| {
+                            let id = format!("font-{index}");
+                            let mut row = PickerRow::new(id.clone(), id);
+                            row.current = index == 60;
+                            PickerItem::Row(row)
+                        })
+                        .collect(),
+                    cx,
+                );
+            });
+            cx.run_until_parked();
+        };
+        list(cx);
+        cx.simulate_input("f");
+        list(cx);
+        assert!(cx.debug_bounds("picker-row-font-0").is_some());
+        cx.simulate_keystrokes("backspace");
+        list(cx);
+        picker.read_with(cx, |picker, _| {
+            assert_eq!(picker.selected_row_id(), Some("font-60"));
+        });
+        assert!(cx.debug_bounds("picker-row-font-60").is_some());
     }
 
     #[gpui::test]
