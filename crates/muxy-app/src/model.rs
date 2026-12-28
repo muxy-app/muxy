@@ -3035,6 +3035,10 @@ impl AppModel {
                 if local {
                     self.update_connect_failed();
                 }
+                let unasked = self
+                    .servers
+                    .get(server)
+                    .is_some_and(|runtime| runtime.retry.unasked);
                 self.disconnect(server, cx);
                 let error = self
                     .name_unpaired(server, reason)
@@ -3068,7 +3072,10 @@ impl AppModel {
                 self.resume_folders(server, cx);
                 self.sync_preferences(cx);
                 if local {
-                    self.fail(error, cx);
+                    self.refresh_quick_terminal(cx);
+                    if !unasked {
+                        self.fail(error, cx);
+                    }
                 }
             }
             Update::Attached {

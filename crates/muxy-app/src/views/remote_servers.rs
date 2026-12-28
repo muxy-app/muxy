@@ -14,6 +14,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
+use muxy_ui::theme::Theme;
 use muxy_ui::{
     Align, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo, Sides, Space,
     Spacer, Stack, TextStyle, accessibility, controls,
@@ -73,11 +74,10 @@ pub(crate) struct PasswordPrompt {
 }
 
 pub(crate) fn status_color(server: &RemoteServer, model: &AppModel) -> Color {
-    status_tone(server.status, server.error.is_some(), model)
+    status_tone(server.status, server.error.is_some(), &model.theme)
 }
 
-pub(crate) fn status_tone(status: ServerStatus, failed: bool, model: &AppModel) -> Color {
-    let theme = &model.theme;
+pub(crate) fn status_tone(status: ServerStatus, failed: bool, theme: &Theme) -> Color {
     match status {
         ServerStatus::Connected => theme.accent,
         ServerStatus::Connecting | ServerStatus::Restarting | ServerStatus::Stopping => {
@@ -1149,7 +1149,7 @@ fn connection_status(
     probe: Option<&ConnectionTest>,
     finding_identity: bool,
     custom_command: bool,
-    theme: &muxy_ui::theme::Theme,
+    theme: &Theme,
 ) -> (SharedString, Color) {
     match probe {
         None if finding_identity => (tr!("Finding SSH key…"), theme.fg_muted),

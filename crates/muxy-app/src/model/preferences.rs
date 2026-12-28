@@ -1451,7 +1451,7 @@ impl AppModel {
                 if restart {
                     self.connect_server(server, cx);
                 } else if let Some(runtime) = self.servers.get_mut(server) {
-                    runtime.retry.held = true;
+                    runtime.retry.hold();
                 }
             }
             Err(error) => {

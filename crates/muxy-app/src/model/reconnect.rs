@@ -9,7 +9,8 @@ use super::{AppModel, ConnectionState, Quitting};
 pub(crate) struct Retry {
     attempts: u32,
     timer: Option<Task<()>>,
-    pub(super) held: bool,
+    held: bool,
+    pub(super) unasked: bool,
 }
 
 impl Retry {
@@ -20,6 +21,7 @@ impl Retry {
     pub(super) fn connecting(&mut self) {
         self.timer = None;
         self.held = false;
+        self.unasked = false;
     }
 
     pub(super) fn hold(&mut self) {
@@ -40,8 +42,7 @@ impl AppModel {
         reason: Option<RemoteReason>,
         cx: &mut Context<Self>,
     ) {
-        if server.is_local()
-            || self.quitting != Quitting::Idle
+        if (!server.is_local() && self.quitting != Quitting::Idle)
             || reason.is_some_and(|reason| !reason.recoverable())
             || self.server_needs_password(server)
         {
@@ -66,12 +67,29 @@ impl AppModel {
             return;
         };
         runtime.retry.timer = None;
-        if runtime.generation == generation
-            && runtime.connection == ConnectionState::Disconnected
-            && !runtime.retry.held
+        if runtime.generation != generation
+            || runtime.connection != ConnectionState::Disconnected
+            || runtime.retry.held
         {
-            self.retry_server_connection(server, cx);
+            return;
         }
+        if server.is_local() && !self.local_server_left_to_reach() {
+            self.schedule_reconnect(server, None, cx);
+            return;
+        }
+        self.retry_server_connection(server, cx);
+        if let Some(runtime) = self.servers.get_mut(server) {
+            runtime.retry.unasked = true;
+        }
+    }
+
+    fn local_server_left_to_reach(&self) -> bool {
+        self.server_actions_enabled(ServerId::local())
+            && self.server_socket().symlink_metadata().is_ok()
+    }
+
+    pub(super) fn server_socket(&self) -> std::path::PathBuf {
+        self.path.with_file_name("server.sock")
     }
 
     pub(super) fn reconnect_waiting(&mut self, cx: &mut Context<Self>) {

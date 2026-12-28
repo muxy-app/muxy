@@ -4,6 +4,7 @@ use super::*;
 use muxy_app_core::settings::ServerEntry;
 use muxy_protocol::{ChannelId, ProjectDescriptor, ServerPath};
 use muxy_ui::runtime;
+use std::time::Duration;
 
 pub(super) fn entry(id: ServerId, name: &str) -> ServerEntry {
     ServerEntry {
@@ -377,6 +378,88 @@ fn a_terminal_that_lost_its_server_says_so_over_its_last_screen_and_reconnects(
 
     view.update(cx, connect_local);
     assert!(!notice(cx));
+}
+
+fn connections_requested(
+    requests: &std::sync::mpsc::Receiver<(u64, Work)>,
+    cx: &mut VisualTestContext,
+) -> usize {
+    cx.executor().advance_clock(Duration::from_secs(60));
+    cx.run_until_parked();
+    drain_work(requests)
+        .iter()
+        .filter(|work| matches!(work, Work::Connect))
+        .count()
+}
+
+#[muxy_ui::test]
+fn a_local_server_that_crashed_is_reconnected_until_it_answers(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let socket = boot.state_path.with_file_name("server.sock");
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, connect_local);
+    drain_work(&requests);
+
+    std::fs::write(&socket, "").expect("left behind by the crash");
+    view.update(cx, |model, cx| {
+        model.quitting = Quitting::Update;
+        let offline = Update::Event(ClientEvent::Disconnected);
+        model.receive(local(1, offline), cx);
+    });
+    assert_eq!(connections_requested(&requests, cx), 0);
+    view.update(cx, |model, _| model.quitting = Quitting::Idle);
+    assert_eq!(connections_requested(&requests, cx), 1);
+
+    view.update(cx, |model, cx| {
+        let refused = Update::ConnectFailed("refused".into(), None);
+        model.receive(local(2, refused), cx);
+        assert_eq!(model.visible_error(), None, "nobody asked for this attempt");
+    });
+    assert_eq!(connections_requested(&requests, cx), 1);
+
+    view.update(cx, connect_local);
+    drain_work(&requests);
+    assert_eq!(connections_requested(&requests, cx), 0);
+}
+
+#[muxy_ui::test]
+fn a_local_server_that_stopped_cleanly_is_not_started_again(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let socket = boot.state_path.with_file_name("server.sock");
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, connect_local);
+    drain_work(&requests);
+
+    view.update(cx, |model, cx| {
+        let offline = Update::Event(ClientEvent::Disconnected);
+        model.receive(local(1, offline), cx);
+    });
+    assert_eq!(connections_requested(&requests, cx), 0);
+    assert_eq!(connections_requested(&requests, cx), 0);
+
+    std::fs::write(&socket, "").expect("something else started a server");
+    assert_eq!(connections_requested(&requests, cx), 1);
+}
+
+#[muxy_ui::test]
+fn a_local_server_stopped_from_the_app_stays_stopped(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let socket = boot.state_path.with_file_name("server.sock");
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, connect_local);
+    drain_work(&requests);
+
+    std::fs::write(&socket, "").expect("socket");
+    view.update(cx, |model, cx| {
+        let offline = Update::Event(ClientEvent::Disconnected);
+        model.receive(local(1, offline), cx);
+        let stopped = Update::ServerStopped {
+            restart: false,
+            result: Ok(()),
+        };
+        model.receive(local(1, stopped), cx);
+    });
+    assert_eq!(connections_requested(&requests, cx), 0);
 }
 
 #[muxy_ui::test]

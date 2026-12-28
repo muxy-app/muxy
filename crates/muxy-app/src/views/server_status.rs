@@ -36,7 +36,7 @@ fn status_color(status: ServerStatus, model: &AppModel) -> Color {
     super::remote_servers::status_tone(
         status,
         model.server_error(model.status_server()).is_some(),
-        model,
+        &model.theme,
     )
 }
 

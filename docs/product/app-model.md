@@ -243,6 +243,7 @@ A setup failure keeps the new worktree; a teardown failure stops removal.
 | Situation | What you see |
 | --- | --- |
 | The server is offline | Projects stay visible, terminals keep their last screen, and web panes keep working. Edits and closes are replayed on reconnect. |
+| This computer's server drops | The app reconnects on its own. It starts a new server only if the old one died without shutting down. After **Stop Server** it waits for **Connect**. |
 | A remote server drops | Its section shows it offline and it reconnects on its own, waiting longer each time, until a login or host key needs you. Its projects never show as failed while offline. |
 | A project's folder is gone | The project shows as failed, also on a remote server. |
 | A terminal's shell exits cleanly, or someone ends the terminal | Its panes close in every app, including hidden tabs. |

@@ -12,8 +12,8 @@ use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
 use muxy_ui::panel::PaneHeader;
 use muxy_ui::runtime::{
-    self, AnyElement, App, Context, Entity, FluentBuilder, FontWeight, IntoElement, MouseButton,
-    Render, Role, Subscription, WeakEntity, Window,
+    self, AnyElement, App, Color, Context, Entity, FluentBuilder, FontWeight, IntoElement,
+    MouseButton, Render, Role, Subscription, WeakEntity, Window,
 };
 use muxy_ui::theme::{Metrics, Theme};
 use muxy_ui::{
@@ -35,6 +35,7 @@ pub(crate) struct QuickTerminalViewModel {
     pub theme: Rc<Theme>,
     pub metrics: Metrics,
     pub status: String,
+    pub lamp: Color,
     pub server: String,
     pub shortcut: String,
     pub pinned: bool,
@@ -427,7 +428,7 @@ impl Render for QuickTerminalView {
                     .gap(Space::S4)
                     .padding_on(Sides::HORIZONTAL, Space::S5)
                     .background(bridge_background)
-                    .child(lamp(style, LampSize::ExtraSmall, Paint::DiffAdd))
+                    .child(lamp(style, LampSize::ExtraSmall, self.model.lamp))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))
