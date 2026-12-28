@@ -3,7 +3,9 @@ use muxy_ui::accessibility;
 use muxy_ui::controls::ButtonKind;
 use muxy_ui::empty_state;
 use muxy_ui::icon::Icon;
-use muxy_ui::runtime::{self, App, Context, FluentBuilder, IntoElement, Render, Window, px};
+use muxy_ui::runtime::{
+    self, App, Context, FluentBuilder, Focusable, IntoElement, Render, Window, px,
+};
 use muxy_ui::shortcuts::{self, Binding};
 use muxy_ui::{
     Align, ClickInfo, Cursor, Direction, FontFamily, Justify, Length, Paint, Sides, Space, Stack,
@@ -290,6 +292,29 @@ impl AppModel {
         self.dismiss_overlay(cx);
         self.focus_active(window, cx);
         cx.notify();
+    }
+
+    pub(crate) fn leave_keyboard_on_terminal(&mut self, window: &mut Window, cx: &mut App) {
+        let composing = self
+            .composer
+            .view
+            .as_ref()
+            .is_some_and(|view| view.focus_handle(cx).contains_focused(window, cx));
+        if self.coverage().modal() || composing {
+            return;
+        }
+        let Some(pane) = self
+            .key_float()
+            .and_then(|id| self.state.tab_window(id)?.2.active_pane())
+            .or_else(|| self.main_active_pane())
+            .and_then(|id| self.grids.get(&id))
+        else {
+            return;
+        };
+        if !pane.view.read(cx).focus.contains_focused(window, cx) {
+            self.blur_webviews(cx);
+            pane.focus(window, cx);
+        }
     }
 
     pub(crate) fn focus_active(&self, window: &mut Window, cx: &mut App) {

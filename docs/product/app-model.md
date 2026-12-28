@@ -119,6 +119,9 @@ flowchart LR
 - A window has one focused pane. Closing it moves focus to a neighbor. Closing a
   tab moves focus to the next tab, or the previous one. Closing something in the
   background never steals focus.
+- Leaving Muxy moves focus from a panel or the sidebar to the focused terminal,
+  so you can type as soon as you are back. Menus, dialogs and the composer keep
+  it.
 - A tab strip with more tabs than it can show scrolls to the current tab, fades
   at an edge that hides tabs, and scrolls while a tab is dragged near an edge.
   New Tab stays in view. In a small window the title bar buttons fold into

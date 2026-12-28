@@ -867,7 +867,7 @@ impl Page {
     pub(super) fn focus(&self) {
         if self.focused.get()
             && self.visible.get()
-            && unsafe { GetActiveWindow() } == self.parent.get()
+            && self.parent_active()
             && let Some(view) = self.view.get()
         {
             let _ = unsafe {
@@ -885,9 +885,13 @@ impl Page {
 
     pub(super) fn blur(&self) {
         self.clicked.set(false);
-        if self.holds_focus.get() {
+        if self.holds_focus.get() && self.parent_active() {
             self.return_focus();
         }
+    }
+
+    fn parent_active(&self) -> bool {
+        unsafe { GetActiveWindow() == self.parent.get() }
     }
 
     fn return_focus(&self) {

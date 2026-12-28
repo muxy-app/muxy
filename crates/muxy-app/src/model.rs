@@ -624,6 +624,7 @@ impl AppModel {
         self.window_active = window.is_window_active();
         if !self.window_active {
             self.dismiss_sidebar_peek(cx);
+            self.leave_keyboard_on_terminal(window, cx);
         }
         if self.window_active {
             let surface = self

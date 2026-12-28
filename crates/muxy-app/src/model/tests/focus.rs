@@ -116,6 +116,37 @@ fn each_overlay_dismiss_cancels_only_its_own_work(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn leaving_muxy_gives_the_keyboard_to_the_active_terminal(cx: &mut TestAppContext) {
+    let (view, cx, pane) = split_workspace(cx);
+    cx.update(|window, _| window.activate_window());
+    cx.run_until_parked();
+    let leave_and_return = |cx: &mut VisualTestContext| {
+        cx.deactivate_window();
+        cx.run_until_parked();
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+    };
+
+    view.update_in(cx, AppModel::toggle_agent_sessions);
+    cx.run_until_parked();
+    assert!(!pane_focused(&view, pane, cx));
+    leave_and_return(cx);
+    assert!(pane_focused(&view, pane, cx), "panel");
+
+    view.update_in(cx, AppModel::toggle_composer);
+    cx.run_until_parked();
+    leave_and_return(cx);
+    assert!(!pane_focused(&view, pane, cx), "composer");
+    view.update_in(cx, AppModel::toggle_composer);
+    cx.run_until_parked();
+
+    view.update_in(cx, AppModel::toggle_command_palette);
+    cx.run_until_parked();
+    leave_and_return(cx);
+    assert!(!pane_focused(&view, pane, cx), "overlay");
+}
+
+#[muxy_ui::test]
 fn session_providers_hand_the_keyboard_back_to_the_search_unless_it_hides(cx: &mut TestAppContext) {
     let (view, cx, pane) = split_workspace(cx);
     let search_focused = |view: &Entity<AppModel>, cx: &mut VisualTestContext| {
