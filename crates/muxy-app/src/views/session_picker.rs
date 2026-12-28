@@ -1,11 +1,12 @@
 use std::collections::HashMap;
+use std::path::Path;
 use std::time::Duration;
 
 use super::overlays::Overlay;
 use crate::l10n::tr;
 use crate::{boot::Work, model::AppModel};
-use muxy_app_core::{ProjectId, ServerId};
-use muxy_protocol::{ProjectSession, ProjectSessions, SessionId};
+use muxy_app_core::{ProjectId, ServerId, title};
+use muxy_protocol::{ProjectSession, ProjectSessions, SessionId, SessionMetadata};
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
     Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
@@ -37,6 +38,7 @@ pub(crate) struct SessionPicker {
     _events: runtime::Subscription,
     pub(crate) project: ProjectId,
     pub(crate) picker: runtime::Entity<Picker>,
+    running: HashMap<SessionId, SessionMetadata>,
 }
 
 impl AppModel {
@@ -57,6 +59,7 @@ impl AppModel {
                 _events: events,
                 project,
                 picker,
+                running: HashMap::new(),
             }),
             cx,
         );
@@ -141,13 +144,33 @@ impl AppModel {
         self.update_session_picker(cx);
     }
 
+    pub(crate) fn keep_session_metadata(
+        &mut self,
+        server: ServerId,
+        session: SessionId,
+        metadata: &SessionMetadata,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Overlay::Sessions(picker)) = &mut self.overlay else {
+            return;
+        };
+        if self.state.project_server(picker.project) == Some(server) {
+            picker.running.insert(session, metadata.clone());
+            self.update_session_picker(cx);
+        }
+    }
+
     pub(crate) fn refresh_session_picker(&mut self, cx: &mut Context<Self>) {
         if let Some(Overlay::Sessions(picker)) = &self.overlay {
+            let project = picker.project;
             self.existing_sessions
                 .projects
-                .entry(picker.project)
+                .entry(project)
                 .or_default()
                 .revision = None;
+            if self.sessions_revision(project).is_some() {
+                self.send_session_request(project, Work::WatchSessionMetadata, cx);
+            }
         }
         self.refresh_existing_sessions(cx);
     }
@@ -224,27 +247,23 @@ impl AppModel {
             return;
         };
         let query = picker.picker.read(cx).query().to_lowercase();
-        let available = self.available_sessions(picker.project);
-        let items: Vec<_> = available
+        let home = self
+            .state
+            .project_server(picker.project)
+            .and_then(|server| self.state.server_home_directory(server));
+        let items: Vec<_> = self
+            .available_sessions(picker.project)
             .into_iter()
             .filter_map(|session| {
-                let owner = session.owner.map_or_else(
-                    || tr!("No owner").to_string(),
-                    |owner| tr!("Owner: %@", owner.to_string()).to_string(),
-                );
-                let directory = String::from_utf8_lossy(&session.info.directory.0);
-                let title = tr!("Terminal %lld", session.info.id.get()).to_string();
-                if !format!("{title} {directory} {owner}")
-                    .to_lowercase()
-                    .contains(&query)
-                {
-                    return None;
-                }
-                let mut row = PickerRow::new(session.info.id.get().to_string(), title);
-                row.detail = Some(directory.into_owned().into());
-                row.leading = Some(PickerLeading::Icon(Icon::Terminal));
-                row.trailing = Some(owner.into());
-                Some(PickerItem::Row(row))
+                let running = picker.running.get(&session.info.id);
+                let row = session_row(session, running, home.as_deref());
+                let searchable = [&Some(row.title.clone()), &row.detail, &row.trailing]
+                    .into_iter()
+                    .flatten()
+                    .map(|text| text.to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                searchable.contains(&query).then_some(PickerItem::Row(row))
             })
             .collect();
         let listing = self.existing_sessions.projects.get(&picker.project);
@@ -289,4 +308,40 @@ impl AppModel {
         };
         self.open_existing_session(project, &session, cx);
     }
+}
+
+fn session_row(
+    session: &ProjectSession,
+    metadata: Option<&SessionMetadata>,
+    home: Option<&Path>,
+) -> PickerRow {
+    let id = session.info.id.get();
+    let running = metadata.map(|metadata| {
+        title::derive_for_header(
+            &metadata.title,
+            metadata.process.as_ref(),
+            &metadata.directory,
+        )
+    });
+    let title = session
+        .name
+        .clone()
+        .or(running)
+        .unwrap_or_else(|| tr!("Terminal %lld", id).to_string());
+    let program = metadata
+        .and_then(|metadata| metadata.process.as_ref())
+        .filter(|process| !process.is_shell && !process.name.is_empty() && process.name != title)
+        .map(|process| process.name.clone());
+    let directory = metadata.map_or(&session.info.directory, |metadata| &metadata.directory);
+    let detail: Vec<_> = program
+        .into_iter()
+        .chain(title::directory_for_header(directory, home))
+        .collect();
+    let mut row = PickerRow::new(id.to_string(), title);
+    row.detail = Some(detail.join(" · ").into());
+    row.leading = Some(PickerLeading::Icon(Icon::Terminal));
+    row.trailing = session
+        .owner
+        .map(|owner| tr!("Owner: %@", owner.kind.to_string()));
+    row
 }

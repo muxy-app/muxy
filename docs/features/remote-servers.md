@@ -46,8 +46,8 @@ On Linux hosts that end your processes when you log out, run
 - If a server is unreachable or its connection drops, Muxy retries with longer
   waits. It stops retrying when it needs you, for example for a password or a
   new host key.
-- Right-click a server in the **Servers** popover for its actions, or hover it
-  and use its pencil to edit it.
+- Press a server in the **Servers** popover, as its arrow shows, or
+  right-click it, for its actions. Hover it and use its pencil to edit it.
 - Put servers in a **Group** from **Add Server…** or **Edit…**, or with
   **Move to Group** in their menu. The popover and **Settings → Remote Servers** list
   them by group. In `settings.toml`, it is `group = "…"`.

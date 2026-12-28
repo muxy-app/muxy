@@ -100,8 +100,10 @@ window inside Muxy.
 - **Detach Terminal** in the pane's right-click menu removes the pane but keeps
   the terminal running.
 - **Existing Terminals** (`Cmd+Opt+T`, or the project menu) lists the project's
-  terminals that this app isn't showing, with the app that owns each, and opens
-  one in a new tab.
+  terminals that this app isn't showing and opens one in a new tab. Each is
+  named by its tab name or what is running in it, with its folder and the app
+  that owns it, if any. Type to filter by any of these. A server too old to say
+  what is running lists terminals by number.
 - Set **Settings → General → When closing tabs or panes** to **Detach** to make
   every tab and pane close a detach.
 - Quitting the app or closing its window never ends a terminal. **End All

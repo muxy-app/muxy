@@ -140,6 +140,7 @@ pub struct Appearance {
     pub worktree_recent_order: bool,
     pub worktree_recent: Vec<crate::ProjectId>,
     pub project_recent: Vec<crate::ProjectId>,
+    pub command_recent: Vec<String>,
     #[serde(rename = "hidden_worktrees")]
     pub worktrees_off: std::collections::BTreeSet<crate::ProjectId>,
     pub sidebar_servers_expanded: std::collections::BTreeMap<crate::ServerId, bool>,
@@ -203,6 +204,7 @@ impl Default for Appearance {
             worktree_recent_order: true,
             worktree_recent: Vec::new(),
             project_recent: Vec::new(),
+            command_recent: Vec::new(),
             worktrees_off: std::collections::BTreeSet::new(),
             sidebar_servers_expanded: std::collections::BTreeMap::new(),
             sidebar_remote_servers: true,

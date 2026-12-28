@@ -4,9 +4,11 @@ Defaults for the desktop app. Change any of them in **Settings → Keyboard**.
 For the terminal UI, see [Terminal UI keys](../features/terminal-ui.md#keys).
 
 Most actions here are also commands: open the command palette
-(`Cmd+Shift+P`) and type the name. Commands that have no default shortcut are
-listed under [Commands without a shortcut](#commands-without-a-shortcut), and
-you can give any of them one.
+(`Cmd+Shift+P`) and type the name. Before you type, the palette lists the
+commands you last ran from it on top and leaves out those that can't run now.
+Commands that have no default shortcut are listed under
+[Commands without a shortcut](#commands-without-a-shortcut), and you can give
+any of them one.
 
 ## Tabs and panes
 

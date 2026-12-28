@@ -5,7 +5,17 @@ use muxy_ui::runtime::Context;
 
 use super::AppModel;
 
+const RECENT_COMMANDS: usize = 5;
+
 impl AppModel {
+    pub(crate) fn record_command(&mut self, id: &str, cx: &mut Context<Self>) {
+        let recent = &mut self.appearance.command_recent;
+        recent.retain(|command| command != id);
+        recent.insert(0, id.to_owned());
+        recent.truncate(RECENT_COMMANDS);
+        self.save_appearance(cx);
+    }
+
     pub(crate) fn sync_recent_projects(&mut self, cx: &mut Context<Self>) {
         let Some(project) = self.state.current_project() else {
             self.shown_selection = None;

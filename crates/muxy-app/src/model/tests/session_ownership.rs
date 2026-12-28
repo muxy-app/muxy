@@ -81,6 +81,53 @@ fn terminals_from_before_a_failed_listing_are_not_offered(cx: &mut TestAppContex
     });
 }
 
+#[muxy_ui::test]
+fn a_detached_terminal_is_found_by_the_program_it_runs(cx: &mut TestAppContext) {
+    let state = state_with_project();
+    let project = project_id(&state);
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        model.open_session_picker(project, cx);
+        let watched = requests.try_iter().map(|(_, work)| work).find(|work| {
+            matches!(
+                work,
+                Work::WatchSessionMetadata | Work::ProjectSessions { .. }
+            )
+        });
+        assert!(matches!(watched, Some(Work::WatchSessionMetadata)));
+        for (id, program) in [(1, "htop"), (2, "vim")] {
+            let metadata = muxy_protocol::SessionMetadata {
+                title: String::new(),
+                directory: muxy_protocol::ServerPath(b"/tmp/muxy".to_vec()),
+                process: Some(muxy_protocol::ForegroundProcess {
+                    name: program.into(),
+                    is_shell: false,
+                }),
+            };
+            model.receive_event(
+                ServerId::local(),
+                ClientEvent::SessionMetadata {
+                    session: SessionId::new(id).expect("session"),
+                    metadata,
+                },
+                cx,
+            );
+        }
+        let sessions = vec![session(project, 1), session(project, 2)];
+        model.receive_session_page(project, Ok(page(5, sessions)), cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_input("vim");
+    cx.simulate_keystrokes("enter");
+    view.read_with(cx, |model, _| {
+        let pane = model.active_pane().expect("pane");
+        let opened = model.state.pane_session(pane).map(|(_, session)| session);
+        assert_eq!(opened, SessionId::new(2));
+    });
+}
+
 fn page(revision: u64, sessions: Vec<ProjectSession>) -> ProjectSessions {
     ProjectSessions {
         revision,

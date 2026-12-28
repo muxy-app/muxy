@@ -59,6 +59,7 @@ impl AppModel {
         }
         self.register_extension_commands(&mut registry);
         self.register_custom_commands(&mut registry, cx);
+        registry.launcher(self.appearance.command_recent.iter().cloned());
         registry
     }
 
@@ -131,6 +132,13 @@ impl AppModel {
             &palette,
             window,
             move |model, palette, event, window, cx| {
+                if matches!(
+                    event,
+                    CommandPaletteEvent::Applied(_) | CommandPaletteEvent::Selected(_)
+                ) && let Some(command) = palette.read(cx).used().cloned()
+                {
+                    model.record_command(&command, cx);
+                }
                 if let CommandPaletteEvent::Applied(handler) = event {
                     handler(model, window, cx);
                     let active = model.themes.active_name(model.appearance.theme(dark), dark);
