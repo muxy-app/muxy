@@ -734,9 +734,11 @@
 "Could not open file: %@" = "Could not open file: %@";
 "Could not open link: %@" = "Could not open link: %@";
 "Could not open project: %@" = "Could not open project: %@";
+"Could not open the Quick Terminal: %@" = "Could not open the Quick Terminal: %@";
 "Could not open the file chooser: %@" = "Could not open the file chooser: %@";
 "Could not open the inspector: %@" = "Could not open the inspector: %@";
 "Could not open the terminal: %@" = "Could not open the terminal: %@";
+"Could not open the window: %@" = "Could not open the window: %@";
 "Could not prepare the app update: %@" = "Could not prepare the app update: %@";
 "Could not prepare the update: %@. Check for updates to retry." = "Could not prepare the update: %@. Check for updates to retry.";
 "Could not preserve the clipboard" = "Could not preserve the clipboard";

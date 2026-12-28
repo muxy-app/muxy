@@ -345,7 +345,11 @@ impl AppModel {
                                     model.fail(error, cx);
                                 }
                             }
-                            Err(error) if show => model.fail(error.to_string(), cx),
+                            Err(error) if show => model.fail(
+                                tr!("Could not open the Quick Terminal: %@", error.to_string())
+                                    .to_string(),
+                                cx,
+                            ),
                             Err(_) => {}
                         }
                     })
