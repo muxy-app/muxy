@@ -17,17 +17,17 @@ on:
         type: string
         default: ''
       macos_runner:
-        description: github for GitHub's macos-15 machines, vm for copies of the release VM template
+        description: github for GitHub's macos-15 machines, harnel for VMs of its pools
         required: false
         type: string
         default: github
       windows_runner:
-        description: github for GitHub's windows-11-arm machines, vm for copies of the release VM template
+        description: github for GitHub's windows-11-arm machines, harnel for VMs of its pools
         required: false
         type: string
         default: github
       linux_runner:
-        description: Where the arm64 Linux jobs run, github for GitHub's machines, vm for containers in copies of the release VM template
+        description: Where the arm64 Linux jobs run, github for GitHub's machines, harnel for containers in VMs of its pools
         required: false
         type: string
         default: github
@@ -47,8 +47,8 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
-    container: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm' && 'ubuntu:22.04' || '' }}
+    runs-on: ${{ matrix.platform == 'macos' && inputs.macos_runner == 'harnel' && fromJSON('["self-hosted", "vm-macos"]') || matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'harnel' && 'ubuntu:22.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -82,7 +82,7 @@ jobs:
       PACKAGE_DIR: target/packages/${{ inputs.version }}/${{ matrix.directory }}
     steps:
       - name: Install what GitHub's machines have and a bare container lacks
-        if: matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'vm'
+        if: matrix.target == 'aarch64-unknown-linux-gnu' && inputs.linux_runner == 'harnel'
         run: apt-get update && apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils
       - uses: actions/checkout@v4
         with:
@@ -212,8 +212,8 @@ jobs:
 
   linux-desktop:
     name: Build (Linux desktop, ${{ matrix.arch }})
-    runs-on: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
-    container: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'ubuntu:24.04' || '' }}
+    runs-on: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || matrix.runner }}
+    container: ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'harnel' && 'ubuntu:24.04' || '' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -231,7 +231,7 @@ jobs:
       PACKAGE_DIR: target/packages/${{ inputs.version }}/linux-desktop-${{ matrix.arch }}
     steps:
       - name: Install what GitHub's machines have and a bare container lacks
-        if: matrix.arch == 'arm64' && inputs.linux_runner == 'vm'
+        if: matrix.arch == 'arm64' && inputs.linux_runner == 'harnel'
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl file git python3 sudo xz-utils docker.io
@@ -258,7 +258,7 @@ jobs:
           bash scripts/build-desktop-release-linux.sh "$ARCH" "$VERSION"
       - name: Verify install, helpers, leases and uninstall without a display
         run: >-
-          ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'vm' && 'runuser -u package-check --' || '' }}
+          ${{ matrix.arch == 'arm64' && inputs.linux_runner == 'harnel' && 'runuser -u package-check --' || '' }}
           python3 scripts/verify-desktop-linux.py
           "$PACKAGE_DIR/muxy-desktop-$VERSION-linux-$ARCH.tar.gz" --version "$VERSION"
       - name: Verify APT dependencies, package lifecycle, AppImage and the user-local installer
@@ -286,7 +286,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-${{ matrix.target }}
       cancel-in-progress: false
-    runs-on: ${{ inputs.windows_runner == 'vm' && fromJSON('["self-hosted", "vm-windows"]') || 'windows-11-arm' }}
+    runs-on: ${{ inputs.windows_runner == 'harnel' && fromJSON('["self-hosted", "vm-windows"]') || 'windows-11-arm' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -356,7 +356,7 @@ jobs:
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-build-mobile-sdk
       cancel-in-progress: false
-    runs-on: ${{ inputs.macos_runner == 'vm' && fromJSON('["self-hosted", "vm-macos"]') || 'macos-15' }}
+    runs-on: ${{ inputs.macos_runner == 'harnel' && fromJSON('["self-hosted", "vm-macos"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
       VERSION: ${{ inputs.version }}

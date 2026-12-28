@@ -26,23 +26,23 @@ on:
         default: ""
         type: string
       macos_runner:
-        description: "Where the macOS jobs run: github, or vm for `vm runner` on the release Mac"
+        description: "Where the macOS jobs run: github, or harnel for VMs of its pools"
         required: false
         default: github
         type: choice
-        options: [github, vm]
+        options: [github, harnel]
       windows_runner:
-        description: "Where the Windows jobs run: github, or vm for `vm runner` on the release Mac"
+        description: "Where the Windows jobs run: github, or harnel for VMs of its pools"
         required: false
         default: github
         type: choice
-        options: [github, vm]
+        options: [github, harnel]
       linux_runner:
-        description: "Where the arm64 Linux jobs run: github, or vm for `vm runner` on the release Mac"
+        description: "Where the arm64 Linux jobs run: github, or harnel for VMs of its pools"
         required: false
         default: github
         type: choice
-        options: [github, vm]
+        options: [github, harnel]
 
 permissions:
   contents: read
