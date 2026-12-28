@@ -39,7 +39,7 @@ pub use error::AppError;
 pub use groups::{TabGroup, TabGroups};
 pub use ids::{GroupId, PaneId, ProjectId, ServerId, TabId, TabWindowId, WorkspaceId};
 pub use layout::{Axis, Branch, Direction, Layout};
-pub use pane::{Pane, PaneContent};
+pub use pane::{Pane, PaneContent, failed_exit};
 pub use panel_sizes::{PanelSize, PanelSizes};
 pub use panes::PlacedPane;
 pub use project::{

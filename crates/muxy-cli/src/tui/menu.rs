@@ -32,7 +32,11 @@ pub(super) fn pane(worker: &Worker, ui: &mut Ui, pane: PaneId, at: Position) {
         items.push(Some(Item::new("Copy", "", Command::Copy)));
     }
     items.extend(copy_session_item(&shared, pane).map(Some));
-    if live.is_some() {
+    if shared
+        .views
+        .get(&pane)
+        .is_some_and(|view| view.history().is_some())
+    {
         items.push(Some(Item::new(
             "Scroll back",
             "^B [",

@@ -1,12 +1,12 @@
 use muxy_client::RunGrid;
-use muxy_protocol::{Color as TerminalColor, Run, Style as TerminalStyle, Underline};
+use muxy_protocol::{Color as TerminalColor, ExitReason, Run, Style as TerminalStyle, Underline};
 use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, Clear, Paragraph},
 };
 
 use super::layout::{self, PaneArea};
@@ -38,20 +38,14 @@ pub(super) fn draw(frame: &mut Frame<'_>, shared: &Shared, state: &State, ui: &m
             .filter(|selection| selection.pane == area.id && !selection.is_empty())
             .map(|selection| selection.range(view.scroll.grid(&view.terminal.grid)));
         content(frame.buffer_mut(), area.inner, view, selected);
+        if view.ended {
+            ended(frame, area.inner, view, tab.panes[&area.id].failure);
+        }
         if view.scroll.is_active() {
             scroll_position(frame, &area, view, focused);
         }
-        if view.ended {
-            frame.render_widget(
-                Paragraph::new(" Ended — Ctrl-B x closes this pane ").style(theme::muted()),
-                Rect::new(
-                    area.inner.x,
-                    area.inner.y,
-                    area.inner.width,
-                    area.inner.height.min(1),
-                ),
-            );
-        } else if focused
+        if !view.ended
+            && focused
             && ui.overlay == Overlay::None
             && matches!(ui.mode, Mode::Normal | Mode::Prefix)
             && !view.scroll.is_active()
@@ -116,15 +110,54 @@ fn placeholder(frame: &mut Frame<'_>, shared: &Shared, state: &State, area: &Pan
         .as_ref()
         .and_then(|catalog| hosting_session(catalog.server));
     let text = if pane.is_some_and(|pane| pane.session.is_some() && pane.session == host) {
-        "Hosting terminal excluded — Ctrl-B c opens another tab"
+        "Hosting terminal excluded — Ctrl-B c opens another tab".into()
+    } else if let Some(reason) = pane.and_then(|pane| pane.failure) {
+        outcome(Some(reason))
     } else {
         pane.and_then(|pane| pane.error.as_deref())
             .unwrap_or("Connecting…")
+            .to_owned()
     };
     frame.render_widget(
-        Paragraph::new(clean(text)).style(theme::muted()),
+        Paragraph::new(clean(&text)).style(theme::muted()),
         area.inner,
     );
+}
+
+fn outcome(reason: Option<ExitReason>) -> String {
+    match reason {
+        Some(ExitReason::Exited(code)) => format!("Session exited · Exit code {code}"),
+        Some(ExitReason::Signaled(signal)) => format!("Session exited · Signal {signal}"),
+        _ => "Session exited".into(),
+    }
+}
+
+fn ended(frame: &mut Frame<'_>, inner: Rect, view: &View, reason: Option<ExitReason>) {
+    if inner.height == 0 {
+        return;
+    }
+    let grid = view.scroll.grid(&view.terminal.grid);
+    let start = view
+        .scroll
+        .start(&view.terminal.grid, usize::from(inner.height));
+    let covers_output = grid
+        .content_row(start + usize::from(inner.height - 1))
+        .is_some_and(|runs| runs.iter().any(|run| !run.text.trim().is_empty()));
+    let at_top = view.scroll.is_active() && start == 0;
+    let y = if covers_output && !at_top {
+        inner.y
+    } else {
+        inner.bottom() - 1
+    };
+    let detail = if view.restored && view.terminal.grid.rows.is_empty() {
+        "Saved output unavailable · "
+    } else {
+        ""
+    };
+    let text = format!(" {} · {detail}Ctrl-B x closes this pane ", outcome(reason));
+    let row = Rect::new(inner.x, y, inner.width, 1);
+    frame.render_widget(Clear, row);
+    frame.render_widget(Paragraph::new(text).style(theme::danger_pill()), row);
 }
 
 fn empty(frame: &mut Frame<'_>, ui: &mut Ui, body: Rect) {
