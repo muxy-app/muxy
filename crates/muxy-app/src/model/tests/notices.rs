@@ -246,16 +246,16 @@ fn a_refused_rename_is_reported_only_in_its_form(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
-fn a_form_still_says_what_failed_when_the_same_error_already_stands(cx: &mut TestAppContext) {
+fn a_form_reports_a_repeated_failure_and_leaves_the_earlier_one_standing(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
         model.fail("disk full".into(), cx);
-        let earlier = model.errors_raised();
+        let earlier = model.earlier_errors();
         model.fail("disk full".into(), cx);
         assert_eq!(
-            model.take_error_raised_since(earlier).as_deref(),
+            model.take_error_raised_since(&earlier).as_deref(),
             Some("disk full")
         );
-        assert_eq!(model.problems().count(), 0);
+        assert!(model.problems().any(|problem| problem.title == "disk full"));
     });
 }

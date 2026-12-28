@@ -38,6 +38,11 @@ pub(crate) struct KeptProblem {
     outage: bool,
 }
 
+pub(crate) struct EarlierErrors {
+    raised: u64,
+    standing: Vec<String>,
+}
+
 pub(crate) struct Toast {
     pub(crate) source: ToastSource,
     pub(crate) kind: ToastKind,
@@ -381,17 +386,29 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn take_error_raised_since(&mut self, raised: u64) -> Option<String> {
+    pub(crate) fn take_error_raised_since(&mut self, before: &EarlierErrors) -> Option<String> {
         let error = self
             .error
             .clone()
-            .filter(|_| self.errors_raised != raised)?;
-        self.resolve_error(&error);
+            .filter(|_| self.errors_raised != before.raised)?;
+        if !before.standing.contains(&error) {
+            self.resolve_error(&error);
+        }
         Some(error)
     }
 
-    pub(crate) fn errors_raised(&self) -> u64 {
-        self.errors_raised
+    pub(crate) fn earlier_errors(&self) -> EarlierErrors {
+        EarlierErrors {
+            raised: self.errors_raised,
+            standing: self
+                .kept_problems
+                .iter()
+                .filter(|kept| kept.kind == ToastKind::Error)
+                .map(|kept| &kept.title)
+                .chain(&self.error)
+                .cloned()
+                .collect(),
+        }
     }
 
     pub(super) fn resolve_error(&mut self, message: &str) {

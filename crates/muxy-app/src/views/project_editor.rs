@@ -178,7 +178,7 @@ impl AppModel {
         };
         let target = editor.target;
         let text = editor.input.read(cx).text().trim().to_owned();
-        let earlier = self.errors_raised();
+        let earlier = self.earlier_errors();
         let saved = match target {
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
             Target::Project(id) => self.edit_project(|state| state.rename_project(id, &text), cx),
@@ -200,7 +200,7 @@ impl AppModel {
         if saved {
             self.dismiss_overlay(cx);
         } else {
-            let raised = self.take_error_raised_since(earlier);
+            let raised = self.take_error_raised_since(&earlier);
             if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
                 editor.error = raised;
             }

@@ -83,14 +83,14 @@ impl AppModel {
             return;
         };
         let project = picker.project;
-        let earlier = self.errors_raised();
+        let earlier = self.earlier_errors();
         if self.edit_project(
             |state| state.set_project_icon(project, icon.map(project_icons::value)),
             cx,
         ) {
             self.dismiss_overlay(cx);
         } else {
-            let raised = self.take_error_raised_since(earlier);
+            let raised = self.take_error_raised_since(&earlier);
             if let Some(Overlay::ProjectIcons(picker)) = &mut self.overlay {
                 picker.error = raised;
             }

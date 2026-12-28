@@ -718,6 +718,7 @@
 "Could not enable" = "Could not enable";
 "Could not end all sessions: %@" = "Could not end all sessions: %@";
 "Could not import cookies: %@" = "Could not import cookies: %@";
+"Could not import history and bookmarks: %@" = "Could not import history and bookmarks: %@";
 "Could not install the app update: %@" = "Could not install the app update: %@";
 "Could not install the update: %@" = "Could not install the update: %@";
 "Could not install update (%@) or restore the previous app (%@). The previous app is at %@" = "Could not install update (%@) or restore the previous app (%@). The previous app is at %@";
