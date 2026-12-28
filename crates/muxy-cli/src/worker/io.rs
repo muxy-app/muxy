@@ -4,13 +4,14 @@ use std::sync::mpsc::{self, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
-use muxy_app_core::PaneId;
 use muxy_app_core::terminal::HistoryRequest;
-use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent};
+use muxy_app_core::{PaneId, failed_exit};
+use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent, RunGrid};
 pub(crate) use muxy_core::sync::lock;
 use muxy_protocol::{
-    ActivitySnapshot, CatalogPage, ChannelId, ForegroundProcess, InputModes, MetadataEvent,
-    MouseEvent, ProjectSession, SessionId, SessionMetadata, Size,
+    ActivitySnapshot, CatalogPage, ChannelId, Cursor, CursorShape, ExitReason, ForegroundProcess,
+    Graphics, InputModes, MetadataEvent, MouseEvent, ProjectSession, Row, SavedScreen, SessionId,
+    SessionMetadata, Size,
 };
 
 use crate::scroll::Scroll;
@@ -26,14 +27,21 @@ pub(crate) struct View {
     pub title: String,
     pub viewport: Size,
     pub ended: bool,
+    pub restored: bool,
     pub scroll: Scroll,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum History {
+    Live(ChannelId),
+    Saved(SessionId),
 }
 
 impl View {
     pub(crate) fn attached(session: SessionId, viewport: Size, attachment: Attachment) -> Self {
         let mut terminal = attachment.terminal;
         terminal.grid.history.clear();
-        terminal.grid.graphics = muxy_protocol::Graphics::default();
+        terminal.grid.graphics = Graphics::default();
         Self {
             session,
             terminal,
@@ -43,12 +51,83 @@ impl View {
             title: attachment.title,
             viewport,
             ended: false,
+            restored: false,
             scroll: Scroll::default(),
+        }
+    }
+
+    pub(crate) fn restored(
+        session: SessionId,
+        viewport: Size,
+        screen: Option<SavedScreen>,
+        last: Option<Self>,
+    ) -> Self {
+        let mut screen = screen
+            .or_else(|| last.as_ref().map(Self::last_screen))
+            .unwrap_or_else(|| SavedScreen {
+                graphics: Graphics::default(),
+                size: viewport,
+                rows: Vec::new(),
+                cursor: Cursor {
+                    shape: CursorShape::default(),
+                    row: 0,
+                    col: 0,
+                    visible: false,
+                },
+                reason: None,
+            });
+        screen.graphics = Graphics::default();
+        end_below_output(&mut screen.rows, viewport);
+        let (title, process) = last.map_or_default(|view| (view.title, view.process));
+        Self {
+            session,
+            terminal: AttachedTerminal::new(ChannelId(0), RunGrid::from_saved(screen)),
+            live: false,
+            process,
+            input: InputModes::default(),
+            title,
+            viewport,
+            ended: true,
+            restored: true,
+            scroll: Scroll::default(),
+        }
+    }
+
+    fn last_screen(&self) -> SavedScreen {
+        let grid = &self.terminal.grid;
+        SavedScreen {
+            graphics: Graphics::default(),
+            size: grid.size,
+            rows: (0..)
+                .zip(&grid.rows)
+                .map(|(index, runs)| Row {
+                    index,
+                    runs: runs.clone(),
+                })
+                .collect(),
+            cursor: grid.cursor,
+            reason: None,
+        }
+    }
+
+    pub(crate) fn start(&self, height: usize) -> usize {
+        if self.restored && !self.scroll.is_active() {
+            self.terminal.grid.rows.len().saturating_sub(height)
+        } else {
+            self.scroll.start(&self.terminal.grid, height)
         }
     }
 
     pub(crate) fn channel(&self) -> Option<ChannelId> {
         self.live.then(|| self.terminal.channel())
+    }
+
+    pub(crate) fn history(&self) -> Option<History> {
+        if self.ended {
+            Some(History::Saved(self.session))
+        } else {
+            self.channel().map(History::Live)
+        }
     }
 
     fn metadata(&mut self, event: MetadataEvent) {
@@ -60,6 +139,18 @@ impl View {
             }
             _ => {}
         }
+    }
+}
+
+fn end_below_output(rows: &mut Vec<Row>, viewport: Size) {
+    let written = |row: &Row| row.runs.iter().any(|run| !run.text.trim().is_empty());
+    let output = rows.iter().rposition(written).map_or(0, |last| last + 1);
+    rows.truncate(output.max(usize::from(viewport.rows)));
+    if rows.last().is_some_and(written) {
+        rows.push(Row {
+            index: 0,
+            runs: Vec::new(),
+        });
     }
 }
 
@@ -102,6 +193,7 @@ pub(crate) struct Shared {
     pub focus: Option<ChannelId>,
     pub host_unfocused: bool,
     pub ended: BTreeSet<SessionId>,
+    pub failed: BTreeMap<SessionId, ExitReason>,
     pub metadata: BTreeMap<SessionId, SessionMetadata>,
     pub activity: ActivitySnapshot,
     pub activity_dirty: bool,
@@ -129,6 +221,37 @@ impl Shared {
             && text.len() <= muxy_protocol::MAX_CLIPBOARD_TEXT
         {
             self.clipboard = Some(text);
+        }
+    }
+
+    pub(crate) fn session_exited(&mut self, session: SessionId, reason: ExitReason) {
+        if failed_exit(reason) {
+            self.session_failed(session, reason);
+        } else {
+            self.session_ended(session);
+        }
+    }
+
+    pub(crate) fn session_failed(&mut self, session: SessionId, reason: ExitReason) {
+        self.failed.insert(session, reason);
+        if let Some(state) = &mut self.state {
+            state.fail_sessions(&self.failed);
+        }
+        self.sessions.retain(|entry| entry.info.id != session);
+        self.metadata.remove(&session);
+        for (pane, view) in &mut self.views {
+            if view.session != session || view.ended {
+                continue;
+            }
+            if view.channel().is_some() && self.focus == view.channel() {
+                self.focus = None;
+            }
+            if self.confirm.is_some_and(|closing| closing.pane() == *pane) {
+                self.confirm = None;
+            }
+            view.live = false;
+            view.ended = true;
+            view.scroll.bottom();
         }
     }
 
@@ -183,7 +306,7 @@ impl Shared {
         self.last_channel = self.last_channel.max(channel.0);
         match self.attaching.remove(&tag) {
             Some(Attaching::Pane { id, viewport }) => {
-                if !self.ended.contains(&session) {
+                if !self.ended.contains(&session) && !self.failed.contains_key(&session) {
                     self.views
                         .insert(id, View::attached(session, viewport, attachment));
                 }
@@ -270,8 +393,8 @@ pub(super) fn reader(client: Client, shared: Arc<Mutex<Shared>>) -> Result<JoinH
                     | ClientEvent::Progress { .. } => (),
                     ClientEvent::CatalogChanged { .. } => state.refresh = true,
                     ClientEvent::SessionsChanged { .. } => state.sessions_dirty = true,
-                    ClientEvent::SessionEnded { session, .. } => {
-                        state.session_ended(session);
+                    ClientEvent::SessionEnded { session, reason } => {
+                        state.session_exited(session, reason);
                         state.refresh = true;
                     }
                     ClientEvent::Disconnected | ClientEvent::ServerRestarting => {
@@ -421,7 +544,8 @@ impl Drop for InputWriter {
 
 struct Fetch {
     client: Client,
-    channel: ChannelId,
+    pane: PaneId,
+    history: History,
     request: HistoryRequest,
 }
 
@@ -439,16 +563,22 @@ impl Fetcher {
                 while let Ok(fetch) = receiver.recv() {
                     let mut next = Some(fetch);
                     while let Some(fetch) = next.take() {
-                        let result = fetch.client.history_page(
-                            fetch.channel,
-                            fetch.request.before,
-                            fetch.request.max_rows,
-                        );
+                        let HistoryRequest {
+                            before, max_rows, ..
+                        } = fetch.request;
+                        let result = match fetch.history {
+                            History::Live(channel) => {
+                                fetch.client.history_page(channel, before, max_rows)
+                            }
+                            History::Saved(session) => {
+                                fetch.client.saved_history_page(session, before, max_rows)
+                            }
+                        };
                         let mut state = lock(&shared);
                         let Some(view) = state
                             .views
-                            .values_mut()
-                            .find(|view| view.channel() == Some(fetch.channel))
+                            .get_mut(&fetch.pane)
+                            .filter(|view| view.history() == Some(fetch.history))
                         else {
                             continue;
                         };
@@ -467,24 +597,23 @@ impl Fetcher {
         })
     }
 
-    pub(crate) fn fetch(&self, shared: &mut Shared, channel: ChannelId, request: HistoryRequest) {
+    pub(crate) fn fetch(&self, shared: &mut Shared, pane: PaneId, request: HistoryRequest) {
+        let Some(history) = shared.views.get(&pane).and_then(View::history) else {
+            return;
+        };
         let sent = shared.client.clone().is_some_and(|client| {
             self.sender.as_ref().is_some_and(|sender| {
                 sender
                     .try_send(Fetch {
                         client,
-                        channel,
+                        pane,
+                        history,
                         request,
                     })
                     .is_ok()
             })
         });
-        if !sent
-            && let Some(view) = shared
-                .views
-                .values_mut()
-                .find(|view| view.channel() == Some(channel))
-        {
+        if !sent && let Some(view) = shared.views.get_mut(&pane) {
             let height = usize::from(view.viewport.rows);
             view.scroll
                 .receive(request, Err(ClientError::Disconnected), height);
@@ -509,7 +638,7 @@ mod tests {
 
     fn view(channel: u32) -> View {
         let grid = RunGrid {
-            graphics: muxy_protocol::Graphics::default(),
+            graphics: Graphics::default(),
             prompts: BTreeSet::default(),
             prompt_state: muxy_client::ScreenPrompts::default(),
             links: muxy_client::ScreenLinks::default(),
@@ -536,6 +665,7 @@ mod tests {
             title: String::new(),
             viewport: Size { cols: 2, rows: 1 },
             ended: false,
+            restored: false,
             scroll: Scroll::default(),
         }
     }

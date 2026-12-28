@@ -207,7 +207,7 @@ fn scroll(worker: &Worker, pane: PaneId, rows: Option<isize>) {
     let Some(view) = shared
         .views
         .get_mut(&pane)
-        .filter(|view| !view.ended && view.channel().is_some())
+        .filter(|view| view.history().is_some())
     else {
         return;
     };
@@ -216,8 +216,8 @@ fn scroll(worker: &Worker, pane: PaneId, rows: Option<isize>) {
         Some(rows) => view.scroll.by(rows, &view.terminal.grid, height),
         None => view.scroll.to(usize::MAX, &view.terminal.grid, height),
     };
-    if let (Some(request), Some(channel)) = (request, view.channel()) {
-        worker.history.fetch(&mut shared, channel, request);
+    if let Some(request) = request {
+        worker.history.fetch(&mut shared, pane, request);
     }
 }
 

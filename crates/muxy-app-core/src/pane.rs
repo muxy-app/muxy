@@ -26,6 +26,11 @@ impl Pane {
     }
 }
 
+pub fn failed_exit(reason: ExitReason) -> bool {
+    matches!(reason, ExitReason::Exited(code) if code != 0)
+        || matches!(reason, ExitReason::Signaled(_))
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum PaneContent {

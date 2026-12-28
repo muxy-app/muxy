@@ -1,4 +1,6 @@
 mod io;
+#[cfg(all(test, unix))]
+mod tests;
 pub(crate) use io::{Attaching, Closing, Fetcher, InputWriter, Shared, View, lock};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,10 +11,11 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use muxy_app_core::closing::{runs_program, sessions_ended_by_closing};
-use muxy_app_core::{Direction, PaneId};
+use muxy_app_core::{Direction, PaneId, failed_exit};
 use muxy_client::{Client, ClientError, Start};
 use muxy_protocol::{
-    CatalogPage, ChannelId, ErrorCode, MouseEvent, ProjectId, ProjectSession, SessionId, Size,
+    CatalogPage, ChannelId, ErrorCode, ExitReason, MouseEvent, ProjectId, ProjectSession,
+    SessionId, Size,
 };
 use ratatui::layout::Rect;
 
@@ -354,7 +357,9 @@ impl Core {
             .filter(|id| !live.iter().any(|session| session.id == *id))
             .collect();
         for session in ended {
-            lock(&self.shared).session_ended(session);
+            if !self.store_mut()?.state.has_failed(session) {
+                self.settle_ended(client, session, false)?;
+            }
         }
         self.close_ended_sessions(&catalog)?;
         self.publish(&catalog);
@@ -723,6 +728,9 @@ impl Core {
         if Some(session) == hosting_session(catalog.server) {
             return Ok(());
         }
+        if pane.failure.is_some() {
+            return self.restore_pane(client, id, session, size);
+        }
         let existing = lock(&self.shared)
             .views
             .get(&id)
@@ -758,13 +766,52 @@ impl Core {
                 lock(&self.shared).cancel_attach(tag);
                 match error {
                     ClientError::Server(error) if error.code == ErrorCode::UnknownSession => {
-                        lock(&self.shared).session_ended(session);
+                        self.settle_ended(client, session, true)?;
                         self.close_ended_sessions(catalog)
                     }
                     error => Err(error.to_string()),
                 }
             }
         }
+    }
+
+    fn settle_ended(&self, client: &Client, session: SessionId, observed: bool) -> Result {
+        let reason = match client.read_saved_screen(session) {
+            Ok(screen) => screen.reason,
+            Err(ClientError::Server(_)) => None,
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut shared = lock(&self.shared);
+        match reason {
+            Some(reason)
+                if failed_exit(reason) && (observed || matches!(reason, ExitReason::Exited(_))) =>
+            {
+                shared.session_failed(session, reason);
+            }
+            _ => shared.session_ended(session),
+        }
+        Ok(())
+    }
+
+    fn restore_pane(&self, client: &Client, id: PaneId, session: SessionId, size: Size) -> Result {
+        if lock(&self.shared)
+            .views
+            .get(&id)
+            .is_some_and(|view| view.restored && view.viewport == size)
+        {
+            return Ok(());
+        }
+        let screen = match client.read_saved_screen(session) {
+            Ok(screen) => Some(screen),
+            Err(ClientError::Server(_)) => None,
+            Err(error) => return Err(error.to_string()),
+        };
+        let mut shared = lock(&self.shared);
+        let last = shared.views.remove(&id);
+        shared
+            .views
+            .insert(id, View::restored(session, size, screen, last));
+        Ok(())
     }
 
     fn create_pane(
@@ -856,17 +903,28 @@ impl Core {
             .ok_or_else(|| "TUI state is not ready".into())
     }
     fn close_ended_sessions(&mut self, catalog: &CatalogPage) -> Result {
-        let ended = lock(&self.shared).ended.clone();
-        if ended.is_empty() {
+        let (ended, failed) = {
+            let shared = lock(&self.shared);
+            (shared.ended.clone(), shared.failed.clone())
+        };
+        if ended.is_empty() && failed.is_empty() {
             return Ok(());
         }
         self.store_mut()?.change(|state| {
+            state.fail_sessions(&failed);
             state.close_sessions(&ended);
             Ok(())
         })?;
-        lock(&self.shared)
-            .ended
-            .retain(|session| !ended.contains(session));
+        if !failed.is_empty() {
+            self.references = None;
+        }
+        {
+            let mut shared = lock(&self.shared);
+            shared.ended.retain(|session| !ended.contains(session));
+            shared
+                .failed
+                .retain(|session, _| !failed.contains_key(session));
+        }
         self.publish(catalog);
         Ok(())
     }
@@ -877,7 +935,9 @@ impl Core {
         let mut shared = lock(&self.shared);
         shared.state = self.store.as_ref().map(|store| store.state.clone());
         let ended = shared.ended.clone();
+        let failed = shared.failed.clone();
         if let Some(state) = &mut shared.state {
+            state.fail_sessions(&failed);
             state.close_sessions(&ended);
         }
         let references = shared

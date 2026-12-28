@@ -5,6 +5,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+pub use muxy_app_core::failed_exit;
 use muxy_app_core::terminal::{HistoryRequest, SearchRequest};
 use muxy_app_core::{AppState, PaneId, ServerId, store};
 use muxy_client::{Attachment, Client, ClientError, ClientEvent, RemoteEndpoint, SshTarget, Start};
@@ -1688,11 +1689,6 @@ fn attach(
             created: existing.is_none(),
             error,
         })
-}
-
-pub fn failed_exit(reason: muxy_protocol::ExitReason) -> bool {
-    use muxy_protocol::ExitReason::{Exited, Signaled};
-    matches!(reason, Exited(code) if code != 0) || matches!(reason, Signaled(_))
 }
 
 pub fn missing_session(error: &ClientError) -> bool {

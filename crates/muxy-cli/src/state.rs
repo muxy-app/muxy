@@ -4,7 +4,9 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use muxy_app_core::{Branch, Direction, Layout, PaneId};
-use muxy_protocol::{CatalogPage, OperationId, ProjectId, ServerIdentity, ServerPath, SessionId};
+use muxy_protocol::{
+    CatalogPage, ExitReason, OperationId, ProjectId, ServerIdentity, ServerPath, SessionId,
+};
 use serde::{Deserialize, Serialize};
 
 pub(crate) type Result<T = ()> = std::result::Result<T, String>;
@@ -54,6 +56,8 @@ pub(crate) struct Pane {
     pub creation: Option<OperationId>,
     pub directory: ServerPath,
     pub error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure: Option<ExitReason>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -211,6 +215,7 @@ impl State {
             creation: session.is_none().then(|| id.creation_token()),
             directory,
             error: None,
+            failure: None,
         };
         let project = self.active_project_mut().ok_or("No active project")?;
         if let Some(direction) = split {
@@ -351,8 +356,10 @@ impl State {
                     .panes
                     .iter()
                     .filter(|(_, pane)| {
-                        pane.session
-                            .is_some_and(|session| sessions.contains(&session))
+                        pane.failure.is_none()
+                            && pane
+                                .session
+                                .is_some_and(|session| sessions.contains(&session))
                     })
                     .map(|(id, _)| *id)
                     .collect();
@@ -368,6 +375,27 @@ impl State {
             }
             project.active = project.active.min(project.tabs.len().saturating_sub(1));
         }
+    }
+
+    pub(crate) fn fail_sessions(&mut self, sessions: &BTreeMap<SessionId, ExitReason>) {
+        let panes = self
+            .projects
+            .values_mut()
+            .flat_map(|project| &mut project.tabs)
+            .flat_map(|tab| tab.panes.values_mut());
+        for pane in panes {
+            if let Some(reason) = pane.session.and_then(|session| sessions.get(&session)) {
+                pane.failure.get_or_insert(*reason);
+            }
+        }
+    }
+
+    pub(crate) fn has_failed(&self, session: SessionId) -> bool {
+        self.projects
+            .values()
+            .flat_map(|project| &project.tabs)
+            .flat_map(|tab| tab.panes.values())
+            .any(|pane| pane.session == Some(session) && pane.failure.is_some())
     }
 
     fn prepare_closes(&mut self) {
@@ -724,6 +752,7 @@ mod tests {
             creation: Some(OperationId::new()),
             directory: ServerPath(b"/tmp".to_vec()),
             error: None,
+            failure: None,
         }
     }
 

@@ -43,6 +43,9 @@ help.
   others.
 - Quitting or detaching never ends a terminal. Closing a pane ends its terminal
   unless another app still shows it, and asks first if a program is running.
+- A pane closes when its shell exits cleanly. When the shell
+  [fails](server.md#sessions), the pane stays with its last output and how it
+  ended, and you can still scroll back and copy. `Ctrl-B x` closes it.
 - With `--host`, the layout for that server is kept on this computer.
 - A tab holds up to 16 panes, and a project up to 64 tabs.
 - The sidebar shows AI agent activity.
