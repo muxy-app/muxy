@@ -1,5 +1,6 @@
-use crate::components::{h_flex, v_flex};
-use crate::controls::{DISABLED, focus_ring, pressed};
+use crate::components::{IconGlyph, h_flex, v_flex};
+use crate::controls::{DISABLED, emphasis, focus_ring, pressed};
+use crate::icon::Icon;
 use crate::theme::{Metrics, Theme};
 use crate::{Length, Scroll, ScrollState, Stack, Style};
 use gpui::prelude::FluentBuilder;
@@ -167,6 +168,16 @@ impl<'a> Popover<'a> {
             ),
             enabled,
         )
+    }
+
+    pub fn current_mark(&self, current: bool, highlighted: bool) -> Stack {
+        let Style { theme, metrics } = self.style;
+        Stack::block(self.style)
+            .fixed()
+            .width(metrics.icon_md())
+            .when(current, |slot| {
+                slot.child(current_mark(theme, *metrics, row_fill(theme, highlighted)))
+            })
     }
 
     fn focusable_row(
@@ -356,6 +367,23 @@ pub(crate) fn menu_row(
                 .when(highlighted, |row| row.bg(theme.hover))
                 .active(|active| active.bg(pressed(theme)))
         })
+}
+
+pub(crate) fn current_mark(theme: &Theme, metrics: Metrics, fill: gpui::Hsla) -> IconGlyph {
+    IconGlyph::new(
+        Icon::Check,
+        metrics.icon_md(),
+        emphasis(theme, theme.accent, fill),
+    )
+}
+
+pub(crate) fn row_fill(theme: &Theme, highlighted: bool) -> gpui::Hsla {
+    let surface = surface_color(theme);
+    if highlighted {
+        surface.blend(theme.hover)
+    } else {
+        surface
+    }
 }
 
 pub(crate) fn header(theme: &Theme, metrics: Metrics) -> gpui::Div {

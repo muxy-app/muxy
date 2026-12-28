@@ -649,13 +649,11 @@ impl AppModel {
         if offered {
             items.extend([
                 Item::action(tr!("All Servers"), Command::HostFilter(HostFilter::All))
-                    .checkmark(Checkmark::Trailing)
                     .checked_if(filter == HostFilter::All),
                 Item::action(
                     tr!("Online Servers"),
                     Command::HostFilter(HostFilter::Online),
                 )
-                .checkmark(Checkmark::Trailing)
                 .checked_if(filter == HostFilter::Online),
             ]);
         }
@@ -1260,7 +1258,6 @@ fn view_items(model: &AppModel) -> Vec<Item> {
         ]
         .map(|(name, view)| {
             Item::action(name, Command::SidebarView(view))
-                .checkmark(Checkmark::Trailing)
                 .checked_if(model.appearance.sidebar_view == view)
         }),
     );
@@ -1279,9 +1276,7 @@ fn workspace_items(model: &AppModel) -> Vec<Item> {
     );
     let mut items: Vec<_> = choices
         .map(|(name, id)| {
-            Item::action(name, Command::SelectWorkspace(id))
-                .checkmark(Checkmark::Trailing)
-                .checked_if(!focused && active == id)
+            Item::action(name, Command::SelectWorkspace(id)).checked_if(!focused && active == id)
         })
         .collect();
     items.push(Item::action(tr!("New Workspace…"), Command::NewWorkspace(None)).separated_if(true));
@@ -1303,7 +1298,6 @@ fn focus_items(model: &AppModel) -> Vec<Item> {
                 tr!("Focus Current Project"),
                 Command::FocusProject(Some(parent)),
             )
-            .checkmark(Checkmark::Trailing)
             .checked_if(focused)
             .separated_if(true),
         );
@@ -1333,7 +1327,6 @@ fn sort_items(model: &AppModel) -> Vec<Item> {
         .into_iter()
         .map(|(title, order)| {
             Item::action(title, Command::SortProjects(order))
-                .checkmark(Checkmark::Trailing)
                 .checked_if(model.appearance.sidebar_project_order == order)
         })
         .collect()

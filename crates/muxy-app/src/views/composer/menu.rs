@@ -27,16 +27,13 @@ impl Composer {
         };
         let mut items = vec![
             item(tr!("Send to All Split Panes"), Command::Broadcast)
-                .checked_if(self.settings.broadcast)
-                .checkmark(muxy_ui::menu::Checkmark::WhenChecked),
+                .checked_if(self.settings.broadcast),
             item(tr!("Send Without Enter"), Command::Insert).enabled(!self.sending),
             item(tr!("Clear After Sending"), Command::ClearAfter)
                 .checked_if(self.settings.clear_after_sending)
-                .checkmark(muxy_ui::menu::Checkmark::WhenChecked)
                 .separated_if(true),
             item(tr!("Clear on Close"), Command::ClearClose)
-                .checked_if(self.settings.clear_on_close)
-                .checkmark(muxy_ui::menu::Checkmark::WhenChecked),
+                .checked_if(self.settings.clear_on_close),
             item(presentation, Command::Presentation).separated_if(true),
         ];
         if floating {

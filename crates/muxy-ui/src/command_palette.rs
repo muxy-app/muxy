@@ -6,9 +6,7 @@ use gpui::{
     Render, SharedString, Subscription, Window,
 };
 
-use crate::picker::{
-    Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerSelectionStyle, PickerStatus,
-};
+use crate::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow, PickerStatus};
 use crate::theme::{Metrics, Theme};
 use crate::tr;
 
@@ -136,7 +134,6 @@ impl<A> Command<A> {
 
     fn row(&self) -> PickerItem {
         let mut row = PickerRow::new(self.id.clone(), self.title.clone());
-        row.selection_style = PickerSelectionStyle::Highlight;
         row.disabled = self.disabled;
         row.swatches.clone_from(&self.swatches);
         row.current = self.current;

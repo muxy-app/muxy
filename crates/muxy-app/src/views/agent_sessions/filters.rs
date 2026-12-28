@@ -207,7 +207,6 @@ fn provider_row(
     cx: &mut Context<AppModel>,
 ) -> Stack<Identified> {
     let m = model.metrics;
-    let theme = &model.theme;
     let selected = model
         .appearance
         .agent_sessions_providers
@@ -235,14 +234,6 @@ fn provider_row(
         })
         .description(count.to_string())
         .test_selector(move || format!("session-provider-{index}"))
-        .child(
-            Stack::block(&model.style())
-                .fixed()
-                .width(m.icon_sm())
-                .when(selected, |slot| {
-                    slot.child(IconGlyph::new(Icon::Check, m.icon_sm(), theme.accent))
-                }),
-        )
         .child(provider_icon(provider, m.icon_sm(), model))
         .child(
             Stack::block(&model.style())
@@ -254,6 +245,10 @@ fn provider_row(
                 .text_style(TextStyle::FOOTNOTE)
                 .text_paint(Paint::FgMuted)
                 .child(count.to_string()),
+        )
+        .child(
+            Popover::new(&model.style())
+                .current_mark(selected, model.agent_sessions.highlighted_provider == index),
         )
         .on_click(cx.listener(move |model, _, _, cx| model.toggle_session_provider(provider, cx)))
 }
@@ -272,7 +267,6 @@ fn unsupported(model: &AppModel) -> Stack {
                     .label(provider.name())
                     .description(tr!("Not supported"))
                     .disabled(true)
-                    .child(Stack::block(&model.style()).fixed().width(m.icon_sm()))
                     .child(provider_icon(provider, m.icon_sm(), model))
                     .child(
                         Stack::block(&model.style())
@@ -284,6 +278,7 @@ fn unsupported(model: &AppModel) -> Stack {
                             .text_style(TextStyle::FOOTNOTE)
                             .child(tr!("Not supported")),
                     )
+                    .child(Popover::new(&model.style()).current_mark(false, false))
             }),
     )
 }
