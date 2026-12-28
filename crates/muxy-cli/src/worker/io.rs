@@ -10,7 +10,7 @@ use muxy_client::{AttachedTerminal, Attachment, Client, ClientError, ClientEvent
 pub(crate) use muxy_core::sync::lock;
 use muxy_protocol::{
     ActivitySnapshot, CatalogPage, ChannelId, Cursor, CursorShape, ExitReason, ForegroundProcess,
-    Graphics, InputModes, MetadataEvent, MouseEvent, ProjectSession, SavedScreen, SessionId,
+    Graphics, InputModes, MetadataEvent, MouseEvent, ProjectSession, Row, SavedScreen, SessionId,
     SessionMetadata, Size,
 };
 
@@ -75,6 +75,7 @@ impl View {
             reason: None,
         });
         screen.graphics = Graphics::default();
+        end_below_output(&mut screen.rows, viewport);
         let (title, process) = last.map_or_default(|view| (view.title, view.process));
         Self {
             session,
@@ -87,6 +88,14 @@ impl View {
             ended: true,
             restored: true,
             scroll: Scroll::default(),
+        }
+    }
+
+    pub(crate) fn start(&self, height: usize) -> usize {
+        if self.restored && !self.scroll.is_active() {
+            self.terminal.grid.rows.len().saturating_sub(height)
+        } else {
+            self.scroll.start(&self.terminal.grid, height)
         }
     }
 
@@ -111,6 +120,18 @@ impl View {
             }
             _ => {}
         }
+    }
+}
+
+fn end_below_output(rows: &mut Vec<Row>, viewport: Size) {
+    let written = |row: &Row| row.runs.iter().any(|run| !run.text.trim().is_empty());
+    let output = rows.iter().rposition(written).map_or(0, |last| last + 1);
+    rows.truncate(output.max(usize::from(viewport.rows)));
+    if rows.last().is_some_and(written) {
+        rows.push(Row {
+            index: 0,
+            runs: Vec::new(),
+        });
     }
 }
 

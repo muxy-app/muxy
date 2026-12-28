@@ -112,7 +112,7 @@ fn placeholder(frame: &mut Frame<'_>, shared: &Shared, state: &State, area: &Pan
     let text = if pane.is_some_and(|pane| pane.session.is_some() && pane.session == host) {
         "Hosting terminal excluded — Ctrl-B c opens another tab".into()
     } else if let Some(reason) = pane.and_then(|pane| pane.failure) {
-        outcome(Some(reason))
+        format!("Session exited · {}", outcome(Some(reason)))
     } else {
         pane.and_then(|pane| pane.error.as_deref())
             .unwrap_or("Connecting…")
@@ -126,9 +126,9 @@ fn placeholder(frame: &mut Frame<'_>, shared: &Shared, state: &State, area: &Pan
 
 fn outcome(reason: Option<ExitReason>) -> String {
     match reason {
-        Some(ExitReason::Exited(code)) => format!("Session exited · Exit code {code}"),
-        Some(ExitReason::Signaled(signal)) => format!("Session exited · Signal {signal}"),
-        _ => "Session exited".into(),
+        Some(ExitReason::Exited(code)) => format!("Exit code {code}"),
+        Some(ExitReason::Signaled(signal)) => format!("Signal {signal}"),
+        _ => "Ended".into(),
     }
 }
 
@@ -136,26 +136,17 @@ fn ended(frame: &mut Frame<'_>, inner: Rect, view: &View, reason: Option<ExitRea
     if inner.height == 0 {
         return;
     }
-    let grid = view.scroll.grid(&view.terminal.grid);
-    let start = view
-        .scroll
-        .start(&view.terminal.grid, usize::from(inner.height));
-    let covers_output = grid
-        .content_row(start + usize::from(inner.height - 1))
-        .is_some_and(|runs| runs.iter().any(|run| !run.text.trim().is_empty()));
-    let at_top = view.scroll.is_active() && start == 0;
-    let y = if covers_output && !at_top {
-        inner.y
+    let mut status = outcome(reason);
+    if view.restored && view.terminal.grid.rows.is_empty() {
+        status.push_str(" · Output unavailable");
+    }
+    let full = format!(" Session exited · {status} · Ctrl-B x closes this pane ");
+    let text = if Span::raw(&full).width() <= usize::from(inner.width) {
+        full
     } else {
-        inner.bottom() - 1
+        format!(" {status} · ^B x closes ")
     };
-    let detail = if view.restored && view.terminal.grid.rows.is_empty() {
-        "Saved output unavailable · "
-    } else {
-        ""
-    };
-    let text = format!(" {} · {detail}Ctrl-B x closes this pane ", outcome(reason));
-    let row = Rect::new(inner.x, y, inner.width, 1);
+    let row = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);
     frame.render_widget(Clear, row);
     frame.render_widget(Paragraph::new(text).style(theme::danger_pill()), row);
 }
@@ -244,9 +235,7 @@ fn scroll_position(frame: &mut Frame<'_>, area: &PaneArea, view: &View, focused:
 fn content(buffer: &mut Buffer, inner: Rect, view: &View, selected: Option<(Point, Point)>) {
     let grid = view.scroll.grid(&view.terminal.grid);
     let count = selection::content_rows(grid);
-    let start = view
-        .scroll
-        .start(&view.terminal.grid, usize::from(inner.height));
+    let start = view.start(usize::from(inner.height));
     for y in 0..inner.height {
         let index = start + usize::from(y);
         row(
@@ -336,10 +325,7 @@ pub(crate) fn point(view: &View, inner: Rect, column: u16, row: u16) -> Point {
     let y = row
         .saturating_sub(inner.y)
         .min(inner.height.saturating_sub(1));
-    let index = view
-        .scroll
-        .start(&view.terminal.grid, usize::from(inner.height))
-        + usize::from(y);
+    let index = view.start(usize::from(inner.height)) + usize::from(y);
     Point {
         back: selection::content_rows(grid).saturating_sub(index + 1),
         col: column

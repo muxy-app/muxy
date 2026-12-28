@@ -794,13 +794,11 @@ impl Core {
     }
 
     fn restore_pane(&self, client: &Client, id: PaneId, session: SessionId, size: Size) -> Result {
-        if let Some(view) = lock(&self.shared).views.get_mut(&id)
-            && view.restored
+        if lock(&self.shared)
+            .views
+            .get(&id)
+            .is_some_and(|view| view.restored && view.viewport == size)
         {
-            if view.viewport != size {
-                view.viewport = size;
-                view.scroll.bottom();
-            }
             return Ok(());
         }
         let screen = match client.read_saved_screen(session) {
@@ -917,6 +915,9 @@ impl Core {
             state.close_sessions(&ended);
             Ok(())
         })?;
+        if !failed.is_empty() {
+            self.references = None;
+        }
         {
             let mut shared = lock(&self.shared);
             shared.ended.retain(|session| !ended.contains(session));

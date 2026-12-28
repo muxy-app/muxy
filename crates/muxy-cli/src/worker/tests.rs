@@ -23,6 +23,7 @@ struct Server {
     session: SessionId,
     ended: Arc<Mutex<Option<ExitReason>>>,
     closed: Arc<Mutex<Vec<SessionId>>>,
+    references: Arc<Mutex<Vec<SessionId>>>,
 }
 
 struct Connection {
@@ -38,6 +39,7 @@ impl Server {
             session: SessionId::new(7).ok_or("session")?,
             ended: Arc::default(),
             closed: Arc::default(),
+            references: Arc::default(),
         })
     }
 
@@ -142,7 +144,10 @@ impl Server {
                     reason: ended,
                 })
             }
-            RequestBody::SyncSessionReferences { .. } => ReplyBody::SessionReferencesSynced,
+            RequestBody::SyncSessionReferences { sessions, .. } => {
+                lock(&self.references).clone_from(sessions);
+                ReplyBody::SessionReferencesSynced
+            }
             RequestBody::ListProjectSessions { .. } => {
                 ReplyBody::ProjectSessions(ProjectSessions {
                     revision: 1,
@@ -164,6 +169,7 @@ impl Server {
 
     fn end(&self, connection: &Connection, reason: ExitReason) -> Test {
         *lock(&self.ended) = Some(reason);
+        lock(&self.references).clear();
         lock(&connection.events).send(
             CONTROL,
             &Message::SessionEnded {
@@ -257,6 +263,9 @@ fn a_failed_shell_keeps_its_pane_and_last_output_until_it_is_closed() -> Test {
 
         wait("the last output", || shows(&worker, "problem"))?;
         assert_eq!(panes(&worker), pane, "{reason:?}");
+        wait("the saved output to be kept", || {
+            *lock(&server.references) == [server.session]
+        })?;
         drop(worker);
 
         let worker = start(&directory, server.connect()?.client)?;
@@ -271,6 +280,44 @@ fn a_failed_shell_keeps_its_pane_and_last_output_until_it_is_closed() -> Test {
             *lock(&server.closed) == [server.session]
         })?;
     }
+    Ok(())
+}
+
+#[test]
+fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
+    let server = Server::new()?;
+    let saved = Size { cols: 40, rows: 10 };
+    let mut rows = screen(saved, "first");
+    rows[9].runs = screen(saved, "problem").remove(0).runs;
+    let height = 4;
+    let view = View::restored(
+        server.session,
+        Size {
+            cols: 40,
+            rows: height,
+        },
+        Some(SavedScreen {
+            graphics: Graphics::default(),
+            size: saved,
+            rows,
+            cursor: cursor(),
+            reason: Some(ExitReason::Exited(1)),
+        }),
+        None,
+    );
+    let shown: Vec<String> = (0..usize::from(height))
+        .map(|y| {
+            view.terminal
+                .grid
+                .content_row(view.start(usize::from(height)) + y)
+                .unwrap_or_default()
+                .iter()
+                .map(|run| run.text.as_str())
+                .collect()
+        })
+        .collect();
+
+    assert_eq!(shown[2..], ["problem", ""]);
     Ok(())
 }
 

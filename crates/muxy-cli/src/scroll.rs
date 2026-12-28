@@ -38,8 +38,7 @@ impl Scroll {
 
     pub(crate) fn start(&self, live: &RunGrid, height: usize) -> usize {
         let Some(view) = &self.view else {
-            let below = (usize::from(live.cursor.row) + 1).saturating_sub(height);
-            return live.history.len() + below;
+            return live.history.len();
         };
         view.history
             .len()
