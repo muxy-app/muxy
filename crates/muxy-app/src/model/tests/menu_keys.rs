@@ -1,4 +1,5 @@
 use super::*;
+use crate::views::tab_sidebar::group_id;
 use crate::views::terminal::pane::Screen;
 use crate::views::workspace::{ShowProjectMenu, ShowTabMenu, ToggleCommandPalette};
 
@@ -36,8 +37,9 @@ fn the_menu_key_opens_the_pane_menu_and_typing_and_end_run_its_items(cx: &mut Te
 #[muxy_ui::test]
 fn commands_open_the_tab_and_project_menus_ready_for_the_keyboard(cx: &mut TestAppContext) {
     let mut state = state_with_project();
+    let project = project_id(&state);
     for _ in 0..2 {
-        state.open_terminal_tab(project_id(&state)).expect("tab");
+        state.open_terminal_tab(project).expect("tab");
     }
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
@@ -58,7 +60,7 @@ fn commands_open_the_tab_and_project_menus_ready_for_the_keyboard(cx: &mut TestA
 
     cx.dispatch_action(ShowProjectMenu);
     cx.run_until_parked();
-    assert!(menu_open(&view, cx));
+    assert!(view.read_with(cx, |model, _| model.menu_opened_from(&group_id(project))));
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
     assert!(!menu_open(&view, cx));

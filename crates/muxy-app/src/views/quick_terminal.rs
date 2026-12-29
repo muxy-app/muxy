@@ -303,11 +303,10 @@ impl Render for QuickTerminalView {
             })
             .on_action(cx.listener(
                 |view, _: &crate::views::workspace::ShowPaneMenu, window, cx| {
-                    let terminal = view.terminal.as_ref();
                     if !view.confirm_close
-                        && let Some(position) =
-                            terminal.and_then(|pane| pane.read(cx).below_cursor())
+                        && let Some(pane) = &view.terminal
                     {
+                        let position = pane.read(cx).below_cursor().unwrap_or_default();
                         view.open_menu(position, window, cx);
                         view.menu_from_keyboard = true;
                     }

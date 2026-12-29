@@ -312,6 +312,7 @@ impl AppModel {
             self.dismiss_overlay(cx);
             self.open_overlay(Overlay::SessionProviders, cx);
             self.agent_sessions.highlighted_provider = 0;
+            self.agent_sessions.typing.clear();
             self.focus_owner.place(&self.overlay_focus, window, cx);
             window.prevent_default();
         }

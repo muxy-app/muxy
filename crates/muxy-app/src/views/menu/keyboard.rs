@@ -4,6 +4,7 @@ use crate::model::AppModel;
 use crate::views::move_drag::ZoneKind;
 use crate::views::overlays::Overlay;
 use crate::views::tab_menu::Order;
+use crate::views::tab_sidebar::group_id;
 
 impl AppModel {
     pub(crate) fn show_tab_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -45,7 +46,7 @@ impl AppModel {
         let id = project.id;
         let items = self.project_menu(project);
         let position = self.below(window, |zone| zone == ZoneKind::Project(id));
-        self.open_menu(items, position, window, cx);
+        self.open_menu_from(&group_id(id), items, position, window, cx);
         self.highlight_menu(cx);
     }
 

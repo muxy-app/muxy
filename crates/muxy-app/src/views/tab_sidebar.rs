@@ -204,7 +204,7 @@ impl AppModel {
     }
 }
 
-fn group_id(project: ProjectId) -> SharedString {
+pub(crate) fn group_id(project: ProjectId) -> SharedString {
     format!("project-{project}").into()
 }
 

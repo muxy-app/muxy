@@ -176,7 +176,9 @@ fn return_toggles_the_provider_row_the_pointer_lights(cx: &mut TestAppContext) {
     });
     assert!(enabled(cx, AgentProvider::Claude));
 
-    cx.simulate_keystrokes("home end space");
+    cx.simulate_keystrokes("home space");
+    assert!(!enabled(cx, AgentProvider::Claude));
+    cx.simulate_keystrokes("end space");
     view.read_with(cx, |model, _| {
         assert!(!model.agent_sessions.show_unsupported);
     });
