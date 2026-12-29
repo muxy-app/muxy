@@ -15,7 +15,7 @@ use crate::l10n::{tr, tr_key, translate};
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::Keyboard | Self::LocalServer => &[],
+            Self::LocalServer => &[],
             _ => super::fields::sections(self),
         }
     }
