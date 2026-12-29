@@ -890,7 +890,14 @@ fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAp
     });
 }
 
-fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) {
+fn click_settings_picker_outside_split<'a>(
+    direction: Direction,
+    setting: &str,
+    picker: &'static str,
+    row: &'static str,
+    height: f32,
+    cx: &'a mut TestAppContext,
+) -> (Entity<AppModel>, &'a mut VisualTestContext) {
     let mut state = state_with_project();
     let tab = state
         .show_settings_tab(Some(project_id(&state)), "Settings")
@@ -901,10 +908,10 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
     state.focus_pane(pane).expect("settings focus");
     let (boot, _) = stub_boot(state);
     let (model, cx) = settings_tab(boot, cx);
-    cx.simulate_resize(size(px(1000.0), px(800.0)));
+    cx.simulate_resize(size(px(1000.0), px(height)));
     click(cx, "settings-search");
-    cx.simulate_input("cursor-style");
-    click(cx, "settings-picker-cursor-style");
+    cx.simulate_input(setting);
+    click(cx, picker);
     model.read_with(cx, |model, _| {
         let coverage = model.coverage();
         assert!(coverage.hides_terminal_scroll());
@@ -912,13 +919,39 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
         assert!(coverage.hides_spinners());
     });
     let pane = cx.debug_bounds("settings-view").expect("settings bounds");
-    let row = cx
-        .debug_bounds("picker-row-block_hollow")
-        .expect("outline cursor");
+    let row = cx.debug_bounds(row).expect("picker row");
     let point = runtime::point(row.right() - px(8.0), row.center().y);
     assert!(!pane.contains(&point), "picker extends beyond its split");
     cx.simulate_click(point, Modifiers::default());
     cx.run_until_parked();
+    (model, cx)
+}
+
+#[muxy_ui::test]
+fn settings_picker_is_clickable_outside_a_narrow_split(cx: &mut TestAppContext) {
+    let (model, cx) = click_settings_picker_outside_split(
+        Direction::Right,
+        "light-theme",
+        "settings-picker-light-theme",
+        "picker-row-Muxy",
+        1200.0,
+        cx,
+    );
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.appearance.light_theme, "Muxy");
+    });
+}
+
+#[muxy_ui::test]
+fn settings_picker_is_clickable_outside_a_short_split(cx: &mut TestAppContext) {
+    let (model, cx) = click_settings_picker_outside_split(
+        Direction::Down,
+        "cursor-style",
+        "settings-picker-cursor-style",
+        "picker-row-block_hollow",
+        800.0,
+        cx,
+    );
     model.read_with(cx, |model, cx| {
         assert_eq!(
             model.terminal.options.cursor_style,
@@ -936,16 +969,6 @@ fn settings_picker_outside_split(direction: Direction, cx: &mut TestAppContext) 
         );
         assert!(!model.settings_picker_open());
     });
-}
-
-#[muxy_ui::test]
-fn settings_picker_is_clickable_outside_a_narrow_split(cx: &mut TestAppContext) {
-    settings_picker_outside_split(Direction::Right, cx);
-}
-
-#[muxy_ui::test]
-fn settings_picker_is_clickable_outside_a_short_split(cx: &mut TestAppContext) {
-    settings_picker_outside_split(Direction::Down, cx);
 }
 
 #[muxy_ui::test]

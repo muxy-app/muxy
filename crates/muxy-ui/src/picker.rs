@@ -10,6 +10,7 @@ use crate::scrollbar::{MINIMUM_THUMB_LENGTH, ThumbGeometry, thumb_color, thumb_w
 use crate::text_input::{self, InputEvent, InputStyle, TextInput};
 use crate::theme::{Metrics, Theme};
 use crate::tr;
+use crate::truncation::Truncation;
 use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight,
@@ -22,6 +23,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 pub const KEY_CONTEXT: &str = "Picker";
+const SCROLLBAR_GUTTER: f32 = 4.0;
 
 actions!(
     picker,
@@ -191,6 +193,7 @@ fn content_height(
     items: &[PickerItem],
     status: &PickerStatus,
     has_footer: bool,
+    searchable: bool,
 ) -> f32 {
     let tabs = if tab_count > 1 && !layout.inline_tabs {
         layout.tab_height + 8.0
@@ -212,9 +215,14 @@ fn content_height(
     } else {
         0.0
     };
-    let gaps = 1 + usize::from(tabs > 0.0) + usize::from(has_footer);
+    let search = if searchable {
+        layout.search_extent()
+    } else {
+        0.0
+    };
+    let gaps = usize::from(searchable) + usize::from(tabs > 0.0) + usize::from(has_footer);
     let border = 2.0;
-    tabs + layout.search_extent()
+    tabs + search
         + body
         + footer
         + border
@@ -758,6 +766,10 @@ impl PickerTab {
 }
 
 #[derive(Clone, Debug)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "Independent options of one picker"
+)]
 pub struct PickerConfig {
     pub id: SharedString,
     pub presentation: PickerPresentation,
@@ -768,6 +780,7 @@ pub struct PickerConfig {
     pub width: Option<f32>,
     pub height: Option<f32>,
     pub compact: bool,
+    pub searchable: bool,
     pub completion_on_tab: bool,
     pub confirm_on_click: bool,
 }
@@ -784,6 +797,7 @@ impl PickerConfig {
             width: None,
             height: None,
             compact: false,
+            searchable: true,
             completion_on_tab: false,
             confirm_on_click: true,
         }
@@ -930,6 +944,14 @@ impl Picker {
 
     pub fn input(&self) -> Entity<TextInput> {
         self.input.clone()
+    }
+
+    fn keyboard_home(&self, cx: &App) -> FocusHandle {
+        if self.config.searchable {
+            self.input.focus_handle(cx)
+        } else {
+            self.focus_handle.clone()
+        }
     }
 
     pub fn active_tab(&self) -> &str {
@@ -1126,7 +1148,7 @@ impl Picker {
 
     fn leave_controls(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.focused_control(window).is_some() {
-            window.focus(&self.input.focus_handle(cx), cx);
+            window.focus(&self.keyboard_home(cx), cx);
         }
     }
 
@@ -1153,7 +1175,7 @@ impl Picker {
             let control = controls.swap_remove(index);
             window.focus(self.control_focus(control, cx), cx);
         } else {
-            window.focus(&self.input.focus_handle(cx), cx);
+            window.focus(&self.keyboard_home(cx), cx);
         }
         cx.notify();
         true
@@ -1163,8 +1185,8 @@ impl Picker {
         let reachable = self.reachable_controls();
         match self.focused_control(window) {
             Some(focused) if !reachable.contains(focused) => {
-                let input = self.input.focus_handle(cx);
-                window.defer(cx, move |window, cx| window.focus(&input, cx));
+                let home = self.keyboard_home(cx);
+                window.defer(cx, move |window, cx| window.focus(&home, cx));
             }
             Some(Control::Row { .. }) => self.scroll_to_selection(true),
             _ => {}
@@ -1366,6 +1388,7 @@ impl Picker {
             items,
             self.state.status(),
             has_footer,
+            self.config.searchable,
         );
         let borders = 2.0 + f32::from(has_footer);
         f32::from(self.metrics.scaled(logical_height - borders)) + borders
@@ -1478,6 +1501,7 @@ impl Picker {
                 let style = Style::new(self.theme.clone(), metrics);
                 let id = row.id.clone();
                 let hover_id = row.id.clone();
+                let truncation = Truncation::default();
                 let group = SharedString::from(format!("command-row-{}", row.id));
                 let element_id = SharedString::from(format!("picker-row-{}", row.id));
                 let content =
@@ -1510,6 +1534,7 @@ impl Picker {
                     .role(Role::MenuItem)
                     .accessibility_id(format!("picker-row-{}", row.id))
                     .aria_label(row.title.clone())
+                    .tooltip(truncation.tooltip(row.title.clone(), &style))
                     .aria_selected(highlighted)
                     .aria_disabled(row.disabled)
                     .when(row.current || row.selected, |element| {
@@ -1585,6 +1610,7 @@ impl Picker {
                                     let id = row.id.clone();
                                     move || format!("picker-title-{id}")
                                 })
+                                .relative()
                                 .min_w(px(0.0))
                                 .when(row.detail.is_some(), |element| element.max_w(relative(0.6)))
                                 .truncate()
@@ -1594,7 +1620,8 @@ impl Picker {
                                 } else {
                                     FontWeight::NORMAL
                                 })
-                                .child(self.result_title(row.title.clone())),
+                                .child(self.result_title(row.title.clone()))
+                                .child(truncation.watch(&style, row.title.clone())),
                         )
                         .when_some(row.detail, |element, detail| {
                             element.child(
@@ -1885,7 +1912,7 @@ impl Picker {
             }))
     }
 
-    fn render_header(&self, layout: PickerLayout, cx: &Context<Self>) -> gpui::Div {
+    fn render_header(&self, layout: PickerLayout, gutter: Pixels, cx: &Context<Self>) -> gpui::Div {
         let metrics = self.metrics;
         let style = Style::new(self.theme.clone(), metrics);
         let tabs = layout.inline_tabs && self.config.tabs.len() > 1;
@@ -1953,7 +1980,8 @@ impl Picker {
             .flex_none()
             .h(metrics.scaled(layout.search_height))
             .mt(metrics.scaled(layout.row_margin))
-            .mx(metrics.scaled(layout.row_margin))
+            .ml(metrics.scaled(layout.row_margin))
+            .mr(metrics.scaled(layout.row_margin) + gutter)
             .mb(metrics.scaled(layout.search_gap))
             .gap(metrics.scaled(layout.item_gap))
             .on_mouse_down(gpui::MouseButton::Left, move |_, window, cx| {
@@ -2227,11 +2255,10 @@ impl Picker {
                 .id("picker-scrollbar")
                 .debug_selector(|| "picker-scrollbar".into())
                 .absolute()
-                .right(self.metrics.spacing1())
-                .when(
-                    self.config.presentation == PickerPresentation::Popover,
-                    |element| element.right(-self.metrics.scaled(popover::PADDING)),
-                )
+                .right(match self.config.presentation {
+                    PickerPresentation::Modal => px(0.0),
+                    PickerPresentation::Popover => -self.metrics.scaled(popover::PADDING),
+                })
                 .top(self.metrics.spacing2())
                 .w(self.metrics.scaled(8.0))
                 .h(geometry.track_length)
@@ -2272,13 +2299,18 @@ impl Render for Picker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.focused {
             self.focused = true;
-            let input = self.input.focus_handle(cx);
-            window.defer(cx, move |window, cx| window.focus(&input, cx));
+            let home = self.keyboard_home(cx);
+            window.defer(cx, move |window, cx| window.focus(&home, cx));
         }
         self.sync_controls(window, cx);
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
         let geometry = self.geometry(layout, window);
         self.center_new_list(layout, geometry.height);
+        let gutter = if self.fitted_height(layout, self.state.items()) > geometry.height {
+            self.metrics.scaled(SCROLLBAR_GUTTER)
+        } else {
+            px(0.0)
+        };
         let surface = popover::surface(&self.theme, self.metrics).when(
             self.config.presentation == PickerPresentation::Modal,
             |surface| {
@@ -2294,6 +2326,9 @@ impl Render for Picker {
             .debug_selector(|| self.config.id.to_string())
             .role(Role::Group)
             .accessibility_id(self.config.id.clone())
+            .when(!self.config.searchable, |panel| {
+                panel.aria_label(self.config.placeholder.clone())
+            })
             .key_context(KEY_CONTEXT)
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::select_next))
@@ -2327,10 +2362,12 @@ impl Render for Picker {
                     .child(self.render_tab_strip(layout, cx)),
             );
         }
-        panel = panel.child(self.render_header(layout, cx));
+        if self.config.searchable {
+            panel = panel.child(self.render_header(layout, gutter, cx));
+        }
         let list = gpui::list(
             self.scroll.clone(),
-            cx.processor(|popover, index: usize, _, cx| {
+            cx.processor(move |popover, index: usize, _, cx| {
                 if popover.config.presentation == PickerPresentation::Popover {
                     let layout =
                         PickerLayout::resolve(popover.config.presentation, popover.config.compact);
@@ -2340,10 +2377,15 @@ impl Render for Picker {
                     div()
                         .w_full()
                         .h(popover.metrics.scaled(height))
+                        .pr(gutter)
                         .child(popover.render_item(index, cx))
                         .into_any_element()
                 } else {
-                    popover.render_item(index, cx)
+                    div()
+                        .w_full()
+                        .pr(gutter)
+                        .child(popover.render_item(index, cx))
+                        .into_any_element()
                 }
             }),
         )
@@ -2483,6 +2525,15 @@ mod gpui_regression_tests {
         presentation: PickerPresentation,
         completion_on_tab: bool,
     ) -> (Entity<Host>, &mut VisualTestContext) {
+        open_searchable(cx, presentation, completion_on_tab, true)
+    }
+
+    fn open_searchable(
+        cx: &mut TestAppContext,
+        presentation: PickerPresentation,
+        completion_on_tab: bool,
+        searchable: bool,
+    ) -> (Entity<Host>, &mut VisualTestContext) {
         cx.update(|cx| crate::shortcuts::register(crate::shortcuts::defaults(), cx));
         let (host, cx) = cx.add_window_view(|_, cx| {
             let popover = cx.new(|cx| {
@@ -2502,6 +2553,7 @@ mod gpui_regression_tests {
                         width: None,
                         height: None,
                         compact: false,
+                        searchable,
                         completion_on_tab,
                         confirm_on_click: false,
                     },
@@ -2520,9 +2572,33 @@ mod gpui_regression_tests {
             }
         });
         let popover = host.read_with(cx, |host, _| host.popover.clone());
-        cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
+        if searchable {
+            cx.update(|window, cx| window.focus(&popover.read(cx).input.focus_handle(cx), cx));
+        }
         cx.run_until_parked();
         (host, cx)
+    }
+
+    #[gpui::test]
+    fn a_list_without_a_search_field_takes_the_keyboard(cx: &mut TestAppContext) {
+        let (host, cx) = open_searchable(cx, PickerPresentation::Popover, false, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(vec![PickerItem::row("only")], cx);
+        });
+        cx.run_until_parked();
+
+        cx.simulate_keystrokes("enter escape");
+
+        host.read_with(cx, |host, _| {
+            assert_eq!(
+                host.events,
+                [
+                    PickerEvent::Confirmed(PickerSelection::new("only")),
+                    PickerEvent::Dismissed,
+                ]
+            );
+        });
     }
 
     #[gpui::test]

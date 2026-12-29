@@ -1,6 +1,6 @@
 use muxy_desktop_core::repository_actions::Action as AiAction;
 pub(crate) use muxy_ui::field::PickerAnchor;
-use muxy_ui::runtime::{self, Context, IntoElement};
+use muxy_ui::runtime::{self, Context, IntoElement, SharedString};
 use muxy_ui::{Stack, controls};
 
 use super::{SettingsEvent, SettingsView};
@@ -80,6 +80,7 @@ impl PickerKind {
 #[derive(Clone)]
 pub(crate) struct PickerRequest {
     pub(crate) kind: PickerKind,
+    pub(crate) name: SharedString,
     pub(crate) anchor: PickerAnchor,
 }
 
@@ -99,6 +100,7 @@ impl SettingsView {
         };
         let request = PickerRequest {
             kind,
+            name: name.to_owned().into(),
             anchor: anchor.clone(),
         };
         let trigger = controls::PickerTrigger::new(&self.layout_style(), kind.id(), name, value)

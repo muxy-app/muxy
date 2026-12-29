@@ -30,6 +30,7 @@ impl Focusable for FontPicker {
 impl FontPicker {
     pub(crate) fn new(
         active: String,
+        width: f32,
         theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
@@ -37,7 +38,10 @@ impl FontPicker {
         let names = muxy_ui::font::visible_families(cx);
         let picker = cx.new(|cx| {
             Picker::new(
-                PickerConfig::dropdown("font-browser", tr!("Search fonts…")),
+                PickerConfig {
+                    width: Some(width),
+                    ..PickerConfig::dropdown("font-browser", tr!("Search fonts…"))
+                },
                 theme,
                 metrics,
                 cx,
