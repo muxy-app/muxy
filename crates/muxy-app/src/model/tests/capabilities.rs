@@ -180,7 +180,7 @@ fn browser_tabs_and_remote_servers_without_a_backend_report_why(cx: &mut TestApp
         };
         assert_eq!(
             model.save_remote_server(None, &form, cx),
-            Err(reason(Feature::SshRemotes))
+            Err(reason(Feature::SshRemotes).into())
         );
         assert_eq!(model.settings.servers, []);
     });

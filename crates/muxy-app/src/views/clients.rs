@@ -66,6 +66,7 @@ pub(crate) fn render(model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
                         .map_or_else(muxy_ui::empty, |input| {
                             controls::TextField::new(&model.style(), "clients-port", input)
                                 .width(model.servers_page.metrics.scaled(96.0))
+                                .invalid(access.port_error.is_some())
                                 .into_any_element()
                         }),
                     compact,

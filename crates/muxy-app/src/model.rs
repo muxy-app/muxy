@@ -27,7 +27,7 @@ mod menu_bar;
 pub(crate) mod onboarding;
 mod pairing;
 mod recent;
-pub(crate) use pairing::PairingForm;
+pub(crate) use pairing::{PairField, PairingForm};
 mod pane_runtime;
 pub(crate) mod preferences;
 pub(crate) mod project_apps;
@@ -41,8 +41,8 @@ mod remote_servers;
 mod remote_updates;
 mod saves;
 pub(crate) use remote_servers::{
-    ConnectionTest, Install, PendingRemote, RemoteIntent, RemoteServer, ServerFields, by_group,
-    join_destination, released_version, split_destination,
+    ConnectionTest, FormError, Install, PendingRemote, RemoteIntent, RemoteServer, ServerField,
+    ServerFields, by_group, join_destination, released_version, split_destination,
 };
 pub(crate) use remote_updates::Outdated;
 mod server_groups;

@@ -1,6 +1,6 @@
 use muxy_app_core::{ServerId, settings::ServerEntry};
 use muxy_client::SshTarget;
-use muxy_core::{release, tr};
+use muxy_core::{executable::command_arguments, release, tr};
 
 pub fn released_version() -> Option<&'static str> {
     let version = env!("CARGO_PKG_VERSION");
@@ -73,8 +73,44 @@ impl std::fmt::Debug for ServerFields {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ServerField {
+    Name,
+    Group,
+    Host,
+    Command,
+    User,
+    Port,
+    Identity,
+    Password,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FormError<F> {
+    pub field: Option<F>,
+    pub message: String,
+}
+
+impl<F> FormError<F> {
+    pub fn at(field: F, message: impl Into<String>) -> Self {
+        Self {
+            field: Some(field),
+            message: message.into(),
+        }
+    }
+}
+
+impl<F> From<String> for FormError<F> {
+    fn from(message: String) -> Self {
+        Self {
+            field: None,
+            message,
+        }
+    }
+}
+
 impl ServerFields {
-    pub fn destination(&self) -> Result<String, String> {
+    pub fn destination(&self) -> Result<String, FormError<ServerField>> {
         match &self.ssh_command {
             Some(command) => Ok(command.trim().to_owned()),
             None => join_destination(&self.host, &self.user, &self.port),
@@ -86,7 +122,7 @@ impl ServerFields {
             .unwrap_or_else(|_| self.host.trim().to_owned())
     }
 
-    pub fn entry(&self, id: Option<ServerId>) -> Result<ServerEntry, String> {
+    pub fn entry(&self, id: Option<ServerId>) -> Result<ServerEntry, FormError<ServerField>> {
         let destination = self.destination()?;
         let name = match self.name.trim() {
             "" => destination.clone(),
@@ -105,7 +141,19 @@ impl ServerFields {
             entry.id = id;
         }
         entry.group = group_name(&self.group);
-        entry.validate().map_err(|error| error.to_string())?;
+        if let Some(command) = &entry.ssh_command {
+            command_arguments(command)
+                .map_err(|error| FormError::at(ServerField::Command, error.to_string()))?;
+        }
+        ServerEntry::validate_name(&entry.name)
+            .map_err(|error| FormError::at(ServerField::Name, error.message()))?;
+        if let Some(group) = &entry.group {
+            ServerEntry::validate_group(group)
+                .map_err(|error| FormError::at(ServerField::Group, error.message()))?;
+        }
+        entry
+            .validate()
+            .map_err(|error| FormError::at(ServerField::Identity, error.message()))?;
         Ok(entry)
     }
 }
@@ -114,20 +162,38 @@ pub fn group_name(typed: &str) -> Option<String> {
     Some(typed.trim().to_owned()).filter(|group| !group.is_empty())
 }
 
-pub fn join_destination(host: &str, user: &str, port: &str) -> Result<String, String> {
+pub fn join_destination(
+    host: &str,
+    user: &str,
+    port: &str,
+) -> Result<String, FormError<ServerField>> {
     let (host, user, port) = (host.trim(), user.trim(), port.trim());
-    let invalid =
-        || tr!("Enter an SSH host: a ~/.ssh/config alias, a host name, or an address").to_string();
+    let invalid = || {
+        FormError::at(
+            ServerField::Host,
+            tr!("Enter an SSH host: a ~/.ssh/config alias, a host name, or an address").to_string(),
+        )
+    };
     let destination = if user.is_empty() && port.is_empty() {
         host.to_owned()
     } else {
         if host.contains('@') || host.starts_with("ssh://") {
-            return Err(
+            return Err(FormError::at(
+                ServerField::Host,
                 tr!("Put the user and port either in the host or in their own fields").to_string(),
-            );
+            ));
         }
-        if user.contains('@') || user.contains(':') {
-            return Err(tr!("Enter a user name without @ or :").to_string());
+        if user.starts_with('-')
+            || user.contains(|character: char| {
+                matches!(character, '@' | ':')
+                    || character.is_whitespace()
+                    || character.is_control()
+            })
+        {
+            return Err(FormError::at(
+                ServerField::User,
+                tr!("Enter a user name without spaces, @ or :").to_string(),
+            ));
         }
         let login = if user.is_empty() {
             host.to_owned()
@@ -137,11 +203,12 @@ pub fn join_destination(host: &str, user: &str, port: &str) -> Result<String, St
         if port.is_empty() {
             login
         } else {
-            let port: u16 = port
-                .parse()
-                .ok()
-                .filter(|port| *port > 0)
-                .ok_or_else(|| tr!("Use a port from 1 to 65535").to_string())?;
+            let port: u16 = port.parse().ok().filter(|port| *port > 0).ok_or_else(|| {
+                FormError::at(
+                    ServerField::Port,
+                    tr!("Use a port from 1 to 65535").to_string(),
+                )
+            })?;
             let login = if host.contains(':') && !host.starts_with('[') {
                 login.replacen(host, &format!("[{host}]"), 1)
             } else {

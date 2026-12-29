@@ -4,23 +4,45 @@ use muxy_ui::runtime::{
     self, AnyElement, Context, Entity, Focusable, IntoElement, Subscription, Window,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::{Spacer, controls};
+use muxy_ui::{Identified, Spacer, Stack, controls};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
 use crate::l10n::{tr, tr_key};
-use crate::model::{AppModel, PairingForm};
+use crate::model::{AppModel, FormError, PairField, PairingForm};
 
 pub(crate) struct PairForm {
     server: Option<ServerId>,
     link: Entity<TextInput>,
     name: Entity<TextInput>,
     group: Entity<TextInput>,
-    error: Option<String>,
+    error: Option<FormError<PairField>>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl PairForm {
+    fn input(&self, field: PairField) -> &Entity<TextInput> {
+        match field {
+            PairField::Link => &self.link,
+            PairField::Name => &self.name,
+            PairField::Group => &self.group,
+        }
+    }
+
+    fn labeled(&self, model: &AppModel, field: PairField, id: &str, label: &str) -> Stack {
+        let style = &model.style();
+        let error = self
+            .error
+            .as_ref()
+            .filter(|error| error.field == Some(field));
+        let control = controls::TextField::new(style, id, self.input(field))
+            .invalid(error.is_some())
+            .into_any_element();
+        Form::new(style)
+            .labeled(label, control)
+            .children(error.map(|error| form_error(model, &error.message)))
+    }
+
     fn submitted(&self, cx: &runtime::App) -> PairingForm {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         PairingForm {
@@ -88,16 +110,39 @@ impl AppModel {
             && submitted.link.trim().is_empty()
         {
             let result = self.edit_paired_server(server, &submitted, cx);
+            self.focus_pair_field(&result, cx);
             self.finish_pair_form(result, cx);
             return;
         }
-        if let Err(error) = self.start_pairing(server, submitted, cx) {
-            self.finish_pair_form(Err(error), cx);
+        let started = self.start_pairing(server, submitted, cx);
+        if started.is_err() {
+            self.focus_pair_field(&started, cx);
+            self.finish_pair_form(started, cx);
         }
         cx.notify();
     }
 
-    pub(crate) fn finish_pair_form(&mut self, result: Result<(), String>, cx: &mut Context<Self>) {
+    fn focus_pair_field(
+        &mut self,
+        result: &Result<(), FormError<PairField>>,
+        cx: &mut Context<Self>,
+    ) {
+        if let Err(FormError {
+            field: Some(field), ..
+        }) = result
+            && let Some(Overlay::PairForm(form)) = &self.overlay
+        {
+            let input = form.input(*field).clone();
+            input.update(cx, TextInput::select_all_text);
+            self.focus_owner.request(&input.focus_handle(cx));
+        }
+    }
+
+    pub(crate) fn finish_pair_form(
+        &mut self,
+        result: Result<(), FormError<PairField>>,
+        cx: &mut Context<Self>,
+    ) {
         let open = matches!(self.overlay, Some(Overlay::PairForm(_)));
         match result {
             Ok(()) if open => self.dismiss_overlay(cx),
@@ -106,7 +151,7 @@ impl AppModel {
                 if let Some(Overlay::PairForm(form)) = &mut self.overlay {
                     form.error = Some(error);
                 } else {
-                    self.fail_detail(error, "", cx);
+                    self.fail_detail(error.message, "", cx);
                 }
             }
         }
@@ -142,12 +187,12 @@ fn render(
 ) -> AnyElement {
     let theme = &model.theme;
     let style = &model.style();
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     let editing = form.server.is_some();
     let pairing = model.pairing_running();
     let ready = editing || !form.link.read(cx).text().trim().is_empty();
-    let (status, color) = match &form.error {
-        Some(error) => (error.clone().into(), theme.danger),
+    let failed = form.error.as_ref().filter(|error| error.field.is_none());
+    let (status, color) = match failed {
+        Some(error) => (error.message.clone().into(), theme.danger),
         None if pairing => (
             tr!("Pairing… It is saved when it finishes, even if you close this form."),
             theme.fg_muted,
@@ -171,10 +216,10 @@ fn render(
         tr!("Pair with Another Computer")
     };
     let body = form::body(model, "pair-form", heading.clone())
-        .child(Form::new(style).labeled(&tr!("Pairing Link"), text("pair-link", &form.link)))
-        .child(Form::new(style).labeled(&tr!("Name"), text("pair-name", &form.name)))
-        .child(Form::new(style).labeled(&tr!("Group"), text("pair-group", &form.group)))
-        .child(Form::new(style).message("pair-form-status", status, color, form.error.is_some()));
+        .child(form.labeled(model, PairField::Link, "pair-link", &tr!("Pairing Link")))
+        .child(form.labeled(model, PairField::Name, "pair-name", &tr!("Name")))
+        .child(form.labeled(model, PairField::Group, "pair-group", &tr!("Group")))
+        .child(Form::new(style).message("pair-form-status", status, color, failed.is_some()));
     form::traversal(form::frame(model, window, "pair-form", heading), model, cx)
         .child(body)
         .child(
@@ -198,4 +243,13 @@ fn render(
                 ),
         )
         .into_any_element()
+}
+
+fn form_error(model: &AppModel, error: &str) -> Stack<Identified> {
+    Form::new(&model.style()).message(
+        "pair-form-error",
+        error.to_owned(),
+        model.theme.danger,
+        true,
+    )
 }

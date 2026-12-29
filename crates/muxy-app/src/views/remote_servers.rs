@@ -26,7 +26,9 @@ use super::overlays::{Dismissal, Mark, Overlay, OverlayView, Placement};
 use super::server_menu::{Servers, server_actions};
 
 use crate::l10n::{tr, tr_key, translate};
-use crate::model::{AppModel, ConnectionTest, RemoteServer, ServerFields, ServerStatus};
+use crate::model::{
+    AppModel, ConnectionTest, FormError, RemoteServer, ServerField, ServerFields, ServerStatus,
+};
 
 pub(crate) struct ServerForm {
     server: Option<ServerId>,
@@ -42,11 +44,54 @@ pub(crate) struct ServerForm {
     identity_task: Option<runtime::Task<()>>,
     password: Entity<TextInput>,
     password_login: bool,
-    error: Option<String>,
+    error: Option<FormError<ServerField>>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl ServerForm {
+    fn input(&self, field: ServerField) -> &Entity<TextInput> {
+        match field {
+            ServerField::Name => &self.name,
+            ServerField::Group => &self.group,
+            ServerField::Host => &self.host,
+            ServerField::Command => &self.command,
+            ServerField::User => &self.user,
+            ServerField::Port => &self.port,
+            ServerField::Identity => &self.identity,
+            ServerField::Password => &self.password,
+        }
+    }
+
+    fn text_field(&self, style: &muxy_ui::Style, field: ServerField, id: &str) -> AnyElement {
+        controls::TextField::new(style, id, self.input(field))
+            .invalid(self.field_error(field).is_some())
+            .into_any_element()
+    }
+
+    fn field_error(&self, field: ServerField) -> Option<&str> {
+        self.error
+            .as_ref()
+            .filter(|error| error.field == Some(field))
+            .map(|error| error.message.as_str())
+    }
+
+    fn error_message(&self, model: &AppModel, field: ServerField) -> Option<Stack<Identified>> {
+        self.field_error(field)
+            .map(|error| form_error(model, error))
+    }
+
+    fn labeled(
+        &self,
+        model: &AppModel,
+        field: ServerField,
+        label: &str,
+        control: AnyElement,
+    ) -> Stack {
+        Form::new(&model.style())
+            .labeled(label, control)
+            .children(self.error_message(model, field))
+    }
+
     fn submitted(&self, cx: &runtime::App) -> ServerFields {
         let text = |input: &Entity<TextInput>| input.read(cx).text().to_owned();
         ServerFields {
@@ -895,13 +940,25 @@ impl AppModel {
                 self.dismiss_overlay(cx);
             }
             Ok(_) => {}
-            Err(error) => {
-                if let Some(Overlay::ServerForm(form)) = &mut self.overlay {
-                    form.error = Some(error);
-                }
-                cx.notify();
-            }
+            Err(error) => self.show_server_form_error(error, cx),
         }
+    }
+
+    pub(crate) fn show_server_form_error(
+        &mut self,
+        error: FormError<ServerField>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(Overlay::ServerForm(form)) = &mut self.overlay else {
+            return;
+        };
+        if let Some(field) = error.field {
+            let input = form.input(field).clone();
+            input.update(cx, TextInput::select_all_text);
+            self.focus_owner.request(&input.focus_handle(cx));
+        }
+        form.error = Some(error);
+        cx.notify();
     }
 
     fn test_server_form(&mut self, cx: &mut Context<Self>) {
@@ -948,6 +1005,7 @@ impl AppModel {
         self.clear_server_probe();
         if let Some(Overlay::ServerForm(form)) = &mut self.overlay {
             form.password_login = !form.password_login;
+            form.error = None;
             cx.notify();
         }
     }
@@ -992,7 +1050,7 @@ impl AppModel {
                         Ok(false) => {}
                         Err(error) => {
                             if let Some(Overlay::ServerForm(form)) = &mut model.overlay {
-                                form.error = Some(error);
+                                form.error = Some(error.into());
                             }
                         }
                     }
@@ -1021,8 +1079,8 @@ impl AppModel {
             Ok(dialog) => dialog,
             Err(error) => {
                 if let Some(Overlay::ServerForm(form)) = &mut self.overlay {
-                    form.error =
-                        Some(tr!("Could not choose a key file: %@", error.to_string()).to_string());
+                    let message = tr!("Could not choose a key file: %@", error.to_string());
+                    form.error = Some(message.to_string().into());
                 }
                 cx.notify();
                 return;
@@ -1046,9 +1104,8 @@ impl AppModel {
                     Ok(Some(path)) => model.set_server_identity(&path, cx),
                     Ok(None) => {}
                     Err(error) => {
-                        form.error = Some(
-                            tr!("Could not choose a key file: %@", error.to_string()).to_string(),
-                        );
+                        let message = tr!("Could not choose a key file: %@", error.to_string());
+                        form.error = Some(message.to_string().into());
                         cx.notify();
                     }
                 }
@@ -1261,36 +1318,40 @@ pub(crate) fn render_form(
         form.custom_command,
         theme,
     );
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
+    let field = |field, id, label: &str| {
+        form.labeled(model, field, label, form.text_field(style, field, id))
+    };
     let heading = if form.server.is_some() {
         tr!("Edit Remote Server")
     } else {
         tr!("Add Remote Server")
     };
-    let body =
-        form::body(model, "server-form", heading.clone())
-            .child(Form::new(style).labeled(&tr!("Name"), text("server-name", &form.name)))
-            .child(Form::new(style).labeled(&tr!("Group"), text("server-group", &form.group)))
-            .child(connection_fields(form, model, cx))
-            .child(Form::new(style).message("server-form-probe", status, color, is_problem(probe)))
-            .children(form.error.clone().map(|error| {
-                Form::new(style).message("server-form-error", error, theme.danger, true)
-            }))
-            .when(installable, |form| form.child(install_offer(model, cx)))
-            .when(
-                matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
-                |form| {
-                    form.child(
-                        controls::Button::new(
-                            style,
-                            "settings-button-server-trust",
-                            &tr!("Trust & Test"),
-                        )
-                        .on_activate(cx.listener(|model, _, _, cx| model.trust_server_form(cx)))
-                        .test_selector(|| "server-trust".into()),
+    let body = form::body(model, "server-form", heading.clone())
+        .child(field(ServerField::Name, "server-name", &tr!("Name")))
+        .child(field(ServerField::Group, "server-group", &tr!("Group")))
+        .child(connection_fields(form, model, cx))
+        .child(Form::new(style).message("server-form-probe", status, color, is_problem(probe)))
+        .children(
+            form.error
+                .as_ref()
+                .filter(|error| error.field.is_none())
+                .map(|error| form_error(model, &error.message)),
+        )
+        .when(installable, |form| form.child(install_offer(model, cx)))
+        .when(
+            matches!(probe, Some(ConnectionTest::UntrustedHost(_))),
+            |form| {
+                form.child(
+                    controls::Button::new(
+                        style,
+                        "settings-button-server-trust",
+                        &tr!("Trust & Test"),
                     )
-                },
-            );
+                    .on_activate(cx.listener(|model, _, _, cx| model.trust_server_form(cx)))
+                    .test_selector(|| "server-trust".into()),
+                )
+            },
+        );
     form::traversal(
         form::frame(model, window, "server-form", heading),
         model,
@@ -1317,9 +1378,20 @@ fn install_offer(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElement {
     .into_any_element()
 }
 
+fn form_error(model: &AppModel, error: &str) -> Stack<Identified> {
+    Form::new(&model.style()).message(
+        "server-form-error",
+        error.to_owned(),
+        model.theme.danger,
+        true,
+    )
+}
+
 fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let style = &model.style();
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
+    let field = |field, id, label: &str| {
+        form.labeled(model, field, label, form.text_field(style, field, id))
+    };
     Stack::new(style)
         .direction(Direction::Column)
         .gap(Space::scaled(14.0))
@@ -1330,20 +1402,21 @@ fn connection_fields(form: &ServerForm, model: &AppModel, cx: &mut Context<AppMo
             cx.listener(|model, _, _, cx| model.toggle_custom_command(cx)),
         ))
         .when(form.custom_command, |view| {
-            view.child(
-                Form::new(style)
-                    .labeled(&tr!("SSH command"), text("server-command", &form.command)),
-            )
+            view.child(field(
+                ServerField::Command,
+                "server-command",
+                &tr!("SSH command"),
+            ))
         })
         .when(!form.custom_command, |view| {
-            view.child(Form::new(style).labeled(&tr!("SSH host"), text("server-host", &form.host)))
+            view.child(field(ServerField::Host, "server-host", &tr!("SSH host")))
                 .child(login(form, model, cx))
         })
 }
 
 fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     let style = &model.style();
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
+    let text = |field, id| form.text_field(style, field, id);
     let fields = Form::new(style);
     let identity_label = if form.automatic_identity {
         tr!("Identity file (automatic)")
@@ -1356,7 +1429,7 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Sta
             Stack::block(style)
                 .flexible()
                 .min_width(Length::ZERO)
-                .child(text("server-identity", &form.identity)),
+                .child(text(ServerField::Identity, "server-identity")),
         )
         .child(
             controls::Button::new(
@@ -1371,19 +1444,34 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Sta
         .gap(Space::scaled(14.0))
         .child(
             Stack::new(style)
-                .gap(Space::S4)
+                .direction(Direction::Column)
+                .gap(Space::S3)
                 .child(
-                    fields
-                        .labeled(&tr!("User"), text("server-user", &form.user))
-                        .flexible(),
+                    Stack::new(style)
+                        .gap(Space::S4)
+                        .child(
+                            fields
+                                .labeled(&tr!("User"), text(ServerField::User, "server-user"))
+                                .flexible(),
+                        )
+                        .child(
+                            fields
+                                .labeled(&tr!("Port"), text(ServerField::Port, "server-port"))
+                                .width(Length::scaled(96.0)),
+                        ),
                 )
-                .child(
-                    fields
-                        .labeled(&tr!("Port"), text("server-port", &form.port))
-                        .width(Length::scaled(96.0)),
+                .children(form.error_message(model, ServerField::User))
+                .children(
+                    form.error_message(model, ServerField::Port)
+                        .map(|error| Stack::new(style).justify(Justify::End).child(error)),
                 ),
         )
-        .child(fields.labeled(&identity_label, identity.into_any_element()))
+        .child(form.labeled(
+            model,
+            ServerField::Identity,
+            &identity_label,
+            identity.into_any_element(),
+        ))
         .when(form.automatic_identity, |fields| {
             fields.child(
                 Stack::block(style)
@@ -1399,9 +1487,12 @@ fn login(form: &ServerForm, model: &AppModel, cx: &mut Context<AppModel>) -> Sta
             cx.listener(|model, _, _, cx| model.toggle_password_login(cx)),
         ))
         .when(form.password_login, |view| {
-            view.child(
-                Form::new(style).labeled(&tr!("Password"), text("server-password", &form.password)),
-            )
+            view.child(form.labeled(
+                model,
+                ServerField::Password,
+                &tr!("Password"),
+                text(ServerField::Password, "server-password"),
+            ))
         })
 }
 

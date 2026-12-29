@@ -13,6 +13,10 @@ impl Error {
             message: message.to_string(),
         }
     }
+
+    pub fn message(&self) -> &str {
+        &self.message
+    }
 }
 
 impl fmt::Display for Error {
