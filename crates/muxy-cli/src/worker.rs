@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use muxy_app_core::closing::{runs_program, sessions_ended_by_closing};
 use muxy_app_core::{Direction, PaneId, failed_exit};
 use muxy_client::{Client, ClientError, Start};
+use muxy_protocol::wire::WireError;
 use muxy_protocol::{
     CatalogPage, ChannelId, ErrorCode, ExitReason, MouseEvent, OperationId, ProjectId,
     ProjectSession, ServerPath, SessionId, Size,
@@ -201,6 +202,29 @@ impl Drop for Worker {
     }
 }
 
+enum Failure {
+    Lost(ClientError),
+    Final(String),
+}
+
+impl From<ClientError> for Failure {
+    fn from(error: ClientError) -> Self {
+        match error {
+            ClientError::Disconnected
+            | ClientError::Timeout
+            | ClientError::Io(_)
+            | ClientError::Wire(WireError::Io(_)) => Self::Lost(error),
+            error => Self::Final(error.to_string()),
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(error: String) -> Self {
+        Self::Final(error)
+    }
+}
+
 struct Core {
     target: Target,
     shared: Arc<Mutex<Shared>>,
@@ -231,9 +255,8 @@ impl Core {
                         break;
                     }
                     Some(Err(error)) => {
-                        self.message(&self.target.explain(error).to_string());
                         failures += 1;
-                        if self.pause(requests, self.target.retry_delay(failures)) {
+                        if self.back_off(requests, error, failures) {
                             continue;
                         }
                         break;
@@ -241,7 +264,6 @@ impl Core {
                     None => break,
                 }
             };
-            failures = 0;
             *lock(&self.connection) = Some(client.clone());
             let reader = match io::reader(client.clone(), Arc::clone(&self.shared)) {
                 Ok(reader) => reader,
@@ -262,13 +284,24 @@ impl Core {
             *lock(&self.connection) = None;
             match result {
                 Ok(true) => break,
-                Ok(false) => {}
-                Err(error) => {
+                Ok(false) => failures = 0,
+                Err(Failure::Lost(error)) => {
+                    failures += 1;
+                    if !self.back_off(requests, error, failures) {
+                        break;
+                    }
+                }
+                Err(Failure::Final(error)) => {
                     self.fail(error);
                     break;
                 }
             }
         }
+    }
+
+    fn back_off(&self, requests: &Receiver<Action>, error: ClientError, failures: usize) -> bool {
+        self.message(&self.target.explain(error).to_string());
+        self.pause(requests, self.target.retry_delay(failures))
     }
 
     fn fail(&self, error: String) {
@@ -334,27 +367,40 @@ impl Core {
         !self.stop.load(Ordering::Acquire)
     }
 
-    fn connected(&mut self, client: &Client, requests: &Receiver<Action>) -> Result<bool> {
+    fn connected(
+        &mut self,
+        client: &Client,
+        requests: &Receiver<Action>,
+    ) -> std::result::Result<bool, Failure> {
         self.references = None;
-        client
-            .identify(muxy_protocol::ClientKind::Tui)
-            .map_err(|error| error.to_string())?;
+        client.identify(muxy_protocol::ClientKind::Tui)?;
         match client.defer_images() {
             Ok(()) | Err(ClientError::Server(_)) => {}
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(error.into()),
         }
-        let mut catalog = client.catalog().map_err(|error| error.to_string())?;
+        let mut catalog = client.catalog()?;
         self.load_layout(&catalog)?;
         let opening = self.opening.take();
-        self.store_mut()?.start(&mut catalog, opening, |home| {
+        let mut refused = None;
+        let started = self.store_mut()?.start(&mut catalog, opening, |home| {
             client
                 .mutate_project(muxy_protocol::ProjectIntent {
                     operation: OperationId::new(),
                     mutation: muxy_protocol::ProjectMutation::Create(home),
                 })
-                .map_err(|error| format!("Could not create Home: {error}"))?;
-            client.catalog().map_err(|error| error.to_string())
-        })?;
+                .and_then(|_| client.catalog())
+                .map_err(|error| {
+                    let message = format!("Could not create Home: {error}");
+                    refused = Some(error);
+                    message
+                })
+        });
+        if let Err(message) = started {
+            return Err(match refused.map(Failure::from) {
+                Some(lost @ Failure::Lost(_)) => lost,
+                _ => Failure::Final(message),
+            });
+        }
         self.settle_missing_sessions(client)?;
         self.close_ended_sessions(&catalog)?;
         self.publish(&catalog);
@@ -384,7 +430,7 @@ impl Core {
             }
             if let Err(error) = self.synchronize(client, &catalog) {
                 if self.store_mut()?.ready().is_err() {
-                    return Err(error);
+                    return Err(error.into());
                 }
                 self.message(&error);
             }
@@ -427,9 +473,9 @@ impl Core {
         Ok(self.stop.load(Ordering::Acquire))
     }
 
-    fn settle_missing_sessions(&mut self, client: &Client) -> Result {
+    fn settle_missing_sessions(&mut self, client: &Client) -> std::result::Result<(), Failure> {
         let references = self.store_mut()?.state.session_references();
-        let live = client.list_sessions().map_err(|error| error.to_string())?;
+        let live = client.list_sessions()?;
         let mut stopped = BTreeSet::new();
         for session in references {
             if !live.iter().any(|entry| entry.id == session)
@@ -439,7 +485,7 @@ impl Core {
                 stopped.insert(session);
             }
         }
-        self.renew_sessions(&stopped)
+        Ok(self.renew_sessions(&stopped)?)
     }
 
     fn load_layout(&mut self, catalog: &CatalogPage) -> Result {
@@ -783,7 +829,10 @@ impl Core {
                 lock(&self.shared).cancel_attach(tag);
                 match error {
                     ClientError::Server(error) if error.code == ErrorCode::UnknownSession => {
-                        if self.settle_ended(client, session, true)? {
+                        if self
+                            .settle_ended(client, session, true)
+                            .map_err(|error| error.to_string())?
+                        {
                             client.disconnect();
                             return Ok(());
                         }
@@ -795,11 +844,16 @@ impl Core {
         }
     }
 
-    fn settle_ended(&self, client: &Client, session: SessionId, observed: bool) -> Result<bool> {
+    fn settle_ended(
+        &self,
+        client: &Client,
+        session: SessionId,
+        observed: bool,
+    ) -> std::result::Result<bool, ClientError> {
         let (reason, ended_this_run) = match client.read_saved_screen(session) {
             Ok(screen) => (screen.reason, screen.ended_this_run),
             Err(ClientError::Server(_)) => (None, false),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(error),
         };
         let mut shared = lock(&self.shared);
         match reason {
