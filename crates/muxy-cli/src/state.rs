@@ -58,6 +58,8 @@ pub(crate) struct Pane {
     pub error: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub failure: Option<ExitReason>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_from: Option<SessionId>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -216,6 +218,7 @@ impl State {
             directory,
             error: None,
             failure: None,
+            resume_from: None,
         };
         let project = self.active_project_mut().ok_or("No active project")?;
         if let Some(direction) = split {
@@ -386,6 +389,53 @@ impl State {
         for pane in panes {
             if let Some(reason) = pane.session.and_then(|session| sessions.get(&session)) {
                 pane.failure.get_or_insert(*reason);
+            }
+        }
+    }
+
+    pub(crate) fn renew_sessions(&mut self, sessions: &BTreeSet<SessionId>) {
+        let panes = self
+            .projects
+            .values_mut()
+            .flat_map(|project| &mut project.tabs)
+            .flat_map(|tab| tab.panes.values_mut());
+        for pane in panes {
+            if pane.failure.is_none()
+                && let Some(session) = pane.session.filter(|session| sessions.contains(session))
+            {
+                pane.session = None;
+                pane.creation = Some(OperationId::new());
+                pane.resume_from = Some(session);
+            }
+        }
+    }
+
+    pub(crate) fn moved_folders(
+        &self,
+        folder: impl Fn(SessionId) -> Option<ServerPath>,
+    ) -> BTreeMap<SessionId, ServerPath> {
+        self.projects
+            .values()
+            .flat_map(|project| &project.tabs)
+            .flat_map(|tab| tab.panes.values())
+            .filter_map(|pane| {
+                let session = pane.session?;
+                let directory = folder(session)?;
+                (directory.is_absolute() && directory != pane.directory)
+                    .then_some((session, directory))
+            })
+            .collect()
+    }
+
+    pub(crate) fn move_folders(&mut self, folders: &BTreeMap<SessionId, ServerPath>) {
+        let panes = self
+            .projects
+            .values_mut()
+            .flat_map(|project| &mut project.tabs)
+            .flat_map(|tab| tab.panes.values_mut());
+        for pane in panes {
+            if let Some(directory) = pane.session.and_then(|session| folders.get(&session)) {
+                pane.directory.clone_from(directory);
             }
         }
     }
@@ -753,6 +803,7 @@ mod tests {
             directory: ServerPath(b"/tmp".to_vec()),
             error: None,
             failure: None,
+            resume_from: None,
         }
     }
 

@@ -15,7 +15,7 @@ use muxy_app_core::{Direction, PaneId, failed_exit};
 use muxy_client::{Client, ClientError, Start};
 use muxy_protocol::{
     CatalogPage, ChannelId, ErrorCode, ExitReason, MouseEvent, ProjectId, ProjectSession,
-    SessionId, Size,
+    ServerPath, SessionId, Size,
 };
 use ratatui::layout::Rect;
 
@@ -350,17 +350,7 @@ impl Core {
                 .map_err(|error| format!("Could not create Home: {error}"))?;
             client.catalog().map_err(|error| error.to_string())
         })?;
-        let references = self.store_mut()?.state.session_references();
-        let live = client.list_sessions().map_err(|error| error.to_string())?;
-        let ended: Vec<_> = references
-            .into_iter()
-            .filter(|id| !live.iter().any(|session| session.id == *id))
-            .collect();
-        for session in ended {
-            if !self.store_mut()?.state.has_failed(session) {
-                self.settle_ended(client, session, false)?;
-            }
-        }
+        self.settle_missing_sessions(client)?;
         self.close_ended_sessions(&catalog)?;
         self.publish(&catalog);
         {
@@ -430,6 +420,22 @@ impl Core {
             }
         }
         Ok(self.stop.load(Ordering::Acquire))
+    }
+
+    fn settle_missing_sessions(&mut self, client: &Client) -> Result {
+        self.remember_folders()?;
+        let references = self.store_mut()?.state.session_references();
+        let live = client.list_sessions().map_err(|error| error.to_string())?;
+        let mut stopped = BTreeSet::new();
+        for session in references {
+            if !live.iter().any(|entry| entry.id == session)
+                && !self.store_mut()?.state.has_failed(session)
+                && self.settle_ended(client, session, false)?
+            {
+                stopped.insert(session);
+            }
+        }
+        self.renew_sessions(&stopped)
     }
 
     fn load_layout(&mut self, catalog: &CatalogPage) -> Result {
@@ -606,6 +612,7 @@ impl Core {
 
     fn synchronize(&mut self, client: &Client, catalog: &CatalogPage) -> Result {
         self.store_mut()?.ready()?;
+        self.remember_folders()?;
         self.sync_references(client)?;
         while let Some(discard) = self.store_mut()?.state.discards.first().copied() {
             match discard {
@@ -620,7 +627,7 @@ impl Core {
             })?;
         }
         let viewport = *lock(&self.viewport);
-        self.create_pending(client, viewport)?;
+        self.create_pending(client, catalog, viewport)?;
         self.close_ended_sessions(catalog)?;
         self.sync_references(client)?;
         let state = self.store_mut()?.state.clone();
@@ -685,10 +692,15 @@ impl Core {
         Ok(())
     }
 
-    fn create_pending(&mut self, client: &Client, viewport: Rect) -> Result {
+    fn create_pending(&mut self, client: &Client, catalog: &CatalogPage, viewport: Rect) -> Result {
         let state = self.store_mut()?.state.clone();
         let regions = crate::ui::layout::panes(&state, viewport);
         for (project, layout) in state.projects {
+            let folder = catalog
+                .projects
+                .iter()
+                .find(|candidate| candidate.id == project)
+                .map(|candidate| &candidate.directory);
             for tab in layout.tabs {
                 for (id, mut pane) in tab.panes {
                     if self.stop.load(Ordering::Acquire) {
@@ -702,7 +714,7 @@ impl Core {
                         .find(|area| area.id == id)
                         .and_then(|area| crate::ui::layout::terminal_size(area.inner))
                         .unwrap_or(Size { cols: 80, rows: 24 });
-                    self.create_pane(client, project, id, size, &mut pane)?;
+                    self.create_pane(client, (project, folder), id, size, &mut pane)?;
                 }
             }
         }
@@ -734,6 +746,7 @@ impl Core {
         let existing = lock(&self.shared)
             .views
             .get(&id)
+            .filter(|view| view.session == session)
             .map(|view| (view.ended, view.channel(), view.viewport));
         if let Some((ended, channel, viewport)) = existing {
             if ended {
@@ -766,7 +779,10 @@ impl Core {
                 lock(&self.shared).cancel_attach(tag);
                 match error {
                     ClientError::Server(error) if error.code == ErrorCode::UnknownSession => {
-                        self.settle_ended(client, session, true)?;
+                        if self.settle_ended(client, session, true)? {
+                            client.disconnect();
+                            return Ok(());
+                        }
                         self.close_ended_sessions(catalog)
                     }
                     error => Err(error.to_string()),
@@ -775,7 +791,7 @@ impl Core {
         }
     }
 
-    fn settle_ended(&self, client: &Client, session: SessionId, observed: bool) -> Result {
+    fn settle_ended(&self, client: &Client, session: SessionId, observed: bool) -> Result<bool> {
         let (reason, ended_this_run) = match client.read_saved_screen(session) {
             Ok(screen) => (screen.reason, screen.ended_this_run),
             Err(ClientError::Server(_)) => (None, false),
@@ -789,9 +805,44 @@ impl Core {
             {
                 shared.session_failed(session, reason);
             }
-            _ => shared.session_ended(session),
+            Some(ExitReason::Exited(_) | ExitReason::Ended) => shared.session_ended(session),
+            Some(ExitReason::ServerStopped) => return Ok(true),
+            _ if observed => shared.session_ended(session),
+            _ => return Ok(true),
         }
+        Ok(false)
+    }
+
+    fn renew_sessions(&mut self, sessions: &BTreeSet<SessionId>) -> Result {
+        if sessions.is_empty() {
+            return Ok(());
+        }
+        self.store_mut()?.change(|state| {
+            state.renew_sessions(sessions);
+            Ok(())
+        })?;
+        lock(&self.shared)
+            .metadata
+            .retain(|session, _| !sessions.contains(session));
         Ok(())
+    }
+
+    fn remember_folders(&mut self) -> Result {
+        let shared = Arc::clone(&self.shared);
+        let store = self.store_mut()?;
+        let folders = store.state.moved_folders(|session| {
+            lock(&shared)
+                .metadata
+                .get(&session)
+                .map(|metadata| metadata.directory.clone())
+        });
+        if folders.is_empty() {
+            return Ok(());
+        }
+        store.change(|state| {
+            state.move_folders(&folders);
+            Ok(())
+        })
     }
 
     fn restore_pane(&self, client: &Client, id: PaneId, session: SessionId, size: Size) -> Result {
@@ -818,14 +869,21 @@ impl Core {
     fn create_pane(
         &mut self,
         client: &Client,
-        project: ProjectId,
+        (project, folder): (ProjectId, Option<&ServerPath>),
         id: PaneId,
         size: Size,
         pane: &mut crate::state::Pane,
     ) -> Result<bool> {
         if let Some(operation) = pane.creation {
-            match client.create_project_session(project, operation, pane.directory.as_path(), size)
-            {
+            match client.create_project_session_with_environment(
+                project,
+                operation,
+                pane.directory.as_path(),
+                size,
+                BTreeMap::new(),
+                None,
+                pane.resume_from,
+            ) {
                 Ok(info) => {
                     self.store_mut()?.change(|state| {
                         if let Some(pane) = state.pane_mut(id)
@@ -833,10 +891,26 @@ impl Core {
                         {
                             pane.session = Some(info.id);
                             pane.creation = None;
+                            pane.resume_from = None;
                         }
                         Ok(())
                     })?;
                     pane.session = Some(info.id);
+                }
+                Err(ClientError::Server(error))
+                    if error.code == ErrorCode::BadPath
+                        && folder.is_some_and(|folder| *folder != pane.directory) =>
+                {
+                    self.store_mut()?.change(|state| {
+                        if let Some(pane) = state.pane_mut(id)
+                            && pane.creation == Some(operation)
+                            && let Some(folder) = folder
+                        {
+                            pane.directory.clone_from(folder);
+                        }
+                        Ok(())
+                    })?;
+                    return Ok(false);
                 }
                 Err(ClientError::Server(error)) if error.code != ErrorCode::PersistenceFailed => {
                     self.store_mut()?.change(|state| {

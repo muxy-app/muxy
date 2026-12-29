@@ -43,6 +43,9 @@ help.
   others.
 - Quitting or detaching never ends a terminal. Closing a pane ends its terminal
   unless another app still shows it, and asks first if a program is running.
+- A server stop or a computer restart keeps tabs and splits. Once the server is
+  back, each pane starts a new shell in the folder it was last in, and
+  [program resume](server.md#program-resume) starts allowed programs again.
 - A pane closes when its shell exits cleanly. When the shell
   [fails](server.md#sessions), the pane stays with its last output and how it
   ended, and you can still scroll back and copy. `Ctrl-B x` closes it.

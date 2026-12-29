@@ -46,8 +46,8 @@ flowchart LR
   until you close it. That includes a shell killed by a signal while the app
   isn't connected, as long as the server is still running when the app is back.
   If the server stopped since, the death may have been part of a computer
-  restart, so the desktop app starts the shell again and the terminal UI closes
-  the pane. With a server too old to say, they do the same.
+  restart, so both start the shell again. With a server too old to say, they do
+  the same.
 - Any number of apps can show and type into a session at once. They share one
   size.
 - **Existing Terminals** lists a project's sessions that this app isn't
@@ -127,8 +127,8 @@ how Claude Code survives a server restart.
 - **Where it runs.** zsh and Bash with [shell integration](#shell-integration)
   run it at the first prompt, after your startup files, with its arguments
   passed exactly as reported, never as shell text. When it exits you're back
-  in that shell. Fish, PowerShell, Windows, a missing folder, a server running
-  as root, and the terminal UI, which closes ended panes, start a plain shell.
+  in that shell. Fish, PowerShell, Windows, a missing folder, and a server
+  running as root start a plain shell.
 - **Which programs.** Only names on the allowlist resume. Turn it off with
   **Resume programs after a restart**, or
   `muxy settings set resume-programs false`.
