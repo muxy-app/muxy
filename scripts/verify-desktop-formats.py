@@ -29,9 +29,9 @@ def wait_for(check, message, timeout=30):
 
 def server_running(binaries):
     server = str(binaries.resolve() / "muxy-server")
-    for executable in Path("/proc").glob("[0-9]*/exe"):
+    for maps in Path("/proc").glob("[0-9]*/maps"):
         try:
-            if os.readlink(executable) == server:
+            if any(line.endswith(f" {server}") for line in maps.read_text().splitlines()):
                 return True
         except OSError:
             continue

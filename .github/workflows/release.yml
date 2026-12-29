@@ -38,7 +38,7 @@ on:
         type: choice
         options: [github, harnel]
       linux_runner:
-        description: "Where the arm64 Linux jobs run: github, or harnel for VMs of its pools"
+        description: "Where the Linux, prepare and publish jobs run: github, or harnel for VMs of its pools"
         required: false
         default: github
         type: choice
@@ -54,7 +54,7 @@ concurrency:
 jobs:
   prepare:
     if: github.repository == 'muxy-app/muxy'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     outputs:
       source: ${{ steps.promote.outputs.source }}
@@ -126,7 +126,7 @@ jobs:
 
   release:
     needs: [prepare, build]
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 15
     permissions:
       contents: write
@@ -156,7 +156,7 @@ jobs:
   notify-discord:
     needs: release
     if: ${{ !inputs.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     continue-on-error: true
     steps:
@@ -170,7 +170,7 @@ jobs:
 
   bump-beta-version:
     needs: release
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -198,12 +198,13 @@ jobs:
     uses: ./.github/workflows/update-homebrew-tap.yml
     with:
       tag: v${{ inputs.version }}
+      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   update-roadmap:
     needs: release
     if: ${{ !inputs.draft }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       issues: write

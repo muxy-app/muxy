@@ -7,6 +7,11 @@ on:
         description: "Stable release tag to publish to the tap (e.g. v2.0.0)"
         required: true
         type: string
+      linux_runner:
+        description: Where the job runs, github for GitHub's machines, harnel for VMs of its pools
+        required: false
+        type: string
+        default: github
   workflow_dispatch:
     inputs:
       tag:
@@ -19,7 +24,7 @@ permissions:
 
 jobs:
   update-homebrew-tap:
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
