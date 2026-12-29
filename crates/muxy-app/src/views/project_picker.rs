@@ -57,6 +57,7 @@ pub(crate) enum PickerEvent {
     ChooseFolder {
         directory: String,
     },
+    Retry,
     Dismiss,
 }
 
@@ -182,9 +183,7 @@ impl ProjectPicker {
                         "finder" => project_picker.choose_folder(cx),
                         PickerAction::RETRY => {
                             project_picker.picker.update(cx, Picker::focus_query);
-                            let input = project_picker.session.input.clone();
-                            project_picker.session.set_input(input);
-                            project_picker.reload(cx);
+                            cx.emit(PickerEvent::Retry);
                         }
                         _ => {}
                     },
@@ -835,6 +834,32 @@ impl AppModel {
         self.show_project_picker(server, picker, cx);
     }
 
+    fn retry_remote_folders(
+        &mut self,
+        server: ServerId,
+        picker: &Entity<ProjectPicker>,
+        cx: &mut Context<Self>,
+    ) {
+        let project = self.state.home_project(server).map(|project| project.id);
+        let client = self.extensions.client(server);
+        if client.is_none() {
+            self.extension_client(server, cx);
+        }
+        picker.update(cx, |picker, cx| {
+            if let (Some(client), Some(folders)) = (client, &picker.remote) {
+                picker.remote = Some(RemoteFolders::through(
+                    client,
+                    folders.name.clone(),
+                    project,
+                    &folders.home,
+                ));
+            }
+            let input = picker.session.input.clone();
+            picker.session.set_input(input);
+            picker.reload(cx);
+        });
+    }
+
     fn project_paths(&self, server: ServerId) -> Vec<String> {
         self.state
             .projects()
@@ -894,6 +919,7 @@ impl AppModel {
             PickerEvent::ChooseFolder { directory } => {
                 model.choose_project_folder(PathBuf::from(path_service::to_native(directory)), cx);
             }
+            PickerEvent::Retry => model.retry_remote_folders(server, &picker, cx),
             PickerEvent::Dismiss => model.dismiss_overlay(cx),
         });
         self.open_overlay(

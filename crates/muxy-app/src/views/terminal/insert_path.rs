@@ -147,7 +147,9 @@ impl TerminalPane {
         let Some(open) = &mut self.insert_path else {
             return;
         };
-        open.browser = Browser::new(base, source.home, source.recents);
+        if open.list.is_none() {
+            open.browser = Browser::new(base, source.home, source.recents);
+        }
         open.listing = Listing::Loading;
         open.load = None;
         open.generation += 1;
@@ -173,12 +175,8 @@ impl TerminalPane {
             return;
         };
         window.focus(&open.picker.read(cx).input().focus_handle(cx), cx);
-        if open.browser.is_some() && open.list.is_some() {
-            self.list_folder(cx);
-        } else {
-            open.listing = Listing::Loading;
-            cx.emit(PaneEvent::BrowsePaths);
-        }
+        open.listing = Listing::Loading;
+        cx.emit(PaneEvent::BrowsePaths);
         self.show_paths(cx);
     }
 
