@@ -302,7 +302,7 @@ fn the_custom_command_form_saves_and_reopens_without_requiring_a_host(cx: &mut T
     assert_eq!(entry.ssh_command.as_deref(), Some("vm ssh 'dev box' --"));
     assert_eq!(entry.ssh, "");
     view.update(cx, |model, cx| model.open_server_form(Some(entry.id), cx));
-    cx.run_until_parked();
+    click(cx, "settings-field-server-command");
     cx.simulate_keystrokes(if cfg!(target_os = "macos") {
         "cmd-a"
     } else {

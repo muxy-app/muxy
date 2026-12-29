@@ -650,7 +650,6 @@ fn row(
             status_label(server),
             server.entry.destination()
         ))
-        .group(group.clone())
         .test_selector(move || format!("servers-row-{id}"))
         .on_press(
             MouseButton::Right,
@@ -680,7 +679,7 @@ fn row(
                 .child(dot(status_color(server, model), model)),
         )
         .child(row_text(server, model))
-        .child(row_actions(id, &server.entry.name, group, model, cx))
+        .child(row_actions(id, &server.entry.name, model, cx))
         .child(accessibility::action(
             &style(model),
             format!("servers-actions-{id}"),
@@ -743,20 +742,13 @@ fn row_text(server: &RemoteServer, model: &AppModel) -> AnyElement {
         .into_any_element()
 }
 
-fn row_actions(
-    id: ServerId,
-    name: &str,
-    group: SharedString,
-    model: &AppModel,
-    cx: &Context<AppModel>,
-) -> AnyElement {
+fn row_actions(id: ServerId, name: &str, model: &AppModel, cx: &Context<AppModel>) -> AnyElement {
     Stack::new(&style(model))
         .align(Align::Center)
         .test_selector(move || format!("servers-row-actions-{id}"))
         .fixed()
+        .height(model.servers_page.metrics.control_small())
         .gap(Space::S1)
-        .opacity(0.0)
-        .group_hover(group, |style| style.opacity(1.0))
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_button(
             format!("servers-new-tab-{id}"),

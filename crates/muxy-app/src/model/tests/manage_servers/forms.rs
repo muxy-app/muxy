@@ -177,3 +177,52 @@ fn a_refused_port_takes_focus_so_typing_replaces_it(cx: &mut TestAppContext) {
 
     assert_eq!(listed(&path)[0].ssh, "ssh://dev@box:2222");
 }
+
+#[muxy_ui::test]
+fn a_new_server_is_filled_in_from_its_name_and_saved_with_return(cx: &mut TestAppContext) {
+    let (boot, _, _) = boot_with(vec![]);
+    let path = boot.state_path.with_file_name("settings.toml");
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| model.open_server_form(None, cx));
+    cx.run_until_parked();
+
+    cx.simulate_input("Studio");
+    cx.simulate_keystrokes("tab tab tab");
+    cx.simulate_input("box");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    let saved: Vec<_> = listed(&path)
+        .into_iter()
+        .map(|server| (server.name, server.ssh))
+        .collect();
+    assert_eq!(saved, [("Studio".into(), "box".into())]);
+}
+
+#[muxy_ui::test]
+fn a_key_found_late_keeps_the_connection_test_started_before_it(cx: &mut TestAppContext) {
+    let (_directory, socket) = short_socket();
+    let (mut boot, _, _) = boot_with(vec![]);
+    boot.workers = boot
+        .workers
+        .with_probe(|_| Err("Connection refused".into()));
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.passwords.set_socket(socket);
+        model.open_server_form(None, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab tab tab");
+    cx.simulate_input("box");
+    click(cx, "server-test");
+
+    view.update(cx, |model, cx| {
+        let identity = model.server_form_identity().expect("open form");
+        model.apply_server_identity(&identity, Some(std::path::Path::new("/keys/found")), cx);
+        assert_eq!(identity.read(cx).text(), "/keys/found");
+        assert_eq!(
+            model.server_probe("box"),
+            Some(&ConnectionTest::Failed("Connection refused".into()))
+        );
+    });
+}
