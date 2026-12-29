@@ -5,7 +5,8 @@ use std::time::Duration;
 use muxy_protocol::ServerPath;
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
-    Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
+    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
+    PickerStatus,
 };
 use muxy_ui::popover::PopoverAnchor;
 use muxy_ui::runtime::{
@@ -84,6 +85,9 @@ impl TerminalPane {
             PickerEvent::Confirmed(selection) => pane.choose_path(&selection.id, window, cx),
             PickerEvent::CompletionRequested => pane.enter_selected_folder(cx),
             PickerEvent::NavigateBackRequested => pane.leave_folder(cx),
+            PickerEvent::FooterAction(action) if action.as_ref() == PickerAction::RETRY => {
+                pane.retry_paths(window, cx);
+            }
             PickerEvent::Dismissed => pane.close_insert_path(true, window, cx),
             _ => {}
         });
@@ -162,6 +166,20 @@ impl TerminalPane {
                 self.show_paths(cx);
             }
         }
+    }
+
+    fn retry_paths(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = &mut self.insert_path else {
+            return;
+        };
+        window.focus(&open.picker.read(cx).input().focus_handle(cx), cx);
+        if open.browser.is_some() && open.list.is_some() {
+            self.list_folder(cx);
+        } else {
+            open.listing = Listing::Loading;
+            cx.emit(PaneEvent::BrowsePaths);
+        }
+        self.show_paths(cx);
     }
 
     fn list_folder(&mut self, cx: &mut Context<Self>) {
@@ -258,9 +276,15 @@ impl TerminalPane {
             }
         };
         let first = items.iter().cloned().find_map(PickerItem::row_data);
+        let footer = if matches!(open.listing, Listing::Failed(_)) {
+            vec![PickerAction::retry()]
+        } else {
+            Vec::new()
+        };
         open.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
+            picker.set_footer_actions(footer, cx);
             if let Some(first) = first {
                 let _ = picker.select_row(&first.id, cx);
             }

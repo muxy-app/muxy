@@ -135,3 +135,27 @@ fn page(revision: u64, sessions: Vec<ProjectSession>) -> ProjectSessions {
         next: None,
     }
 }
+
+#[muxy_ui::test]
+fn a_failed_terminal_listing_can_be_tried_again_from_the_keyboard(cx: &mut TestAppContext) {
+    let (state, project) = git::registered_current_project();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        model.open_session_picker(project, cx);
+        model.receive_session_page(
+            project,
+            Err(muxy_client::ClientError::VersionUnsupported),
+            cx,
+        );
+    });
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+
+    cx.simulate_keystrokes("tab enter");
+    cx.run_until_parked();
+    assert!(requests.try_iter().any(
+        |(_, work)| matches!(work, Work::ProjectSessions { project: asked } if asked == project)
+    ));
+}

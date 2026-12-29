@@ -1557,6 +1557,8 @@
 "No agent found. Install Claude Code, Codex, or another supported agent." = "No agent found. Install Claude Code, Codex, or another supported agent.";
 "No agent sessions in this project" = "No agent sessions in this project";
 "No agents running" = "No agents running";
+"No branches" = "No branches";
+"No changes" = "No changes";
 "No clients paired yet." = "No clients paired yet.";
 "No cloud, no account" = "No cloud, no account";
 "No commit was created" = "No commit was created";
@@ -2576,6 +2578,7 @@
 "Turn off to leave the text for you to finish." = "Turn off to leave the text for you to finish.";
 "Turn on Allow clients in Settings → Clients to copy a pairing link." = "Turn on Allow clients in Settings → Clients to copy a pairing link.";
 "Type" = "Type";
+"Type a folder name, or ~/ to browse" = "Type a folder name, or ~/ to browse";
 "Umbrella" = "Umbrella";
 "Unassign" = "Unassign";
 "Unassign %@" = "Unassign %@";

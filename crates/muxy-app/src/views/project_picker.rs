@@ -180,6 +180,12 @@ impl ProjectPicker {
                         "confirm" => project_picker.confirm(false, cx),
                         "secondary-confirm" => project_picker.confirm(true, cx),
                         "finder" => project_picker.choose_folder(cx),
+                        PickerAction::RETRY => {
+                            project_picker.picker.update(cx, Picker::focus_query);
+                            let input = project_picker.session.input.clone();
+                            project_picker.session.set_input(input);
+                            project_picker.reload(cx);
+                        }
                         _ => {}
                     },
                     ListEvent::Dismissed => cx.emit(PickerEvent::Dismiss),
@@ -427,7 +433,11 @@ impl ProjectPicker {
                 PickerStatus::Ready
             }
             LoadState::Loaded if self.session.shows_unavailable_state() => {
-                PickerStatus::Empty(tr!("No matching folders"))
+                PickerStatus::Empty(if self.session.search_query().is_empty() {
+                    tr!("Type a folder name, or ~/ to browse")
+                } else {
+                    tr!("No matching folders")
+                })
             }
             LoadState::Loaded => PickerStatus::Ready,
         };
@@ -516,6 +526,9 @@ impl ProjectPicker {
             .collect();
         if self.purpose == Purpose::AddProject && self.remote.is_none() {
             actions.push(PickerAction::new("finder", crate::opener::browse_label()));
+        }
+        if self.remote.is_some() && self.listing_error.is_some() {
+            actions.push(PickerAction::retry());
         }
         actions
     }

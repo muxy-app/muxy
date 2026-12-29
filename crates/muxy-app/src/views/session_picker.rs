@@ -9,7 +9,8 @@ use muxy_app_core::{ProjectId, ServerId, title};
 use muxy_protocol::{ProjectSession, ProjectSessions, SessionId, SessionMetadata};
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
-    Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
+    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
+    PickerStatus,
 };
 use muxy_ui::runtime::{self, Context};
 
@@ -50,6 +51,12 @@ impl AppModel {
                     model.choose_existing_session(selection.id.as_ref(), cx);
                 }
                 PickerEvent::QueryChanged { .. } => model.update_session_picker(cx),
+                PickerEvent::FooterAction(action) if action.as_ref() == PickerAction::RETRY => {
+                    if let Some(Overlay::Sessions(open)) = &model.overlay {
+                        open.picker.update(cx, Picker::focus_query);
+                    }
+                    model.refresh_session_picker(cx);
+                }
                 _ => {}
             },
             cx,
@@ -282,9 +289,17 @@ impl AppModel {
         } else {
             PickerStatus::Ready
         };
+        let footer = if self.sessions_revision(picker.project).is_some()
+            && listing.is_some_and(|listing| listing.error.is_some() && !listing.pending)
+        {
+            vec![PickerAction::retry()]
+        } else {
+            Vec::new()
+        };
         picker.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
+            picker.set_footer_actions(footer, cx);
         });
     }
 
