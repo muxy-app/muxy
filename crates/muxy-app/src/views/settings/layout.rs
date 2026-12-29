@@ -60,8 +60,15 @@ impl SettingsView {
     }
 
     fn disclosure(&self, category: Category, cx: &mut Context<Self>) -> AnyElement {
+        let style = &self.layout_style();
+        if category.sections().is_empty() {
+            return Stack::block(style)
+                .fixed()
+                .width(style.metrics.icon_xs())
+                .into_any_element();
+        }
         navigation::disclosure(
-            &self.layout_style(),
+            style,
             SharedString::from(format!("settings-disclosure-{}", category.label())),
             self.expanded.contains(&category),
             cx.listener(move |view, _, _, cx| view.toggle_sections(category, cx)),
@@ -131,7 +138,9 @@ impl SettingsView {
                 .when(category == Category::General, |row| {
                     row.track_focus(&self.navbar_focus)
                 })
-                .child(self.disclosure(category, cx))
+                .when(!self.compact, |row| {
+                    row.child(self.disclosure(category, cx))
+                })
                 .child(translate(category.label())),
             );
             if !self.compact && !category.sections().is_empty() {
