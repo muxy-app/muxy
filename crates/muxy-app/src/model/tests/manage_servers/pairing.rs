@@ -2,6 +2,7 @@ use muxy_app_core::settings::PairingTokens;
 use muxy_protocol::{DeviceCredential, DeviceId, Paired, PairingInvite, ServerIdentity};
 
 use super::*;
+use crate::model::PairField;
 use crate::model::PairingForm;
 use crate::model::pairing::parse_link;
 use crate::views::overlays::Overlay;
@@ -162,6 +163,53 @@ fn a_paired_server_is_renamed_from_its_own_form(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_refused_group_takes_focus_so_typing_replaces_it(cx: &mut TestAppContext) {
+    let (boot, _, _remotes) = boot_with(Vec::new());
+    let path = boot.state_path.with_file_name("settings.toml");
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1000.0), px(1000.0)));
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        let studio = model
+            .save_paired_server(None, &PairingForm::default(), &invite(1), &paired(3), cx)
+            .expect("paired");
+        model.open_server_form(Some(studio), cx);
+    });
+    cx.run_until_parked();
+
+    click(cx, "settings-field-pair-group");
+    cx.simulate_input(&"g".repeat(257));
+    click(cx, "settings-field-pair-name");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    cx.simulate_input("Home");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert_eq!(listed(&path)[0].group.as_deref(), Some("Home"));
+    assert_eq!(listed(&path)[0].name, "Studio");
+}
+
+#[muxy_ui::test]
+fn a_finished_pairing_leaves_a_form_opened_since_then_open(cx: &mut TestAppContext) {
+    let (boot, _, _remotes) = boot_with(Vec::new());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.open_pair_form(None, cx);
+        let first = model.pair_form_link();
+        model.open_pair_form(None, cx);
+        let second = model.pair_form_link();
+        assert_ne!(first, second);
+
+        model.finish_pair_form(first.as_ref(), Ok(()), cx);
+        assert_eq!(model.pair_form_link(), second);
+
+        model.finish_pair_form(second.as_ref(), Ok(()), cx);
+        assert_eq!(model.pair_form_link(), None);
+    });
+}
+
+#[muxy_ui::test]
 fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut TestAppContext) {
     let invite = invite(1);
     let paired = paired(3);
@@ -280,7 +328,8 @@ fn a_link_for_another_listed_computer_changes_nothing(cx: &mut TestAppContext) {
         let error = model
             .start_pairing(Some(laptop), link(1), cx)
             .expect_err("refused");
-        assert!(error.contains("Studio"), "{error}");
+        assert_eq!(error.field, Some(PairField::Link));
+        assert!(error.message.contains("Studio"), "{}", error.message);
         assert!(!model.pairing_running());
         assert!(
             model

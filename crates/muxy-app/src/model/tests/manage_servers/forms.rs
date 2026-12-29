@@ -1,4 +1,5 @@
 use super::*;
+use crate::model::{FormError, ServerField};
 
 #[muxy_ui::test]
 fn a_changed_known_host_key_is_not_offered_for_trust(cx: &mut TestAppContext) {
@@ -57,7 +58,10 @@ fn changed_destination_requires_a_password_on_save(cx: &mut TestAppContext) {
         for host in ["other@box", "dev@other", "ssh://dev@box:2222"] {
             assert_eq!(
                 model.save_remote_server(Some(id), &password_form(host, ""), cx),
-                Err(tr!("Enter the password for the new address.").to_string())
+                Err(FormError::at(
+                    ServerField::Password,
+                    tr!("Enter the password for the new address.").to_string()
+                ))
             );
             assert_eq!(model.settings.server(id).unwrap().ssh, "dev@box");
         }
@@ -150,4 +154,26 @@ fn a_press_outside_closes_an_empty_form_but_keeps_a_typed_one(cx: &mut TestAppCo
     click(cx, "server-save");
     let entry = listed(&path).pop().expect("saved command");
     assert_eq!(entry.ssh_command.as_deref(), Some("vm ssh box --"));
+}
+
+#[muxy_ui::test]
+fn a_refused_port_takes_focus_so_typing_replaces_it(cx: &mut TestAppContext) {
+    let mut server = ServerEntry::new("box".into(), "dev@box".into());
+    server.identity_file = Some("/tmp/key".into());
+    let id = server.id;
+    let (boot, _, _) = boot_with(vec![server]);
+    let path = boot.state_path.with_file_name("settings.toml");
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(1000.0), px(1000.0)));
+    view.update(cx, |model, cx| model.open_server_form(Some(id), cx));
+    cx.run_until_parked();
+
+    click(cx, "settings-field-server-port");
+    cx.simulate_input("xx");
+    click(cx, "server-save");
+    cx.simulate_input("2222");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert_eq!(listed(&path)[0].ssh, "ssh://dev@box:2222");
 }

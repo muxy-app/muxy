@@ -966,7 +966,7 @@
 "Enter a project name." = "Enter a project name.";
 "Enter a summary of up to 10,000 characters" = "Enter a summary of up to 10,000 characters";
 "Enter a title of up to 256 characters" = "Enter a title of up to 256 characters";
-"Enter a user name without @ or :" = "Enter a user name without @ or :";
+"Enter a user name that has no spaces, @ or : and doesn't start with -" = "Enter a user name that has no spaces, @ or : and doesn't start with -";
 "Enter a workspace name." = "Enter a workspace name.";
 "Enter a worktree name." = "Enter a worktree name.";
 "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address" = "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address";

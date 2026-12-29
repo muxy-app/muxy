@@ -75,7 +75,7 @@ pub(crate) use muxy_desktop_core::remote_servers::{
 };
 
 pub(crate) use muxy_desktop_core::remote_servers::{
-    ServerFields, join_destination, split_destination,
+    FormError, ServerField, ServerFields, join_destination, split_destination,
 };
 
 pub(crate) fn by_group<'a, T>(
@@ -133,13 +133,15 @@ impl AppModel {
         id: Option<ServerId>,
         form: &ServerFields,
         cx: &mut Context<Self>,
-    ) -> Result<ServerId, String> {
+    ) -> Result<ServerId, FormError<ServerField>> {
         if self.quitting != Quitting::Idle {
-            return Err(tr!("Muxy is quitting").to_string());
+            return Err(tr!("Muxy is quitting").to_string().into());
         }
         self.capabilities.check(Feature::SshRemotes)?;
         if id.is_some_and(|id| self.settings.server(id).is_none()) {
-            return Err(tr!("This remote server is no longer listed").to_string());
+            return Err(tr!("This remote server is no longer listed")
+                .to_string()
+                .into());
         }
         let entry = form.entry(id)?;
         let server = entry.id;
@@ -148,7 +150,10 @@ impl AppModel {
             .server(server)
             .is_some_and(|saved| saved.ssh != entry.ssh);
         if changed && entry.password_login && form.password.is_empty() {
-            return Err(tr!("Enter the password for the new address.").to_string());
+            return Err(FormError::at(
+                ServerField::Password,
+                tr!("Enter the password for the new address.").to_string(),
+            ));
         }
         let replace = entry.password_login && !form.password.is_empty();
         if replace {
@@ -274,13 +279,12 @@ impl AppModel {
         let entry = match self
             .capabilities
             .check(Feature::SshRemotes)
+            .map_err(FormError::from)
             .and_then(|()| form.entry(id))
         {
             Ok(entry) => entry,
             Err(error) => {
-                let tried = form.probe_key();
-                self.server_probe = Some((tried, ConnectionTest::Failed(error)));
-                self.sync_preferences(cx);
+                self.refuse_server_probe(form.probe_key(), error, cx);
                 return;
             }
         };
@@ -288,8 +292,7 @@ impl AppModel {
         let target = match self.test_target(&entry, form, trusted_host) {
             Ok(target) => target,
             Err(error) => {
-                self.server_probe = Some((destination, ConnectionTest::Failed(error)));
-                self.sync_preferences(cx);
+                self.refuse_server_probe(destination, error, cx);
                 return;
             }
         };
@@ -343,12 +346,31 @@ impl AppModel {
         .detach();
     }
 
+    fn refuse_server_probe(
+        &mut self,
+        tried: String,
+        error: FormError<ServerField>,
+        cx: &mut Context<Self>,
+    ) {
+        if error.field.is_some()
+            && matches!(
+                self.overlay,
+                Some(crate::views::overlays::Overlay::ServerForm(_))
+            )
+        {
+            self.show_server_form_error(error, cx);
+        } else {
+            self.server_probe = Some((tried, ConnectionTest::Failed(error.message)));
+            self.sync_preferences(cx);
+        }
+    }
+
     fn test_target(
         &mut self,
         entry: &ServerEntry,
         form: &ServerFields,
         trusted_host: Option<String>,
-    ) -> Result<(SshTarget, Option<String>), String> {
+    ) -> Result<(SshTarget, Option<String>), FormError<ServerField>> {
         let target = super::servers::ssh_target(entry, self.servers.proxy.as_ref())
             .map_err(|error| error.to_string())?;
         if target.is_custom_command() {
@@ -361,7 +383,12 @@ impl AppModel {
             } else {
                 Some(form.password.clone())
             }
-            .ok_or_else(|| tr!("Enter the password to test logging in with it.").to_string())?;
+            .ok_or_else(|| {
+                FormError::at(
+                    ServerField::Password,
+                    tr!("Enter the password to test logging in with it.").to_string(),
+                )
+            })?;
             (
                 Some(password),
                 Some(target.login().map_err(|error| error.to_string())?),

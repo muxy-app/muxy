@@ -5,13 +5,20 @@ use muxy_protocol::{DeviceKind, ErrorCode, Paired, PairingInvite};
 use muxy_ui::runtime::{Context, Task};
 use muxy_ui::task::then;
 
-use super::{AppModel, Quitting};
+use super::{AppModel, FormError, Quitting};
 use crate::l10n::tr;
 
 #[derive(Default)]
 pub(crate) struct Pairing {
     running: Option<Task<()>>,
     unsaved: Option<(PairingInvite, Paired)>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum PairField {
+    Link,
+    Name,
+    Group,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
@@ -46,6 +53,37 @@ fn pairing_failure(error: &ClientError) -> String {
         .to_string(),
         error => error.to_string(),
     }
+}
+
+fn refused_pairing(error: &ClientError) -> FormError<PairField> {
+    let message = pairing_failure(error);
+    match error {
+        ClientError::Server(reply) if reply.code == ErrorCode::Unauthorized => {
+            FormError::at(PairField::Link, message)
+        }
+        ClientError::IdentityMismatch => FormError::at(PairField::Link, message),
+        _ => message.into(),
+    }
+}
+
+fn check_labels(form: &PairingForm) -> Result<(), FormError<PairField>> {
+    for (field, text, validate) in [
+        (
+            PairField::Name,
+            form.name.trim(),
+            ServerEntry::validate_name as fn(&str) -> _,
+        ),
+        (
+            PairField::Group,
+            form.group.trim(),
+            ServerEntry::validate_group,
+        ),
+    ] {
+        if !text.is_empty() {
+            validate(text).map_err(|error| FormError::at(field, error.message()))?;
+        }
+    }
+    Ok(())
 }
 
 fn computer_name() -> String {
@@ -86,11 +124,15 @@ impl AppModel {
         id: Option<ServerId>,
         form: PairingForm,
         cx: &mut Context<Self>,
-    ) -> Result<(), String> {
+    ) -> Result<(), FormError<PairField>> {
         if self.pairing.running.is_some() {
-            return Err(tr!("Wait for the current pairing to finish.").to_string());
+            return Err(tr!("Wait for the current pairing to finish.")
+                .to_string()
+                .into());
         }
-        let invite = parse_link(&form.link)?;
+        let opened = self.pair_form_link();
+        let invite =
+            parse_link(&form.link).map_err(|error| FormError::at(PairField::Link, error))?;
         self.check_pairing(id, &form, &invite.fingerprint)?;
         if let Some((spent, paired)) = self
             .pairing
@@ -99,15 +141,18 @@ impl AppModel {
             .filter(|(spent, _)| *spent == invite)
         {
             let result = self.save_pairing(id, &form, &spent, &paired, cx);
-            self.finish_pair_form(result, cx);
+            self.finish_pair_form(opened.as_ref(), result.map_err(FormError::from), cx);
             return Ok(());
         }
         let paired = Self::pair_computer(invite.clone(), cx);
         self.pairing.running = Some(then(cx, paired, move |model, paired, cx| {
             model.pairing.running = None;
-            let result =
-                paired.and_then(|paired| model.save_pairing(id, &form, &invite, &paired, cx));
-            model.finish_pair_form(result, cx);
+            let result = paired.and_then(|paired| {
+                model
+                    .save_pairing(id, &form, &invite, &paired, cx)
+                    .map_err(FormError::from)
+            });
+            model.finish_pair_form(opened.as_ref(), result, cx);
         }));
         Ok(())
     }
@@ -141,24 +186,17 @@ impl AppModel {
         id: Option<ServerId>,
         form: &PairingForm,
         fingerprint: &[u8; 32],
-    ) -> Result<(), String> {
-        for (text, validate) in [
-            (
-                form.name.trim(),
-                ServerEntry::validate_name as fn(&str) -> _,
-            ),
-            (form.group.trim(), ServerEntry::validate_group),
-        ] {
-            if !text.is_empty() {
-                validate(text).map_err(|error| error.to_string())?;
-            }
-        }
+    ) -> Result<(), FormError<PairField>> {
+        check_labels(form)?;
         match (id, self.paired_with(fingerprint)) {
-            (Some(id), Some(owner)) if owner.id != id => Err(tr!(
-                "This link is for %@, which is already listed. Pair it again from its own Edit… form.",
-                &owner.name
-            )
-            .to_string()),
+            (Some(id), Some(owner)) if owner.id != id => Err(FormError::at(
+                PairField::Link,
+                tr!(
+                    "This link is for %@, which is already listed. Pair it again from its own Edit… form.",
+                    &owner.name
+                )
+                .to_string(),
+            )),
             _ => Ok(()),
         }
     }
@@ -175,10 +213,10 @@ impl AppModel {
     fn pair_computer(
         invite: PairingInvite,
         cx: &mut Context<Self>,
-    ) -> Task<Result<Paired, String>> {
+    ) -> Task<Result<Paired, FormError<PairField>>> {
         cx.background_executor().spawn(async move {
             let (client, paired) = Client::pair(&invite, &computer_name(), DeviceKind::Computer)
-                .map_err(|error| pairing_failure(&error))?;
+                .map_err(|error| refused_pairing(&error))?;
             client.disconnect();
             Ok(paired)
         })
@@ -195,7 +233,8 @@ impl AppModel {
         if self.quitting != Quitting::Idle {
             return Err(tr!("Muxy is quitting").to_string());
         }
-        self.check_pairing(id, form, &invite.fingerprint)?;
+        self.check_pairing(id, form, &invite.fingerprint)
+            .map_err(|error| error.message)?;
         let endpoint = PairedServer {
             hosts: invite.hosts.clone(),
             port: invite.port,
@@ -251,7 +290,8 @@ impl AppModel {
         id: ServerId,
         form: &PairingForm,
         cx: &mut Context<Self>,
-    ) -> Result<(), String> {
+    ) -> Result<(), FormError<PairField>> {
+        check_labels(form)?;
         let mut entry = self
             .settings
             .server(id)

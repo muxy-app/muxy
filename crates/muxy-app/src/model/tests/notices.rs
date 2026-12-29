@@ -146,7 +146,7 @@ fn a_pointer_on_a_leaving_notice_does_not_hold_the_next_one(cx: &mut TestAppCont
 fn a_pairing_that_fails_after_its_form_closed_is_an_error(cx: &mut TestAppContext) {
     let (view, cx) = open(cx);
     view.update(cx, |model, cx| {
-        model.finish_pair_form(Err("the code has expired".into()), cx);
+        model.finish_pair_form(None, Err(String::from("the code has expired").into()), cx);
     });
     assert_eq!(
         visible_error(&view, cx).as_deref(),

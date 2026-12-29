@@ -1,6 +1,7 @@
 use super::preferences::settings_tab;
 use super::servers::{connect_remote, entry, page};
 use super::*;
+use crate::model::ServerField;
 use crate::views::settings::SettingsEvent;
 use muxy_app_core::settings::{ServerEntry, Settings};
 
@@ -602,16 +603,29 @@ fn the_editor_builds_ssh_destinations_from_host_user_and_port() {
         joined("fe80::1", "dev", "22").as_deref(),
         Ok("ssh://dev@[fe80::1]:22")
     );
-    for (host, user, port) in [
-        ("", "", ""),
-        ("-oProxyCommand=sh", "", ""),
-        ("dev@box", "other", ""),
-        ("box", "a@b", ""),
-        ("box", "", "0"),
-        ("box", "", "70000"),
+    for (host, user, port, field) in [
+        ("", "", "", ServerField::Host),
+        ("", "dev", "22", ServerField::Host),
+        ("-oProxyCommand=sh", "", "", ServerField::Host),
+        ("dev@box", "other", "", ServerField::Host),
+        ("my box", "dev", "", ServerField::Host),
+        ("box", "a@b", "", ServerField::User),
+        ("box", "jo hn", "", ServerField::User),
+        ("box", "-o", "", ServerField::User),
+        ("box", "", "0", ServerField::Port),
+        ("box", "", "70000", ServerField::Port),
     ] {
-        assert!(joined(host, user, port).is_err(), "{host} {user} {port}");
+        let refused = joined(host, user, port).map_err(|error| error.field);
+        assert_eq!(refused, Err(Some(field)), "{host} {user} {port}");
     }
+    let empty_command = ServerFields {
+        ssh_command: Some(String::new()),
+        ..ServerFields::default()
+    };
+    assert_eq!(
+        empty_command.entry(None).map_err(|error| error.field),
+        Err(Some(ServerField::Command))
+    );
     for destination in [
         "box",
         "dev@box",
