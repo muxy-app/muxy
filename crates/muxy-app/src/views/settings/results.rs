@@ -10,7 +10,7 @@ pub(super) struct Results {
     items: Vec<Item>,
     focus: HashMap<Category, FocusHandle>,
     pub(super) row_focus: HashMap<String, FocusHandle>,
-    pub(super) shortcut_focus: Vec<[FocusHandle; 2]>,
+    pub(super) shortcut_focus: Vec<[FocusHandle; 3]>,
     pub(super) extension_focus: HashMap<String, [FocusHandle; 3]>,
     pub(super) command_focus: HashMap<String, [FocusHandle; 4]>,
     pub(super) reveal_focus: Rc<Cell<bool>>,
@@ -69,12 +69,7 @@ impl Results {
                 .collect(),
             shortcut_focus: muxy_core::shortcuts::ALL
                 .iter()
-                .map(|_| {
-                    [
-                        cx.focus_handle().tab_stop(true),
-                        cx.focus_handle().tab_stop(true),
-                    ]
-                })
+                .map(|_| [(); 3].map(|()| cx.focus_handle().tab_stop(true)))
                 .collect(),
             extension_focus: HashMap::new(),
             command_focus: HashMap::new(),
@@ -445,7 +440,7 @@ impl SettingsView {
                 .child(self.section_heading(Category::Keyboard, index == 0))
                 .child(self.subsection_heading(Category::Keyboard, tr_key!("Shortcuts")))
                 .child(self.note(&tr!(
-                    "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first."
+                    "Click a shortcut to record it. Escape cancels. Muxy asks before it replaces a shortcut in use."
                 ), false))
                 .into_any_element(),
             Item::Shortcut(index) => {

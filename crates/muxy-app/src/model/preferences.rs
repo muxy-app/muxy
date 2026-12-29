@@ -62,6 +62,7 @@ pub(crate) enum Change {
     ),
     RemoveCommand(String),
     Unassign(String),
+    Replace(Box<Change>),
     ShellIntegration(bool),
     ResumePrograms(bool),
     Browser(BrowserChange),
@@ -545,6 +546,10 @@ impl AppModel {
         }
         let mut saved = true;
         let id = change_id(&change).to_owned();
+        if self.ask_to_replace_shortcut(&change, cx) {
+            self.preference_result(&id, None, cx);
+            return false;
+        }
         if matches!(
             &change,
             Change::ShellIntegration(_)
@@ -618,6 +623,13 @@ impl AppModel {
         }
         let mut settings = self.settings.clone();
         settings.appearance = self.appearance.clone();
+        let change = match change {
+            Change::Replace(change) => {
+                settings.keymap = self.keymap_replacing(&change)?;
+                *change
+            }
+            change => change,
+        };
         let theme_changed = matches!(change, Change::Theme(..));
         let bindings_changed = matches!(
             change,
@@ -894,13 +906,14 @@ impl AppModel {
                 settings.save_commands(&path)?;
             }
             Change::Binding(id, chord) => {
-                if let Some(chord) = &chord {
-                    self.validate_shortcut(&id, chord)?;
+                if chord.is_none() || settings.keymap.binding(&id) != chord.as_ref() {
+                    if let Some(chord) = &chord {
+                        self.validate_shortcut(&id, chord)?;
+                    }
+                    settings.keymap = settings.keymap.with_binding(&id, chord)?;
                 }
-                settings.keymap = settings.keymap.with_binding(&id, chord)?;
                 settings.validate_command_shortcuts(&self.terminal)?;
                 settings.keymap.save(&path)?;
-                cx.set_menus(crate::menus());
             }
             Change::Unassign(id) => {
                 settings.keymap = settings.keymap.with_unassigned(&id)?;
@@ -955,18 +968,8 @@ impl AppModel {
             _ => return Err(tr!("Unknown app setting").to_string().into()),
         }
         self.adopt_settings(settings, theme_changed, bindings_changed, cx);
-        Ok(())
-    }
-
-    fn validate_shortcut(&self, id: &str, chord: &muxy_app_core::settings::KeyChord) -> Result<()> {
-        self.validate_quick_conflict(chord)?;
-        if let Some(conflict) = self.custom_shortcut_conflict(id, chord) {
-            return Err(conflict.into());
-        }
-        if (id.starts_with("extension.") || id.starts_with("command."))
-            && let Some(conflict) = self.extension_shortcut_conflict(id, chord)
-        {
-            return Err(conflict.into());
+        if bindings_changed {
+            cx.set_menus(crate::menus());
         }
         Ok(())
     }
@@ -1569,6 +1572,7 @@ fn change_id(change: &Change) -> &str {
             TerminalEdit::Binding { .. } => "terminal-keybindings",
         },
         Change::Binding(id, _) | Change::Unassign(id) => id,
+        Change::Replace(change) => change_id(change),
         Change::ShellIntegration(_) => "shell-integration",
         Change::ResumePrograms(_) => "resume-programs",
         Change::Browser(change) => match change {

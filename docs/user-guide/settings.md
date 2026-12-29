@@ -20,7 +20,7 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 | Quick Terminal | Enablement, pinning, global shortcut, size, light and dark themes, transparency and vibrancy where supported |
 | Composer | Clearing, font, line height and image submission |
 | Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, menu bar item (macOS), tips, worktrees and the agents panel |
-| Keyboard | Record or reset [app shortcuts](keyboard-shortcuts.md) |
+| Keyboard | Record, reset or unassign [app shortcuts](keyboard-shortcuts.md) |
 | Commands | Create [custom commands](#custom-commands) and assign optional shortcuts |
 | Terminal | Fonts, spacing, transparency, vibrancy, padding, colors, contrast, cursor, selection, scrolling, mouse, Option keys, working directory, recent paths and key bindings |
 | Browser | Enable the [built-in browser](../features/browser.md), open terminal links, choose a search engine and home page, manage profiles and import browser data |

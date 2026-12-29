@@ -132,12 +132,83 @@ impl Keymap {
         self.1.get(id).is_some_and(String::is_empty)
     }
 
-    pub fn with_unassigned(&self, id: &str) -> Result<Self> {
-        if !extension_action(id) {
+    pub fn holders(&self, id: &str, chord: &KeyChord) -> Vec<String> {
+        let shared = |context| {
+            shortcuts::find(id).is_none_or(|own| {
+                own.contexts
+                    .iter()
+                    .any(|own| context_overlap(*own, context))
+            })
+        };
+        let builtins = shortcuts::ALL
+            .iter()
+            .filter(|other| {
+                other.contexts.iter().any(|context| {
+                    shared(*context)
+                        && self
+                            .keys(other.id, *context)
+                            .iter()
+                            .any(|key| key == chord.as_str())
+                })
+            })
+            .map(|other| other.id);
+        let named = self
+            .0
+            .iter()
+            .filter(|(other, bound)| {
+                *bound == chord
+                    && (command_action(other) || extension_action(other) && !extension_action(id))
+            })
+            .map(|(other, _)| other.as_str());
+        builtins
+            .chain(named)
+            .filter(|other| *other != id)
+            .map(str::to_owned)
+            .collect()
+    }
+
+    pub fn with_replaced(&self, id: &str, chord: &KeyChord, others: &[String]) -> Result<Self> {
+        let holders = self.holders(id, chord);
+        let needed_elsewhere = |holder: &String| {
+            shortcuts::find(holder).is_some_and(|shortcut| {
+                !shortcut
+                    .contexts
+                    .iter()
+                    .any(|context| context_overlap(Some("WorkspaceTabs"), *context))
+            })
+        };
+        if shortcuts::find(id).is_none() && holders.iter().any(needed_elsewhere) {
             return Err(Error::new(
                 "keymap",
-                "only extension shortcuts can be unassigned",
+                "the keys are needed outside the workspace",
             ));
+        }
+        let mut overrides = self.1.clone();
+        for other in holders.iter().chain(others) {
+            let spare = shortcuts::find(other).and_then(|shortcut| {
+                shortcut
+                    .contexts
+                    .iter()
+                    .flat_map(|context| self.keys(other, *context))
+                    .find(|key| key != chord.as_str())
+            });
+            let yields = !overrides.contains_key(other)
+                && YIELDING.iter().any(|action| action.name() == other);
+            if command_action(other) {
+                overrides.remove(other);
+            } else if extension_action(other)
+                || self.binding(other) == Some(chord) && (spare.is_some() || !yields)
+            {
+                overrides.insert(other.clone(), spare.unwrap_or_default());
+            }
+        }
+        overrides.insert(id.into(), chord.to_string());
+        Self::from_overrides(overrides)
+    }
+
+    pub fn with_unassigned(&self, id: &str) -> Result<Self> {
+        if shortcuts::find(id).is_none() && !extension_action(id) {
+            return Err(Error::new("keymap", "unknown action"));
         }
         let mut overrides = self.1.clone();
         overrides.insert(id.into(), String::new());
@@ -229,7 +300,8 @@ impl Keymap {
             {
                 return Err(Error::new(&key, "unknown action"));
             }
-            if value.is_empty() && extension_action(&name) {
+            if value.is_empty() && !command_action(&name) {
+                keymap.0.remove(&name);
                 continue;
             }
             let chord: KeyChord = value
@@ -271,7 +343,11 @@ impl Keymap {
         keymap.validate_command_aliases()?;
         let defaults = Self::default();
         keymap.1.retain(|id, chord| {
-            chord.is_empty() || chord.parse::<KeyChord>().ok().as_ref() != defaults.0.get(id)
+            if chord.is_empty() {
+                extension_action(id) || defaults.0.contains_key(id)
+            } else {
+                chord.parse::<KeyChord>().ok().as_ref() != defaults.0.get(id)
+            }
         });
         Ok(keymap)
     }
@@ -510,7 +586,10 @@ impl ShortcutSettings for Keymap {
             .filter_map(|(key, _)| key.parse::<KeyChord>().ok())
             .filter(|key| {
                 !self.0.iter().any(|(other, chord)| {
-                    other != id && chord == key && primary_applies(other, chord, context)
+                    other != id
+                        && chord == key
+                        && (shortcuts::find(other).is_none()
+                            || primary_applies(other, chord, context))
                 })
             })
             .map(|key| key.as_str().to_owned())

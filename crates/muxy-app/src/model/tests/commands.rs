@@ -804,6 +804,8 @@ fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestApp
     click(cx, "command-record-shortcut");
     cx.simulate_keystrokes(SHORTCUT);
     click(cx, "command-save");
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
     assert!(cx.debug_bounds("command-save").is_some());
     model.read_with(cx, |model, _| {
         assert_eq!(model.settings, before);
@@ -819,6 +821,22 @@ fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestApp
     model.read_with(cx, |model, _| {
         assert_eq!(model.settings.commands[1].name, "Voice!");
         assert_eq!(model.settings.keymap, before.keymap);
+    });
+
+    click(cx, edit);
+    click(cx, "command-record-shortcut");
+    cx.simulate_keystrokes(SHORTCUT);
+    click(cx, "command-save");
+    cx.simulate_prompt_answer("Replace");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("command-save").is_none());
+    model.read_with(cx, |model, _| {
+        let binding = |index: usize| {
+            let id = model.settings.commands[index].shortcut_id();
+            model.settings.keymap.binding(&id).map(ToString::to_string)
+        };
+        assert_eq!(binding(0), None);
+        assert_eq!(binding(1), Some(SHORTCUT.into()));
     });
 }
 
