@@ -5,9 +5,9 @@ use muxy_protocol::transport::{LocalListener, LocalStream, socket_pair};
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
     ActivitySnapshot, AttachSnapshot, CONTROL, Cursor, CursorShape, ErrorReply, ExitReason,
-    Graphics, Message, Modes, OperationId, ProjectDescriptor, ProjectSessions, ReplyBody,
-    RequestBody, Row, Run, SavedScreen, ServerIdentity, ServerInfo, ServerPath, SessionClient,
-    SessionInfo, SessionMetadata, Style, WireCatalogPage,
+    Graphics, Message, Modes, OperationId, ProjectDescriptor, ProjectMutation, ProjectSessions,
+    ReplyBody, RequestBody, Row, Run, SavedScreen, ServerIdentity, ServerInfo, ServerPath,
+    SessionClient, SessionInfo, SessionMetadata, Style, WireCatalogPage,
 };
 
 use super::*;
@@ -29,6 +29,15 @@ struct Server {
     created: Arc<Mutex<Vec<Creation>>>,
     refused: Arc<Mutex<Vec<OperationId>>>,
     stopping: Arc<AtomicBool>,
+    interrupt: Arc<Mutex<Option<Interrupt>>>,
+    homeless: Arc<AtomicBool>,
+    added: Arc<Mutex<Vec<ProjectDescriptor>>>,
+}
+
+#[derive(Clone, Copy)]
+struct Interrupt {
+    at: fn(&RequestBody) -> bool,
+    silent: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -56,6 +65,9 @@ impl Server {
             created: Arc::default(),
             refused: Arc::default(),
             stopping: Arc::default(),
+            interrupt: Arc::default(),
+            homeless: Arc::default(),
+            added: Arc::default(),
         })
     }
 
@@ -89,6 +101,12 @@ impl Server {
                 let Message::Request { id, body } = message else {
                     continue;
                 };
+                let interrupt = lock(&server.interrupt).take_if(|interrupt| (interrupt.at)(&body));
+                match interrupt {
+                    Some(Interrupt { silent: true, .. }) => continue,
+                    Some(_) => return,
+                    None => {}
+                }
                 let body = server.reply(&body);
                 if lock(&replies)
                     .send(CONTROL, &Message::Reply { id, body })
@@ -99,6 +117,17 @@ impl Server {
             }
         });
         Ok(events)
+    }
+
+    fn listen(&self, directory: &tempfile::TempDir) -> std::io::Result<()> {
+        let listener = LocalListener::bind(directory.path().join("server.sock"))?;
+        let server = self.clone();
+        thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                let _ = server.serve(stream);
+            }
+        });
+        Ok(())
     }
 
     fn info(&self, id: SessionId) -> SessionInfo {
@@ -152,6 +181,39 @@ impl Server {
         ReplyBody::SessionCreated(self.info(id))
     }
 
+    fn catalog(&self) -> ReplyBody {
+        let home_directory = if self.homeless.load(Ordering::Acquire) {
+            ServerPath::from("/home")
+        } else {
+            self.project.directory.clone()
+        };
+        let mut projects = lock(&self.added).clone();
+        projects.push(self.project.clone());
+        projects.sort_by_key(|project| project.id);
+        ReplyBody::Catalog(WireCatalogPage {
+            server: self.identity,
+            home: self.project.id,
+            revision: 1,
+            projects,
+            next: None,
+            legacy_home: None,
+            home_placeholder: None,
+            home_children: None,
+            home_directory: Some(home_directory),
+        })
+    }
+
+    fn mutate(&self, mutation: &ProjectMutation) -> ReplyBody {
+        let ProjectMutation::Create(project) = mutation else {
+            return ReplyBody::Error(ErrorReply {
+                code: ErrorCode::Unsupported,
+                message: "unsupported".into(),
+            });
+        };
+        lock(&self.added).push(project.clone());
+        ReplyBody::ProjectMutated { revision: 1 }
+    }
+
     fn reply(&self, request: &RequestBody) -> ReplyBody {
         let ended = *lock(&self.ended);
         match request {
@@ -160,17 +222,8 @@ impl Server {
                 kind: *kind,
             }),
             RequestBody::DeferImages => ReplyBody::ImagesDeferred,
-            RequestBody::ReadCatalog { .. } => ReplyBody::Catalog(WireCatalogPage {
-                server: self.identity,
-                home: self.project.id,
-                revision: 1,
-                projects: vec![self.project.clone()],
-                next: None,
-                legacy_home: None,
-                home_placeholder: None,
-                home_children: None,
-                home_directory: Some(self.project.directory.clone()),
-            }),
+            RequestBody::ReadCatalog { .. } => self.catalog(),
+            RequestBody::MutateProject(intent) => self.mutate(&intent.mutation),
             RequestBody::ListSessions => {
                 ReplyBody::Sessions(self.live().into_iter().map(|id| self.info(id)).collect())
             }
@@ -527,13 +580,7 @@ fn a_shell_that_could_not_start_again_replaces_its_old_screen_with_the_error() -
     let worker = start(&directory, connection.client.clone())?;
     wait("the running shell", || shows(&worker, "running"))?;
     let pane = panes(&worker);
-    let listener = LocalListener::bind(directory.path().join("server.sock"))?;
-    let restarted = server.clone();
-    thread::spawn(move || {
-        listener
-            .accept()
-            .and_then(|(stream, _)| restarted.serve(stream))
-    });
+    server.listen(&directory)?;
     server.stopping.store(true, Ordering::Release);
 
     server.end(&connection, ExitReason::ServerStopped)?;
@@ -593,5 +640,81 @@ fn a_shell_that_ended_while_away_is_kept_closed_or_started_again_by_how_it_ended
             }
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_connection_lost_or_timed_out_while_it_is_set_up_is_retried() -> Test {
+    let identify: fn(&RequestBody) -> bool =
+        |request| matches!(request, RequestBody::IdentifyClient(_));
+    let catalog: fn(&RequestBody) -> bool =
+        |request| matches!(request, RequestBody::ReadCatalog { .. });
+    let sessions: fn(&RequestBody) -> bool = |request| matches!(request, RequestBody::ListSessions);
+    let saved_screen: fn(&RequestBody) -> bool =
+        |request| matches!(request, RequestBody::ReadSavedScreen(_));
+    for (step, at, silent) in [
+        ("identify", identify, false),
+        ("catalog", catalog, false),
+        ("sessions", sessions, false),
+        ("saved screen", saved_screen, false),
+        ("catalog timeout", catalog, true),
+    ] {
+        let directory = tempfile::tempdir()?;
+        let server = Server::new()?;
+        server.listen(&directory)?;
+        let connection = server.connect()?;
+        let worker = start(&directory, connection.client.clone())?;
+        wait("the running shell", || shows(&worker, "running"))?;
+        *lock(&server.ended) = Some(ExitReason::Exited(1));
+        *lock(&server.interrupt) = Some(Interrupt { at, silent });
+
+        connection.client.disconnect();
+
+        wait(step, || {
+            let shared = lock(&worker.shared);
+            shared.exit.is_some() || lock(&server.interrupt).is_none() && shared.client.is_some()
+        })?;
+        assert_eq!(lock(&worker.shared).exit, None, "{step}");
+        wait("the last output", || shows(&worker, "problem"))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_connection_lost_while_home_is_created_is_retried() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    server.homeless.store(true, Ordering::Release);
+    *lock(&server.interrupt) = Some(Interrupt {
+        at: |request| matches!(request, RequestBody::MutateProject(_)),
+        silent: false,
+    });
+    server.listen(&directory)?;
+
+    let worker = start(&directory, server.connect()?.client)?;
+
+    wait("the connection", || {
+        let shared = lock(&worker.shared);
+        shared.exit.is_some() || shared.client.is_some()
+    })?;
+    assert_eq!(lock(&worker.shared).exit, None);
+    assert_eq!(lock(&server.added).len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_different_server_after_a_reconnect_stops_the_terminal_ui() -> Test {
+    let directory = tempfile::tempdir()?;
+    let connection = Server::new()?.connect()?;
+    let worker = start(&directory, connection.client.clone())?;
+    wait("the running shell", || shows(&worker, "running"))?;
+    Server::new()?.listen(&directory)?;
+
+    connection.client.disconnect();
+
+    wait("the terminal UI to stop", || {
+        lock(&worker.shared).exit.is_some()
+    })?;
+    assert!(matches!(lock(&worker.shared).exit, Some(Err(_))));
     Ok(())
 }
