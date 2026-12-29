@@ -75,6 +75,7 @@ impl View {
                     visible: false,
                 },
                 reason: None,
+                ended_this_run: false,
             });
         screen.graphics = Graphics::default();
         end_below_output(&mut screen.rows, viewport);
@@ -107,6 +108,7 @@ impl View {
                 .collect(),
             cursor: grid.cursor,
             reason: None,
+            ended_this_run: false,
         }
     }
 

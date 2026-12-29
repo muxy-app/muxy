@@ -276,3 +276,48 @@ fn a_shell_whose_session_cannot_be_saved_is_ended() -> TestResult {
     assert_eq!(registry.list(), []);
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn a_signal_death_reads_as_this_runs_only_until_the_server_restarts() -> TestResult {
+    use std::os::unix::fs::PermissionsExt;
+
+    let profile = Profile::new()?;
+    let shell = profile.0.join("shell");
+    fs::write(&shell, "#!/bin/sh\nsleep 0.5\nkill -9 $$\n")?;
+    fs::set_permissions(&shell, fs::Permissions::from_mode(0o755))?;
+    let open = || {
+        let (events, _) = std::sync::mpsc::channel();
+        Registry::persistent(
+            ServerSettings {
+                default_shell: Some(shell.clone()),
+                shell_integration: false,
+                ..ServerSettings::default()
+            },
+            events,
+            &profile.0.join("sessions"),
+        )
+    };
+    let registry = open()?;
+    let project = crate::test_support::add_project(&registry);
+    let info = registry.create_project_session(
+        project,
+        OperationId::new(),
+        &crate::test_support::folder(),
+        Size { cols: 80, rows: 24 },
+    )?;
+    registry.wait_ended(info.id)?;
+    let read = |registry: &Registry| {
+        registry
+            .read_saved_screen(info.id)
+            .map(|screen| (screen.reason, screen.ended_this_run))
+    };
+    let killed = Some(muxy_protocol::ExitReason::Signaled(9));
+    assert_eq!(read(&registry)?, (killed, true));
+    registry.shutdown();
+    drop(registry);
+    let registry = open()?;
+    assert_eq!(read(&registry)?, (killed, false));
+    registry.shutdown();
+    Ok(())
+}

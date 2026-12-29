@@ -26,6 +26,7 @@ type Sessions = Arc<Mutex<State>>;
 struct State {
     sessions: BTreeMap<SessionId, SessionHandle>,
     starting: HashSet<SessionId>,
+    ended: HashSet<SessionId>,
     stopping: bool,
 }
 
@@ -667,6 +668,7 @@ impl Registry {
             let mut state = lock(&listing);
             state.sessions.remove(&id);
             state.starting.remove(&id);
+            state.ended.insert(id);
             notifier.session_ended(id, reason);
             drop(state);
             completed.notify_all();
@@ -904,9 +906,12 @@ impl Registry {
     }
 
     pub fn read_saved_screen(&self, id: SessionId) -> Result<SavedScreen, ServerError> {
-        self.archive
+        let mut screen = self
+            .archive
             .read(id)
-            .map_err(|error| saved_content_error(&error))
+            .map_err(|error| saved_content_error(&error))?;
+        screen.ended_this_run = lock(&self.sessions).ended.contains(&id);
+        Ok(screen)
     }
 
     pub fn saved_history_page(

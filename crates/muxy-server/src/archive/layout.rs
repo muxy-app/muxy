@@ -89,6 +89,7 @@ impl From<&SavedScreen> for StoredScreen {
             rows,
             cursor,
             reason,
+            ended_this_run: _,
         } = screen;
         Self {
             graphics: graphics.into(),
@@ -108,6 +109,7 @@ impl From<StoredScreen> for SavedScreen {
             rows: screen.rows,
             cursor: screen.cursor.into(),
             reason: screen.reason.map(Into::into),
+            ended_this_run: false,
         }
     }
 }

@@ -43,9 +43,11 @@ flowchart LR
 - Its panes close when its shell exits cleanly or someone ends it. When the
   shell fails, with an exit code other than 0 or by a signal, the desktop app
   and the terminal UI keep the pane, with the last output and how it ended,
-  until you close it. A shell killed by a signal while the app isn't connected
-  doesn't keep its pane: the desktop app starts it again, as after a computer
-  restart, and the terminal UI closes the pane.
+  until you close it. That includes a shell killed by a signal while the app
+  isn't connected, as long as the server is still running when the app is back.
+  If the server stopped since, the death may have been part of a computer
+  restart, so the desktop app starts the shell again and the terminal UI closes
+  the pane. With a server too old to say, they do the same.
 - Any number of apps can show and type into a session at once. They share one
   size.
 - **Existing Terminals** lists a project's sessions that this app isn't
