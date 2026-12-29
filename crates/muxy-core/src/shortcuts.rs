@@ -12,10 +12,6 @@ pub struct Shortcut {
 }
 
 impl Shortcut {
-    pub fn label(&self) -> String {
-        self.id.replace(['_', '.'], " ")
-    }
-
     pub fn description(&self) -> Option<&'static str> {
         match self.id {
             "close_pane" => Some(crate::tr_key!(

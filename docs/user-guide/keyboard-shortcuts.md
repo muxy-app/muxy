@@ -149,7 +149,9 @@ terminal keys (see [Terminal](#terminal)). A shortcut you give them in
 ## Changing shortcuts
 
 - In **Settings → Keyboard**, click a shortcut and press the new keys.
-  **Reset** restores the default and **Unassign** removes the shortcut.
+  Actions are listed by area, under the names that menus and the command palette
+  use. **Unassign** removes a shortcut. An action whose shortcut differs from the
+  default also shows **Reset**, which restores it.
 - If the keys are already in use, Muxy names what uses them and asks before it
   moves them. **Replace** takes those keys from the other action, which keeps a
   second shortcut, if it has one. A custom or extension command can't take keys that

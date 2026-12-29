@@ -8,9 +8,9 @@ use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
-use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Window};
 use muxy_ui::task::then;
-use muxy_ui::{Align, Direction, Length, LiveRegion, Paint, Space, Stack, controls};
+use muxy_ui::{Align, Direction, Length, LiveRegion, Sides, Space, Stack, controls};
 
 pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> runtime::SharedString {
     settings
@@ -40,10 +40,10 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                         tr!("Off")
                     }
                 }
-                "quick-shortcut" => settings.shortcut.key_combo().map_or_else(
-                    || tr!("No shortcut assigned"),
-                    |combo| combo.display().into(),
-                ),
+                "quick-shortcut" => settings
+                    .shortcut
+                    .key_combo()
+                    .map_or_else(|| tr!("Not assigned"), |combo| combo.display().into()),
                 "quick-size" => format!("{} × {}", settings.width, settings.height).into(),
                 "quick-light-theme" => theme_label(settings, false),
                 "quick-dark-theme" => theme_label(settings, true),
@@ -100,69 +100,67 @@ pub(super) fn toggle(
 pub(super) fn shortcut(
     view: &SettingsView,
     _: &'static str,
-    _: &str,
+    name: &str,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let settings = &view.snapshot.settings.quick_terminal;
-    let mut buttons = controls::collection::actions(&view.layout_style()).wrap(true);
+    let style = &view.layout_style();
     let recording = view.quick_recording.is_some();
+    let combo = settings.shortcut.key_combo();
+    let label: runtime::SharedString = if recording {
+        tr!("Press a shortcut…")
+    } else {
+        combo.map_or_else(|| tr!("Not assigned"), |combo| combo.display().into())
+    };
     let mut unassigned = settings.clone();
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
-    buttons = buttons.child(
-        controls::Button::new(
-            &view.layout_style(),
-            "settings-button-quick-unassigned",
-            &tr!("No Shortcut"),
+    let buttons = controls::collection::actions(style)
+        .min_height(view.metrics.control_medium())
+        .wrap(true)
+        .child(
+            controls::Button::new(style, "settings-button-quick-record", &label)
+                .kind(controls::ButtonKind::Recorder { recording })
+                .size(controls::ControlSize::Small)
+                .named(&tr!("%@: %@", name, &label))
+                .on_activate(
+                    cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)),
+                )
+                .test_selector(|| "settings-quick-record".to_owned()),
         )
-        .on_activate(cx.listener(move |_: &mut SettingsView, _, _, cx| {
-            cx.emit(SettingsEvent::Change(Change::QuickTerminal(
-                unassigned.clone(),
-            )));
-        }))
-        .when(
-            settings.shortcut == QuickTerminalShortcut::Unassigned,
-            |button| button.border_paint(Paint::Accent),
-        )
-        .test_selector(|| "settings-quick-unassigned".to_owned()),
-    );
-    buttons = buttons.child(
-        controls::Button::recorder(
-            &view.layout_style(),
-            "settings-button-quick-record",
-            &tr!("Record Shortcut…"),
-            &tr!("Cancel Recording"),
-            recording,
-        )
-        .on_activate(cx.listener(|view, _, window, cx| view.record_quick_shortcut(window, cx)))
-        .test_selector(|| "settings-quick-record".to_owned()),
-    );
-    let status = if !settings.enabled {
-        tr!("Disabled")
-    } else if settings.shortcut == QuickTerminalShortcut::Unassigned {
-        tr!("No shortcut assigned")
+        .child(
+            controls::Button::new(style, "settings-button-quick-unassign", &tr!("Unassign"))
+                .size(controls::ControlSize::Small)
+                .named(&tr!("Unassign %@", name))
+                .enabled(combo.is_some())
+                .on_activate(cx.listener(move |view: &mut SettingsView, _, _, cx| {
+                    view.cancel_quick_recording(cx);
+                    cx.emit(SettingsEvent::Change(Change::QuickTerminal(
+                        unassigned.clone(),
+                    )));
+                }))
+                .test_selector(|| "settings-quick-unassign".to_owned()),
+        );
+    let status = if settings.enabled {
+        combo.map(|_| view.snapshot.quick_shortcut_status.clone().into())
     } else {
-        view.snapshot.quick_shortcut_status.clone().into()
+        Some(tr!("Disabled"))
     };
-    let label = settings
-        .shortcut
-        .key_combo()
-        .map(muxy_core::quick_terminal::keys::KeyCombo::display);
-    Stack::new(&view.layout_style())
+    Stack::new(style)
         .direction(Direction::Column)
+        .align(if view.compact {
+            Align::Start
+        } else {
+            Align::End
+        })
         .gap(Space::S4)
         .child(buttons)
-        .children(label.map(|label| {
-            Stack::block(&view.layout_style()).child(muxy_ui::accessibility::label(
-                "settings-quick-shortcut",
-                label,
-            ))
-        }))
-        .child(
+        .children(status.map(|status: runtime::SharedString| {
             view.note(&status, false)
+                .padding_on(Sides::VERTICAL, Space::ZERO)
                 .id("settings-quick-shortcut-status")
                 .label(status.clone())
-                .live_region(LiveRegion::Polite),
-        )
+                .live_region(LiveRegion::Polite)
+        }))
         .into_any_element()
 }
 

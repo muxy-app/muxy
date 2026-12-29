@@ -80,11 +80,6 @@ fn english_catalog_lists_every_translated_string() {
         }
         keys.extend(source_keys);
     }
-    keys.extend(
-        muxy_core::shortcuts::ALL
-            .iter()
-            .map(muxy_core::shortcuts::Shortcut::label),
-    );
     for key in &keys {
         if key.contains('%') && muxy_core::l10n::format::tokens(key).is_none() {
             problems.push(format!(

@@ -5,7 +5,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::{
     Align, BorderWidth, ClickInfo, Direction, Identified, Justify, Length, LiveRegion, Paint,
-    Sides, Space, Spacer, Stack, TextStyle, accessibility, controls,
+    Sides, Space, Stack, accessibility, controls,
     navigation::{self, State},
 };
 
@@ -15,7 +15,6 @@ use crate::l10n::{tr, tr_key, translate};
 impl Category {
     fn sections(self) -> &'static [&'static str] {
         match self {
-            Self::Keyboard => &[tr_key!("Shortcuts")],
             Self::LocalServer => &[],
             _ => super::fields::sections(self),
         }
@@ -61,8 +60,15 @@ impl SettingsView {
     }
 
     fn disclosure(&self, category: Category, cx: &mut Context<Self>) -> AnyElement {
+        let style = &self.layout_style();
+        if category.sections().is_empty() {
+            return Stack::block(style)
+                .fixed()
+                .width(style.metrics.icon_xs())
+                .into_any_element();
+        }
         navigation::disclosure(
-            &self.layout_style(),
+            style,
             SharedString::from(format!("settings-disclosure-{}", category.label())),
             self.expanded.contains(&category),
             cx.listener(move |view, _, _, cx| view.toggle_sections(category, cx)),
@@ -132,7 +138,9 @@ impl SettingsView {
                 .when(category == Category::General, |row| {
                     row.track_focus(&self.navbar_focus)
                 })
-                .child(self.disclosure(category, cx))
+                .when(!self.compact, |row| {
+                    row.child(self.disclosure(category, cx))
+                })
                 .child(translate(category.label())),
             );
             if !self.compact && !category.sections().is_empty() {
@@ -227,29 +235,7 @@ impl SettingsView {
                             .min_height(Length::ZERO)
                             .child(self.categories(cx)),
                     )
-                    .when(!self.compact, |nav| {
-                        nav.child(Spacer::new(&self.layout_style()))
-                    })
-                    .when(!self.compact, |nav| {
-                        nav.child(
-                            Stack::block(&self.layout_style())
-                                .border_width(Sides::TOP, BorderWidth::Hairline)
-                                .border_paint(Paint::Border)
-                                .padding_on(Sides::VERTICAL, Space::scaled(14.0))
-                                .padding_on(Sides::HORIZONTAL, Space::S4)
-                                .text_style(TextStyle::FOOTNOTE)
-                                .text_paint(Paint::FgMuted)
-                                .child(tr!(
-                                    "%@  Focus navbar",
-                                    self.snapshot
-                                        .settings
-                                        .keymap
-                                        .binding("settings.focus_navbar")
-                                        .map_or(String::new(), ToString::to_string)
-                                )),
-                        )
-                    })
-                    .when(self.compact, |nav| nav.padding_on(Sides::BOTTOM, Space::S6)),
+                    .padding_on(Sides::BOTTOM, Space::S6),
             )
             .into_any_element()
     }

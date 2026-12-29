@@ -44,6 +44,7 @@ use crate::views::git::Kind;
 use crate::views::menu::resolved_chord;
 
 mod available;
+mod names;
 #[cfg(test)]
 mod tests;
 
@@ -59,6 +60,8 @@ use available::{
     has_session, has_split, has_tab, has_terminal, has_titled_tab, has_workspaces, in_float,
     pane_can_leave_window, project_available, project_present, tips_shown,
 };
+
+pub(crate) use names::{GROUPS, shortcut_title, title_in_vertical_tabs};
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
 pub(crate) const SWITCH_WORKSPACE_PAGE: &str = ALL[ShortcutId::SwitchWorkspace as usize].id;
@@ -1309,7 +1312,7 @@ pub(crate) fn run_extension_command(
 }
 
 pub(crate) fn title(id: ShortcutId) -> SharedString {
-    with_id(id).map_or_else(SharedString::default, CommandDef::title)
+    shortcut_title(id.name()).unwrap_or_default()
 }
 
 pub(crate) fn search_words(id: ShortcutId) -> &'static str {

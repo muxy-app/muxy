@@ -1738,7 +1738,7 @@ fn an_extension_shortcut_is_taken_and_reset_only_after_asking(cx: &mut TestAppCo
                 .find(|shortcut| shortcut.id == COMMAND)
                 .expect("extension shortcut");
             let split = model.settings.keymap.chord(ShortcutId::SplitRight).cloned();
-            (extension.chord, split)
+            (extension.chord, extension.changed, split)
         })
     };
     let change = |change: Change, answer: &str, cx: &mut VisualTestContext| {
@@ -1747,17 +1747,17 @@ fn an_extension_shortcut_is_taken_and_reset_only_after_asking(cx: &mut TestAppCo
         cx.simulate_prompt_answer(answer);
         cx.run_until_parked();
     };
-    let (default, split) = bound(cx);
-    assert!(default.is_some());
+    let (default, changed, split) = bound(cx);
+    assert!(default.is_some() && !changed);
     let take = Change::Binding(ShortcutId::SplitRight.name().into(), default.clone());
 
     change(take.clone(), "Cancel", cx);
-    assert_eq!(bound(cx), (default.clone(), split));
+    assert_eq!(bound(cx), (default.clone(), false, split));
     change(take, "Replace", cx);
-    assert_eq!(bound(cx), (None, default.clone()));
+    assert_eq!(bound(cx), (None, true, default.clone()));
     let reset = Change::Binding(COMMAND.into(), None);
     change(reset.clone(), "Cancel", cx);
-    assert_eq!(bound(cx), (None, default.clone()));
+    assert_eq!(bound(cx), (None, true, default.clone()));
     change(reset, "Replace", cx);
-    assert_eq!(bound(cx), (default, None));
+    assert_eq!(bound(cx), (default, false, None));
 }

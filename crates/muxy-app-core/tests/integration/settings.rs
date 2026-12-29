@@ -722,6 +722,17 @@ fn replacing_a_shortcut_keeps_the_keys_that_were_not_taken() -> Result {
 }
 
 #[test]
+fn a_shortcut_lost_to_another_action_counts_as_changed() -> Result {
+    let new_tab: KeyChord = ShortcutId::NewTab.definition().keys[0].parse()?;
+    let keymap = Keymap::default().with_replaced("split_right", &new_tab, &[])?;
+    assert!(keymap.changed("split_right"));
+    assert!(keymap.changed("new_tab"));
+    assert!(!keymap.changed("split_down"));
+    assert!(!keymap.changed("detach_terminal"));
+    Ok(())
+}
+
+#[test]
 fn replacing_takes_the_keys_from_every_extension_command_that_has_them() -> Result {
     let chord: KeyChord = "ctrl-alt-f24".parse()?;
     let replaced = Keymap::default()
