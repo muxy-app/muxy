@@ -898,7 +898,7 @@ impl AppModel {
         }));
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn server_form_identity(&self) -> Option<Entity<TextInput>> {
         match &self.overlay {
             Some(Overlay::ServerForm(form)) => Some(form.identity.clone()),
