@@ -6,6 +6,7 @@ use muxy_ui::runtime::{
     SharedString, Subscription, WeakEntity, Window,
 };
 use muxy_ui::task::then;
+use muxy_ui::theme::Metrics;
 use muxy_ui::{Length, Stack};
 
 use super::{PickerRequest, SettingsEvent, SettingsView, pickers};
@@ -54,6 +55,18 @@ pub(crate) struct SettingsTab {
     active: bool,
     clients_shown: bool,
     _subscriptions: Vec<Subscription>,
+}
+
+const MIN_DROPDOWN_WIDTH: f32 = 160.0;
+
+fn dropdown_width(request: &PickerRequest, metrics: Metrics) -> f32 {
+    request
+        .anchor
+        .bounds
+        .get()
+        .map_or(MIN_DROPDOWN_WIDTH, |bounds| {
+            (f32::from(bounds.size.width) / metrics.multiplier()).max(MIN_DROPDOWN_WIDTH)
+        })
 }
 
 fn extension_choices(
@@ -223,7 +236,8 @@ impl SettingsTab {
                 let view = self.view.read(cx);
                 let active = view.active_font(slot);
                 let (theme, metrics) = (view.theme.clone(), view.metrics);
-                let picker = cx.new(|cx| FontPicker::new(active, theme, metrics, cx));
+                let width = dropdown_width(&request, metrics);
+                let picker = cx.new(|cx| FontPicker::new(active, width, theme, metrics, cx));
                 let events = cx.subscribe_in(&picker, window, move |root, _, event, window, cx| {
                     if let FontEvent::Selected(name) = event {
                         root.view
@@ -321,6 +335,17 @@ impl SettingsTab {
     ) {
         let view = self.view.read(cx);
         let (theme, metrics) = (view.theme.clone(), view.metrics);
+        let searchable = rows.len() > 1;
+        let config = PickerConfig {
+            width: Some(dropdown_width(&request, metrics)),
+            searchable,
+            placeholder: if searchable {
+                config.placeholder
+            } else {
+                request.name.clone()
+            },
+            ..config
+        };
         let picker = cx.new(|cx| Picker::new(config, theme, metrics, cx));
         let choices: Vec<_> = rows
             .into_iter()
