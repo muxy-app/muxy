@@ -747,6 +747,7 @@ fn row_actions(id: ServerId, name: &str, model: &AppModel, cx: &Context<AppModel
         .align(Align::Center)
         .test_selector(move || format!("servers-row-actions-{id}"))
         .fixed()
+        .height(model.servers_page.metrics.control_small())
         .gap(Space::S1)
         .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(icon_button(
