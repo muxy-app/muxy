@@ -14,8 +14,8 @@ use muxy_app_core::closing::{runs_program, sessions_ended_by_closing};
 use muxy_app_core::{Direction, PaneId, failed_exit};
 use muxy_client::{Client, ClientError, Start};
 use muxy_protocol::{
-    CatalogPage, ChannelId, ErrorCode, ExitReason, MouseEvent, ProjectId, ProjectSession,
-    ServerPath, SessionId, Size,
+    CatalogPage, ChannelId, ErrorCode, ExitReason, MouseEvent, OperationId, ProjectId,
+    ProjectSession, ServerPath, SessionId, Size,
 };
 use ratatui::layout::Rect;
 
@@ -253,6 +253,11 @@ impl Core {
             let result = self.connected(&client, requests);
             client.disconnect();
             let _ = reader.join();
+            if self.store.is_some()
+                && let Err(error) = self.remember_folders()
+            {
+                self.message(&error);
+            }
             lock(&self.shared).disconnected();
             *lock(&self.connection) = None;
             match result {
@@ -344,7 +349,7 @@ impl Core {
         self.store_mut()?.start(&mut catalog, opening, |home| {
             client
                 .mutate_project(muxy_protocol::ProjectIntent {
-                    operation: muxy_protocol::OperationId::new(),
+                    operation: OperationId::new(),
                     mutation: muxy_protocol::ProjectMutation::Create(home),
                 })
                 .map_err(|error| format!("Could not create Home: {error}"))?;
@@ -423,7 +428,6 @@ impl Core {
     }
 
     fn settle_missing_sessions(&mut self, client: &Client) -> Result {
-        self.remember_folders()?;
         let references = self.store_mut()?.state.session_references();
         let live = client.list_sessions().map_err(|error| error.to_string())?;
         let mut stopped = BTreeSet::new();
@@ -814,9 +818,6 @@ impl Core {
     }
 
     fn renew_sessions(&mut self, sessions: &BTreeSet<SessionId>) -> Result {
-        if sessions.is_empty() {
-            return Ok(());
-        }
         self.store_mut()?.change(|state| {
             state.renew_sessions(sessions);
             Ok(())
@@ -907,6 +908,7 @@ impl Core {
                             && let Some(folder) = folder
                         {
                             pane.directory.clone_from(folder);
+                            pane.creation = Some(OperationId::new());
                         }
                         Ok(())
                     })?;

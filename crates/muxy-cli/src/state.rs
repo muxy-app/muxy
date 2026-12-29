@@ -400,12 +400,17 @@ impl State {
             .flat_map(|project| &mut project.tabs)
             .flat_map(|tab| tab.panes.values_mut());
         for pane in panes {
-            if pane.failure.is_none()
-                && let Some(session) = pane.session.filter(|session| sessions.contains(session))
-            {
-                pane.session = None;
+            let ended = pane.failure.is_none()
+                && pane
+                    .session
+                    .is_some_and(|session| sessions.contains(&session));
+            let unstarted = pane.resume_from.is_some() && pane.error.is_some();
+            if ended {
+                pane.resume_from = pane.session.take();
+            }
+            if ended || unstarted {
+                pane.error = None;
                 pane.creation = Some(OperationId::new());
-                pane.resume_from = Some(session);
             }
         }
     }

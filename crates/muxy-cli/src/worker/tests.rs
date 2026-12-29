@@ -5,9 +5,9 @@ use muxy_protocol::transport::{LocalStream, socket_pair};
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
     ActivitySnapshot, AttachSnapshot, CONTROL, Cursor, CursorShape, ErrorReply, ExitReason,
-    Graphics, Message, Modes, ProjectDescriptor, ProjectSessions, ReplyBody, RequestBody, Row, Run,
-    SavedScreen, ServerIdentity, ServerInfo, ServerPath, SessionClient, SessionInfo,
-    SessionMetadata, Style, WireCatalogPage,
+    Graphics, Message, Modes, OperationId, ProjectDescriptor, ProjectSessions, ReplyBody,
+    RequestBody, Row, Run, SavedScreen, ServerIdentity, ServerInfo, ServerPath, SessionClient,
+    SessionInfo, SessionMetadata, Style, WireCatalogPage,
 };
 
 use super::*;
@@ -27,6 +27,8 @@ struct Server {
     this_run: Arc<AtomicBool>,
     unsaved: Arc<AtomicBool>,
     created: Arc<Mutex<Vec<Creation>>>,
+    refused: Arc<Mutex<Vec<OperationId>>>,
+    stopping: Arc<AtomicBool>,
 }
 
 #[derive(Debug, PartialEq)]
@@ -52,6 +54,8 @@ impl Server {
             this_run: Arc::default(),
             unsaved: Arc::default(),
             created: Arc::default(),
+            refused: Arc::default(),
+            stopping: Arc::default(),
         })
     }
 
@@ -112,11 +116,26 @@ impl Server {
         SessionId::new(self.session.get() + index as u64).unwrap_or(self.session)
     }
 
-    fn create(&self, directory: &ServerPath, resume_from: Option<SessionId>) -> ReplyBody {
-        if directory.as_path().ends_with("gone") {
+    fn create(
+        &self,
+        operation: OperationId,
+        directory: &ServerPath,
+        resume_from: Option<SessionId>,
+    ) -> ReplyBody {
+        let refusal = if lock(&self.refused).contains(&operation) {
+            Some(ErrorCode::BadRequest)
+        } else if self.stopping.load(Ordering::Acquire) {
+            Some(ErrorCode::SpawnFailed)
+        } else if directory.as_path().ends_with("gone") {
+            Some(ErrorCode::BadPath)
+        } else {
+            None
+        };
+        if let Some(code) = refusal {
+            lock(&self.refused).push(operation);
             return ReplyBody::Error(ErrorReply {
-                code: ErrorCode::BadPath,
-                message: "missing folder".into(),
+                code,
+                message: "not started".into(),
             });
         }
         let mut created = lock(&self.created);
@@ -151,10 +170,11 @@ impl Server {
                 ReplyBody::Sessions(self.live().into_iter().map(|id| self.info(id)).collect())
             }
             RequestBody::CreateSession {
+                operation,
                 directory,
                 resume_from,
                 ..
-            } => self.create(directory, *resume_from),
+            } => self.create(*operation, directory, *resume_from),
             RequestBody::Attach { session, .. } if ended.is_some() && *session == self.session => {
                 ReplyBody::Error(ErrorReply {
                     code: ErrorCode::UnknownSession,
@@ -455,6 +475,42 @@ fn a_server_stop_keeps_the_pane_and_starts_a_new_shell_in_its_last_folder() -> T
         );
         assert_eq!(*lock(&server.closed), []);
     }
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_could_not_start_again_is_retried_on_the_next_connection() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the running shell", || shows(&worker, "running"))?;
+    let pane = panes(&worker);
+    drop(worker);
+    *lock(&server.ended) = Some(ExitReason::ServerStopped);
+    server.stopping.store(true, Ordering::Release);
+
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the refusal", || {
+        lock(&worker.shared)
+            .state
+            .as_ref()
+            .and_then(|state| state.pane(pane[0]))
+            .is_some_and(|pane| pane.error.is_some())
+    })?;
+    drop(worker);
+    server.stopping.store(false, Ordering::Release);
+
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the new shell", || {
+        session(&worker, pane[0]).is_some_and(|session| session != server.session)
+    })?;
+    assert_eq!(panes(&worker), pane);
+    assert_eq!(
+        lock(&server.created)
+            .last()
+            .and_then(|creation| creation.resume_from),
+        Some(server.session)
+    );
     Ok(())
 }
 
