@@ -32,24 +32,6 @@ impl AppModel {
         })
     }
 
-    pub(super) fn custom_shortcut_conflict(&self, id: &str, chord: &KeyChord) -> Option<String> {
-        self.settings
-            .commands
-            .iter()
-            .find(|command| {
-                command.shortcut_id() != id
-                    && self.settings.keymap.binding(&command.shortcut_id()) == Some(chord)
-            })
-            .map(|command| {
-                tr!(
-                    "%@ is also bound to command: %@",
-                    chord.to_string(),
-                    &command.name
-                )
-                .to_string()
-            })
-    }
-
     fn accepts_custom_commands(&self) -> bool {
         self.quitting == Quitting::Idle
             && !self.dialogs.is_open()

@@ -640,7 +640,7 @@ impl AppModel {
         let mut conflicts = shortcut_conflicts(&self.settings.keymap);
         conflicts.extend(self.custom_bindings().filter_map(|(command, chord)| {
             combo_from_chord(chord.as_str()).map(|combo| ConflictCandidate {
-                label: format!("command {}", command.id),
+                label: self.shortcut_name(&format!("command.{}", command.id)),
                 combo,
             })
         }));

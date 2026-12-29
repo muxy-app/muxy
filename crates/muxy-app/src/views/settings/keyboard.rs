@@ -131,6 +131,21 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
                     cx.emit(SettingsEvent::Change(Change::Binding(id.into(), None)));
                 }))
                 .track_focus(&pane.results.shortcut_focus[index][1]),
+        )
+        .child(
+            controls::Button::new(
+                style,
+                format!("settings-button-unassign-{id}"),
+                &tr!("Unassign"),
+            )
+            .size(controls::ControlSize::Small)
+            .named(&tr!("Unassign %@", name))
+            .enabled(chord.is_some())
+            .on_activate(cx.listener(move |pane, _, _, cx| {
+                pane.recording = None;
+                cx.emit(SettingsEvent::Change(Change::Unassign(id.into())));
+            }))
+            .track_focus(&pane.results.shortcut_focus[index][2]),
         );
     pane.text_row(
         id,

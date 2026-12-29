@@ -45,7 +45,7 @@ impl RunCommand {
 }
 
 impl AppModel {
-    pub(super) fn extension_bindings(&self) -> Vec<(RunCommand, KeyChord)> {
+    pub(in crate::model) fn extension_bindings(&self) -> Vec<(RunCommand, KeyChord)> {
         let mut used: std::collections::HashSet<String> = muxy_core::shortcuts::ALL
             .iter()
             .flat_map(|shortcut| {
@@ -60,30 +60,39 @@ impl AppModel {
                 .map(|(_, chord)| chord.as_str().to_owned()),
         );
         let mut bindings = Vec::new();
-        for extension in self.extensions.registry.active() {
-            for command in &extension.manifest.commands {
-                let id = format!("extension.{}.{}", extension.name, command.id);
-                if self.settings.keymap.unassigned(&id) {
-                    continue;
-                }
-                let key = self.settings.keymap.binding(&id).cloned().or_else(|| {
-                    command
-                        .default_shortcut
-                        .as_deref()
-                        .and_then(super::surfaces::parse_combo)
-                        .map(|(chord, _)| chord)
-                });
-                if let Some(key) = key
-                    && used.insert(key.as_str().to_owned())
-                {
-                    bindings.push((
-                        RunCommand {
-                            owner: extension.name.clone(),
-                            command: command.id.clone(),
-                        },
-                        key,
-                    ));
-                }
+        let mut commands: Vec<_> = self
+            .extensions
+            .registry
+            .active()
+            .flat_map(|extension| {
+                extension.manifest.commands.iter().map(move |command| {
+                    let id = format!("extension.{}.{}", extension.name, command.id);
+                    (extension, command, id)
+                })
+            })
+            .collect();
+        commands.sort_by_key(|(_, _, id)| self.settings.keymap.binding(id).is_none());
+        for (extension, command, id) in commands {
+            if self.settings.keymap.unassigned(&id) {
+                continue;
+            }
+            let key = self.settings.keymap.binding(&id).cloned().or_else(|| {
+                command
+                    .default_shortcut
+                    .as_deref()
+                    .and_then(super::surfaces::parse_combo)
+                    .map(|(chord, _)| chord)
+            });
+            if let Some(key) = key
+                && used.insert(key.as_str().to_owned())
+            {
+                bindings.push((
+                    RunCommand {
+                        owner: extension.name.clone(),
+                        command: command.id.clone(),
+                    },
+                    key,
+                ));
             }
         }
         for (owner, id, chord) in self.runtime_bindings() {
@@ -98,6 +107,19 @@ impl AppModel {
             }
         }
         bindings
+    }
+
+    pub(in crate::model) fn extension_default_shortcut(&self, id: &str) -> Option<KeyChord> {
+        self.extensions.registry.active().find_map(|extension| {
+            extension
+                .manifest
+                .commands
+                .iter()
+                .find(|command| format!("extension.{}.{}", extension.name, command.id) == id)
+                .and_then(|command| command.default_shortcut.as_deref())
+                .and_then(super::surfaces::parse_combo)
+                .map(|(chord, _)| chord)
+        })
     }
 
     pub(crate) fn extension_shortcuts(&self) -> Vec<ExtensionShortcut> {
@@ -124,52 +146,6 @@ impl AppModel {
                     })
             })
             .collect()
-    }
-
-    pub(in crate::model) fn extension_shortcut_conflict(
-        &self,
-        id: &str,
-        chord: &KeyChord,
-    ) -> Option<String> {
-        if let Some(shortcut) = muxy_core::shortcuts::ALL.iter().find(|shortcut| {
-            shortcut.contexts.iter().any(|context| {
-                self.settings
-                    .keymap
-                    .keys(shortcut.id, *context)
-                    .iter()
-                    .any(|key| key == chord.as_str())
-            })
-        }) {
-            return Some(
-                tr!(
-                    "%@ is also bound to %@",
-                    chord.to_string(),
-                    shortcut.id.replace(['_', '.'], " ")
-                )
-                .into(),
-            );
-        }
-        let (taken, _) = self
-            .extension_bindings()
-            .into_iter()
-            .find(|(command, key)| {
-                key == chord && format!("extension.{}.{}", command.owner, command.command) != id
-            })?;
-        let title = self
-            .extensions
-            .registry
-            .enabled(&taken.owner)
-            .and_then(|extension| extension.manifest.command(&taken.command))
-            .map_or(taken.command.as_str(), |command| command.title.as_str());
-        Some(
-            tr!(
-                "%@ is also bound to %@: %@",
-                chord.to_string(),
-                &taken.owner,
-                title
-            )
-            .into(),
-        )
     }
 
     pub(in crate::model) fn bind_extension_keys(&self, cx: &mut Context<Self>) {

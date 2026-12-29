@@ -48,6 +48,7 @@ pub(crate) use remote_updates::Outdated;
 mod server_groups;
 mod server_status;
 mod servers;
+mod shortcut_conflicts;
 pub(crate) use server_status::ServerStatus;
 mod session_links;
 pub(crate) mod sidebar_peek;

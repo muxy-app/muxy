@@ -149,9 +149,16 @@ terminal keys (see [Terminal](#terminal)). A shortcut you give them in
 ## Changing shortcuts
 
 - In **Settings → Keyboard**, click a shortcut and press the new keys.
-  **Reset** restores the default. Muxy refuses keys that are already taken.
+  **Reset** restores the default and **Unassign** removes the shortcut.
+- If the keys are already in use, Muxy names what uses them and asks before it
+  moves them. **Replace** takes those keys from the other action, which keeps a
+  second shortcut, if it has one. A custom or extension command can't take keys that
+  text fields, menus or lists need.
 - Changes are saved to `settings.toml` under `[keymap]`, for example
-  `split_right = "cmd-alt-d"`.
+  `split_right = "cmd-alt-d"`. An empty value, `split_right = ""`, means no
+  shortcut; write it in the file, as `muxy config` can't. Older versions of Muxy
+  ignore it and use the default, and can then drop the shortcut that took the
+  default's keys.
 - Terminal keys such as clear screen, line editing, and scrolling have built-in
   bindings. Add your own in **Settings → Terminal → Key bindings**; they take
   precedence while a terminal is focused.

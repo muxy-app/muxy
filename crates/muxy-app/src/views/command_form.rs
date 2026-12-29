@@ -164,6 +164,15 @@ impl AppModel {
             return;
         };
         let change = form.submitted(cx);
+        if !self.ask_to_replace_shortcut(&change, cx) {
+            self.save_command_form(change, cx);
+        }
+    }
+
+    pub(crate) fn save_command_form(&mut self, change: Change, cx: &mut Context<Self>) {
+        if !matches!(self.overlay, Some(Overlay::CommandForm(_))) {
+            return;
+        }
         match self.try_change_preference(change, cx) {
             Ok(()) if matches!(self.overlay, Some(Overlay::CommandForm(_))) => {
                 self.dismiss_overlay(cx);

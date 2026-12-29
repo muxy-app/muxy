@@ -418,6 +418,22 @@ pub(crate) async fn prompt_delete(
     server_prompt(parent, title, label, message, ConfirmRole::Destructive, cx).await
 }
 
+pub(crate) async fn prompt_replace_shortcut(
+    parent: &Parent,
+    message: &str,
+    cx: &mut AsyncApp,
+) -> Result<bool, String> {
+    server_prompt(
+        parent,
+        &tr!("Replace Shortcut?"),
+        &tr!("Replace"),
+        message,
+        ConfirmRole::Normal,
+        cx,
+    )
+    .await
+}
+
 pub(crate) const BACKGROUND_TITLE: &str = tr_key!("Allow Muxy to Run in the Background?");
 pub(crate) const OPEN_LOGIN_ITEMS: &str = tr_key!("Open Login Items");
 

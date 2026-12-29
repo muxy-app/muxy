@@ -3,6 +3,7 @@
 use super::*;
 use crate::model::banners::ToastSource;
 use crate::model::preferences::Change;
+use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::runtime;
 
 fn settings_view(model: &AppModel) -> Entity<crate::views::settings::SettingsView> {
@@ -1639,4 +1640,101 @@ fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppC
         cx.run_until_parked();
         assert_eq!(kept(cx)[index], 0, "{title}");
     }
+}
+
+#[muxy_ui::test]
+fn a_taken_shortcut_moves_only_after_the_replacement_is_confirmed(cx: &mut TestAppContext) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (model, cx) = settings_tab(boot, cx);
+    let before = model.read_with(cx, |model, _| model.settings.keymap.clone());
+    let taken = before
+        .chord(ShortcutId::SplitRight)
+        .expect("split right")
+        .clone();
+    let record = |cx: &mut VisualTestContext| {
+        model.update(cx, |model, cx| {
+            let change = Change::Binding(ShortcutId::NewTab.name().into(), Some(taken.clone()));
+            model.change_preference(change, cx);
+        });
+        cx.run_until_parked();
+    };
+
+    record(cx);
+    model.read_with(cx, |model, _| assert_eq!(model.settings.keymap, before));
+    cx.simulate_prompt_answer("Cancel");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| assert_eq!(model.settings.keymap, before));
+
+    record(cx);
+    cx.simulate_prompt_answer("Replace");
+    cx.run_until_parked();
+    model.read_with(cx, |model, _| {
+        let keymap = &model.settings.keymap;
+        assert_eq!(keymap.chord(ShortcutId::NewTab), Some(&taken));
+        assert_eq!(keymap.chord(ShortcutId::SplitRight), None);
+        let saved =
+            muxy_app_core::settings::Settings::load(&model.path.with_file_name("settings.toml"))
+                .expect("saved");
+        assert_eq!(&saved.keymap, keymap);
+    });
+}
+
+#[muxy_ui::test]
+fn an_extension_shortcut_is_taken_and_reset_only_after_asking(cx: &mut TestAppContext) {
+    const COMMAND: &str = "extension.greeter.hello";
+    let root = tempfile::tempdir().expect("directory");
+    let directory = root.path().join("extensions/greeter");
+    std::fs::create_dir_all(&directory).expect("extension");
+    std::fs::write(
+        directory.join("package.json"),
+        serde_json::json!({
+            "name": "greeter",
+            "version": "0.1.0",
+            "muxy": { "commands": [{
+                "id": "hello",
+                "title": "Say Hello",
+                "defaultShortcut": "ctrl+alt+j",
+                "action": { "kind": "event" }
+            }] }
+        })
+        .to_string(),
+    )
+    .expect("manifest");
+    muxy_app_core::extensions::Registry::load(root.path())
+        .set_enabled("greeter", true)
+        .expect("enabled");
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.state_path = root.path().join("state.json");
+    let (model, cx) = settings_tab(boot, cx);
+    wait_for_extensions(&model, cx);
+    let bound = |cx: &mut VisualTestContext| {
+        model.read_with(cx, |model, _| {
+            let extension = model
+                .extension_shortcuts()
+                .into_iter()
+                .find(|shortcut| shortcut.id == COMMAND)
+                .expect("extension shortcut");
+            let split = model.settings.keymap.chord(ShortcutId::SplitRight).cloned();
+            (extension.chord, split)
+        })
+    };
+    let change = |change: Change, answer: &str, cx: &mut VisualTestContext| {
+        model.update(cx, |model, cx| model.change_preference(change, cx));
+        cx.run_until_parked();
+        cx.simulate_prompt_answer(answer);
+        cx.run_until_parked();
+    };
+    let (default, split) = bound(cx);
+    assert!(default.is_some());
+    let take = Change::Binding(ShortcutId::SplitRight.name().into(), default.clone());
+
+    change(take.clone(), "Cancel", cx);
+    assert_eq!(bound(cx), (default.clone(), split));
+    change(take, "Replace", cx);
+    assert_eq!(bound(cx), (None, default.clone()));
+    let reset = Change::Binding(COMMAND.into(), None);
+    change(reset.clone(), "Cancel", cx);
+    assert_eq!(bound(cx), (None, default.clone()));
+    change(reset, "Replace", cx);
+    assert_eq!(bound(cx), (default, None));
 }

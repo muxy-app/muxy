@@ -21,12 +21,11 @@
 "%@ in “%@”" = "%@ in “%@”";
 "%@ installs" = "%@ installs";
 "%@ is a folder. Only files can be sent to %@." = "%@ is a folder. Only files can be sent to %@.";
+"%@ is a terminal key binding. Remove it in Settings → Terminal or choose another shortcut." = "%@ is a terminal key binding. Remove it in Settings → Terminal or choose another shortcut.";
 "%@ is already added." = "%@ is already added.";
 "%@ is already installed from %@. Uninstall it before installing it from %@." = "%@ is already installed from %@. Uninstall it before installing it from %@.";
 "%@ is already published by %@. Your pull request would change their extension." = "%@ is already published by %@. Your pull request would change their extension.";
-"%@ is also bound to %@" = "%@ is also bound to %@";
-"%@ is also bound to %@: %@" = "%@ is also bound to %@: %@";
-"%@ is also bound to command: %@" = "%@ is also bound to command: %@";
+"%@ is already used by %@." = "%@ is already used by %@.";
 "%@ is an unrelated link; move it before installing Muxy." = "%@ is an unrelated link; move it before installing Muxy.";
 "%@ is checked out in another worktree, so this one stays on its branch." = "%@ is checked out in another worktree, so this one stays on its branch.";
 "%@ is disconnected" = "%@ is disconnected";
@@ -39,6 +38,7 @@
 "%@ is still running in this pane. Closing the pane ends it." = "%@ is still running in this pane. Closing the pane ends it.";
 "%@ is still running in this pane. Restarting the terminal ends it." = "%@ is still running in this pane. Restarting the terminal ends it.";
 "%@ is still running in this tab. Closing the tab ends it." = "%@ is still running in this tab. Closing the tab ends it.";
+"%@ is used by %@. Replace it to use it for “%@” instead?" = "%@ is used by %@. Replace it to use it for “%@” instead?";
 "%@ isn't a trusted SSH host yet. Run ssh %@ once to check and trust its key." = "%@ isn't a trusted SSH host yet. Run ssh %@ once to check and trust its key.";
 "%@ isn't an unpacked extension. Only unpacked folders can be published." = "%@ isn't an unpacked extension. Only unpacked folders can be published.";
 "%@ isn't an unpacked extension. Remove marketplace extensions in Settings → Extensions." = "%@ isn't an unpacked extension. Remove marketplace extensions in Settings → Extensions.";
@@ -550,7 +550,7 @@
 "Cleared browsing data for “%@”" = "Cleared browsing data for “%@”";
 "Clearing…" = "Clearing…";
 "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac." = "Click Server in the status bar to connect, restart, or stop the background server. Restarting or stopping ends every terminal on this Mac.";
-"Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first." = "Click a shortcut to record it. Escape cancels. Conflicts in the same context must be resolved first.";
+"Click a shortcut to record it. Escape cancels. Muxy asks before it replaces a shortcut in use." = "Click a shortcut to record it. Escape cancels. Muxy asks before it replaces a shortcut in use.";
 "Click an element to copy its HTML and text. Press Escape to cancel" = "Click an element to copy its HTML and text. Press Escape to cancel";
 "Client access wasn't switched off because the server disconnected. Check Allow clients and try again." = "Client access wasn't switched off because the server disconnected. Check Allow clients and try again.";
 "Clients" = "Clients";
@@ -1912,6 +1912,7 @@
 "Rename…" = "Rename…";
 "Repeat" = "Repeat";
 "Replace" = "Replace";
+"Replace Shortcut?" = "Replace Shortcut?";
 "Replaces the 16 ANSI colors. Leave a color empty to use the theme." = "Replaces the 16 ANSI colors. Leave a color empty to use the theme.";
 "Replaces the theme's terminal background, such as #1e1e2e. Leave empty to use the theme." = "Replaces the theme's terminal background, such as #1e1e2e. Leave empty to use the theme.";
 "Replaces the theme's terminal text color. Leave empty to use the theme." = "Replaces the theme's terminal text color. Leave empty to use the theme.";
