@@ -2015,6 +2015,11 @@ impl Picker {
         };
         let size = layout.title_size(metrics);
         let line_height = (size * 1.4).round();
+        let above = if self.config.searchable {
+            metrics.scaled(layout.search_gap)
+        } else {
+            px(0.0)
+        };
         v_flex()
             .id("picker-status")
             .flex_grow(1.)
@@ -2026,7 +2031,8 @@ impl Picker {
                     .items_start()
                     .my_auto()
                     .px(metrics.scaled(layout.content_inset()))
-                    .py(metrics.spacing3())
+                    .pt(metrics.spacing3())
+                    .pb(metrics.spacing3() + above)
                     .gap(metrics.scaled(layout.item_gap))
                     .text_size(size)
                     .line_height(line_height)
