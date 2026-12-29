@@ -29,11 +29,12 @@ use super::{
     ResetTabTitle, ResizePaneDown, ResizePaneLeft, ResizePaneRight, ResizePaneUp, RestartServer,
     RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
     ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowGitChanges,
-    ShowProxySettings, ShowPullRequest, ShowServerStatus, ShowServers, ShowTip, ShowWelcomeTour,
-    SplitDown, SplitLeft, SplitRight, SplitUp, SwitchBranch, SwitchProject, SwitchWorkspace,
-    SwitchWorktree, ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
-    ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
-    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
+    ShowPaneMenu, ShowProjectMenu, ShowProxySettings, ShowPullRequest, ShowServerStatus,
+    ShowServers, ShowTabMenu, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft, SplitRight, SplitUp,
+    SwitchBranch, SwitchProject, SwitchWorkspace, SwitchWorktree, ToggleAgentSessions,
+    ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer, ToggleFloatingTerminals,
+    ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar, ToggleTabPin,
+    ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
 use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
@@ -804,6 +805,27 @@ static COMMANDS: &[CommandDef] = &[
     )
     .available(has_titled_tab)
     .run(|model, _, cx| model.reset_active_tab_title(cx)),
+    row::<ShowTabMenu>(
+        ShortcutId::ShowTabMenu,
+        Label::Key(tr_key!("Show Tab Menu")),
+    )
+    .keywords("Show Tab Context Menu Right Click")
+    .available(has_tab)
+    .run(AppModel::show_tab_menu),
+    row::<ShowPaneMenu>(
+        ShortcutId::ShowPaneMenu,
+        Label::Key(tr_key!("Show Pane Menu")),
+    )
+    .keywords("Show Pane Terminal Context Menu Right Click")
+    .available(has_terminal)
+    .run(AppModel::show_pane_menu),
+    row::<ShowProjectMenu>(
+        ShortcutId::ShowProjectMenu,
+        Label::Key(tr_key!("Show Project Menu")),
+    )
+    .keywords("Show Project Worktree Context Menu Right Click")
+    .available(project_present)
+    .run(AppModel::show_project_menu),
     row::<ToggleTabPin>(
         ShortcutId::ToggleTabPin,
         Label::Key(tr_key!("Toggle Tab Pin")),

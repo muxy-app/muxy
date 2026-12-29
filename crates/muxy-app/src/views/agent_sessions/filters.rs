@@ -2,12 +2,13 @@ use muxy_protocol::AgentProvider;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::grouped_list::{self, ActionState};
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::{HighlightFirst, HighlightLast, Typed, find_typed};
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, MouseButton, Role,
-    Toggled, Window, px,
+    self, AnyElement, App, Context, FluentBuilder, FocusHandle, IntoElement, KeyDownEvent,
+    MouseButton, Role, SharedString, Toggled, Window, px,
 };
-use muxy_ui::{Identified, Length, Paint, Stack, TextStyle, controls};
+use muxy_ui::{Identified, Length, Paint, Scroll, Stack, TextStyle, controls};
 
 use super::{AppModel, provider_icon};
 use crate::l10n::tr;
@@ -93,7 +94,7 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
     let m = model.metrics;
     let theme = &model.theme;
     let style = &model.style();
-    let mut menu = Popover::new(style)
+    let popover = Popover::new(style)
         .scroll("session-providers")
         .role(Role::Menu)
         .accessibility_id("session-providers")
@@ -103,33 +104,8 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
         .track_focus(&model.overlay_focus)
         .width(Length::scaled(240.0))
         .max_height((window.viewport_size().height - m.scaled(40.0)).max(px(0.0)))
-        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_action(
-            cx.listener(|model, _: &super::super::menu::DismissMenu, _, cx| {
-                model.dismiss_overlay(cx);
-            }),
-        )
-        .on_action(
-            cx.listener(|model, _: &super::super::menu::HighlightNext, _, cx| {
-                let next = (model.agent_sessions.highlighted_provider + 1) % provider_rows();
-                model.highlight_provider_row(next, cx);
-            }),
-        )
-        .on_action(
-            cx.listener(|model, _: &super::super::menu::HighlightPrevious, _, cx| {
-                let count = provider_rows();
-                let previous = (model.agent_sessions.highlighted_provider + count - 1) % count;
-                model.highlight_provider_row(previous, cx);
-            }),
-        )
-        .on_action(
-            cx.listener(|model, _: &super::super::menu::ConfirmHighlighted, _, cx| {
-                match supported_providers().get(model.agent_sessions.highlighted_provider) {
-                    Some(provider) => model.toggle_session_provider(*provider, cx),
-                    None => model.toggle_unsupported_providers(cx),
-                }
-            }),
-        )
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation());
+    let mut menu = with_menu_keys(popover, cx)
         .child(Popover::new(style).header().child(tr!("Include providers")));
     for (index, provider) in supported_providers().into_iter().enumerate() {
         menu = menu.child(provider_row(index, provider, model, cx));
@@ -170,8 +146,75 @@ fn providers(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> A
         .into_any_element()
 }
 
+fn with_menu_keys(menu: Scroll, cx: &mut Context<AppModel>) -> Scroll {
+    menu.on_action(
+        cx.listener(|model, _: &super::super::menu::DismissMenu, _, cx| {
+            model.dismiss_overlay(cx);
+        }),
+    )
+    .on_key_down(cx.listener(|model, event: &KeyDownEvent, _, cx| {
+        let now = cx.background_executor().now();
+        match model.agent_sessions.typing.press(&event.keystroke, now) {
+            Some(Typed::Confirm) => press_provider_row(model, cx),
+            Some(Typed::Find(typed)) => {
+                let labels = provider_labels();
+                let current = Some(model.agent_sessions.highlighted_provider);
+                let labels = labels.iter().map(|label| Some(label.as_ref()));
+                if let Some(row) = find_typed(labels, current, &typed) {
+                    model.highlight_provider_row(row, cx);
+                }
+            }
+            None => return,
+        }
+        cx.stop_propagation();
+    }))
+    .on_action(cx.listener(|model, _: &HighlightFirst, _, cx| {
+        model.agent_sessions.typing.clear();
+        model.highlight_provider_row(0, cx);
+    }))
+    .on_action(cx.listener(|model, _: &HighlightLast, _, cx| {
+        model.agent_sessions.typing.clear();
+        model.highlight_provider_row(provider_rows() - 1, cx);
+    }))
+    .on_action(
+        cx.listener(|model, _: &super::super::menu::HighlightNext, _, cx| {
+            model.agent_sessions.typing.clear();
+            let next = (model.agent_sessions.highlighted_provider + 1) % provider_rows();
+            model.highlight_provider_row(next, cx);
+        }),
+    )
+    .on_action(
+        cx.listener(|model, _: &super::super::menu::HighlightPrevious, _, cx| {
+            model.agent_sessions.typing.clear();
+            let count = provider_rows();
+            let previous = (model.agent_sessions.highlighted_provider + count - 1) % count;
+            model.highlight_provider_row(previous, cx);
+        }),
+    )
+    .on_action(
+        cx.listener(|model, _: &super::super::menu::ConfirmHighlighted, _, cx| {
+            press_provider_row(model, cx);
+        }),
+    )
+}
+
 fn provider_rows() -> usize {
     supported_providers().len() + 1
+}
+
+fn provider_labels() -> Vec<SharedString> {
+    supported_providers()
+        .into_iter()
+        .map(|provider| provider.name().into())
+        .chain([tr!("Unavailable providers")])
+        .collect()
+}
+
+fn press_provider_row(model: &mut AppModel, cx: &mut Context<AppModel>) {
+    match supported_providers().get(model.agent_sessions.highlighted_provider) {
+        Some(provider) => model.toggle_session_provider(*provider, cx),
+        None => model.toggle_unsupported_providers(cx),
+    }
 }
 
 fn provider_actions(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {

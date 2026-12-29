@@ -39,6 +39,7 @@ pub(crate) struct AgentSessions {
     pub(crate) anchor: muxy_ui::popover::PopoverAnchor,
     pub(crate) toggle: muxy_ui::popover::PopoverAnchor,
     pub(crate) highlighted_provider: usize,
+    pub(crate) typing: muxy_ui::menu::TypeAhead,
     pub(crate) task: Option<Task<()>>,
     pub(crate) roots: Option<Roots>,
     catalog: Catalog,
@@ -59,6 +60,7 @@ impl AgentSessions {
             anchor: muxy_ui::popover::PopoverAnchor::default(),
             toggle: muxy_ui::popover::PopoverAnchor::default(),
             highlighted_provider: 0,
+            typing: muxy_ui::menu::TypeAhead::default(),
             task: None,
             roots: if cfg!(test) {
                 None
@@ -310,6 +312,7 @@ impl AppModel {
             self.dismiss_overlay(cx);
             self.open_overlay(Overlay::SessionProviders, cx);
             self.agent_sessions.highlighted_provider = 0;
+            self.agent_sessions.typing.clear();
             self.focus_owner.place(&self.overlay_focus, window, cx);
             window.prevent_default();
         }

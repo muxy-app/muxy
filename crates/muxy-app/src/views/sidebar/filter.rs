@@ -7,7 +7,8 @@ use muxy_app_core::{Project, ProjectId, ProjectStatus, TabId};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, FluentBuilder, FocusHandle,
-    Focusable, FontWeight, IntoElement, MouseButton, Pixels, Point, Role, Subscription, Window,
+    Focusable, FontWeight, IntoElement, Keystroke, MouseButton, Pixels, Point, Role, Subscription,
+    Window,
 };
 use muxy_ui::text_input::{InputEvent, InputStyle, TextInput};
 use muxy_ui::{
@@ -452,8 +453,7 @@ impl AppModel {
 
     pub(super) fn press_list_key(
         &mut self,
-        key: &str,
-        shift: bool,
+        key: &Keystroke,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
@@ -463,18 +463,20 @@ impl AppModel {
         let Some(row) = self.sidebar_filter.selected else {
             return false;
         };
-        match (key, row) {
-            ("menu" | "f10", _) if key == "menu" || shift => {
-                let position = self
-                    .sidebar_filter
-                    .anchor
-                    .get()
-                    .map_or_else(Point::default, |row| row.bottom_left());
-                self.open_list_row_menu(row, position, window, cx);
-            }
+        if muxy_ui::menu::is_menu_key(key) {
+            let position = self
+                .sidebar_filter
+                .anchor
+                .get()
+                .map_or_else(Point::default, |row| row.bottom_left());
+            self.open_list_row_menu(row, position, window, cx);
+            self.highlight_menu(cx);
+            return true;
+        }
+        match (key.key.as_str(), row) {
             ("left" | "right", ListRow::Project(id)) if self.tab_view() => {
                 if !self.sidebar_filter.active() && self.press_folds(id) {
-                    self.set_group_folded(id, key == "left", cx);
+                    self.set_group_folded(id, key.key == "left", cx);
                 }
             }
             ("left", ListRow::Tab(tab)) => {

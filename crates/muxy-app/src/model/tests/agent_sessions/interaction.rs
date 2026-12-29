@@ -175,6 +175,15 @@ fn return_toggles_the_provider_row_the_pointer_lights(cx: &mut TestAppContext) {
         assert!(model.agent_sessions.show_unsupported);
     });
     assert!(enabled(cx, AgentProvider::Claude));
+
+    cx.simulate_keystrokes("home space");
+    assert!(!enabled(cx, AgentProvider::Claude));
+    cx.simulate_keystrokes("end space");
+    view.read_with(cx, |model, _| {
+        assert!(!model.agent_sessions.show_unsupported);
+    });
+    cx.simulate_keystrokes("c o d enter");
+    assert!(enabled(cx, AgentProvider::Codex));
 }
 
 #[muxy_ui::test]

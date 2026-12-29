@@ -303,19 +303,29 @@ impl AppModel {
         position: runtime::Point<runtime::Pixels>,
         cx: &mut Context<Self>,
     ) {
-        let Some(pane) = self.terminal(&id) else {
+        let Some(items) = self.terminal_menu_items(id, cx) else {
             return;
         };
-        let Some(project) = self.state.pane_project(id) else {
-            return;
-        };
-        let Some(tab) = project
+        let model = cx.entity().downgrade();
+        let window = self.window_for_pane(id);
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = model.update(cx, |model, cx| {
+                    if model.grids.contains_key(&id) {
+                        model.open_menu(items, position, window, cx);
+                    }
+                });
+            });
+        });
+    }
+
+    pub(crate) fn terminal_menu_items(&self, id: PaneId, cx: &Context<Self>) -> Option<Vec<Item>> {
+        let pane = self.terminal(&id)?;
+        let project = self.state.pane_project(id)?;
+        let tab = project
             .tabs
             .iter()
-            .find(|tab| tab.panes.iter().any(|pane| pane.id == id))
-        else {
-            return;
-        };
+            .find(|tab| tab.panes.iter().any(|pane| pane.id == id))?;
         let pane = pane.view.read(cx);
         let live = pane.state == PaneState::Live;
         let available = project.status() != ProjectStatus::Missing;
@@ -360,17 +370,7 @@ impl AppModel {
             Item::action(tr!("Close Pane"), Command::ClosePane(id))
                 .enabled(available && (!tab.pinned || split)),
         ]);
-        let model = cx.entity().downgrade();
-        let window = self.window_for_pane(id);
-        cx.defer(move |cx| {
-            let _ = window.update(cx, |_, window, cx| {
-                let _ = model.update(cx, |model, cx| {
-                    if model.grids.contains_key(&id) {
-                        model.open_menu(items, position, window, cx);
-                    }
-                });
-            });
-        });
+        Some(items)
     }
 }
 

@@ -13,8 +13,9 @@ use gpui::{
 };
 
 use super::{
-    Checkmark, CloseSubmenu, ConfirmHighlighted, DismissMenu, FlatMenu, HighlightNext,
-    HighlightPrevious, Host, Item, Level, Menu, MenuIcon, OpenSubmenu, activate, hover, update,
+    Checkmark, CloseSubmenu, ConfirmHighlighted, DismissMenu, FlatMenu, HighlightFirst,
+    HighlightLast, HighlightNext, HighlightPrevious, Host, Item, Level, Menu, MenuIcon,
+    OpenSubmenu, activate, hover, type_to_find, update,
 };
 
 type Row = gpui::Stateful<gpui::Div>;
@@ -65,6 +66,15 @@ impl Popup<'_> {
             }))
             .on_action(cx.listener(|host, _: &HighlightNext, _, cx| {
                 update::<C, _, NESTED>(host, cx, |menu| menu.move_highlight(true));
+            }))
+            .on_action(cx.listener(|host, _: &HighlightFirst, _, cx| {
+                update::<C, _, NESTED>(host, cx, |menu| menu.highlight_end(false));
+            }))
+            .on_action(cx.listener(|host, _: &HighlightLast, _, cx| {
+                update::<C, _, NESTED>(host, cx, |menu| menu.highlight_end(true));
+            }))
+            .on_key_down(cx.listener(|host, event, window, cx| {
+                type_to_find::<C, _, NESTED>(host, event, window, cx);
             }))
             .on_action(cx.listener(|host, _: &ConfirmHighlighted, window, cx| {
                 activate::<C, _, NESTED>(host, None, window, cx);

@@ -1082,6 +1082,15 @@ impl TerminalPane {
         self.slide.sample(following.then_some(now))
     }
 
+    pub(crate) fn below_cursor(&self) -> Option<runtime::Point<runtime::Pixels>> {
+        let (bounds, cell) = self.geometry?;
+        let cursor = self.displayed_grid()?.cursor;
+        Some(runtime::point(
+            bounds.origin.x + cell.width * f32::from(cursor.col),
+            bounds.origin.y + cell.height * (f32::from(cursor.row) + 1.0),
+        ))
+    }
+
     pub(crate) fn displayed_grid(&self) -> Option<&RunGrid> {
         self.scroll.view.as_ref().or(self.grid.as_deref())
     }

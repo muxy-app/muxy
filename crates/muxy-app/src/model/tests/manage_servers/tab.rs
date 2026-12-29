@@ -196,6 +196,21 @@ fn boxes_and_select_all_choose_what_the_bar_acts_on(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn the_menu_key_opens_the_menu_of_the_server_row_that_has_the_keyboard(cx: &mut TestAppContext) {
+    let devbox = ServerId::new();
+    let (view, cx, _, _) = tab_window(vec![grouped(devbox, "devbox", None)], cx);
+    open_tab(&view, cx);
+    let opened = (0..40).any(|_| {
+        cx.simulate_keystrokes("tab shift-f10");
+        cx.run_until_parked();
+        view.read_with(cx, |model, _| {
+            matches!(model.overlay, Some(Overlay::Menu(_)))
+        })
+    });
+    assert!(opened);
+}
+
+#[muxy_ui::test]
 fn right_click_acts_on_the_server_or_the_selection_without_changing_it(cx: &mut TestAppContext) {
     let (api, db, devbox) = (ServerId::new(), ServerId::new(), ServerId::new());
     let (view, cx, path, _) = tab_window(

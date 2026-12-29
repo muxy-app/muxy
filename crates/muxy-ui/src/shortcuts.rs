@@ -267,6 +267,8 @@ const DEFAULTS: &[(&str, &dyn Action, &[&str])] = &[
     ("escape", &menu::DismissMenu, MENU),
     ("up", &menu::HighlightPrevious, MENU),
     ("down", &menu::HighlightNext, MENU),
+    ("home", &menu::HighlightFirst, MENU),
+    ("end", &menu::HighlightLast, MENU),
     ("enter", &menu::ConfirmHighlighted, MENU),
     ("right", &menu::OpenSubmenu, MENU),
     ("left", &menu::CloseSubmenu, MENU),

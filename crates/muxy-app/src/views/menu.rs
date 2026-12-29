@@ -8,6 +8,7 @@ use muxy_ui::runtime::{
 };
 use muxy_ui::{Length, Stack};
 
+mod keyboard;
 mod shortcuts;
 
 pub(crate) use menu::{
@@ -112,6 +113,7 @@ pub(crate) struct Menu {
     pub(crate) popup: menu::Menu<Command>,
     pub(crate) over_remote_servers: bool,
     pub(crate) source: Option<runtime::SharedString>,
+    pub(crate) from_keyboard: bool,
 }
 
 impl Menu {
@@ -120,6 +122,7 @@ impl Menu {
             popup: menu::Menu::new(items, position),
             over_remote_servers: false,
             source: None,
+            from_keyboard: false,
         }
     }
 
@@ -147,6 +150,7 @@ impl menu::Host<Command> for AppModel {
             return;
         };
         let position = menu.popup.position;
+        let pointed = (!menu.from_keyboard).then_some(position);
         self.dismiss_overlay(cx);
         let Some(command) = command else {
             return;
@@ -273,7 +277,7 @@ impl menu::Host<Command> for AppModel {
                         Command::TerminalPaste(_) => pane.paste_clipboard(cx),
                         Command::TerminalSelectAll(_) => pane.select_all(cx),
                         Command::TerminalSelectCommandOutput(_) => {
-                            pane.select_command_output(Some(position), cx);
+                            pane.select_command_output(pointed, cx);
                         }
                         _ => {}
                     });
