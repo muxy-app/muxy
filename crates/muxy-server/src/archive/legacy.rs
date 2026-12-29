@@ -71,6 +71,7 @@ impl From<Screen> for muxy_protocol::SavedScreen {
                 shape: muxy_protocol::CursorShape::Block,
             },
             reason: screen.reason.map(Into::into),
+            ended_this_run: false,
         }
     }
 }

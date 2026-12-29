@@ -653,6 +653,7 @@ impl Owner {
                 rows: self.terminal.screen().map_err(terminal_error)?,
                 cursor: self.terminal.cursor().map_err(terminal_error)?,
                 reason: None,
+                ended_this_run: false,
             })
         } else {
             None

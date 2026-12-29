@@ -127,7 +127,7 @@ fn a_terminal_that_ended_before_showing_closes_its_tab(cx: &mut TestAppContext) 
                 Update::EndReason {
                     pane,
                     session,
-                    result: Ok(Some(ExitReason::Exited(0))),
+                    result: Ok(ended_screen(ExitReason::Exited(0))),
                 },
             ),
             cx,

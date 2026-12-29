@@ -371,7 +371,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
                 Update::EndReason {
                     pane,
                     session: stale,
-                    result: Ok(Some(ExitReason::Exited(0))),
+                    result: Ok(ended_screen(ExitReason::Exited(0))),
                 },
             ),
             cx,
@@ -423,7 +423,7 @@ fn quick_terminal_closes_without_discarding_when_its_session_ends(cx: &mut TestA
                 Update::EndReason {
                     pane,
                     session: missing,
-                    result: Ok(Some(ExitReason::Exited(0))),
+                    result: Ok(ended_screen(ExitReason::Exited(0))),
                 },
             ),
             cx,

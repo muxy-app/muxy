@@ -47,6 +47,7 @@ impl Record {
                 rows: terminal.rows,
                 cursor: terminal.cursor,
                 reason,
+                ended_this_run: false,
             },
             history: terminal.history,
         }
@@ -805,6 +806,7 @@ mod tests {
                     visible: false,
                 },
                 reason: Some(ExitReason::Signaled(15)),
+                ended_this_run: false,
             },
             history: vec![
                 vec![run("first")],
@@ -1044,6 +1046,7 @@ mod tests {
                         visible: true,
                     },
                     reason: None,
+                    ended_this_run: false,
                 }),
                 graphics: Some(Graphics {
                     cell: CellSize::default(),

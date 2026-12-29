@@ -621,7 +621,7 @@ pub enum Update {
     EndReason {
         pane: PaneId,
         session: SessionId,
-        result: Result<Option<muxy_protocol::ExitReason>, ClientError>,
+        result: Result<SavedScreen, ClientError>,
     },
     ReferencesSynced(Result<(), ClientError>),
     SessionNamed {
@@ -1382,9 +1382,7 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
             return Some(Update::EndReason {
                 pane,
                 session,
-                result: client
-                    .read_saved_screen(session)
-                    .map(|screen| screen.reason),
+                result: client.read_saved_screen(session),
             });
         }
         Work::History {

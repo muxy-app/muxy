@@ -24,6 +24,7 @@ struct Server {
     ended: Arc<Mutex<Option<ExitReason>>>,
     closed: Arc<Mutex<Vec<SessionId>>>,
     references: Arc<Mutex<Vec<SessionId>>>,
+    this_run: Arc<AtomicBool>,
     unsaved: Arc<AtomicBool>,
 }
 
@@ -41,6 +42,7 @@ impl Server {
             ended: Arc::default(),
             closed: Arc::default(),
             references: Arc::default(),
+            this_run: Arc::default(),
             unsaved: Arc::default(),
         })
     }
@@ -150,6 +152,7 @@ impl Server {
                     rows: screen(size, "problem"),
                     cursor: cursor(),
                     reason: ended,
+                    ended_this_run: self.this_run.load(Ordering::Acquire),
                 })
             }
             RequestBody::SyncSessionReferences { sessions, .. } => {
@@ -331,6 +334,7 @@ fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
             rows,
             cursor: cursor(),
             reason: Some(ExitReason::Exited(1)),
+            ended_this_run: false,
         }),
         None,
     );
@@ -351,12 +355,13 @@ fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
 }
 
 #[test]
-fn a_shell_that_ended_while_away_keeps_its_pane_only_after_an_error_code() -> Test {
-    for (reason, kept) in [
-        (ExitReason::Exited(1), true),
-        (ExitReason::Exited(0), false),
-        (ExitReason::Signaled(9), false),
-        (ExitReason::Ended, false),
+fn a_shell_that_ended_while_away_keeps_its_pane_only_if_it_is_known_to_have_failed() -> Test {
+    for (reason, this_run, kept) in [
+        (ExitReason::Exited(1), false, true),
+        (ExitReason::Exited(0), true, false),
+        (ExitReason::Signaled(9), false, false),
+        (ExitReason::Signaled(9), true, true),
+        (ExitReason::Ended, true, false),
     ] {
         let directory = tempfile::tempdir()?;
         let server = Server::new()?;
@@ -364,6 +369,7 @@ fn a_shell_that_ended_while_away_keeps_its_pane_only_after_an_error_code() -> Te
         wait("the running shell", || shows(&worker, "running"))?;
         drop(worker);
         *lock(&server.ended) = Some(reason);
+        server.this_run.store(this_run, Ordering::Release);
 
         let worker = start(&directory, server.connect()?.client)?;
         connected(&worker)?;

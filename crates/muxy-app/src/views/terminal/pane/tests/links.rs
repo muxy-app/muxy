@@ -30,6 +30,7 @@ fn history_page(terminal: &mut muxy_terminal::Terminal, size: Size) -> HistoryPa
             rows: terminal.screen().unwrap(),
             cursor: terminal.cursor().unwrap(),
             reason: None,
+            ended_this_run: false,
         }),
         graphics: None,
     }

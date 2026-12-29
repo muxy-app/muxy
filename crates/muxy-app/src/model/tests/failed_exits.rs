@@ -14,13 +14,6 @@ fn one_pane(session: SessionId) -> (AppState, PaneId) {
     (state, pane)
 }
 
-fn ended(reason: ExitReason) -> muxy_protocol::SavedScreen {
-    muxy_protocol::SavedScreen {
-        reason: Some(reason),
-        ..saved_screen()
-    }
-}
-
 fn assert_shows_output(
     model: &mut AppModel,
     pane: PaneId,
@@ -41,7 +34,7 @@ fn assert_shows_output(
             generation,
             Update::Saved {
                 pane,
-                result: Ok(ended(reason)),
+                result: Ok(ended_screen(reason)),
             },
         ),
         cx,
@@ -117,13 +110,50 @@ fn a_program_that_failed_while_the_app_was_closed_keeps_its_pane(cx: &mut TestAp
                 Update::EndReason {
                     pane,
                     session,
-                    result: Ok(Some(ExitReason::Exited(1))),
+                    result: Ok(ended_screen(ExitReason::Exited(1))),
                 },
             ),
             cx,
         );
         assert_shows_output(model, pane, ExitReason::Exited(1), &requests, cx);
     });
+}
+
+#[muxy_ui::test]
+fn a_shell_killed_while_the_app_was_closed_keeps_its_pane_unless_the_server_restarted(
+    cx: &mut TestAppContext,
+) {
+    for ended_this_run in [true, false] {
+        let session = SessionId::new(42).expect("ID");
+        let (state, pane) = one_pane(session);
+        let (boot, requests) = stub_boot(state);
+        let (view, cx) = launch(boot, cx);
+        view.update(cx, |model, cx| {
+            connect_local(model, cx);
+            drain_work(&requests);
+            let reason = ExitReason::Signaled(9);
+            model.receive(
+                local(
+                    1,
+                    Update::EndReason {
+                        pane,
+                        session,
+                        result: Ok(muxy_protocol::SavedScreen {
+                            ended_this_run,
+                            ..ended_screen(reason)
+                        }),
+                    },
+                ),
+                cx,
+            );
+            if ended_this_run {
+                assert_shows_output(model, pane, reason, &requests, cx);
+            } else {
+                assert!(model.state.pane_tab(pane).is_none());
+                assert!(model.active_pane().is_some());
+            }
+        });
+    }
 }
 
 #[muxy_ui::test]
@@ -296,7 +326,7 @@ fn a_quick_terminal_that_failed_while_the_app_was_closed_stays(cx: &mut TestAppC
                 Update::EndReason {
                     pane,
                     session,
-                    result: Ok(Some(reason)),
+                    result: Ok(ended_screen(reason)),
                 },
             ),
             cx,

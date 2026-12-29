@@ -3388,7 +3388,7 @@ impl AppModel {
         server: ServerId,
         pane: PaneId,
         session: SessionId,
-        result: &Result<Option<ExitReason>, muxy_client::ClientError>,
+        result: &Result<muxy_protocol::SavedScreen, muxy_client::ClientError>,
         cx: &mut Context<Self>,
     ) {
         self.pending.remove(&pane);
@@ -3403,9 +3403,11 @@ impl AppModel {
             self.ensure_visible(cx);
             return;
         }
-        match *result {
+        let ended_this_run = result.as_ref().is_ok_and(|screen| screen.ended_this_run);
+        match result.as_ref().map(|screen| screen.reason) {
             Ok(Some(reason))
-                if failed_exit(reason) && (vanished || matches!(reason, ExitReason::Exited(_))) =>
+                if failed_exit(reason)
+                    && (vanished || ended_this_run || matches!(reason, ExitReason::Exited(_))) =>
             {
                 self.keep_failed_session(server, session, reason, cx);
             }
@@ -3983,6 +3985,13 @@ pub(crate) mod tests {
         }
     }
 
+    fn ended_screen(reason: ExitReason) -> muxy_protocol::SavedScreen {
+        muxy_protocol::SavedScreen {
+            reason: Some(reason),
+            ..saved_screen()
+        }
+    }
+
     fn saved_screen() -> muxy_protocol::SavedScreen {
         muxy_protocol::SavedScreen {
             graphics: muxy_protocol::Graphics::default(),
@@ -4008,6 +4017,7 @@ pub(crate) mod tests {
                 visible: true,
             },
             reason: Some(ExitReason::Exited(0)),
+            ended_this_run: false,
         }
     }
 
@@ -4048,7 +4058,7 @@ pub(crate) mod tests {
                     Update::EndReason {
                         pane,
                         session,
-                        result: Ok(Some(ExitReason::Exited(0))),
+                        result: Ok(ended_screen(ExitReason::Exited(0))),
                     },
                 ),
                 cx,
@@ -4629,7 +4639,7 @@ pub(crate) mod tests {
                     Update::EndReason {
                         pane,
                         session,
-                        result: Ok(Some(ExitReason::ServerStopped)),
+                        result: Ok(ended_screen(ExitReason::ServerStopped)),
                     },
                 ),
                 cx,
@@ -4780,7 +4790,7 @@ pub(crate) mod tests {
                     Update::EndReason {
                         pane: left,
                         session: stopped,
-                        result: Ok(Some(ExitReason::ServerStopped)),
+                        result: Ok(ended_screen(ExitReason::ServerStopped)),
                     },
                 ),
                 cx,
@@ -5022,7 +5032,7 @@ pub(crate) mod tests {
                     Update::EndReason {
                         pane: away,
                         session: gone,
-                        result: Ok(Some(ExitReason::Exited(0))),
+                        result: Ok(ended_screen(ExitReason::Exited(0))),
                     },
                 ),
                 cx,

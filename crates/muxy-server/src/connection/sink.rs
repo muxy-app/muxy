@@ -243,6 +243,7 @@ mod tests {
                     rows: Vec::new(),
                     cursor: resized.cursor,
                     reason: None,
+                    ended_this_run: false,
                 }),
                 links: None,
                 graphics: Some(graphics.clone()),

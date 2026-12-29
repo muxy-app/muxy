@@ -1084,6 +1084,7 @@ fn history_links_reject_out_of_page_rows_and_invalid_spans() {
             .collect(),
         cursor: screen.cursor,
         reason: None,
+        ended_this_run: false,
     });
     page.links = Some(vec![LinkRow { row: 1523, ..link }]);
     assert!(reply(ReplyBody::HistoryPage(page)).validate().is_ok());
@@ -1140,6 +1141,7 @@ fn history_and_screen_link_budgets_are_independent_and_bounded()
                 rows: snapshot.rows.clone(),
                 cursor: snapshot.cursor,
                 reason: None,
+                ended_this_run: false,
             }),
             graphics: None,
         };

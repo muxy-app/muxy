@@ -673,6 +673,7 @@ mod tests {
             rows: self::page(200, 205, None).rows,
             cursor: live.cursor,
             reason: None,
+            ended_this_run: false,
         });
         scroll.receive(request, Ok(page), 5);
         assert_eq!(

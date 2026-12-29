@@ -361,6 +361,10 @@ pub struct SavedScreen {
     pub cursor: Cursor,
     #[n(4)]
     pub reason: Option<ExitReason>,
+    #[n(5)]
+    #[cbor(default)]
+    #[serde(default)]
+    pub ended_this_run: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]

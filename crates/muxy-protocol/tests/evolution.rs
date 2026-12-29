@@ -273,3 +273,25 @@ fn invalid_values_in_known_requests_stay_fatal() -> Result<(), Box<dyn Error>> {
     }
     Ok(())
 }
+
+#[test]
+fn a_saved_screen_from_an_older_server_was_not_ended_this_run() -> Result<(), Box<dyn Error>> {
+    let payload = cbor(|e| {
+        e.array(5)?
+            .encode(muxy_protocol::Graphics::default())?
+            .encode(muxy_protocol::Size { cols: 80, rows: 24 })?
+            .bytes(&[0])?
+            .encode(muxy_protocol::Cursor {
+                row: 0,
+                col: 0,
+                visible: false,
+                shape: muxy_protocol::CursorShape::Block,
+            })?
+            .encode(ExitReason::Signaled(9))?;
+        Ok(())
+    })?;
+    let screen: muxy_protocol::SavedScreen = minicbor::decode(&payload)?;
+    assert_eq!(screen.reason, Some(ExitReason::Signaled(9)));
+    assert!(!screen.ended_this_run);
+    Ok(())
+}

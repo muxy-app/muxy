@@ -776,15 +776,16 @@ impl Core {
     }
 
     fn settle_ended(&self, client: &Client, session: SessionId, observed: bool) -> Result {
-        let reason = match client.read_saved_screen(session) {
-            Ok(screen) => screen.reason,
-            Err(ClientError::Server(_)) => None,
+        let (reason, ended_this_run) = match client.read_saved_screen(session) {
+            Ok(screen) => (screen.reason, screen.ended_this_run),
+            Err(ClientError::Server(_)) => (None, false),
             Err(error) => return Err(error.to_string()),
         };
         let mut shared = lock(&self.shared);
         match reason {
             Some(reason)
-                if failed_exit(reason) && (observed || matches!(reason, ExitReason::Exited(_))) =>
+                if failed_exit(reason)
+                    && (observed || ended_this_run || matches!(reason, ExitReason::Exited(_))) =>
             {
                 shared.session_failed(session, reason);
             }

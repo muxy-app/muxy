@@ -445,6 +445,7 @@ mod tests {
                 rows: snapshot.rows.clone(),
                 cursor: snapshot.cursor,
                 reason: None,
+                ended_this_run: false,
             }),
         ));
         grid.fetch_older(page(3, Some(graphics(&[(2, 0)])), None));
@@ -527,6 +528,7 @@ mod tests {
                 rows: snapshot.rows.clone(),
                 cursor: snapshot.cursor,
                 reason: None,
+                ended_this_run: false,
             }),
             graphics: None,
         });
