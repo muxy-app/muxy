@@ -2,7 +2,7 @@ use std::collections::HashSet;
 
 use muxy_core::shortcuts::{ALL, WORKSPACE_CLIPBOARD_CONTEXT};
 
-use super::{COMMANDS, Label, Palette};
+use super::{COMMANDS, GROUPS, Label, Palette, shortcut_title};
 
 fn bound_outside_the_table(id: &str) -> bool {
     id.starts_with("select_tab")
@@ -33,6 +33,23 @@ fn every_command_has_one_id_and_a_shortcut_slot() {
             shortcuts.insert(shortcut.name()),
             "{} is bound twice",
             row.palette_id
+        );
+    }
+}
+
+#[test]
+fn every_shortcut_is_listed_once_in_settings_with_a_name() {
+    let mut listed = HashSet::new();
+    for entry in GROUPS.iter().flat_map(|group| group.actions) {
+        let id = entry.id.name();
+        assert!(listed.insert(id), "{id} is listed twice");
+        assert!(shortcut_title(id).is_some(), "{id} has no name");
+    }
+    for shortcut in ALL {
+        assert!(
+            listed.contains(shortcut.id),
+            "{} is missing from Settings → Keyboard",
+            shortcut.id
         );
     }
 }

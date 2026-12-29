@@ -209,7 +209,6 @@ pub(crate) struct SettingsView {
     query: String,
     results: results::Results,
     scrollbar: muxy_ui::scrollbar::ListScrollbar,
-    shortcut_names: Vec<String>,
     category: Category,
     section: Option<&'static str>,
     expanded: HashSet<Category>,
@@ -325,10 +324,6 @@ impl SettingsView {
             query: String::new(),
             results: results::Results::new(cx),
             scrollbar: muxy_ui::scrollbar::ListScrollbar::default(),
-            shortcut_names: muxy_core::shortcuts::ALL
-                .iter()
-                .map(muxy_core::shortcuts::Shortcut::label)
-                .collect(),
             category: Category::General,
             section: None,
             expanded: HashSet::new(),
@@ -939,7 +934,7 @@ mod tests {
             })
         };
         let original = binding(cx);
-        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][0].clone());
+        let focus = view.read_with(cx, |view, _| view.results.shortcut_focus[0][1].clone());
         cx.update(|window, cx| focus.focus(window, cx));
         cx.simulate_keystrokes("tab shift-tab enter");
         assert_eq!(
@@ -958,6 +953,39 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
         assert!(view.read_with(cx, |view, _| view.recording.is_none()));
+    }
+
+    #[muxy_ui::test]
+    fn the_keyboard_keeps_its_place_around_reset(cx: &mut TestAppContext) {
+        use muxy_core::shortcuts::ShortcutId;
+
+        let (view, cx) = settings(cx);
+        view.update(cx, SettingsView::show_keyboard);
+        cx.run_until_parked();
+        let first = ShortcutId::NewTab;
+        let next = ShortcutId::NewHomeTab;
+        let recording =
+            |cx: &VisualTestContext| view.read_with(cx, |view, _| view.recording.clone());
+        let binding = |cx: &VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                view.snapshot.settings.keymap.binding(first.name()).cloned()
+            })
+        };
+        let original = binding(cx);
+        let unassign = view.read_with(cx, |view, _| {
+            view.results.shortcut_focus[first as usize][2].clone()
+        });
+        cx.update(|window, cx| unassign.focus(window, cx));
+        cx.simulate_keystrokes("tab enter");
+        assert_eq!(recording(cx).as_deref(), Some(next.name()));
+        cx.simulate_keystrokes("escape shift-tab shift-tab enter ctrl-alt-shift-k");
+        cx.run_until_parked();
+        assert_eq!(binding(cx), Some("ctrl-alt-shift-k".parse().unwrap()));
+        cx.simulate_keystrokes("shift-tab enter");
+        cx.run_until_parked();
+        assert_eq!(binding(cx), original);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(recording(cx).as_deref(), Some(first.name()));
     }
 
     #[muxy_ui::test]

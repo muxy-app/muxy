@@ -18,6 +18,7 @@ pub(crate) struct ExtensionShortcut {
     pub(crate) extension: String,
     pub(crate) title: String,
     pub(crate) chord: Option<KeyChord>,
+    pub(crate) changed: bool,
 }
 
 #[doc = " Runs an extension command, or fires `command.<id>` for a runtime shortcut."]
@@ -133,16 +134,26 @@ impl AppModel {
                     .commands
                     .iter()
                     .filter(|command| command.default_shortcut.is_some())
-                    .map(|command| ExtensionShortcut {
-                        id: format!("extension.{}.{}", extension.name, command.id),
-                        extension: extension.name.clone(),
-                        title: command.title.clone(),
-                        chord: bindings
+                    .map(|command| {
+                        let id = format!("extension.{}.{}", extension.name, command.id);
+                        let chord = bindings
                             .iter()
                             .find(|(binding, _)| {
                                 binding.owner == extension.name && binding.command == command.id
                             })
-                            .map(|(_, chord)| chord.clone()),
+                            .map(|(_, chord)| chord.clone());
+                        let default = command
+                            .default_shortcut
+                            .as_deref()
+                            .and_then(super::surfaces::parse_combo)
+                            .map(|(chord, _)| chord);
+                        ExtensionShortcut {
+                            changed: self.settings.keymap.changed(&id) || chord != default,
+                            id,
+                            extension: extension.name.clone(),
+                            title: command.title.clone(),
+                            chord,
+                        }
                     })
             })
             .collect()

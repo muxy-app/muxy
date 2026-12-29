@@ -43,6 +43,7 @@ const SEARCH_ORDER: [Category; 15] = [
 enum Item {
     Section(Category),
     KeyboardHeading,
+    ShortcutGroup(&'static str),
     CommandsHeading,
     CustomCommand(usize),
     Shortcut(usize),
@@ -102,13 +103,16 @@ impl SettingsView {
             .iter()
             .enumerate()
             .filter_map(|(item, entry)| match entry {
-                Item::Shortcut(index) => Some((item, &self.results.shortcut_focus[*index][..])),
-                Item::ExtensionShortcut(index) => self
-                    .snapshot
-                    .extension_shortcuts
-                    .get(*index)
-                    .and_then(|shortcut| self.results.extension_focus.get(&shortcut.id))
-                    .map(|focus| (item, &focus[..])),
+                Item::Shortcut(index) => {
+                    let id = muxy_core::shortcuts::ALL[*index].id;
+                    let reset = usize::from(!self.snapshot.settings.keymap.changed(id));
+                    Some((item, &self.results.shortcut_focus[*index][reset..]))
+                }
+                Item::ExtensionShortcut(index) => {
+                    let shortcut = self.snapshot.extension_shortcuts.get(*index)?;
+                    let focus = self.results.extension_focus.get(&shortcut.id)?;
+                    Some((item, &focus[usize::from(!shortcut.changed)..]))
+                }
                 Item::CustomCommand(index) => self
                     .snapshot
                     .settings
@@ -169,7 +173,10 @@ impl SettingsView {
                 let extensions = keyboard::matching_extensions(self);
                 if !shortcuts.is_empty() || !extensions.is_empty() {
                     items.push(Item::KeyboardHeading);
-                    items.extend(shortcuts.into_iter().map(Item::Shortcut));
+                    for (heading, rows) in shortcuts {
+                        items.push(Item::ShortcutGroup(heading));
+                        items.extend(rows.into_iter().map(Item::Shortcut));
+                    }
                 }
                 let mut previous = None;
                 for index in extensions {
@@ -438,11 +445,11 @@ impl SettingsView {
                 .width(Length::FULL)
                 .test_selector(|| "settings-section-Keyboard".into())
                 .child(self.section_heading(Category::Keyboard, index == 0))
-                .child(self.subsection_heading(Category::Keyboard, tr_key!("Shortcuts")))
                 .child(self.note(&tr!(
                     "Click a shortcut to record it. Escape cancels. Muxy asks before it replaces a shortcut in use."
                 ), false))
                 .into_any_element(),
+            Item::ShortcutGroup(heading) => self.subsection_heading(Category::Keyboard, heading),
             Item::Shortcut(index) => {
                 #[cfg(test)]
                 {

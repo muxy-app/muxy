@@ -132,6 +132,15 @@ impl Keymap {
         self.1.get(id).is_some_and(String::is_empty)
     }
 
+    pub fn changed(&self, id: &str) -> bool {
+        self.1.contains_key(id)
+            || self.binding(id)
+                != shortcuts::find(id)
+                    .and_then(|shortcut| shortcut.keys.first())
+                    .map(|key| KeyChord::default_binding(key))
+                    .as_ref()
+    }
+
     pub fn holders(&self, id: &str, chord: &KeyChord) -> Vec<String> {
         let shared = |context| {
             shortcuts::find(id).is_none_or(|own| {

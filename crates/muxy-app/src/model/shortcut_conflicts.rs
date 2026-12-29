@@ -1,11 +1,11 @@
 use muxy_app_core::settings::{KeyChord, Keymap};
-use muxy_core::shortcuts;
 use muxy_ui::runtime::{AnyWindowHandle, Context};
 
 use super::AppModel;
 use super::preferences::Change;
 use crate::l10n::tr;
 use crate::views::command_palette::chord_label;
+use crate::views::workspace::commands::shortcut_title;
 
 impl AppModel {
     pub(super) fn validate_shortcut(&self, id: &str, chord: &KeyChord) -> Result<(), String> {
@@ -139,15 +139,19 @@ impl AppModel {
     }
 
     fn shortcut_names(&self, ids: &[String]) -> String {
-        ids.iter()
-            .map(|id| format!("“{}”", self.shortcut_name(id)))
-            .collect::<Vec<_>>()
-            .join(", ")
+        let mut names: Vec<String> = Vec::new();
+        for id in ids {
+            let name = format!("“{}”", self.shortcut_name(id));
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        names.join(", ")
     }
 
     pub(super) fn shortcut_name(&self, id: &str) -> String {
-        if let Some(shortcut) = shortcuts::find(id) {
-            return muxy_core::l10n::translate(&shortcut.label()).into_owned();
+        if let Some(title) = shortcut_title(id) {
+            return title.to_string();
         }
         self.settings
             .commands

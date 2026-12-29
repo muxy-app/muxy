@@ -354,8 +354,9 @@ fn window_options() -> WindowOptions {
 #[allow(clippy::too_many_lines, reason = "One native menu registration list")]
 fn menus() -> Vec<Menu> {
     use muxy_core::capability::Feature;
+    use muxy_core::shortcuts::ShortcutId;
     use muxy_ui::text_input;
-    use views::workspace::commands::menu_item;
+    use views::workspace::commands::{menu_item, title};
     let backends = model::capabilities::backends();
     let mut window_items = vec![
         menu_item(Minimize),
@@ -395,13 +396,18 @@ fn menus() -> Vec<Menu> {
         MenuItem::separator(),
     ];
     window_items.extend(
-        (0..9).map(|index| MenuItem::action(tr!("Tab %lld", index + 1), SelectTab { index })),
+        ShortcutId::TABS
+            .into_iter()
+            .enumerate()
+            .map(|(index, id)| MenuItem::action(title(id), SelectTab { index })),
     );
     window_items.push(MenuItem::separator());
-    window_items
-        .extend((0..9).map(|index| {
-            MenuItem::action(tr!("Project %lld", index + 1), SelectProject { index })
-        }));
+    window_items.extend(
+        ShortcutId::PROJECTS
+            .into_iter()
+            .enumerate()
+            .map(|(index, id)| MenuItem::action(title(id), SelectProject { index })),
+    );
     let mut app_items = Vec::new();
     if cfg!(target_os = "macos") {
         app_items.extend([
@@ -458,11 +464,23 @@ fn menus() -> Vec<Menu> {
             disabled: false,
             name: tr!("Edit"),
             items: vec![
-                MenuItem::os_action(tr!("Cut"), text_input::Cut, OsAction::Cut),
-                MenuItem::os_action(tr!("Copy"), text_input::Copy, OsAction::Copy),
-                MenuItem::os_action(tr!("Paste"), text_input::Paste, OsAction::Paste),
                 MenuItem::os_action(
-                    tr!("Select All"),
+                    title(ShortcutId::TextInputCut),
+                    text_input::Cut,
+                    OsAction::Cut,
+                ),
+                MenuItem::os_action(
+                    title(ShortcutId::TextInputCopy),
+                    text_input::Copy,
+                    OsAction::Copy,
+                ),
+                MenuItem::os_action(
+                    title(ShortcutId::TextInputPaste),
+                    text_input::Paste,
+                    OsAction::Paste,
+                ),
+                MenuItem::os_action(
+                    title(ShortcutId::TextInputSelectAll),
                     text_input::SelectAll,
                     OsAction::SelectAll,
                 ),
