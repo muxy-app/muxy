@@ -722,6 +722,41 @@ fn replacing_a_shortcut_keeps_the_keys_that_were_not_taken() -> Result {
 }
 
 #[test]
+fn replacing_takes_the_keys_from_every_extension_command_that_has_them() -> Result {
+    let chord: KeyChord = "ctrl-alt-f24".parse()?;
+    let replaced = Keymap::default()
+        .with_binding("extension.greeter.hello", Some(chord.clone()))?
+        .with_binding("extension.greeter.bye", Some(chord.clone()))?
+        .with_replaced("extension.other.run", &chord, &[])?;
+    assert_eq!(replaced.binding("extension.other.run"), Some(&chord));
+    assert!(replaced.unassigned("extension.greeter.hello"));
+    assert!(replaced.unassigned("extension.greeter.bye"));
+    Ok(())
+}
+
+#[test]
+fn a_command_written_to_the_file_cannot_take_a_typing_key() -> Result {
+    use muxy_core::shortcuts::ShortcutSettings;
+    let start = ShortcutId::TextInputDocumentStart;
+    let taken: KeyChord = start.definition().keys[1].parse()?;
+    let fixture = Fixture::new()?;
+    for id in ["command.tests", "extension.greeter.hello"] {
+        let path = fixture.write(
+            "settings.toml",
+            &format!("[keymap]\n\"{id}\" = \"{taken}\"\n"),
+        )?;
+        assert!(
+            Settings::load(&path)?
+                .keymap
+                .keys(start.name(), Some("MultilineInput"))
+                .contains(&taken.to_string()),
+            "{id}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn resetting_either_of_two_swapped_shortcuts_resets_both() -> Result {
     let tab = ShortcutId::CloseTab.definition().keys[0];
     let pane = ShortcutId::ClosePane.definition().keys[0];

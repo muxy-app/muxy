@@ -170,6 +170,9 @@ impl AppModel {
     }
 
     pub(crate) fn save_command_form(&mut self, change: Change, cx: &mut Context<Self>) {
+        if !matches!(self.overlay, Some(Overlay::CommandForm(_))) {
+            return;
+        }
         match self.try_change_preference(change, cx) {
             Ok(()) if matches!(self.overlay, Some(Overlay::CommandForm(_))) => {
                 self.dismiss_overlay(cx);

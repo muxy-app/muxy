@@ -156,8 +156,7 @@ impl Keymap {
             .0
             .iter()
             .filter(|(other, bound)| {
-                *bound == chord
-                    && (command_action(other) || extension_action(other) && !extension_action(id))
+                *bound == chord && (command_action(other) || extension_action(other))
             })
             .map(|(other, _)| other.as_str());
         builtins
@@ -586,10 +585,7 @@ impl ShortcutSettings for Keymap {
             .filter_map(|(key, _)| key.parse::<KeyChord>().ok())
             .filter(|key| {
                 !self.0.iter().any(|(other, chord)| {
-                    other != id
-                        && chord == key
-                        && (shortcuts::find(other).is_none()
-                            || primary_applies(other, chord, context))
+                    other != id && chord == key && primary_applies(other, chord, context)
                 })
             })
             .map(|key| key.as_str().to_owned())
@@ -612,7 +608,7 @@ fn context_overlap(left: Option<&str>, right: Option<&str>) -> bool {
 
 fn primary_applies(id: &str, chord: &KeyChord, context: Option<&str>) -> bool {
     let Some(shortcut) = shortcuts::find(id) else {
-        return false;
+        return context_overlap(context, Some("WorkspaceTabs"));
     };
     let is_default = shortcut.keys.first().is_some_and(|key| {
         key.parse::<KeyChord>()

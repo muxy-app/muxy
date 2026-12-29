@@ -1678,3 +1678,63 @@ fn a_taken_shortcut_moves_only_after_the_replacement_is_confirmed(cx: &mut TestA
         assert_eq!(&saved.keymap, keymap);
     });
 }
+
+#[muxy_ui::test]
+fn an_extension_shortcut_is_taken_and_reset_only_after_asking(cx: &mut TestAppContext) {
+    const COMMAND: &str = "extension.greeter.hello";
+    let root = tempfile::tempdir().expect("directory");
+    let directory = root.path().join("extensions/greeter");
+    std::fs::create_dir_all(&directory).expect("extension");
+    std::fs::write(
+        directory.join("package.json"),
+        serde_json::json!({
+            "name": "greeter",
+            "version": "0.1.0",
+            "muxy": { "commands": [{
+                "id": "hello",
+                "title": "Say Hello",
+                "defaultShortcut": "ctrl+alt+j",
+                "action": { "kind": "event" }
+            }] }
+        })
+        .to_string(),
+    )
+    .expect("manifest");
+    muxy_app_core::extensions::Registry::load(root.path())
+        .set_enabled("greeter", true)
+        .expect("enabled");
+    let (mut boot, _requests) = stub_boot(AppState::bootstrap().expect("state"));
+    boot.state_path = root.path().join("state.json");
+    let (model, cx) = settings_tab(boot, cx);
+    wait_for_extensions(&model, cx);
+    let bound = |cx: &mut VisualTestContext| {
+        model.read_with(cx, |model, _| {
+            let extension = model
+                .extension_shortcuts()
+                .into_iter()
+                .find(|shortcut| shortcut.id == COMMAND)
+                .expect("extension shortcut");
+            let split = model.settings.keymap.chord(ShortcutId::SplitRight).cloned();
+            (extension.chord, split)
+        })
+    };
+    let change = |change: Change, answer: &str, cx: &mut VisualTestContext| {
+        model.update(cx, |model, cx| model.change_preference(change, cx));
+        cx.run_until_parked();
+        cx.simulate_prompt_answer(answer);
+        cx.run_until_parked();
+    };
+    let (default, split) = bound(cx);
+    assert!(default.is_some());
+    let take = Change::Binding(ShortcutId::SplitRight.name().into(), default.clone());
+
+    change(take.clone(), "Cancel", cx);
+    assert_eq!(bound(cx), (default.clone(), split));
+    change(take, "Replace", cx);
+    assert_eq!(bound(cx), (None, default.clone()));
+    let reset = Change::Binding(COMMAND.into(), None);
+    change(reset.clone(), "Cancel", cx);
+    assert_eq!(bound(cx), (None, default.clone()));
+    change(reset, "Replace", cx);
+    assert_eq!(bound(cx), (default, None));
+}
