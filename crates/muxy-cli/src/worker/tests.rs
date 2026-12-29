@@ -1,13 +1,13 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use muxy_protocol::transport::{LocalStream, socket_pair};
+use muxy_protocol::transport::{LocalListener, LocalStream, socket_pair};
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
     ActivitySnapshot, AttachSnapshot, CONTROL, Cursor, CursorShape, ErrorReply, ExitReason,
-    Graphics, Message, Modes, ProjectDescriptor, ProjectSessions, ReplyBody, RequestBody, Row, Run,
-    SavedScreen, ServerIdentity, ServerInfo, ServerPath, SessionClient, SessionInfo, Style,
-    WireCatalogPage,
+    Graphics, Message, Modes, OperationId, ProjectDescriptor, ProjectSessions, ReplyBody,
+    RequestBody, Row, Run, SavedScreen, ServerIdentity, ServerInfo, ServerPath, SessionClient,
+    SessionInfo, SessionMetadata, Style, WireCatalogPage,
 };
 
 use super::*;
@@ -26,6 +26,15 @@ struct Server {
     references: Arc<Mutex<Vec<SessionId>>>,
     this_run: Arc<AtomicBool>,
     unsaved: Arc<AtomicBool>,
+    created: Arc<Mutex<Vec<Creation>>>,
+    refused: Arc<Mutex<Vec<OperationId>>>,
+    stopping: Arc<AtomicBool>,
+}
+
+#[derive(Debug, PartialEq)]
+struct Creation {
+    directory: ServerPath,
+    resume_from: Option<SessionId>,
 }
 
 struct Connection {
@@ -44,11 +53,22 @@ impl Server {
             references: Arc::default(),
             this_run: Arc::default(),
             unsaved: Arc::default(),
+            created: Arc::default(),
+            refused: Arc::default(),
+            stopping: Arc::default(),
         })
     }
 
     fn connect(&self) -> std::result::Result<Connection, Box<dyn Error>> {
         let (client, stream) = socket_pair()?;
+        let events = self.serve(stream)?;
+        Ok(Connection {
+            client: Client::from_stream(Box::new(client))?,
+            events,
+        })
+    }
+
+    fn serve(&self, stream: LocalStream) -> std::io::Result<Arc<Mutex<Encoder<LocalStream>>>> {
         let mut requests = Decoder::new(stream.try_clone()?);
         let events = Arc::new(Mutex::new(Encoder::new(stream)));
         let replies = Arc::clone(&events);
@@ -78,18 +98,58 @@ impl Server {
                 }
             }
         });
-        Ok(Connection {
-            client: Client::from_stream(Box::new(client))?,
-            events,
-        })
+        Ok(events)
     }
 
-    fn info(&self) -> SessionInfo {
+    fn info(&self, id: SessionId) -> SessionInfo {
         SessionInfo {
             project: self.project.id,
-            id: self.session,
+            id,
             directory: self.project.directory.clone(),
         }
+    }
+
+    fn live(&self) -> Vec<SessionId> {
+        let ended = lock(&self.ended).is_some();
+        (0..lock(&self.created).len())
+            .map(|index| self.numbered(index))
+            .filter(|session| !ended || *session != self.session)
+            .collect()
+    }
+
+    fn numbered(&self, index: usize) -> SessionId {
+        SessionId::new(self.session.get() + index as u64).unwrap_or(self.session)
+    }
+
+    fn create(
+        &self,
+        operation: OperationId,
+        directory: &ServerPath,
+        resume_from: Option<SessionId>,
+    ) -> ReplyBody {
+        let refusal = if lock(&self.refused).contains(&operation) {
+            Some(ErrorCode::BadRequest)
+        } else if self.stopping.load(Ordering::Acquire) {
+            Some(ErrorCode::SpawnFailed)
+        } else if directory.as_path().ends_with("gone") {
+            Some(ErrorCode::BadPath)
+        } else {
+            None
+        };
+        if let Some(code) = refusal {
+            lock(&self.refused).push(operation);
+            return ReplyBody::Error(ErrorReply {
+                code,
+                message: "not started".into(),
+            });
+        }
+        let mut created = lock(&self.created);
+        let id = self.numbered(created.len());
+        created.push(Creation {
+            directory: directory.clone(),
+            resume_from,
+        });
+        ReplyBody::SessionCreated(self.info(id))
     }
 
     fn reply(&self, request: &RequestBody) -> ReplyBody {
@@ -112,13 +172,20 @@ impl Server {
                 home_directory: Some(self.project.directory.clone()),
             }),
             RequestBody::ListSessions => {
-                ReplyBody::Sessions(ended.map_or_else(|| vec![self.info()], |_| Vec::new()))
+                ReplyBody::Sessions(self.live().into_iter().map(|id| self.info(id)).collect())
             }
-            RequestBody::CreateSession { .. } => ReplyBody::SessionCreated(self.info()),
-            RequestBody::Attach { .. } if ended.is_some() => ReplyBody::Error(ErrorReply {
-                code: ErrorCode::UnknownSession,
-                message: "session ended".into(),
-            }),
+            RequestBody::CreateSession {
+                operation,
+                directory,
+                resume_from,
+                ..
+            } => self.create(*operation, directory, *resume_from),
+            RequestBody::Attach { session, .. } if ended.is_some() && *session == self.session => {
+                ReplyBody::Error(ErrorReply {
+                    code: ErrorCode::UnknownSession,
+                    message: "session ended".into(),
+                })
+            }
             RequestBody::Attach { size, .. } => ReplyBody::Attached {
                 snapshot: Box::new(AttachSnapshot {
                     graphics: Graphics::default(),
@@ -190,6 +257,14 @@ impl Server {
         )?;
         Ok(())
     }
+}
+
+fn session(worker: &Worker, pane: PaneId) -> Option<SessionId> {
+    lock(&worker.shared)
+        .state
+        .as_ref()
+        .and_then(|state| state.pane(pane))
+        .and_then(|pane| pane.session)
 }
 
 fn screen(size: Size, text: &str) -> Vec<Row> {
@@ -355,18 +430,148 @@ fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
 }
 
 #[test]
-fn a_shell_that_ended_while_away_keeps_its_pane_only_if_it_is_known_to_have_failed() -> Test {
-    for (reason, this_run, kept) in [
-        (ExitReason::Exited(1), false, true),
-        (ExitReason::Exited(0), true, false),
-        (ExitReason::Signaled(9), false, false),
-        (ExitReason::Signaled(9), true, true),
-        (ExitReason::Ended, true, false),
+fn a_server_stop_keeps_the_pane_and_starts_a_new_shell_in_its_last_folder() -> Test {
+    for (folder, started_in) in [("/work/nested", "/work/nested"), ("/work/gone", "/work")] {
+        let directory = tempfile::tempdir()?;
+        let server = Server::new()?;
+        let connection = server.connect()?;
+        let worker = start(&directory, connection.client.clone())?;
+        wait("the running shell", || shows(&worker, "running"))?;
+        let pane = panes(&worker);
+        lock(&connection.events).send(
+            CONTROL,
+            &Message::SessionMetadata {
+                session: server.session,
+                metadata: SessionMetadata {
+                    title: String::new(),
+                    directory: ServerPath::from(folder),
+                    process: None,
+                },
+            },
+        )?;
+        wait("the folder to be remembered", || {
+            lock(&worker.shared)
+                .state
+                .as_ref()
+                .and_then(|state| state.pane(pane[0]))
+                .is_some_and(|pane| pane.directory == ServerPath::from(folder))
+        })?;
+
+        server.end(&connection, ExitReason::ServerStopped)?;
+        lock(&connection.events).send(CONTROL, &Message::ServerRestarting)?;
+
+        wait("the disconnect", || lock(&worker.shared).client.is_none())?;
+        assert_eq!(panes(&worker), pane);
+        assert_eq!(session(&worker, pane[0]), Some(server.session));
+        assert!(shows(&worker, "running"));
+        drop(worker);
+
+        let worker = start(&directory, server.connect()?.client)?;
+        wait("the new shell", || {
+            session(&worker, pane[0]).is_some_and(|session| session != server.session)
+        })?;
+        assert_eq!(panes(&worker), pane);
+        assert_eq!(
+            lock(&server.created).last(),
+            Some(&Creation {
+                directory: ServerPath::from(started_in),
+                resume_from: Some(server.session),
+            })
+        );
+        assert_eq!(*lock(&server.closed), []);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_could_not_start_again_is_retried_on_the_next_connection() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the running shell", || shows(&worker, "running"))?;
+    let pane = panes(&worker);
+    drop(worker);
+    *lock(&server.ended) = Some(ExitReason::ServerStopped);
+    server.stopping.store(true, Ordering::Release);
+
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the refusal", || {
+        lock(&worker.shared)
+            .state
+            .as_ref()
+            .and_then(|state| state.pane(pane[0]))
+            .is_some_and(|pane| pane.error.is_some())
+    })?;
+    drop(worker);
+    server.stopping.store(false, Ordering::Release);
+
+    let worker = start(&directory, server.connect()?.client)?;
+    wait("the new shell", || {
+        session(&worker, pane[0]).is_some_and(|session| session != server.session)
+    })?;
+    assert_eq!(panes(&worker), pane);
+    assert_eq!(
+        lock(&server.created)
+            .last()
+            .and_then(|creation| creation.resume_from),
+        Some(server.session)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_could_not_start_again_replaces_its_old_screen_with_the_error() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    let connection = server.connect()?;
+    let worker = start(&directory, connection.client.clone())?;
+    wait("the running shell", || shows(&worker, "running"))?;
+    let pane = panes(&worker);
+    let listener = LocalListener::bind(directory.path().join("server.sock"))?;
+    let restarted = server.clone();
+    thread::spawn(move || {
+        listener
+            .accept()
+            .and_then(|(stream, _)| restarted.serve(stream))
+    });
+    server.stopping.store(true, Ordering::Release);
+
+    server.end(&connection, ExitReason::ServerStopped)?;
+    lock(&connection.events).send(CONTROL, &Message::ServerRestarting)?;
+
+    wait("the refusal", || {
+        lock(&worker.shared)
+            .state
+            .as_ref()
+            .and_then(|state| state.pane(pane[0]))
+            .is_some_and(|pane| pane.error.is_some())
+    })?;
+    assert!(!shows(&worker, "running"));
+    Ok(())
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Returned {
+    Failed,
+    Closed,
+    Renewed,
+}
+
+#[test]
+fn a_shell_that_ended_while_away_is_kept_closed_or_started_again_by_how_it_ended() -> Test {
+    for (reason, this_run, returned) in [
+        (ExitReason::Exited(1), false, Returned::Failed),
+        (ExitReason::Exited(0), true, Returned::Closed),
+        (ExitReason::Signaled(9), false, Returned::Renewed),
+        (ExitReason::Signaled(9), true, Returned::Failed),
+        (ExitReason::Ended, true, Returned::Closed),
+        (ExitReason::ServerStopped, false, Returned::Renewed),
     ] {
         let directory = tempfile::tempdir()?;
         let server = Server::new()?;
         let worker = start(&directory, server.connect()?.client)?;
         wait("the running shell", || shows(&worker, "running"))?;
+        let pane = panes(&worker);
         drop(worker);
         *lock(&server.ended) = Some(reason);
         server.this_run.store(this_run, Ordering::Release);
@@ -374,9 +579,18 @@ fn a_shell_that_ended_while_away_keeps_its_pane_only_if_it_is_known_to_have_fail
         let worker = start(&directory, server.connect()?.client)?;
         connected(&worker)?;
 
-        assert_eq!(panes(&worker).len(), usize::from(kept), "{reason:?}");
-        if kept {
-            wait("the last output", || shows(&worker, "problem"))?;
+        match returned {
+            Returned::Failed => {
+                assert_eq!(panes(&worker), pane, "{reason:?}");
+                wait("the last output", || shows(&worker, "problem"))?;
+            }
+            Returned::Closed => assert_eq!(panes(&worker), [], "{reason:?}"),
+            Returned::Renewed => {
+                wait("the new shell", || {
+                    session(&worker, pane[0]).is_some_and(|session| session != server.session)
+                })?;
+                assert_eq!(panes(&worker), pane, "{reason:?}");
+            }
         }
     }
     Ok(())

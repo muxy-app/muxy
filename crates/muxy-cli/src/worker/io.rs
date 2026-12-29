@@ -227,10 +227,10 @@ impl Shared {
     }
 
     pub(crate) fn session_exited(&mut self, session: SessionId, reason: ExitReason) {
-        if failed_exit(reason) {
-            self.session_failed(session, reason);
-        } else {
-            self.session_ended(session);
+        match reason {
+            ExitReason::ServerStopped => {}
+            _ if failed_exit(reason) => self.session_failed(session, reason),
+            _ => self.session_ended(session),
         }
     }
 
