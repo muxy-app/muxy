@@ -222,6 +222,7 @@ impl Server {
                 kind: *kind,
             }),
             RequestBody::DeferImages => ReplyBody::ImagesDeferred,
+            RequestBody::Detach { .. } => ReplyBody::Detached,
             RequestBody::ReadCatalog { .. } => self.catalog(),
             RequestBody::MutateProject(intent) => self.mutate(&intent.mutation),
             RequestBody::ListSessions => {
@@ -440,18 +441,38 @@ fn a_failed_shell_keeps_its_last_screen_when_the_server_could_not_save_it() -> T
             .any(|view| view.restored)
     })?;
     assert!(shows(&worker, "running"));
+    let pane = panes(&worker);
+    let views = || {
+        lock(&worker.shared)
+            .views
+            .keys()
+            .copied()
+            .collect::<Vec<_>>()
+    };
+
+    worker.send(Action::New(None))?;
+    wait("the second tab", || {
+        panes(&worker) != pane && views().iter().any(|id| panes(&worker).contains(id))
+    })?;
+    worker.send(Action::CycleTab(true))?;
+    wait("the first tab", || {
+        panes(&worker) == pane && views() == pane
+    })?;
+    assert!(shows(&worker, "running"));
+
+    worker.send(Action::CheckClose)?;
+    wait("the last screen to go with its pane", || {
+        views().iter().all(|id| !pane.contains(id))
+    })?;
     Ok(())
 }
 
-#[test]
-fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
-    let server = Server::new()?;
+fn smaller_pane_after_output(height: u16) -> std::result::Result<View, Box<dyn Error>> {
     let saved = Size { cols: 40, rows: 10 };
     let mut rows = screen(saved, "first");
     rows[9].runs = screen(saved, "problem").remove(0).runs;
-    let height = 4;
-    let view = View::restored(
-        server.session,
+    Ok(View::restored(
+        Server::new()?.session,
         Size {
             cols: 40,
             rows: height,
@@ -465,20 +486,49 @@ fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
             ended_this_run: false,
         }),
         None,
-    );
-    let shown: Vec<String> = (0..usize::from(height))
+    ))
+}
+
+fn visible(view: &View, height: u16) -> Vec<String> {
+    let grid = view.scroll.grid(&view.terminal.grid);
+    (0..usize::from(height))
         .map(|y| {
-            view.terminal
-                .grid
-                .content_row(view.start(usize::from(height)) + y)
+            grid.content_row(view.start(usize::from(height)) + y)
                 .unwrap_or_default()
                 .iter()
                 .map(|run| run.text.as_str())
                 .collect()
         })
-        .collect();
+        .collect()
+}
 
-    assert_eq!(shown[2..], ["problem", ""]);
+#[test]
+fn a_smaller_pane_still_shows_the_last_output_above_a_free_row() -> Test {
+    let view = smaller_pane_after_output(4)?;
+
+    assert_eq!(visible(&view, 4)[2..], ["problem", ""]);
+    Ok(())
+}
+
+#[test]
+fn a_last_screen_without_saved_history_can_still_be_scrolled_back() -> Test {
+    let mut view = smaller_pane_after_output(4)?;
+    let request = view
+        .scroll
+        .by(20, &view.terminal.grid, 4)
+        .ok_or("no history request")?;
+
+    let next = view.scroll.receive(
+        request,
+        Err(ClientError::Server(ErrorReply {
+            code: ErrorCode::SavedContentUnavailable,
+            message: "not saved".into(),
+        })),
+        4,
+    );
+
+    assert_eq!(next, None);
+    assert_eq!(visible(&view, 4)[0], "first");
     Ok(())
 }
 

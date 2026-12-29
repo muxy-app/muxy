@@ -118,6 +118,16 @@ impl Scroll {
                 self.settle(height);
                 self.request(height)
             }
+            Err(ClientError::Server(error))
+                if error.code == ErrorCode::SavedContentUnavailable && request.before.0 == 0 =>
+            {
+                view.history_fresh = true;
+                self.settle(height);
+                if self.wanted == 0 {
+                    self.bottom();
+                }
+                None
+            }
             Err(_) => {
                 if request.before.0 == 0 {
                     self.bottom();
