@@ -924,6 +924,7 @@ impl Core {
                         }
                         Ok(())
                     })?;
+                    lock(&self.shared).views.remove(&id);
                     return Ok(false);
                 }
                 Err(error) => return Err(error.to_string()),

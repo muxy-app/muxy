@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::path::PathBuf;
 
-use muxy_protocol::transport::{LocalStream, socket_pair};
+use muxy_protocol::transport::{LocalListener, LocalStream, socket_pair};
 use muxy_protocol::wire::{Decoder, Encoder};
 use muxy_protocol::{
     ActivitySnapshot, AttachSnapshot, CONTROL, Cursor, CursorShape, ErrorReply, ExitReason,
@@ -61,6 +61,14 @@ impl Server {
 
     fn connect(&self) -> std::result::Result<Connection, Box<dyn Error>> {
         let (client, stream) = socket_pair()?;
+        let events = self.serve(stream)?;
+        Ok(Connection {
+            client: Client::from_stream(Box::new(client))?,
+            events,
+        })
+    }
+
+    fn serve(&self, stream: LocalStream) -> std::io::Result<Arc<Mutex<Encoder<LocalStream>>>> {
         let mut requests = Decoder::new(stream.try_clone()?);
         let events = Arc::new(Mutex::new(Encoder::new(stream)));
         let replies = Arc::clone(&events);
@@ -90,10 +98,7 @@ impl Server {
                 }
             }
         });
-        Ok(Connection {
-            client: Client::from_stream(Box::new(client))?,
-            events,
-        })
+        Ok(events)
     }
 
     fn info(&self, id: SessionId) -> SessionInfo {
@@ -511,6 +516,37 @@ fn a_shell_that_could_not_start_again_is_retried_on_the_next_connection() -> Tes
             .and_then(|creation| creation.resume_from),
         Some(server.session)
     );
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_could_not_start_again_replaces_its_old_screen_with_the_error() -> Test {
+    let directory = tempfile::tempdir()?;
+    let server = Server::new()?;
+    let connection = server.connect()?;
+    let worker = start(&directory, connection.client.clone())?;
+    wait("the running shell", || shows(&worker, "running"))?;
+    let pane = panes(&worker);
+    let listener = LocalListener::bind(directory.path().join("server.sock"))?;
+    let restarted = server.clone();
+    thread::spawn(move || {
+        listener
+            .accept()
+            .and_then(|(stream, _)| restarted.serve(stream))
+    });
+    server.stopping.store(true, Ordering::Release);
+
+    server.end(&connection, ExitReason::ServerStopped)?;
+    lock(&connection.events).send(CONTROL, &Message::ServerRestarting)?;
+
+    wait("the refusal", || {
+        lock(&worker.shared)
+            .state
+            .as_ref()
+            .and_then(|state| state.pane(pane[0]))
+            .is_some_and(|pane| pane.error.is_some())
+    })?;
+    assert!(!shows(&worker, "running"));
     Ok(())
 }
 
