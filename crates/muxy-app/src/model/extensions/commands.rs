@@ -148,7 +148,7 @@ impl AppModel {
                             .and_then(super::surfaces::parse_combo)
                             .map(|(chord, _)| chord);
                         ExtensionShortcut {
-                            changed: self.settings.keymap.changed(&id) || chord != default,
+                            changed: chord != default,
                             id,
                             extension: extension.name.clone(),
                             title: command.title.clone(),
