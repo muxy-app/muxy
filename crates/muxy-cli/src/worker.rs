@@ -689,7 +689,9 @@ impl Core {
         let obsolete: Vec<_> = lock(&self.shared)
             .views
             .iter()
-            .filter(|(id, _)| !desired.contains_key(id))
+            .filter(|(id, view)| {
+                !desired.contains_key(id) && (!view.ended || state.pane(**id).is_none())
+            })
             .map(|(id, view)| (*id, view.channel()))
             .collect();
         for (id, channel) in obsolete {
