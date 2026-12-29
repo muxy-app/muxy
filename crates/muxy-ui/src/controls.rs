@@ -509,7 +509,8 @@ impl<'a> Button<'a, ButtonTarget<'a>> {
 
     #[must_use]
     pub fn test_selector(mut self, selector: impl FnOnce() -> String) -> Self {
-        self.target.selector = cfg!(all(debug_assertions, feature = "test-support")).then(selector);
+        self.target.selector =
+            cfg!(all(debug_assertions, any(test, feature = "test-support"))).then(selector);
         self
     }
 

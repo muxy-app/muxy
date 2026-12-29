@@ -776,7 +776,7 @@ fn state_style(
 macro_rules! identity {
     () => {
         pub fn test_selector(mut self, selector: impl FnOnce() -> String) -> Self {
-            if cfg!(feature = "test-support") {
+            if cfg!(any(test, feature = "test-support")) {
                 self.element = self.element.debug_selector(selector);
             }
             self
