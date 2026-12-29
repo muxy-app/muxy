@@ -191,6 +191,25 @@ fn a_refused_group_takes_focus_so_typing_replaces_it(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn a_finished_pairing_leaves_a_form_opened_since_then_open(cx: &mut TestAppContext) {
+    let (boot, _, _remotes) = boot_with(Vec::new());
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.open_pair_form(None, cx);
+        let first = model.pair_form_link();
+        model.open_pair_form(None, cx);
+        let second = model.pair_form_link();
+        assert_ne!(first, second);
+
+        model.finish_pair_form(first.as_ref(), Ok(()), cx);
+        assert_eq!(model.pair_form_link(), second);
+
+        model.finish_pair_form(second.as_ref(), Ok(()), cx);
+        assert_eq!(model.pair_form_link(), None);
+    });
+}
+
+#[muxy_ui::test]
 fn a_saved_pairing_connects_on_launch_but_does_not_retry_if_revoked(cx: &mut TestAppContext) {
     let invite = invite(1);
     let paired = paired(3);

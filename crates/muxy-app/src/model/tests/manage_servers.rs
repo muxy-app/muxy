@@ -605,6 +605,7 @@ fn the_editor_builds_ssh_destinations_from_host_user_and_port() {
     );
     for (host, user, port, field) in [
         ("", "", "", ServerField::Host),
+        ("", "dev", "22", ServerField::Host),
         ("-oProxyCommand=sh", "", "", ServerField::Host),
         ("dev@box", "other", "", ServerField::Host),
         ("my box", "dev", "", ServerField::Host),

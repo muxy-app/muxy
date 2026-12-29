@@ -168,12 +168,12 @@ pub fn join_destination(
     port: &str,
 ) -> Result<String, FormError<ServerField>> {
     let (host, user, port) = (host.trim(), user.trim(), port.trim());
-    let invalid = || {
+    SshTarget::new(host).map_err(|_| {
         FormError::at(
             ServerField::Host,
             tr!("Enter an SSH host: a ~/.ssh/config alias, a host name, or an address").to_string(),
         )
-    };
+    })?;
     let destination = if user.is_empty() && port.is_empty() {
         host.to_owned()
     } else {
@@ -192,7 +192,8 @@ pub fn join_destination(
         {
             return Err(FormError::at(
                 ServerField::User,
-                tr!("Enter a user name without spaces, @ or :").to_string(),
+                tr!("Enter a user name that has no spaces, @ or : and doesn't start with -")
+                    .to_string(),
             ));
         }
         let login = if user.is_empty() {
@@ -217,7 +218,6 @@ pub fn join_destination(
             format!("ssh://{login}:{port}")
         }
     };
-    SshTarget::new(&destination).map_err(|_| invalid())?;
     Ok(destination)
 }
 

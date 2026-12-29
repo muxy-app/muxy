@@ -130,6 +130,7 @@ impl AppModel {
                 .to_string()
                 .into());
         }
+        let opened = self.pair_form_link();
         let invite =
             parse_link(&form.link).map_err(|error| FormError::at(PairField::Link, error))?;
         self.check_pairing(id, &form, &invite.fingerprint)?;
@@ -140,7 +141,7 @@ impl AppModel {
             .filter(|(spent, _)| *spent == invite)
         {
             let result = self.save_pairing(id, &form, &spent, &paired, cx);
-            self.finish_pair_form(result.map_err(FormError::from), cx);
+            self.finish_pair_form(opened.as_ref(), result.map_err(FormError::from), cx);
             return Ok(());
         }
         let paired = Self::pair_computer(invite.clone(), cx);
@@ -151,7 +152,7 @@ impl AppModel {
                     .save_pairing(id, &form, &invite, &paired, cx)
                     .map_err(FormError::from)
             });
-            model.finish_pair_form(result, cx);
+            model.finish_pair_form(opened.as_ref(), result, cx);
         }));
         Ok(())
     }

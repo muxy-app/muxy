@@ -105,19 +105,20 @@ impl AppModel {
             return;
         };
         let (server, submitted) = (form.server, form.submitted(cx));
+        let opened = Some(form.link.clone());
         form.error = None;
         if let Some(server) = server
             && submitted.link.trim().is_empty()
         {
             let result = self.edit_paired_server(server, &submitted, cx);
             self.focus_pair_field(&result, cx);
-            self.finish_pair_form(result, cx);
+            self.finish_pair_form(opened.as_ref(), result, cx);
             return;
         }
         let started = self.start_pairing(server, submitted, cx);
         if started.is_err() {
             self.focus_pair_field(&started, cx);
-            self.finish_pair_form(started, cx);
+            self.finish_pair_form(opened.as_ref(), started, cx);
         }
         cx.notify();
     }
@@ -138,17 +139,28 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn pair_form_link(&self) -> Option<Entity<TextInput>> {
+        match &self.overlay {
+            Some(Overlay::PairForm(form)) => Some(form.link.clone()),
+            _ => None,
+        }
+    }
+
     pub(crate) fn finish_pair_form(
         &mut self,
+        opened: Option<&Entity<TextInput>>,
         result: Result<(), FormError<PairField>>,
         cx: &mut Context<Self>,
     ) {
-        let open = matches!(self.overlay, Some(Overlay::PairForm(_)));
+        let form = match &mut self.overlay {
+            Some(Overlay::PairForm(form)) if opened == Some(&form.link) => Some(form),
+            _ => None,
+        };
         match result {
-            Ok(()) if open => self.dismiss_overlay(cx),
+            Ok(()) if form.is_some() => self.dismiss_overlay(cx),
             Ok(()) => self.show_notice(tr!("Paired with the other computer.").to_string(), cx),
             Err(error) => {
-                if let Some(Overlay::PairForm(form)) = &mut self.overlay {
+                if let Some(form) = form {
                     form.error = Some(error);
                 } else {
                     self.fail_detail(error.message, "", cx);
