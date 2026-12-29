@@ -3,9 +3,6 @@ set -eu
 : "${MUXY_ZIG:?Set MUXY_ZIG to the real Zig executable}"
 
 if [ "${1:-}" = build ]; then
-    if [ -n "${MUXY_ZIG_TARGET:-}" ]; then
-        set -- "$@" "-Dtarget=$MUXY_ZIG_TARGET"
-    fi
     lib_vt=false
     for argument in "$@"; do
         case "$argument" in

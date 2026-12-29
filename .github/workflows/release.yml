@@ -25,24 +25,6 @@ on:
         required: false
         default: ""
         type: string
-      macos_runner:
-        description: "Where the macOS jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
-      windows_runner:
-        description: "Where the Windows jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
-      linux_runner:
-        description: "Where the Linux, prepare and publish jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
 
 permissions:
   contents: read
@@ -54,7 +36,7 @@ concurrency:
 jobs:
   prepare:
     if: github.repository == 'muxy-app/muxy'
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       source: ${{ steps.promote.outputs.source }}
@@ -119,14 +101,11 @@ jobs:
       version: ${{ inputs.version }}
       source: ${{ needs.prepare.outputs.source }}
       build_number: ${{ needs.prepare.outputs.build_number }}
-      macos_runner: ${{ inputs.macos_runner }}
-      windows_runner: ${{ inputs.windows_runner }}
-      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   release:
     needs: [prepare, build]
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
@@ -156,7 +135,7 @@ jobs:
   notify-discord:
     needs: release
     if: ${{ !inputs.draft }}
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     continue-on-error: true
     steps:
@@ -170,7 +149,7 @@ jobs:
 
   bump-beta-version:
     needs: release
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -198,13 +177,12 @@ jobs:
     uses: ./.github/workflows/update-homebrew-tap.yml
     with:
       tag: v${{ inputs.version }}
-      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   update-roadmap:
     needs: release
     if: ${{ !inputs.draft }}
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       issues: write

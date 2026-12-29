@@ -8,24 +8,6 @@ on:
         required: false
         default: ""
         type: string
-      macos_runner:
-        description: "Where the macOS jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
-      windows_runner:
-        description: "Where the Windows jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
-      linux_runner:
-        description: "Where the Linux, prepare and publish jobs run: github, or harnel for VMs of its pools"
-        required: false
-        default: github
-        type: choice
-        options: [github, harnel]
 
 permissions:
   contents: read
@@ -33,7 +15,7 @@ permissions:
 jobs:
   prepare:
     if: github.repository == 'muxy-app/muxy'
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -67,9 +49,6 @@ jobs:
     with:
       version: ${{ needs.prepare.outputs.version }}
       source: ${{ github.sha }}
-      macos_runner: ${{ inputs.macos_runner }}
-      windows_runner: ${{ inputs.windows_runner }}
-      linux_runner: ${{ inputs.linux_runner }}
     secrets: inherit
 
   release:
@@ -77,7 +56,7 @@ jobs:
       group: muxy-beta-2.x-feed
       cancel-in-progress: false
     needs: [prepare, build]
-    runs-on: ${{ inputs.linux_runner == 'harnel' && fromJSON('["self-hosted", "vm-linux"]') || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
