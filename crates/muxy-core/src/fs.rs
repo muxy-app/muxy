@@ -125,9 +125,22 @@ mod tests {
         assert_eq!(fs::metadata(&path)?.mode() & 0o777, 0o600);
         write_atomic_with(&path, 0o644, |file| file.write_all(b"newer"))?;
         assert_eq!(fs::read(&path)?, b"newer");
-        assert_eq!(fs::metadata(&path)?.mode() & 0o777, 0o644);
+        assert_eq!(fs::metadata(&path)?.mode() & 0o777, created_mode(0o644)?);
         assert_eq!(entries(directory.path())?, ["state.json"]);
         Ok(())
+    }
+
+    #[cfg(unix)]
+    fn created_mode(mode: u32) -> io::Result<u32> {
+        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("reference");
+        fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(mode)
+            .open(&path)?;
+        Ok(fs::metadata(&path)?.mode() & 0o777)
     }
 
     #[test]
