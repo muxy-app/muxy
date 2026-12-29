@@ -66,6 +66,19 @@ impl Zones {
             .retain(|zone| zone.window != window || zone.owner != owner);
     }
 
+    pub(crate) fn bounds(
+        &self,
+        window: WindowId,
+        wanted: impl Fn(ZoneKind) -> bool,
+    ) -> Option<Bounds<Pixels>> {
+        self.0
+            .borrow()
+            .zones
+            .iter()
+            .find(|zone| zone.window == window && wanted(zone.kind))
+            .map(|zone| zone.bounds)
+    }
+
     fn add(&self, zone: Zone) {
         self.0.borrow_mut().zones.push(zone);
     }

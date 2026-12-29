@@ -94,6 +94,8 @@ const UI_ACTIONS: &[(ShortcutId, &dyn Action)] = &[
     (ShortcutId::MenuDismissMenu, &menu::DismissMenu),
     (ShortcutId::MenuHighlightPrevious, &menu::HighlightPrevious),
     (ShortcutId::MenuHighlightNext, &menu::HighlightNext),
+    (ShortcutId::MenuHighlightFirst, &menu::HighlightFirst),
+    (ShortcutId::MenuHighlightLast, &menu::HighlightLast),
     (
         ShortcutId::MenuConfirmHighlighted,
         &menu::ConfirmHighlighted,

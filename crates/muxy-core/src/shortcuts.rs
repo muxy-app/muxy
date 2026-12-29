@@ -301,6 +301,11 @@ pub enum ShortcutId {
     ShowServerStatus,
     RestartServer,
     DismissNotice,
+    MenuHighlightFirst,
+    MenuHighlightLast,
+    ShowTabMenu,
+    ShowPaneMenu,
+    ShowProjectMenu,
 }
 
 impl ShortcutId {
@@ -1934,6 +1939,36 @@ pub const ALL: &[Shortcut] = &[
         keys: platform_keys!(&["cmd-shift-backspace"], &["ctrl-shift-backspace"]),
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[&[Some("WorkspaceTabs")]],
+    },
+    Shortcut {
+        id: "menu.highlight_first",
+        keys: &["home"],
+        contexts: &[Some("Menu")],
+        key_contexts: &[&[Some("Menu")]],
+    },
+    Shortcut {
+        id: "menu.highlight_last",
+        keys: &["end"],
+        contexts: &[Some("Menu")],
+        key_contexts: &[&[Some("Menu")]],
+    },
+    Shortcut {
+        id: "show_tab_menu",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "show_pane_menu",
+        keys: &["menu"],
+        contexts: &[Some("TerminalPane")],
+        key_contexts: &[&[Some("TerminalPane")]],
+    },
+    Shortcut {
+        id: "show_project_menu",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
     },
 ];
 

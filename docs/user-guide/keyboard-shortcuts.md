@@ -29,6 +29,7 @@ any of them one.
 | Rename tab | `Cmd+Shift+R` |
 | Go to tab 1–9 | `Cmd+1`–`Cmd+9` |
 | Existing terminals | `Cmd+Opt+T` |
+| Pane menu | `Menu` |
 | Show / hide floating terminals | `Cmd+Opt+F` |
 | Float pane | `Cmd+Opt+Shift+F` |
 | Dock floating terminal | `Cmd+Opt+Shift+D` |
@@ -112,6 +113,19 @@ highlighted row shows its actions. `Tab` and `Shift+Tab` step through those
 actions and the buttons at the bottom, and Return or Space presses one. Where
 `Tab` completes a path, start with `Shift+Tab`.
 
+## Menus
+
+In a menu, the arrow keys, `Home` and `End` move the highlight, and typing
+jumps to the item whose name starts with what you typed. Return or Space runs
+the highlighted item, `Right` and `Left` open and close a submenu, and `Esc`
+closes the menu.
+
+In the sidebar list and in **Settings → Servers**, the `Menu` key or
+`Shift+F10` opens the menu of the row that has the keyboard. The `Menu` key
+also opens the pane menu from a terminal. A Mac keyboard has no `Menu` key: use
+the commands **Show Tab Menu**, **Show Pane Menu** and **Show Project Menu**,
+or give them a shortcut.
+
 ## Commands without a shortcut
 
 These commands are in the command palette and in **Settings → Keyboard**, where
@@ -119,9 +133,9 @@ you can give them a shortcut.
 
 | Area | Commands |
 | --- | --- |
-| Tabs | Reset tab title, toggle tab pin, close other tabs, close tabs to the left / right, new tab to the left / right, move tab to new window |
+| Tabs | Show tab menu, reset tab title, toggle tab pin, close other tabs, close tabs to the left / right, new tab to the left / right, move tab to new window |
 | Panes | Split left / up, focus next / previous pane, move pane to new tab, move pane to new window, detach terminal, copy session ID |
-| Projects | Rename project, remove project, copy project path, reveal project in Finder, toggle project focus, toggle worktrees, hide worktree, hidden worktrees, switch workspace, new workspace, servers |
+| Projects | Show project menu, rename project, remove project, copy project path, reveal project in Finder, toggle project focus, toggle worktrees, hide worktree, hidden worktrees, switch workspace, new workspace, servers |
 | Terminal | Clear screen, select all, scroll to top, reset font size, select command output |
 | Browser | Open page in default browser |
 | Git | Switch branch, new branch, Git changes, commit, create pull request, pull request status |

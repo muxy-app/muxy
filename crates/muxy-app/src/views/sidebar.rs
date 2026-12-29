@@ -263,8 +263,7 @@ pub(crate) fn sidebar(model: &AppModel, window: &Window, cx: &mut Context<AppMod
             model.leave_list(window, cx);
         }))
         .on_key_down(cx.listener(|model, event: &KeyDownEvent, window, cx| {
-            let key = &event.keystroke;
-            if model.press_list_key(&key.key, key.modifiers.shift, window, cx) {
+            if model.press_list_key(&event.keystroke, window, cx) {
                 cx.stop_propagation();
             }
         }))

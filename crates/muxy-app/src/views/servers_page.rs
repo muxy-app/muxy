@@ -1,17 +1,21 @@
+use std::cell::Cell;
+use std::rc::Rc;
+
 use muxy_app_core::ServerId;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::controls::{self, ButtonKind, Style, collection};
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::is_menu_key;
 use muxy_ui::runtime::{
-    self, AnyElement, AppContext, Context, Entity, FluentBuilder, Focusable, FontWeight,
-    IntoElement, MouseButton, Role, SharedString, Subscription, Window,
+    self, AnyElement, AppContext, Bounds, Context, Entity, FluentBuilder, Focusable, FontWeight,
+    IntoElement, KeyDownEvent, MouseButton, Pixels, Role, SharedString, Subscription, Window,
 };
 use muxy_ui::text_input::{InputEvent, TextInput};
 use muxy_ui::theme::Metrics;
 use muxy_ui::{
-    Align, ClickInfo, Cursor, Direction, Length, LiveRegion, Paint, PressInfo, Sides, Space,
-    Spacer, Stack, TextStyle, accessibility,
+    Align, ClickInfo, Cursor, Direction, Length, LiveRegion, Measure, Paint, PressInfo, Sides,
+    Space, Spacer, Stack, TextStyle, accessibility,
 };
 
 use super::remote_servers::{dot, status_color, status_label};
@@ -573,7 +577,7 @@ fn heading(section: &Section<'_>, model: &AppModel, cx: &Context<AppModel>) -> A
             format!("servers-group-actions-{key}"),
             tr!("Actions for %@", &title),
             cx.listener(
-                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                move |model, position: &runtime::Point<Pixels>, window, cx| {
                     model.open_group_menu(hidden_name.as_deref(), *position, window, cx);
                 },
             ),
@@ -622,8 +626,23 @@ fn row(
     let m = model.servers_page.metrics;
     let id = server.entry.id;
     let group = SharedString::from(format!("servers-row-{id}"));
+    let bounds = Rc::<Cell<Option<Bounds<Pixels>>>>::default();
+    let measured = bounds.clone();
     collection::selectable_row(&model.style(), selected)
         .id(group.clone())
+        .child(Measure::new(&model.style(), move |bounds| {
+            measured.set(Some(bounds));
+        }))
+        .on_key_down(cx.listener(move |model, event: &KeyDownEvent, window, cx| {
+            if is_menu_key(&event.keystroke)
+                && let Some(row) = bounds.get()
+            {
+                let position = runtime::point(row.left(), row.bottom());
+                model.open_server_menu(id, true, position, window, cx);
+                model.highlight_menu(cx);
+                cx.stop_propagation();
+            }
+        }))
         .role(Role::Group)
         .label(server.entry.name.clone())
         .description(format!(
@@ -667,7 +686,7 @@ fn row(
             format!("servers-actions-{id}"),
             tr!("Actions for %@", server.entry.name.as_str()),
             cx.listener(
-                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                move |model, position: &runtime::Point<Pixels>, window, cx| {
                     model.open_server_menu(id, true, *position, window, cx);
                 },
             ),

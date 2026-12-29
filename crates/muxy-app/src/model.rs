@@ -3868,6 +3868,7 @@ pub(crate) mod tests {
     #[cfg(unix)]
     mod manage_servers;
     mod menu_bar;
+    mod menu_keys;
     mod names;
     mod navigation;
     mod new_tab;

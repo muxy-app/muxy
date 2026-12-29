@@ -58,6 +58,7 @@ pub(crate) struct QuickTerminalView {
     pub(crate) confirm_close: bool,
     closing_program: String,
     menu: Option<FlatMenu<MenuAction>>,
+    menu_from_keyboard: bool,
     menu_focus: runtime::FocusHandle,
     confirmation_focus: runtime::FocusHandle,
     _activation_subscription: Subscription,
@@ -120,6 +121,7 @@ impl QuickTerminalView {
             confirm_close: false,
             closing_program: String::new(),
             menu: None,
+            menu_from_keyboard: false,
             menu_focus: cx.focus_handle(),
             confirmation_focus: cx.focus_handle(),
             _activation_subscription: activation_subscription,
@@ -188,6 +190,7 @@ impl QuickTerminalView {
             Item::action(tr!("Select Command Output"), MenuAction::SelectOutput),
         ];
         self.menu = Some(FlatMenu::new(items, position).highlight_first());
+        self.menu_from_keyboard = false;
         self.menu_focus.focus(window, cx);
         cx.notify();
     }
@@ -298,6 +301,18 @@ impl Render for QuickTerminalView {
             } else {
                 crate::shortcuts::QUICK_TERMINAL
             })
+            .on_action(cx.listener(
+                |view, _: &crate::views::workspace::ShowPaneMenu, window, cx| {
+                    let terminal = view.terminal.as_ref();
+                    if !view.confirm_close
+                        && let Some(position) =
+                            terminal.and_then(|pane| pane.read(cx).below_cursor())
+                    {
+                        view.open_menu(position, window, cx);
+                        view.menu_from_keyboard = true;
+                    }
+                },
+            ))
             .on_action(
                 cx.listener(|view, _: &crate::views::workspace::CloseTab, _, cx| {
                     view.update_owner(AppModel::request_close_quick_terminal, cx);
@@ -649,7 +664,11 @@ impl Host<MenuAction, false> for QuickTerminalView {
     }
 
     fn finish(&mut self, command: Option<MenuAction>, window: &mut Window, cx: &mut Context<Self>) {
-        let position = self.menu.take().map(|menu| menu.position);
+        let position = self
+            .menu
+            .take()
+            .map(|menu| menu.position)
+            .filter(|_| !self.menu_from_keyboard);
         if let (Some(action), Some(terminal)) = (command, &self.terminal) {
             terminal.update(cx, |pane, cx| match action {
                 MenuAction::Copy => pane.copy_selection(cx),

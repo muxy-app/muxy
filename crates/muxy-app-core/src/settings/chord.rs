@@ -78,6 +78,7 @@ fn valid_key(key: &str) -> bool {
                 | "backspace"
                 | "delete"
                 | "insert"
+                | "menu"
                 | "home"
                 | "end"
                 | "pageup"

@@ -2137,8 +2137,11 @@
 "Show Only in %@" = "Show Only in %@";
 "Show Open in App button" = "Show Open in App button";
 "Show Pairing Code" = "Show Pairing Code";
+"Show Pane Menu" = "Show Pane Menu";
+"Show Project Menu" = "Show Project Menu";
 "Show Project in File Manager" = "Show Project in File Manager";
 "Show Projects in Sidebar" = "Show Projects in Sidebar";
+"Show Tab Menu" = "Show Tab Menu";
 "Show Tabs in Sidebar" = "Show Tabs in Sidebar";
 "Show Welcome Tour" = "Show Welcome Tour";
 "Show Worktrees" = "Show Worktrees";
@@ -2822,6 +2825,8 @@
 "menu close submenu" = "menu close submenu";
 "menu confirm highlighted" = "menu confirm highlighted";
 "menu dismiss menu" = "menu dismiss menu";
+"menu highlight first" = "menu highlight first";
+"menu highlight last" = "menu highlight last";
 "menu highlight next" = "menu highlight next";
 "menu highlight previous" = "menu highlight previous";
 "menu open submenu" = "menu open submenu";
@@ -2921,7 +2926,10 @@
 "show all" = "show all";
 "show floating terminal in all projects" = "show floating terminal in all projects";
 "show floating terminal in its project" = "show floating terminal in its project";
+"show pane menu" = "show pane menu";
+"show project menu" = "show project menu";
 "show pull request" = "show pull request";
+"show tab menu" = "show tab menu";
 "show tip" = "show tip";
 "show welcome tour" = "show welcome tour";
 "split down" = "split down";
