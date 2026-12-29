@@ -824,8 +824,7 @@ impl AppModel {
             )
         })
         .into();
-        let focus = if custom_command { &command } else { &host };
-        self.focus_owner.request(&focus.focus_handle(cx));
+        self.focus_owner.request(&name.focus_handle(cx));
         self.open_overlay(
             Overlay::ServerForm(Box::new(ServerForm {
                 server,
@@ -899,7 +898,15 @@ impl AppModel {
         }));
     }
 
-    fn apply_server_identity(
+    #[cfg(test)]
+    pub(crate) fn server_form_identity(&self) -> Option<Entity<TextInput>> {
+        match &self.overlay {
+            Some(Overlay::ServerForm(form)) => Some(form.identity.clone()),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn apply_server_identity(
         &mut self,
         identity: &Entity<TextInput>,
         path: Option<&std::path::Path>,
@@ -919,8 +926,6 @@ impl AppModel {
         }
         form.identity
             .update(cx, |input, cx| input.set_text(text, cx));
-        form.error = None;
-        self.clear_server_probe();
         cx.notify();
     }
 
@@ -928,9 +933,6 @@ impl AppModel {
         let Some(Overlay::ServerForm(form)) = &self.overlay else {
             return;
         };
-        if form.identity_task.is_some() {
-            return;
-        }
         let (server, submitted) = (form.server, form.submitted(cx));
         if self.server_form_installing(&submitted) {
             return;
@@ -963,9 +965,6 @@ impl AppModel {
 
     fn test_server_form(&mut self, cx: &mut Context<Self>) {
         if let Some(Overlay::ServerForm(form)) = &self.overlay {
-            if form.identity_task.is_some() {
-                return;
-            }
             let (server, submitted) = (form.server, form.submitted(cx));
             if self.server_form_installing(&submitted) {
                 return;
@@ -1359,8 +1358,8 @@ pub(crate) fn render_form(
     )
     .child(body)
     .child(form_actions(
-        has_destination && !testing && form.identity_task.is_none(),
-        has_destination && !installing && form.identity_task.is_none(),
+        has_destination && !testing,
+        has_destination && !installing,
         model,
         cx,
     ))
