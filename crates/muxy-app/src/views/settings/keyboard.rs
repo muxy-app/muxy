@@ -1,7 +1,7 @@
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
-use crate::views::workspace::commands::{GROUPS, shortcut_title};
+use crate::views::workspace::commands::{GROUPS, shortcut_title, title_in_vertical_tabs};
 use muxy_core::shortcuts::ALL;
 use muxy_ui::Style;
 use muxy_ui::controls::{self, ButtonKind, collection};
@@ -14,17 +14,18 @@ pub(super) fn matching(pane: &SettingsView) -> Vec<(&'static str, Vec<usize>)> {
             let rows: Vec<_> = group
                 .actions
                 .iter()
-                .map(|action| action.id as usize)
-                .filter(|index| {
-                    let id = ALL[*index].id;
+                .filter(|action| {
+                    let id = action.id.name();
                     let name = format!(
-                        "{} {} {}",
+                        "{} {} {} {}",
                         shortcut_title(id).unwrap_or_default(),
+                        title_in_vertical_tabs(action.id).unwrap_or_default(),
                         muxy_core::l10n::translate(group.heading),
                         id.replace(['_', '.'], " ")
                     );
                     pane.matches(Category::Keyboard, &name)
                 })
+                .map(|action| action.id as usize)
                 .collect();
             (!rows.is_empty()).then_some((group.heading, rows))
         })

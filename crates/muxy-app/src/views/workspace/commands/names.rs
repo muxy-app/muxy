@@ -1,7 +1,7 @@
 use muxy_core::shortcuts::ShortcutId as Id;
 use muxy_ui::runtime::SharedString;
 
-use super::{CommandDef, with_id};
+use super::{CommandDef, Label, with_id};
 use crate::l10n::{tr, tr_key, translate};
 
 pub(crate) struct Group {
@@ -40,6 +40,13 @@ pub(crate) fn shortcut_title(id: &str) -> Option<SharedString> {
     } else {
         with_id(entry.id).map(CommandDef::title)?
     })
+}
+
+pub(crate) fn title_in_vertical_tabs(id: Id) -> Option<SharedString> {
+    match with_id(id)?.label {
+        Label::Placed { down, .. } => Some(translate(down)),
+        _ => None,
+    }
 }
 
 pub(crate) const GROUPS: &[Group] = &[

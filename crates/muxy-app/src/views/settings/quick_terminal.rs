@@ -10,7 +10,7 @@ use muxy_core::quick_terminal::QuickTerminalShortcut;
 use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Window};
 use muxy_ui::task::then;
-use muxy_ui::{Align, Direction, Length, LiveRegion, Space, Stack, controls};
+use muxy_ui::{Align, Direction, Length, LiveRegion, Sides, Space, Stack, controls};
 
 pub(super) fn theme_label(settings: &QuickTerminalSettings, dark: bool) -> runtime::SharedString {
     settings
@@ -147,10 +147,16 @@ pub(super) fn shortcut(
     };
     Stack::new(style)
         .direction(Direction::Column)
+        .align(if view.compact {
+            Align::Start
+        } else {
+            Align::End
+        })
         .gap(Space::S4)
         .child(buttons)
         .children(status.map(|status: runtime::SharedString| {
             view.note(&status, false)
+                .padding_on(Sides::VERTICAL, Space::ZERO)
                 .id("settings-quick-shortcut-status")
                 .label(status.clone())
                 .live_region(LiveRegion::Polite)

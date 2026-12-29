@@ -61,7 +61,7 @@ use available::{
     pane_can_leave_window, project_available, project_present, tips_shown,
 };
 
-pub(crate) use names::{GROUPS, shortcut_title};
+pub(crate) use names::{GROUPS, shortcut_title, title_in_vertical_tabs};
 
 pub(crate) const SWITCH_PROJECT_PAGE: &str = ALL[ShortcutId::SwitchProject as usize].id;
 pub(crate) const SWITCH_WORKSPACE_PAGE: &str = ALL[ShortcutId::SwitchWorkspace as usize].id;

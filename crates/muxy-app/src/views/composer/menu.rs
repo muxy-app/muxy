@@ -1,7 +1,9 @@
 use super::Composer;
 use crate::l10n::tr;
 use crate::views::menu::{Command as MenuCommand, Item};
+use crate::views::workspace::commands;
 use muxy_app_core::settings::ComposerPresentation;
+use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::runtime::{self, Context};
 
 #[derive(Clone, Copy, Debug)]
@@ -28,7 +30,8 @@ impl Composer {
         let mut items = vec![
             item(tr!("Send to All Split Panes"), Command::Broadcast)
                 .checked_if(self.settings.broadcast),
-            item(tr!("Send Without Enter"), Command::Insert).enabled(!self.sending),
+            item(commands::title(ShortcutId::ComposerInsert), Command::Insert)
+                .enabled(!self.sending),
             item(tr!("Clear After Sending"), Command::ClearAfter)
                 .checked_if(self.settings.clear_after_sending)
                 .separated_if(true),

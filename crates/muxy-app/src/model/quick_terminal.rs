@@ -24,6 +24,7 @@ use crate::l10n::tr;
 use crate::views::quick_terminal::{QuickTerminalView, QuickTerminalViewModel};
 use crate::views::remote_servers::status_tone;
 use crate::views::terminal::colors::Palette;
+use crate::views::workspace::commands::shortcut_title;
 use muxy_ui::theme::Theme;
 
 pub(crate) struct QuickTerminalRuntime {
@@ -762,7 +763,7 @@ fn shortcut_conflicts(keymap: &muxy_app_core::settings::Keymap) -> Vec<ConflictC
                     .into_iter()
                     .filter_map(move |chord| {
                         combo_from_chord(&chord).map(|combo| ConflictCandidate {
-                            label: shortcut.id.replace('_', " "),
+                            label: shortcut_title(shortcut.id).unwrap_or_default().to_string(),
                             combo,
                         })
                     })

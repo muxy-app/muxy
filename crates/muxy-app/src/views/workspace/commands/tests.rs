@@ -43,7 +43,10 @@ fn every_shortcut_is_listed_once_in_settings_with_a_name() {
     for entry in GROUPS.iter().flat_map(|group| group.actions) {
         let id = entry.id.name();
         assert!(listed.insert(id), "{id} is listed twice");
-        assert!(shortcut_title(id).is_some(), "{id} has no name");
+        assert!(
+            shortcut_title(id).is_some_and(|title| !title.is_empty()),
+            "{id} has no name"
+        );
     }
     for shortcut in ALL {
         assert!(
