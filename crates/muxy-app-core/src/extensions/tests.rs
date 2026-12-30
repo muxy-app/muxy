@@ -1169,6 +1169,7 @@ struct FakeVault {
     entries: VaultEntries,
     unavailable: bool,
     failing_deletes: bool,
+    failing_sets: bool,
 }
 
 impl Vault for FakeVault {
@@ -1192,6 +1193,9 @@ impl Vault for FakeVault {
             .lock()
             .unwrap()
             .insert((service.into(), account.into()), secret.to_vec());
+        if self.failing_sets {
+            return Err(VaultError::Failed("reply lost".into()));
+        }
         Ok(())
     }
 
@@ -1361,6 +1365,48 @@ fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
         secrets
             .call(&first, "secrets.get", &json!({"key":"token"}))
             .is_err()
+    );
+    secrets.forget(Scope::Extension("first")).unwrap();
+}
+
+#[test]
+fn a_secret_saved_by_a_write_that_reported_failure_is_still_removed_on_uninstall() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = two_extensions(root.path());
+    let profile = root.path().join("Muxy");
+    let vault = FakeVault::default();
+    let lost_reply = FakeVault {
+        failing_sets: true,
+        ..vault.clone()
+    };
+    assert!(
+        Secrets::new(&profile, Box::new(lost_reply))
+            .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+            .is_err()
+    );
+    assert_eq!(vault.entries.lock().unwrap().len(), 1);
+    Secrets::new(&profile, Box::new(vault.clone()))
+        .forget(Scope::Extension("first"))
+        .unwrap();
+    assert!(vault.entries.lock().unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_profile_reached_through_a_symlink_keeps_its_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = two_extensions(root.path());
+    fs::create_dir_all(root.path().join("a").join("Muxy")).unwrap();
+    std::os::unix::fs::symlink(root.path().join("a"), root.path().join("b")).unwrap();
+    let vault = FakeVault::default();
+    Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()))
+        .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+        .unwrap();
+    assert_eq!(
+        Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault))
+            .call(&first, "secrets.get", &json!({"key":"token"}))
+            .unwrap(),
+        json!("abc")
     );
 }
 

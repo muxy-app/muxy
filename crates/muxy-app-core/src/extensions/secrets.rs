@@ -65,8 +65,12 @@ impl std::fmt::Debug for Secrets {
 
 impl Secrets {
     pub fn new(profile: &Path, vault: Box<dyn Vault>) -> Self {
+        let _ = std::fs::create_dir_all(profile);
         Self {
-            profile: profile.to_string_lossy().into_owned(),
+            profile: std::fs::canonicalize(profile)
+                .unwrap_or_else(|_| profile.to_owned())
+                .to_string_lossy()
+                .into_owned(),
             root: profile.join("secrets"),
             vault,
         }
@@ -143,7 +147,7 @@ impl Secrets {
         let saved = self
             .vault
             .set(&scope.service(&self.profile), key, value.as_bytes());
-        if saved.is_err() && added {
+        if added && matches!(saved, Err(VaultError::Unavailable(_))) {
             keys.remove(key);
             self.save_keys(scope, &keys)?;
         }

@@ -111,7 +111,7 @@ impl Vault for SystemVault {
 
 #[cfg(windows)]
 fn credential(service: &str, account: &str) -> Result<keyring::Entry, VaultError> {
-    keyring::Entry::new_with_target(&windows_target(service, account), service, account)
+    keyring::Entry::new_with_target(&windows_target(service, account), service, "Muxy")
         .map_err(|error| credential_manager(&error))
 }
 
