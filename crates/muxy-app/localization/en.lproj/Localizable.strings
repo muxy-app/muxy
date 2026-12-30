@@ -961,6 +961,7 @@
 "Enter a file pattern, such as *.md or Dockerfile." = "Enter a file pattern, such as *.md or Dockerfile.";
 "Enter a group name" = "Enter a group name";
 "Enter a new name for this browser profile." = "Enter a new name for this browser profile.";
+"Enter a number" = "Enter a number";
 "Enter a path on %@…" = "Enter a path on %@…";
 "Enter a port from 1 to 65535" = "Enter a port from 1 to 65535";
 "Enter a project name." = "Enter a project name.";

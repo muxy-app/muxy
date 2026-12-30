@@ -516,6 +516,17 @@ impl SettingsView {
             .collect()
     }
 
+    pub(crate) fn take_extension_setting_edits(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Vec<(String, String, Option<serde_json::Value>)> {
+        self.extensions
+            .as_ref()
+            .map_or_else(Vec::new, |extensions| {
+                extensions.update(cx, extensions::ExtensionsView::take_setting_edits)
+            })
+    }
+
     pub(crate) fn set_error(&mut self, id: &str, error: Option<&str>, cx: &mut Context<Self>) {
         if let Some(error) = error {
             self.errors.insert(id.into(), error.to_owned());
