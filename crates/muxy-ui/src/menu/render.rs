@@ -222,7 +222,10 @@ impl Popup<'_> {
                 columns: Columns::of(items),
                 shortcuts,
             };
-            let size = panel.dimensions(if level == 0 { minimum } else { 180.0 }, m, window);
+            let mut size = panel.dimensions(if level == 0 { minimum } else { 180.0 }, m, window);
+            if let Some(control) = menu.rises_from.filter(|_| level == 0) {
+                size.height = size.height.min(popover::height_above(control));
+            }
             let origin = match (panels.last(), opener) {
                 (Some(parent), Some(row)) => submenu_origin(*parent, row, size, viewport, m),
                 _ => match (menu.rises_from, menu.drops_from) {

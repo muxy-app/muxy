@@ -10,11 +10,10 @@ use crate::{
 };
 use gpui::prelude::FluentBuilder;
 use gpui::{
-    AccessibleAction, AnyElement, App, ElementId, FontWeight, Hsla, InteractiveElement,
-    IntoElement, MouseButton, ParentElement, Pixels, RenderOnce, Role, SharedString,
-    StatefulInteractiveElement, Styled, Window, div, px,
+    AnyElement, App, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, MouseButton,
+    ParentElement, Pixels, RenderOnce, Role, SharedString, StatefulInteractiveElement, Styled,
+    Window, div, px,
 };
-use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BarState {
@@ -112,31 +111,19 @@ pub fn status_text(style: &Style) -> Stack {
 
 type OnClick = Box<dyn Fn(&ClickInfo, &mut Window, &mut App)>;
 type OnMenu = Box<dyn Fn(&PressInfo, &mut Window, &mut App)>;
-type OnPress = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 
 enum Trigger {
     Activate(OnClick),
     Click(OnClick),
-    Press(OnPress),
 }
 
 impl Trigger {
     fn connect(self, item: Stack<Identified>) -> Stack<Identified> {
         match self {
-            Self::Activate(handler) => item.on_activate(handler),
+            Self::Activate(handler) => item
+                .on_press(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_activate(handler),
             Self::Click(handler) => item.on_click(handler),
-            Self::Press(handler) => {
-                let press = handler.clone();
-                item.on_press(MouseButton::Left, move |_, window, cx| {
-                    press(&(), window, cx);
-                })
-                .on_accessible_action(
-                    AccessibleAction::Click,
-                    move |_, window, cx| {
-                        handler(&(), window, cx);
-                    },
-                )
-            }
         }
     }
 }
@@ -339,11 +326,6 @@ impl StatusItem {
         handler: impl Fn(&ClickInfo, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.trigger = Some(Trigger::Click(Box::new(handler)));
-        self
-    }
-
-    pub fn on_press(mut self, handler: impl Fn(&(), &mut Window, &mut App) + 'static) -> Self {
-        self.trigger = Some(Trigger::Press(Rc::new(handler)));
         self
     }
 

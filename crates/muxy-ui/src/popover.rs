@@ -551,10 +551,14 @@ pub fn above_origin(
     viewport: Size<Pixels>,
 ) -> Point<Pixels> {
     clamp_to_viewport(
-        point(anchor.left(), anchor.top() - panel.height - px(4.0)),
+        point(anchor.left(), anchor.top() - panel.height - DROPDOWN_GAP),
         panel,
         viewport,
     )
+}
+
+pub(crate) fn height_above(anchor: Bounds<Pixels>) -> Pixels {
+    (anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN).max(px(0.0))
 }
 
 pub fn left_origin(
@@ -581,8 +585,7 @@ pub(crate) fn dropdown_max_height(
     if below >= minimum {
         return below;
     }
-    let above = anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN;
-    above.max(below).max(px(0.0))
+    height_above(anchor).max(below)
 }
 
 pub fn dropdown_origin(
