@@ -223,15 +223,20 @@ impl Popup<'_> {
                 shortcuts,
             };
             let size = panel.dimensions(if level == 0 { minimum } else { 180.0 }, m, window);
-            let origin = match (panels.last(), opener) {
-                (Some(parent), Some(row)) => submenu_origin(*parent, row, size, viewport, m),
+            let bounds = match (panels.last(), opener) {
+                (Some(parent), Some(row)) => {
+                    Bounds::new(submenu_origin(*parent, row, size, viewport, m), size)
+                }
                 _ => match (menu.rises_from, menu.drops_from) {
-                    (Some(control), _) => popover::above_origin(control, size, viewport),
-                    (None, Some(control)) => popover::dropdown_origin(control, size, viewport),
-                    (None, None) => clamp(menu.position, size, viewport),
+                    (Some(control), _) => {
+                        popover::rising_bounds(control, size, viewport, m.title_bar_height())
+                    }
+                    (None, Some(control)) => {
+                        Bounds::new(popover::dropdown_origin(control, size, viewport), size)
+                    }
+                    (None, None) => Bounds::new(clamp(menu.position, size, viewport), size),
                 },
             };
-            let bounds = Bounds::new(origin, size);
             panels.push(bounds);
             layer = layer.child(panel.render(bounds, self, cx));
             let Some((index, children)) = state.highlighted.and_then(|index| {

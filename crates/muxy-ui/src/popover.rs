@@ -551,10 +551,32 @@ pub fn above_origin(
     viewport: Size<Pixels>,
 ) -> Point<Pixels> {
     clamp_to_viewport(
-        point(anchor.left(), anchor.top() - panel.height - px(4.0)),
+        point(anchor.left(), anchor.top() - panel.height - DROPDOWN_GAP),
         panel,
         viewport,
     )
+}
+
+pub(crate) fn rising_bounds(
+    anchor: Bounds<Pixels>,
+    mut panel: Size<Pixels>,
+    viewport: Size<Pixels>,
+    top: Pixels,
+) -> Bounds<Pixels> {
+    if panel.height <= anchor.top() - DROPDOWN_GAP - top {
+        return Bounds::new(above_origin(anchor, panel, viewport), panel);
+    }
+    panel.height = panel
+        .height
+        .min((viewport.height - top - VIEWPORT_MARGIN).max(px(0.0)));
+    let right = anchor.right() + DROPDOWN_GAP;
+    let left = if right + panel.width <= viewport.width - VIEWPORT_MARGIN {
+        right
+    } else {
+        anchor.left() - panel.width - DROPDOWN_GAP
+    };
+    let beside = point(left, (anchor.bottom() - panel.height).max(top));
+    Bounds::new(clamp_to_viewport(beside, panel, viewport), panel)
 }
 
 pub fn left_origin(

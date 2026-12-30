@@ -158,6 +158,27 @@ pub(super) fn typed_reaches_the_terminal(
 }
 
 #[muxy_ui::test]
+fn a_menu_too_tall_for_the_room_above_its_button_clears_it_and_the_title_bar(
+    cx: &mut TestAppContext,
+) {
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    cx.simulate_resize(size(px(640.0), px(400.0)));
+
+    click(cx, "sidebar-host-filter");
+    redraw(cx);
+
+    let menu = cx.debug_bounds("context-menu").expect("view menu");
+    let button = cx.debug_bounds("sidebar-host-filter").expect("button");
+    let title_bar = view.read_with(cx, |model, _| model.metrics.title_bar_height());
+    assert!(!menu.intersects(&button), "{menu:?} covers {button:?}");
+    assert!(
+        menu.top() >= title_bar,
+        "{menu:?} is under the window buttons"
+    );
+}
+
+#[muxy_ui::test]
 fn the_filter_finds_projects_and_folded_worktrees_without_unfolding_them(cx: &mut TestAppContext) {
     let (view, places, cx) = open(|_| (), cx);
     assert!(!shown(cx, places.login));

@@ -739,7 +739,7 @@ fn repository_chip(
         .when_some(color, StatusItem::tone)
         .enabled(enabled)
         .open(open)
-        .on_press(cx.listener(move |model, (): &(), _, cx| {
+        .on_activate(cx.listener(move |model, _, _, cx| {
             model.open_git_picker(project, kind, cx);
         }))
         .into_any_element()

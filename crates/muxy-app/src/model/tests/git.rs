@@ -663,6 +663,43 @@ fn switching_branches_keeps_the_highlight_and_a_second_return_switches_nothing_e
 }
 
 #[muxy_ui::test]
+fn a_press_on_a_git_status_item_can_be_cancelled_by_releasing_elsewhere(cx: &mut TestAppContext) {
+    let (state, project) = registered_current_project();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        requests.try_iter().for_each(drop);
+        model.open_git_picker(project, crate::views::git::Kind::Branches, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(answer_git(&view, cx, &requests, "branch-00"), []);
+    view.update(cx, AppModel::dismiss_overlay);
+
+    for item in ["git-branch-status", "git-changes-status"] {
+        redraw(cx);
+        let at = cx.debug_bounds(item).expect(item).center();
+        let away = at - runtime::point(px(0.0), px(200.0));
+        for button in [runtime::MouseButton::Left, runtime::MouseButton::Right] {
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_move(away, Some(button), Modifiers::none());
+            cx.simulate_mouse_up(away, button, Modifiers::none());
+            cx.simulate_keystrokes("space");
+            cx.run_until_parked();
+            view.read_with(cx, |model, _| {
+                assert!(model.overlay.is_none(), "{item} {button:?}");
+            });
+        }
+
+        click(cx, item);
+        view.update(cx, |model, cx| {
+            assert!(matches!(model.overlay, Some(Overlay::Git(_))), "{item}");
+            model.dismiss_overlay(cx);
+        });
+    }
+}
+
+#[muxy_ui::test]
 fn the_status_bar_opens_the_branch_list_while_git_works_and_ignores_commit_until_it_ends(
     cx: &mut TestAppContext,
 ) {
