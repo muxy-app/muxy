@@ -246,8 +246,7 @@
 "Always ask" = "Always ask";
 "Always running" = "Always running";
 "Always show the file opener" = "Always show the file opener";
-"Always use for %@: Off" = "Always use for %@: Off";
-"Always use for %@: On" = "Always use for %@: On";
+"Always use for %@" = "Always use for %@";
 "Amber" = "Amber";
 "An agent can guide you through it, and explains what publishing does before it changes anything." = "An agent can guide you through it, and explains what publishing does before it changes anything.";
 "An agent is waiting for your attention." = "An agent is waiting for your attention.";

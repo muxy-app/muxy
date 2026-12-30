@@ -130,9 +130,8 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
         model.route_terminal_file(request.clone(), Some("README.md".into()), cx);
     });
     let picker = chooser(&model, cx);
-    picker.update(cx, |_, cx| {
-        cx.emit(PickerEvent::FooterAction("remember".into()));
-    });
+    cx.run_until_parked();
+    click(cx, "picker-footer-remember");
     model.update(cx, |model, _| {
         let other = model
             .state
