@@ -1061,12 +1061,17 @@ impl Render for ExtensionsView {
             .min_height(Length::ZERO)
             .text_style(TextStyle::BODY)
             .child(
-                header
-                    .fixed()
-                    .padding_on(Sides::TOP, Space::S2)
-                    .padding_on(Sides::BOTTOM, Space::S7)
-                    .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-                    .border_paint(Paint::Border),
+                muxy_ui::Scroll::new(&self.style(), "extension-header-scroll")
+                    .margin(Sides::HORIZONTAL, -controls::FOCUS_ROOM)
+                    .padding_on(Sides::HORIZONTAL, controls::FOCUS_ROOM)
+                    .child(
+                        header
+                            .fixed()
+                            .padding_on(Sides::TOP, Space::S2)
+                            .padding_on(Sides::BOTTOM, Space::S7)
+                            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                            .border_paint(Paint::Border),
+                    ),
             )
             .child(
                 Stack::block(&self.style())
@@ -1315,7 +1320,6 @@ impl ExtensionsView {
         id: &str,
         label: &'static str,
         icon: Icon,
-        danger: bool,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
         cx: &Context<Self>,
     ) -> Stack<Identified> {
@@ -1329,11 +1333,7 @@ impl ExtensionsView {
             translate(self.button_label(id, label, cx))
         };
         controls::Button::new(&self.layout_style(), format!("settings-button-{id}"), "")
-            .kind(if danger {
-                ButtonKind::Danger
-            } else {
-                ButtonKind::Ghost
-            })
+            .kind(ButtonKind::Ghost)
             .named(&label)
             .icon(icon)
             .enabled(!self.busy(cx) && !checking)
@@ -1360,7 +1360,6 @@ impl ExtensionsView {
                 "extension-load",
                 tr_key!("Load Unpacked…"),
                 Icon::Folder,
-                false,
                 |view, _, cx| view.load_unpacked(cx),
                 cx,
             ))
@@ -1368,7 +1367,6 @@ impl ExtensionsView {
                 "extension-reload",
                 tr_key!("Reload"),
                 Icon::Refresh,
-                false,
                 |view, _, cx| view.reload(cx),
                 cx,
             ))
@@ -1378,7 +1376,6 @@ impl ExtensionsView {
                         "extension-check-updates",
                         tr_key!("Check for updates"),
                         Icon::CheckCircle,
-                        false,
                         |view, _, cx| view.check_updates(cx),
                         cx,
                     )
