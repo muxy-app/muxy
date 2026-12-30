@@ -120,8 +120,11 @@ enum Trigger {
 impl Trigger {
     fn connect(self, item: Stack<Identified>) -> Stack<Identified> {
         match self {
-            Self::Activate(handler) => item
-                .on_press(MouseButton::Left, |_, window, _| window.prevent_default())
+            Self::Activate(handler) => [MouseButton::Left, MouseButton::Right, MouseButton::Middle]
+                .into_iter()
+                .fold(item, |item, button| {
+                    item.on_press(button, |_, window, _| window.prevent_default())
+                })
                 .on_activate(handler),
             Self::Click(handler) => item.on_click(handler),
         }

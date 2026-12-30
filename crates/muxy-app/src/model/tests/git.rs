@@ -680,12 +680,16 @@ fn a_press_on_a_git_status_item_can_be_cancelled_by_releasing_elsewhere(cx: &mut
         redraw(cx);
         let at = cx.debug_bounds(item).expect(item).center();
         let away = at - runtime::point(px(0.0), px(200.0));
-        cx.simulate_mouse_down(at, runtime::MouseButton::Left, Modifiers::none());
-        cx.simulate_mouse_move(away, Some(runtime::MouseButton::Left), Modifiers::none());
-        cx.simulate_mouse_up(away, runtime::MouseButton::Left, Modifiers::none());
-        cx.simulate_keystrokes("space");
-        cx.run_until_parked();
-        view.read_with(cx, |model, _| assert!(model.overlay.is_none(), "{item}"));
+        for button in [runtime::MouseButton::Left, runtime::MouseButton::Right] {
+            cx.simulate_mouse_down(at, button, Modifiers::none());
+            cx.simulate_mouse_move(away, Some(button), Modifiers::none());
+            cx.simulate_mouse_up(away, button, Modifiers::none());
+            cx.simulate_keystrokes("space");
+            cx.run_until_parked();
+            view.read_with(cx, |model, _| {
+                assert!(model.overlay.is_none(), "{item} {button:?}");
+            });
+        }
 
         click(cx, item);
         view.update(cx, |model, cx| {
