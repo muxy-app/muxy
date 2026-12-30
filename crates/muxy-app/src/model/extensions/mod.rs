@@ -733,13 +733,13 @@ impl AppModel {
             move |state| {
                 state.registry.set_enabled(&owner, false)?;
                 state
+                    .secrets
+                    .forget(muxy_app_core::extensions::Scope::Extension(&owner))?;
+                state
                     .grants
                     .as_mut()
                     .map_err(|error| error.clone())?
                     .clear(&owner)?;
-                let _ = state
-                    .secrets
-                    .forget(muxy_app_core::extensions::Scope::Extension(&owner));
                 if let Ok(done) = flushed {
                     let _ = done.recv_blocking();
                 }

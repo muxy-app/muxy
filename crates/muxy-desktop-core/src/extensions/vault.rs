@@ -111,7 +111,19 @@ impl Vault for SystemVault {
 
 #[cfg(windows)]
 fn credential(service: &str, account: &str) -> Result<keyring::Entry, VaultError> {
-    keyring::Entry::new(service, account).map_err(|error| credential_manager(&error))
+    keyring::Entry::new_with_target(&windows_target(service, account), service, account)
+        .map_err(|error| credential_manager(&error))
+}
+
+#[cfg(any(windows, test))]
+fn windows_target(service: &str, account: &str) -> String {
+    let hex = |text: &str| {
+        text.bytes().fold(String::new(), |mut out, byte| {
+            let _ = std::fmt::Write::write_fmt(&mut out, format_args!("{byte:02x}"));
+            out
+        })
+    };
+    format!("{}.{}", hex(service), hex(account))
 }
 
 #[cfg(windows)]
@@ -163,5 +175,31 @@ impl Vault for SystemVault {
         Err(VaultError::Unavailable(
             "this system has no supported keyring".into(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::windows_target;
+
+    #[test]
+    fn windows_targets_stay_distinct_when_compared_without_case() {
+        let targets = [
+            windows_target("Muxy/extension/first", "Token"),
+            windows_target("Muxy/extension/first", "token"),
+            windows_target("Muxy/extension/first", "a.b"),
+            windows_target("Muxy/extension/first.a", "b"),
+            windows_target("Muxy/extension/first", "x\0.Muxy/extension/second"),
+        ];
+        for (index, target) in targets.iter().enumerate() {
+            assert!(
+                target
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'.')
+            );
+            for other in &targets[index + 1..] {
+                assert!(!target.eq_ignore_ascii_case(other), "{target} {other}");
+            }
+        }
     }
 }

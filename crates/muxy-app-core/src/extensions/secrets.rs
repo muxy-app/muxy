@@ -65,11 +65,8 @@ impl std::fmt::Debug for Secrets {
 
 impl Secrets {
     pub fn new(profile: &Path, vault: Box<dyn Vault>) -> Self {
-        let name = profile
-            .file_name()
-            .map_or_else(|| "Muxy".into(), |name| name.to_string_lossy().into_owned());
         Self {
-            profile: name,
+            profile: profile.to_string_lossy().into_owned(),
             root: profile.join("secrets"),
             vault,
         }
@@ -90,6 +87,9 @@ impl Secrets {
             return Err(format!(
                 "secret key exceeds {MAX_KEY_CHARACTERS} characters"
             ));
+        }
+        if key.chars().any(char::is_control) {
+            return Err("secret key must not contain control characters".into());
         }
         match verb {
             "secrets.get" => self.get(scope, key),
@@ -136,12 +136,18 @@ impl Secrets {
             return Err(format!("secret value exceeds {MAX_SECRET_BYTES} bytes"));
         }
         let mut keys = self.keys(scope)?;
-        if keys.insert(key.to_owned()) {
+        let added = keys.insert(key.to_owned());
+        if added {
             self.save_keys(scope, &keys)?;
         }
-        self.vault
-            .set(&scope.service(&self.profile), key, value.as_bytes())
-            .map_err(VaultError::message)
+        let saved = self
+            .vault
+            .set(&scope.service(&self.profile), key, value.as_bytes());
+        if saved.is_err() && added {
+            keys.remove(key);
+            self.save_keys(scope, &keys)?;
+        }
+        saved.map_err(VaultError::message)
     }
 
     fn delete(&self, scope: Scope<'_>, key: &str) -> Result<(), String> {

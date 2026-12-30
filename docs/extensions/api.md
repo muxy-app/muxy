@@ -190,13 +190,15 @@ is a plain file.
 
 ```js
 await muxy.secrets.set("token", "abc123");
-await muxy.secrets.get("token");     // "abc123", or null
+await muxy.secrets.get("token");
 await muxy.secrets.delete("token");
 ```
 
+- `get` returns the saved text, or `null` when there is none.
 - Values are text, up to 2560 bytes each, the most Windows Credential Manager
-  allows.
-- An extension sees only its own secrets. Uninstalling it deletes them.
+  allows. Keys can't contain control characters.
+- An extension sees only its own secrets. Uninstalling it deletes them, and the
+  uninstall stops with an error if the keyring can't delete them yet.
 - When no keyring is available, as on a Linux system without a running Secret
   Service, calls fail with an error. Muxy never saves a secret to a file
   instead.

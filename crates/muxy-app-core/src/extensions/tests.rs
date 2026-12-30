@@ -1353,6 +1353,10 @@ fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
         files_containing(root.path(), "do-not-write-me"),
         Vec::<PathBuf>::new()
     );
+    assert_eq!(
+        files_containing(root.path(), "token"),
+        Vec::<PathBuf>::new()
+    );
     assert!(
         secrets
             .call(&first, "secrets.get", &json!({"key":"token"}))
@@ -1372,9 +1376,31 @@ fn secrets_must_be_text_that_fits_the_windows_credential_limit() {
     assert!(set(json!("x".repeat(MAX_SECRET_BYTES + 1))).is_err());
     assert!(vault.entries.lock().unwrap().is_empty());
     set(json!("x".repeat(MAX_SECRET_BYTES))).unwrap();
-    assert!(
-        secrets
-            .call(&first, "secrets.set", &json!({"key":"","value":"abc"}))
-            .is_err()
+    for key in ["", "token\0.other", "line\nbreak"] {
+        assert!(
+            secrets
+                .call(&first, "secrets.set", &json!({"key":key,"value":"abc"}))
+                .is_err(),
+            "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn profiles_in_folders_with_the_same_name_keep_separate_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let (first, _) = two_extensions(root.path());
+    let vault = FakeVault::default();
+    let one = Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()));
+    let two = Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault.clone()));
+    one.call(&first, "secrets.set", &json!({"key":"token","value":"one"}))
+        .unwrap();
+    two.call(&first, "secrets.set", &json!({"key":"token","value":"two"}))
+        .unwrap();
+    two.forget(Scope::Extension("first")).unwrap();
+    assert_eq!(
+        one.call(&first, "secrets.get", &json!({"key":"token"}))
+            .unwrap(),
+        json!("one")
     );
 }
