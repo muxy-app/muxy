@@ -36,7 +36,6 @@ impl AppModel {
                 PickerEvent::FooterAction(action) if action.as_ref() == "remember" => {
                     if let Some(Overlay::FileOpener(open)) = &mut model.overlay {
                         open.remember = !open.remember;
-                        open.picker.update(cx, Picker::focus_query);
                     }
                     model.update_file_chooser(cx);
                 }
@@ -95,20 +94,13 @@ impl AppModel {
                     .split_whitespace()
                     .all(|word| handler.title.to_lowercase().contains(word))
             })
-            .map(|handler| {
-                let mut row = PickerRow::new(handler.id, handler.title);
-                row.detail = Some(open.relative.clone().into());
-                PickerItem::Row(row)
-            })
+            .map(|handler| PickerItem::Row(PickerRow::new(handler.id, handler.title)))
             .collect();
-        let label = if open.remember {
-            tr!("Always use for %@: On", &open.pattern)
-        } else {
-            tr!("Always use for %@: Off", &open.pattern)
-        };
+        let remember = PickerAction::new("remember", tr!("Always use for %@", &open.pattern))
+            .switch(open.remember);
         open.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
-            picker.set_footer_actions(vec![PickerAction::new("remember", label)], cx);
+            picker.set_footer_actions(vec![remember], cx);
         });
         cx.notify();
     }

@@ -393,6 +393,7 @@ pub struct PickerAction {
     pub icon_only: bool,
     pub destructive: bool,
     pub disabled: bool,
+    pub checked: Option<bool>,
 }
 
 impl PickerAction {
@@ -411,7 +412,13 @@ impl PickerAction {
             icon_only: false,
             destructive: false,
             disabled: false,
+            checked: None,
         }
+    }
+
+    pub fn switch(mut self, on: bool) -> Self {
+        self.checked = Some(on);
+        self
     }
 
     pub fn icon(mut self, icon: PickerLeading) -> Self {
@@ -2088,6 +2095,9 @@ impl Picker {
         action: &PickerAction,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(on) = action.checked {
+            return self.render_footer_switch(layout, action, on, cx);
+        }
         let action_id = action.id.clone();
         let id = format!("picker-footer-{}", action.id);
         let label = if action.icon_only || action.shortcut.is_some() {
@@ -2154,6 +2164,60 @@ impl Picker {
             button.tooltip(crate::components::tooltip(label, &self.theme))
         })
         .into_any_element()
+    }
+
+    fn render_footer_switch(
+        &self,
+        layout: PickerLayout,
+        action: &PickerAction,
+        on: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let style = Style::new(self.theme.clone(), self.metrics);
+        let id = format!("picker-footer-{}", action.id);
+        let label_id = format!("picker-footer-label-{}", action.id);
+        let action_id = action.id.clone();
+        let switch = controls::Switch::new(&style, id, &action.label, on)
+            .enabled(!action.disabled)
+            .on_activate(cx.listener(move |_, _, _, cx| {
+                cx.emit(PickerEvent::FooterAction(action_id.clone()));
+            }))
+            .on_press(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default();
+            })
+            .when_some(
+                self.controls.get(&Control::Footer(action.id.clone())),
+                crate::Stack::track_focus,
+            );
+        let action_id = action.id.clone();
+        let label = div()
+            .id(label_id.clone())
+            .debug_selector(move || label_id.clone())
+            .min_w(px(0.0))
+            .truncate()
+            .text_size(layout.detail_size(self.metrics))
+            .child(action.label.clone())
+            .map(|label| {
+                if action.disabled {
+                    return label.opacity(controls::DISABLED);
+                }
+                label
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        cx.emit(PickerEvent::FooterAction(action_id.clone()));
+                    }))
+            });
+        h_flex()
+            .min_w(px(0.0))
+            .h(style.length(ControlSize::Small.height()))
+            .mr_auto()
+            .gap(self.metrics.spacing3())
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default();
+            })
+            .child(switch)
+            .child(label)
+            .into_any_element()
     }
 
     fn render_footer_label(&self, action: &PickerAction, shortcut: &SharedString) -> AnyElement {
@@ -3214,6 +3278,35 @@ mod gpui_regression_tests {
             ran(&host, cx),
             [PickerEvent::Confirmed(PickerSelection::new("topic"))]
         );
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn a_footer_switch_takes_the_keyboard_and_the_pointer(cx: &mut TestAppContext) {
+        let (host, picker, cx) = open_with_controls(cx, false);
+        picker.update(cx, |picker, cx| {
+            picker.set_footer_actions(
+                vec![PickerAction::new("remember", "Remember").switch(false)],
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        let toggled = [PickerEvent::FooterAction("remember".into())];
+
+        for selector in ["picker-footer-remember", "picker-footer-label-remember"] {
+            let bounds = cx.debug_bounds(selector).expect("footer switch");
+            cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+            cx.run_until_parked();
+            assert_eq!(ran(&host, cx), toggled, "{selector}");
+            cx.update(|window, cx| {
+                assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
+            });
+        }
+
+        cx.simulate_keystrokes("tab tab space");
+        assert_eq!(ran(&host, cx), toggled);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(ran(&host, cx), toggled);
     }
 
     #[gpui::test]
