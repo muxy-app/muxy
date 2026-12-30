@@ -366,7 +366,7 @@ impl AppModel {
             view.extensions = Some(extensions);
             view.servers = Some(servers);
             view.clients = Some(clients);
-            view.set_backup_pending(self.path.with_file_name("pending-import.muxy").exists());
+            view.set_backup_pending(self.backup_pending());
             view
         });
         let weak = cx.weak_entity();
@@ -516,6 +516,10 @@ impl AppModel {
 
     pub(crate) fn configuration_path(&self, filename: &str) -> std::path::PathBuf {
         self.path.with_file_name(filename)
+    }
+
+    pub(crate) fn backup_pending(&self) -> bool {
+        self.path.parent().is_some_and(crate::backup::is_pending)
     }
 
     pub(crate) fn try_change_preference(

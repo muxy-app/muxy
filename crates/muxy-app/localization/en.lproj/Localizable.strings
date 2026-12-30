@@ -253,7 +253,6 @@
 "An agent can guide you through it, and explains what publishing does before it changes anything." = "An agent can guide you through it, and explains what publishing does before it changes anything.";
 "An agent is waiting for your attention." = "An agent is waiting for your attention.";
 "An extension named %@ is already loaded from %@. Unload it first." = "An extension named %@ is already loaded from %@. Unload it first.";
-"An import is ready for the next launch. Quit and reopen Muxy to apply it, or cancel the import here." = "An import is ready for the next launch. Quit and reopen Muxy to apply it, or cancel the import here.";
 "An open pull request for this version is updated instead, replacing its earlier commits." = "An open pull request for this version is updated instead, replacing its earlier commits.";
 "Anchor" = "Anchor";
 "Another computer's Settings → Clients gives you a link to pair with." = "Another computer's Settings → Clients gives you a link to pair with.";
@@ -497,6 +496,7 @@
 "Chevrons Up" = "Chevrons Up";
 "Chevrons Up Down" = "Chevrons Up Down";
 "Choose" = "Choose";
+"Choose 1.x file…" = "Choose 1.x file…";
 "Choose App to Open Project" = "Choose App to Open Project";
 "Choose Folder" = "Choose Folder";
 "Choose Folder…" = "Choose Folder…";
@@ -518,7 +518,7 @@
 "Choose an extension folder containing package.json or a built dist folder" = "Choose an extension folder containing package.json or a built dist folder";
 "Choose an extension, the file manager, or Always ask." = "Choose an extension, the file manager, or Always ask.";
 "Choose an image smaller than 20 MB." = "Choose an image smaller than 20 MB.";
-"Choose file…" = "Choose file…";
+"Choose backup…" = "Choose backup…";
 "Choose the initial blink behavior. Terminal programs can change it." = "Choose the initial blink behavior. Terminal programs can change it.";
 "Choose the initial cursor shape. Terminal programs can change it." = "Choose the initial cursor shape. Terminal programs can change it.";
 "Circle" = "Circle";
@@ -1200,7 +1200,6 @@
 "Import settings and %lld projects with their layouts on the next launch. Projects you already have keep their details and tabs, and workspaces with the same name are combined. A recovery copy is saved in the profile’s Backups folder." = "Import settings and %lld projects with their layouts on the next launch. Projects you already have keep their details and tabs, and workspaces with the same name are combined. A recovery copy is saved in the profile’s Backups folder.";
 "Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped." = "Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped.";
 "Imported %lld cookies from %@ into “%@”" = "Imported %lld cookies from %@ into “%@”";
-"Imported %lld supported 1.x items." = "Imported %lld supported 1.x items.";
 "Imported %lld visits and %lld bookmarks from %@" = "Imported %lld visits and %lld bookmarks from %@";
 "Imported settings" = "Imported settings";
 "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key." = "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key.";
@@ -1210,6 +1209,7 @@
 "Inbox" = "Inbox";
 "Include providers" = "Include providers";
 "Include unstaged changes" = "Include unstaged changes";
+"Includes %lld supported 1.x items." = "Includes %lld supported 1.x items.";
 "Increase Font Size" = "Increase Font Size";
 "Increase font size" = "Increase font size";
 "Indigo" = "Indigo";

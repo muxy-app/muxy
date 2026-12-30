@@ -235,6 +235,39 @@ fn settings_takes_the_keyboard_back_when_the_focused_control_goes_away(cx: &mut 
     assert!(settings_holds_focus(&model, cx));
 }
 
+#[muxy_ui::test]
+fn backup_cancels_the_chosen_import_before_the_waiting_one(cx: &mut TestAppContext) {
+    let (boot, _) = stub_boot(state_with_project());
+    let pending = boot.state_path.with_file_name("pending-import.muxy");
+    std::fs::write(&pending, "waiting").expect("pending import");
+    let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(1080.0)));
+    let view = model.read_with(cx, |model, _| settings_view(model));
+    view.update(cx, |view, cx| {
+        view.show_page(crate::views::settings::Category::Backup, cx);
+    });
+    redraw(cx);
+    assert!(cx.debug_bounds("backup-confirm").is_none());
+
+    let chosen = pending.with_file_name("settings.json");
+    std::fs::write(&chosen, r#"{"muxy.quickTerminal.width":900}"#).expect("chosen file");
+    let profile = pending.parent().expect("profile");
+    let import = crate::backup::prepare(profile, &chosen).expect("chosen import");
+    view.update(cx, |view, cx| view.review_import(import, cx));
+    redraw(cx);
+    assert!(cx.debug_bounds("backup-confirm").is_some());
+    click(cx, "backup-cancel");
+    redraw(cx);
+    assert!(cx.debug_bounds("backup-confirm").is_none());
+    assert!(pending.exists(), "the waiting import is kept");
+
+    click(cx, "backup-cancel");
+    redraw(cx);
+    assert!(!pending.exists());
+    assert!(cx.debug_bounds("backup-cancel").is_none());
+    assert!(cx.debug_bounds("backup-confirm").is_none());
+}
+
 fn press_top_bar_reaches_window_move(cx: &mut VisualTestContext) -> bool {
     let unhandled = Rc::new(std::cell::Cell::new(false));
     let flag = unhandled.clone();

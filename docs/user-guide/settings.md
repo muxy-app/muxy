@@ -268,18 +268,21 @@ again to pick another app.
 - **Export…** saves a `.muxy` file with your settings, `terminal.toml`, themes,
   server settings, extension preferences, remote server list, and local
   projects with their layouts.
-- Under **Restore backup**, click **Choose file…** and review the summary.
+- Under **Restore backup**, click **Choose backup…** and review the summary.
   Select **Restore on next launch** and reopen Muxy to apply the backup.
-  **Cancel import** cancels a pending restore. Muxy keeps a recovery copy in
-  the profile’s `Backups/` folder and applies saved layouts to existing projects.
-  Restart the local server to apply its restored settings.
+  **Cancel import** appears while an import is chosen or waiting for the next
+  launch; cancelling a chosen one keeps an import that is already waiting.
+  Muxy keeps a recovery copy in the profile’s `Backups/` folder and
+  applies saved layouts to existing projects. Restart the local server to apply
+  its restored settings.
 - Backups never include running terminals, paired phones, extension packages,
   remote projects, or project files.
 
 ## Import from Muxy 1.x
 
 **Import installed 1.x** reads Muxy 1.x's settings from this Mac. **Choose
-file…** takes a 1.x `.muxy` backup or `settings.json`. Muxy imports supported
+1.x file…** takes a 1.x `.muxy` backup or `settings.json`. Review either one
+under **Restore backup**. Muxy imports supported
 settings, shortcuts, custom commands, local projects, workspaces, worktrees, and
 terminal tabs, and lists what it skipped. Projects, tabs, and workspaces you
 already have are kept. **Import installed 1.x** also brings the default shell

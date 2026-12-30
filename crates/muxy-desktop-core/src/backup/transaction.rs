@@ -30,6 +30,10 @@ pub fn stage(profile: &Path, import: &PreparedImport) -> Result<()> {
     staged
 }
 
+pub fn is_pending(profile: &Path) -> bool {
+    profile.join(PENDING).exists()
+}
+
 pub fn cancel_pending(profile: &Path) -> Result<()> {
     extensions::cancel(profile)?;
     match fs::remove_file(profile.join(PENDING)) {
