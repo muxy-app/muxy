@@ -162,6 +162,8 @@ pub(crate) struct ExtensionsView {
     width: Rc<Cell<Pixels>>,
     folder: Option<muxy_ui::dialog::FolderPicker>,
     setting_inputs: std::collections::HashMap<(String, String), Entity<TextInput>>,
+    declared_settings:
+        std::collections::HashMap<(String, String), muxy_app_core::extensions::Setting>,
     setting_edits: std::collections::HashMap<(String, String), muxy_app_core::extensions::Setting>,
     invalid_settings: std::collections::HashSet<(String, String)>,
     setting_blurs: std::collections::HashMap<(String, String), (runtime::WindowId, Subscription)>,
@@ -250,6 +252,7 @@ impl ExtensionsView {
             width: Rc::new(Cell::new(px(0.0))),
             folder: None,
             setting_inputs: std::collections::HashMap::new(),
+            declared_settings: std::collections::HashMap::new(),
             setting_edits: std::collections::HashMap::new(),
             invalid_settings: std::collections::HashSet::new(),
             setting_blurs: std::collections::HashMap::new(),

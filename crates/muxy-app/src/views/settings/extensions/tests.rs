@@ -949,24 +949,28 @@ fn uninstalling_asks_first_and_never_drops_a_confirmed_answer_silently(cx: &mut 
     pump_until(cx, |cx| !installed(cx));
 }
 
-fn settings_page(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
-    let (model, cx) = open_model(&[], cx);
-    let package = model
-        .read_with(cx, |model, _| model.extensions.registry.directory())
-        .join("sample");
-    std::fs::create_dir_all(&package).unwrap();
+fn declare_limit(package: &Path, default: i64) {
     std::fs::write(
         package.join("package.json"),
         serde_json::json!({
             "name": "sample",
             "version": "1.0.0",
             "muxy": {"settings": [
-                {"key": "limit", "title": "Limit", "type": "number", "defaultValue": 100},
+                {"key": "limit", "title": "Limit", "type": "number", "defaultValue": default},
             ]},
         })
         .to_string(),
     )
     .unwrap();
+}
+
+fn settings_page(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (model, cx) = open_model(&[], cx);
+    let package = model
+        .read_with(cx, |model, _| model.extensions.registry.directory())
+        .join("sample");
+    std::fs::create_dir_all(&package).unwrap();
+    declare_limit(&package, 100);
     model.update(cx, AppModel::refresh_installed_extensions);
     pump_until(cx, |cx| {
         model.read_with(cx, |model, _| {
@@ -1082,4 +1086,23 @@ fn a_quit_from_the_system_stores_the_setting_still_being_typed(cx: &mut TestAppC
     let saved = model.update(cx, AppModel::save_before_exit);
     cx.spawn(|_| saved).detach();
     assert_eq!(stored_limit(&model, cx), Some(30.into()));
+}
+
+#[muxy_ui::test]
+fn a_cleared_number_field_shows_the_default_of_the_reloaded_extension(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    let package = model
+        .read_with(cx, |model, _| model.extensions.registry.directory())
+        .join("sample");
+    declare_limit(&package, 200);
+    assert_eq!(stored_limit(&model, cx), None);
+    cx.run_until_parked();
+    retype_limit(&model, cx, "");
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    let view = settings_view(&model, cx);
+    view.read_with(cx, |view, cx| {
+        let input = &view.setting_inputs[&("sample".into(), "limit".into())];
+        assert_eq!(input.read(cx).text(), "200");
+    });
 }

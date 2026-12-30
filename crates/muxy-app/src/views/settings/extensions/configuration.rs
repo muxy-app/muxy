@@ -52,8 +52,12 @@ impl ExtensionsView {
                 continue;
             }
             let key = (extension.name.clone(), setting.key.clone());
-            if !self.setting_inputs.contains_key(&key) {
+            if self.declared_settings.get(&key) != Some(setting) {
+                self.setting_edits.remove(&key);
+                self.invalid_settings.remove(&key);
+                self.setting_blurs.remove(&key);
                 self.add_setting_input(&key, setting, stored, cx);
+                self.declared_settings.insert(key.clone(), setting.clone());
             }
             self.commit_setting_on_blur(key, window, cx);
         }
