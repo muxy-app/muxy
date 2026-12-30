@@ -315,11 +315,7 @@ impl Keymap {
             let chord: KeyChord = value
                 .parse()
                 .map_err(|error: Error| Error::new(&key, error))?;
-            if command_action(&name)
-                && !["cmd-", "ctrl-", "alt-"]
-                    .iter()
-                    .any(|prefix| chord.as_str().starts_with(prefix))
-            {
+            if command_action(&name) && !chord.has_command_modifier() {
                 return Err(Error::new(
                     &key,
                     "command shortcuts must include Command, Control, or Option",

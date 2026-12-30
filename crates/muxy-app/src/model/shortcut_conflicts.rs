@@ -8,7 +8,7 @@ use crate::views::command_palette::chord_label;
 use crate::views::workspace::commands::shortcut_title;
 
 impl AppModel {
-    pub(super) fn validate_shortcut(&self, id: &str, chord: &KeyChord) -> Result<(), String> {
+    pub(crate) fn validate_shortcut(&self, id: &str, chord: &KeyChord) -> Result<(), String> {
         self.validate_reserved_shortcut(id, chord)?;
         let holders = self.shortcut_holders(id, chord);
         if holders.is_empty() {
@@ -73,11 +73,7 @@ impl AppModel {
         }
     }
 
-    pub(crate) fn validate_reserved_shortcut(
-        &self,
-        id: &str,
-        chord: &KeyChord,
-    ) -> Result<(), String> {
+    fn validate_reserved_shortcut(&self, id: &str, chord: &KeyChord) -> Result<(), String> {
         self.validate_quick_conflict(chord)?;
         if id.starts_with("command.") && self.terminal.keybindings.bindings.contains_key(chord) {
             return Err(tr!(

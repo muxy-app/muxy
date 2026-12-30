@@ -13,6 +13,12 @@ impl KeyChord {
         &self.0
     }
 
+    pub fn has_command_modifier(&self) -> bool {
+        ["cmd-", "ctrl-", "alt-"]
+            .iter()
+            .any(|prefix| self.0.starts_with(prefix))
+    }
+
     pub(crate) fn default_binding(value: &str) -> Self {
         value.parse().unwrap_or_else(|_| Self(value.into()))
     }

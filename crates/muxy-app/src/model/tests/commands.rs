@@ -793,6 +793,26 @@ fn an_invalid_command_keeps_the_form_open_until_it_is_fixed(cx: &mut TestAppCont
 }
 
 #[muxy_ui::test]
+fn a_refused_shortcut_is_put_right_from_its_own_field(cx: &mut TestAppContext) {
+    let (model, cx, _requests, _) = attached_split(cx);
+    open_from_palette(cx);
+    cx.simulate_input("Tests");
+    click(cx, "settings-field-command-text");
+    cx.simulate_input("cargo test");
+    click(cx, "command-record-shortcut");
+    cx.simulate_keystrokes("f5");
+    click(cx, "command-save");
+    redraw(cx);
+    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes(SHORTCUT);
+    click(cx, "command-save");
+    model.read_with(cx, |model, _| {
+        assert!(model.overlay.is_none());
+        assert_eq!(model.custom_bindings().count(), 1);
+    });
+}
+
+#[muxy_ui::test]
 fn a_taken_shortcut_keeps_the_saved_command_and_the_editor_open(cx: &mut TestAppContext) {
     let (model, cx, _requests, _) = attached_split(cx);
     let taken = CustomCommand::new("Build".into(), "cargo build".into());

@@ -164,6 +164,8 @@
 "Add %@?" = "Add %@?";
 "Add Binding" = "Add Binding";
 "Add Command" = "Add Command";
+"Add Command, Control, or Option to the shortcut." = "Add Command, Control, or Option to the shortcut.";
+"Add Ctrl or Alt to the shortcut." = "Add Ctrl or Alt to the shortcut.";
 "Add Font…" = "Add Font…";
 "Add Map" = "Add Map";
 "Add Marketplace" = "Add Marketplace";

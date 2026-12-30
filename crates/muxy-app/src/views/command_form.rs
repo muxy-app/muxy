@@ -226,20 +226,39 @@ impl AppModel {
             return;
         };
         let (command, shortcut) = form.submitted(cx);
-        let refused = incomplete(&command).or_else(|| {
-            let chord = shortcut.as_ref()?;
-            self.validate_reserved_shortcut(&command.shortcut_id(), chord)
-                .err()
-                .map(|error| FormError::at(Field::Shortcut, error))
-        });
-        if let Some(error) = refused {
+        if let Some(error) = incomplete(&command) {
             self.refuse_command_form(error, cx);
             return;
         }
-        let change = Change::Command(command, shortcut);
-        if !self.ask_to_replace_shortcut(&change, cx) {
-            self.save_command_form(change, cx);
+        let change = Change::Command(command.clone(), shortcut.clone());
+        if self.ask_to_replace_shortcut(&change, cx) {
+            return;
         }
+        if let Some(error) = self.refused_shortcut(&command, shortcut.as_ref()) {
+            self.refuse_command_form(FormError::at(Field::Shortcut, error), cx);
+            return;
+        }
+        self.save_command_form(change, cx);
+    }
+
+    fn refused_shortcut(
+        &self,
+        command: &CustomCommand,
+        chord: Option<&KeyChord>,
+    ) -> Option<String> {
+        let id = command.shortcut_id();
+        let chord = chord.filter(|chord| self.settings.keymap.binding(&id) != Some(*chord))?;
+        if !chord.has_command_modifier() {
+            return Some(
+                if cfg!(target_os = "macos") {
+                    tr!("Add Command, Control, or Option to the shortcut.")
+                } else {
+                    tr!("Add Ctrl or Alt to the shortcut.")
+                }
+                .to_string(),
+            );
+        }
+        self.validate_shortcut(&id, chord).err()
     }
 
     pub(crate) fn save_command_form(&mut self, change: Change, cx: &mut Context<Self>) {
