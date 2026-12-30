@@ -696,8 +696,7 @@ impl AppModel {
             crate::ai::terminate_all();
             model.menu_bar.remove();
             model.split_resize.end();
-            model.save_now(cx);
-            model.flush_composer(cx)
+            model.save_before_exit(cx)
         });
         let theme_directory = boot.state_path.with_file_name("themes");
         let kept = crate::theme::keep_retired(
@@ -2013,6 +2012,20 @@ impl AppModel {
         self.sync_visible(cx);
         self.discard_pending(server, cx);
         cx.notify();
+    }
+
+    pub(crate) fn save_before_exit(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> impl Future<Output = ()> + use<> {
+        self.flush_preferences(cx);
+        self.save_now(cx);
+        let composer = self.flush_composer(cx);
+        let extensions = self.extension_writes_done();
+        async move {
+            composer.await;
+            extensions.await;
+        }
     }
 
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {

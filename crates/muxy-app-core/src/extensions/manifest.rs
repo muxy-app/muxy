@@ -412,7 +412,7 @@ pub enum SettingKind {
     Number,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Setting {
     pub key: String,

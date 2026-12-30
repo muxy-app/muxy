@@ -149,8 +149,8 @@ impl AppModel {
         let Some(input) = self.servers_page.port_input().cloned() else {
             return;
         };
-        let blur = cx.on_blur(&input.focus_handle(cx), window, |model, _, cx| {
-            model.commit_client_port(cx);
+        let blur = cx.on_blur(&input.focus_handle(cx), window, |_, window, cx| {
+            cx.defer_in(window, |model, _, cx| model.commit_client_port(cx));
         });
         self.servers_page.port_blur = Some((shown, blur));
     }

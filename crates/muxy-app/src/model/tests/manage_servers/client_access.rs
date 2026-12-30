@@ -785,6 +785,24 @@ fn a_refresh_keeps_a_port_edit_until_it_is_saved(cx: &mut TestAppContext) {
 }
 
 #[muxy_ui::test]
+fn tabbing_out_of_a_bad_port_shows_its_error_at_once(cx: &mut TestAppContext) {
+    let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
+    let input = view.read_with(cx, |model, _| {
+        model
+            .servers_page
+            .port_input()
+            .cloned()
+            .expect("port field")
+    });
+    cx.update(|window, cx| window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx));
+    cx.run_until_parked();
+    type_port(&view, cx, "80");
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("clients-port-error").is_some());
+}
+
+#[muxy_ui::test]
 fn a_port_error_goes_once_the_field_shows_the_saved_port_again(cx: &mut TestAppContext) {
     let (view, cx, _) = servers_tab(cx, access(true, None, Vec::new()));
     type_port(&view, cx, "80");

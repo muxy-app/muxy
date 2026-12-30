@@ -676,6 +676,13 @@ impl AppModel {
         self.change_extensions(move |state| state.registry.set_enabled(&owner, enabled), cx)
     }
 
+    pub(crate) fn extension_writes_done(&self) -> impl Future<Output = ()> + use<> {
+        let done = self.extensions.local.submit(|_| Ok(()));
+        async move {
+            let _ = done.await;
+        }
+    }
+
     pub(crate) fn set_extension_setting(
         &mut self,
         owner: &str,

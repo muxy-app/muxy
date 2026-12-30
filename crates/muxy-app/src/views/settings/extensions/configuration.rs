@@ -1,10 +1,12 @@
-use muxy_app_core::extensions::{Extension, SettingKind};
+use muxy_app_core::extensions::{Extension, Setting, SettingKind};
 use muxy_desktop_core::extensions::logs::log_file;
 use muxy_ui::form::Form;
-use muxy_ui::runtime::{AppContext, Context, FluentBuilder, IntoElement};
+use muxy_ui::runtime::{
+    AppContext, Context, FluentBuilder, Focusable, IntoElement, SharedString, Window,
+};
 use muxy_ui::task::then;
 use muxy_ui::{
-    Align, Direction, FontFamily, Paint, Space, Stack, TextStyle, controls,
+    Align, Direction, FontFamily, LiveRegion, Paint, Sides, Space, Stack, TextStyle, controls,
     text_input::{InputEvent, TextInput},
 };
 use serde_json::{Map, Value};
@@ -33,50 +35,152 @@ fn display(value: &Value) -> String {
     }
 }
 
+type SettingKey = (String, String);
+
+pub(super) type SettingEdit = (String, String, Option<Value>);
+
 impl ExtensionsView {
     pub(super) fn sync_setting_inputs(
         &mut self,
         extension: &Extension,
         stored: &Map<String, Value>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         for setting in &extension.manifest.settings {
-            let key = (extension.name.clone(), setting.key.clone());
-            if setting.kind == SettingKind::Bool || self.setting_inputs.contains_key(&key) {
+            if setting.kind == SettingKind::Bool {
                 continue;
             }
-            let value = stored.get(&setting.key).unwrap_or(&setting.default_value);
-            let input = cx.new(|cx| {
-                let mut input = TextInput::new(
-                    controls::ControlSize::Medium.input_style(&self.layout_style()),
-                    cx,
-                )
-                .with_accessibility_id(format!(
-                    "settings-field-{}",
-                    setting_id(&extension.name, &setting.key)
-                ))
-                .with_text(display(value));
-                input.set_accessible_name(setting.title.clone());
-                input
-            });
-            let (owner, name, kind) = (key.0.clone(), key.1.clone(), setting.kind);
-            self.subscriptions.push(cx.subscribe(
-                &input,
-                move |view: &mut Self, input, event, cx| {
-                    if !matches!(event, InputEvent::Changed) {
-                        return;
-                    }
-                    let text = input.read(cx).text().to_owned();
-                    let value = if kind == SettingKind::Number {
-                        number(&text)
-                    } else {
-                        Some(Value::String(text))
-                    };
-                    view.store_setting(&owner, &name, value, cx);
-                },
-            ));
-            self.setting_inputs.insert(key, input);
+            let key = (extension.name.clone(), setting.key.clone());
+            if self.declared_settings.get(&key) != Some(setting) {
+                self.setting_edits.remove(&key);
+                self.invalid_settings.remove(&key);
+                self.setting_blurs.remove(&key);
+                self.add_setting_input(&key, setting, stored, cx);
+                self.declared_settings.insert(key.clone(), setting.clone());
+            }
+            self.commit_setting_on_blur(key, window, cx);
         }
+    }
+
+    fn add_setting_input(
+        &mut self,
+        key: &SettingKey,
+        setting: &Setting,
+        stored: &Map<String, Value>,
+        cx: &mut Context<Self>,
+    ) {
+        let value = stored.get(&setting.key).unwrap_or(&setting.default_value);
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new(
+                controls::ControlSize::Medium.input_style(&self.layout_style()),
+                cx,
+            )
+            .with_accessibility_id(format!("settings-field-{}", setting_id(&key.0, &key.1)))
+            .with_text(display(value));
+            input.set_accessible_name(setting.title.clone());
+            input
+        });
+        let (edited, setting) = (key.clone(), setting.clone());
+        self.subscriptions
+            .push(
+                cx.subscribe(&input, move |view: &mut Self, _, event, cx| match event {
+                    InputEvent::Changed => {
+                        view.setting_edits.insert(edited.clone(), setting.clone());
+                    }
+                    InputEvent::Submitted => view.commit_setting(&edited, cx),
+                    InputEvent::Cancelled => view.revert_setting(&edited, &setting, cx),
+                }),
+            );
+        self.setting_inputs.insert(key.clone(), input);
+    }
+
+    fn commit_setting_on_blur(
+        &mut self,
+        key: SettingKey,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = window.window_handle().window_id();
+        if self
+            .setting_blurs
+            .get(&key)
+            .is_some_and(|(watched, _)| *watched == shown)
+        {
+            return;
+        }
+        let focus = self.setting_inputs[&key].focus_handle(cx);
+        let left = key.clone();
+        let blur = cx.on_blur(&focus, window, move |_, window, cx| {
+            let left = left.clone();
+            cx.defer_in(window, move |view, window, cx| {
+                let cleared = view
+                    .setting_inputs
+                    .get(&left)
+                    .is_some_and(|input| input.read(cx).text().trim().is_empty());
+                if window.is_window_active() || !cleared {
+                    view.commit_setting(&left, cx);
+                }
+            });
+        });
+        self.setting_blurs.insert(key, (shown, blur));
+    }
+
+    fn take_setting_edit(
+        &mut self,
+        key: &SettingKey,
+        cx: &mut Context<Self>,
+    ) -> Option<SettingEdit> {
+        let setting = self.setting_edits.remove(key)?;
+        let input = self.setting_inputs.get(key)?.clone();
+        let text = input.read(cx).text().to_owned();
+        cx.notify();
+        let value = if setting.kind != SettingKind::Number {
+            Some(Value::String(text))
+        } else if text.trim().is_empty() {
+            input.update(cx, |input, cx| {
+                input.set_text(display(&setting.default_value), cx);
+            });
+            None
+        } else if let Some(number) = number(&text) {
+            Some(number)
+        } else {
+            self.invalid_settings.insert(key.clone());
+            return None;
+        };
+        self.invalid_settings.remove(key);
+        Some((key.0.clone(), key.1.clone(), value))
+    }
+
+    pub(in crate::views::settings) fn take_setting_edits(
+        &mut self,
+        cx: &mut Context<Self>,
+    ) -> Vec<SettingEdit> {
+        let edited: Vec<_> = self.setting_edits.keys().cloned().collect();
+        edited
+            .iter()
+            .filter_map(|key| self.take_setting_edit(key, cx))
+            .collect()
+    }
+
+    fn commit_setting(&mut self, key: &SettingKey, cx: &mut Context<Self>) {
+        if let Some((owner, name, value)) = self.take_setting_edit(key, cx) {
+            self.store_setting(&owner, &name, value, cx);
+        }
+    }
+
+    fn revert_setting(&mut self, key: &SettingKey, setting: &Setting, cx: &mut Context<Self>) {
+        self.setting_edits.remove(key);
+        self.invalid_settings.remove(key);
+        let stored = self.model.upgrade().and_then(|model| {
+            let settings = &model.read(cx).extensions.settings;
+            settings.get(&key.0)?.get(&key.1).cloned()
+        });
+        let text = display(stored.as_ref().unwrap_or(&setting.default_value));
+        if let Some(input) = self.setting_inputs.get(key) {
+            input.update(cx, |input, cx| input.set_text(text, cx));
+        }
+        cx.notify();
     }
 
     fn store_setting(
@@ -112,11 +216,13 @@ impl ExtensionsView {
         let form = Form::new(&layout);
         let title = tr!("Settings");
         let mut rows = Stack::block(&layout).fixed().child(form.section_heading(
-            muxy_ui::runtime::SharedString::from(format!("extension-section-{title}")),
+            SharedString::from(format!("extension-section-{title}")),
             &title,
         ));
         for setting in &extension.manifest.settings {
             let id = setting_id(&extension.name, &setting.key);
+            let key = (extension.name.clone(), setting.key.clone());
+            let invalid = self.invalid_settings.contains(&key);
             let control = if setting.kind == SettingKind::Bool {
                 let on = stored
                     .get(&setting.key)
@@ -129,22 +235,32 @@ impl ExtensionsView {
                         view.store_setting(&owner, &key, Some(Value::Bool(!on)), cx);
                     }))
                     .into_any_element()
-            } else if let Some(input) = self
-                .setting_inputs
-                .get(&(extension.name.clone(), setting.key.clone()))
-            {
+            } else if let Some(input) = self.setting_inputs.get(&key) {
                 controls::TextField::new(&layout, &id, input)
                     .width(self.metrics.scaled(controls::CONTROL_WIDTH))
+                    .invalid(invalid)
                     .into_any_element()
             } else {
                 continue;
             };
-            rows = rows.child(form.framed_row(
+            let row = form.framed_row(
                 &setting.title,
                 setting.description.as_deref(),
                 control,
                 compact,
-            ));
+            );
+            rows = rows.child(row.when(invalid, |row| {
+                let error = tr!("Enter a number");
+                let selector = format!("extension-setting-error-{}-{}", key.0, key.1);
+                row.child(
+                    form.note(&error, true)
+                        .padding_on(Sides::TOP, Space::ZERO)
+                        .id(SharedString::from(selector.clone()))
+                        .test_selector(move || selector.clone())
+                        .label(error.to_string())
+                        .live_region(LiveRegion::Assertive),
+                )
+            }));
         }
         Some(rows)
     }

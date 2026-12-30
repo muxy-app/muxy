@@ -948,3 +948,161 @@ fn uninstalling_asks_first_and_never_drops_a_confirmed_answer_silently(cx: &mut 
     cx.simulate_prompt_answer("Uninstall");
     pump_until(cx, |cx| !installed(cx));
 }
+
+fn declare_limit(package: &Path, default: i64) {
+    std::fs::write(
+        package.join("package.json"),
+        serde_json::json!({
+            "name": "sample",
+            "version": "1.0.0",
+            "muxy": {"settings": [
+                {"key": "limit", "title": "Limit", "type": "number", "defaultValue": default},
+            ]},
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+fn settings_page(cx: &mut TestAppContext) -> (Entity<AppModel>, &mut VisualTestContext) {
+    let (model, cx) = open_model(&[], cx);
+    let package = model
+        .read_with(cx, |model, _| model.extensions.registry.directory())
+        .join("sample");
+    std::fs::create_dir_all(&package).unwrap();
+    declare_limit(&package, 100);
+    model.update(cx, AppModel::refresh_installed_extensions);
+    pump_until(cx, |cx| {
+        model.read_with(cx, |model, _| {
+            model.extensions.registry.extensions.len() == 1
+        })
+    });
+    cx.update(|window, cx| {
+        model.update(cx, |model, cx| model.show_extensions_settings(window, cx));
+    });
+    cx.run_until_parked();
+    let view = settings_view(&model, cx);
+    view.update(cx, |view, cx| {
+        assert!(view.open_installed("sample", false, cx));
+    });
+    cx.run_until_parked();
+    (model, cx)
+}
+
+fn settings_view(model: &Entity<AppModel>, cx: &VisualTestContext) -> Entity<ExtensionsView> {
+    model.read_with(cx, |model, cx| {
+        let settings = model.settings_tab.as_ref().expect("settings tab");
+        settings.view.read(cx).extensions.clone().expect("page")
+    })
+}
+
+fn retype_limit(model: &Entity<AppModel>, cx: &mut VisualTestContext, text: &str) {
+    let view = settings_view(model, cx);
+    let input = view.read_with(cx, |view, _| {
+        view.setting_inputs[&("sample".into(), "limit".into())].clone()
+    });
+    cx.update(|window, cx| window.focus(&runtime::Focusable::focus_handle(input.read(cx), cx), cx));
+    cx.run_until_parked();
+    input.update(cx, |input, cx| {
+        input.select_all_text(cx);
+        input.replace_selection(text, cx);
+    });
+    cx.run_until_parked();
+}
+
+fn stored_limit(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Option<serde_json::Value> {
+    let task = model.update(cx, AppModel::refresh_installed_extensions_task);
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let finished = done.clone();
+    cx.spawn(|_| async move {
+        task.await.unwrap();
+        finished.set(true);
+    })
+    .detach();
+    pump_until(cx, |_| done.get());
+    model.read_with(cx, |model, _| {
+        model
+            .extensions
+            .settings
+            .get("sample")
+            .and_then(|values| values.get("limit").cloned())
+    })
+}
+
+#[muxy_ui::test]
+fn a_setting_is_stored_when_its_field_is_left_and_not_on_each_key(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    retype_limit(&model, cx, "2");
+    assert_eq!(stored_limit(&model, cx), None);
+    retype_limit(&model, cx, "25");
+    cx.simulate_keystrokes("tab");
+    assert_eq!(stored_limit(&model, cx), Some(25.into()));
+}
+
+#[muxy_ui::test]
+fn text_that_is_not_a_number_is_refused_at_its_field(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    retype_limit(&model, cx, "25");
+    cx.simulate_keystrokes("enter");
+    retype_limit(&model, cx, "25x");
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    assert!(
+        cx.debug_bounds("extension-setting-error-sample-limit")
+            .is_some()
+    );
+    assert_eq!(stored_limit(&model, cx), Some(25.into()));
+}
+
+#[muxy_ui::test]
+fn closing_settings_stores_the_setting_still_being_typed(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    retype_limit(&model, cx, "30");
+    model.update(cx, |model, cx| {
+        let (_, tab) = model.state.settings_tab().expect("settings tab");
+        model.close_tab(tab, cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(stored_limit(&model, cx), Some(30.into()));
+}
+
+#[muxy_ui::test]
+fn switching_apps_does_not_refill_a_cleared_number_field(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    retype_limit(&model, cx, "");
+    cx.deactivate_window();
+    cx.run_until_parked();
+    let view = settings_view(&model, cx);
+    view.read_with(cx, |view, cx| {
+        let input = &view.setting_inputs[&("sample".into(), "limit".into())];
+        assert_eq!(input.read(cx).text(), "");
+    });
+}
+
+#[muxy_ui::test]
+fn a_quit_from_the_system_stores_the_setting_still_being_typed(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    retype_limit(&model, cx, "30");
+    let saved = model.update(cx, AppModel::save_before_exit);
+    cx.spawn(|_| saved).detach();
+    assert_eq!(stored_limit(&model, cx), Some(30.into()));
+}
+
+#[muxy_ui::test]
+fn a_cleared_number_field_shows_the_default_of_the_reloaded_extension(cx: &mut TestAppContext) {
+    let (model, cx) = settings_page(cx);
+    let package = model
+        .read_with(cx, |model, _| model.extensions.registry.directory())
+        .join("sample");
+    declare_limit(&package, 200);
+    assert_eq!(stored_limit(&model, cx), None);
+    cx.run_until_parked();
+    retype_limit(&model, cx, "");
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    let view = settings_view(&model, cx);
+    view.read_with(cx, |view, cx| {
+        let input = &view.setting_inputs[&("sample".into(), "limit".into())];
+        assert_eq!(input.read(cx).text(), "200");
+    });
+}

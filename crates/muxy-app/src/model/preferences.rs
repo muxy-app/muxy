@@ -1,6 +1,7 @@
 use muxy_app_core::ServerId;
 use muxy_app_core::settings::TerminalEdit;
 use muxy_ui::runtime::{self, AppContext, Context, Entity, Subscription, Window};
+use muxy_ui::task::then;
 
 use super::{AppModel, Overlay, Quitting};
 use crate::boot::Work;
@@ -1038,11 +1039,22 @@ impl AppModel {
     }
 
     fn take_pending_preferences(&mut self, cx: &mut Context<Self>) -> Vec<Change> {
-        self.settings_tab
-            .as_ref()
-            .map_or_else(Vec::new, |settings| {
-                settings.view.update(cx, |view, cx| view.take_changes(cx))
+        let Some(settings) = &self.settings_tab else {
+            return Vec::new();
+        };
+        let (changes, extension_settings) = settings.view.update(cx, |view, cx| {
+            (view.take_changes(cx), view.take_extension_setting_edits(cx))
+        });
+        for (owner, key, value) in extension_settings {
+            let task = self.set_extension_setting(&owner, &key, value, cx);
+            then(cx, task, |model, result, cx| {
+                if let Err(error) = result {
+                    model.fail(error, cx);
+                }
             })
+            .detach();
+        }
+        changes
     }
 
     fn adopt_saved_settings(&mut self, cx: &mut Context<Self>) -> std::result::Result<(), String> {

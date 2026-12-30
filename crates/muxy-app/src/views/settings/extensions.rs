@@ -162,6 +162,11 @@ pub(crate) struct ExtensionsView {
     width: Rc<Cell<Pixels>>,
     folder: Option<muxy_ui::dialog::FolderPicker>,
     setting_inputs: std::collections::HashMap<(String, String), Entity<TextInput>>,
+    declared_settings:
+        std::collections::HashMap<(String, String), muxy_app_core::extensions::Setting>,
+    setting_edits: std::collections::HashMap<(String, String), muxy_app_core::extensions::Setting>,
+    invalid_settings: std::collections::HashSet<(String, String)>,
+    setting_blurs: std::collections::HashMap<(String, String), (runtime::WindowId, Subscription)>,
     subscriptions: Vec<Subscription>,
 }
 
@@ -247,6 +252,10 @@ impl ExtensionsView {
             width: Rc::new(Cell::new(px(0.0))),
             folder: None,
             setting_inputs: std::collections::HashMap::new(),
+            declared_settings: std::collections::HashMap::new(),
+            setting_edits: std::collections::HashMap::new(),
+            invalid_settings: std::collections::HashSet::new(),
+            setting_blurs: std::collections::HashMap::new(),
             subscriptions,
         }
     }
@@ -932,7 +941,7 @@ impl ExtensionsView {
 
 impl Render for ExtensionsView {
     #[allow(clippy::too_many_lines, reason = "The page's one declarative layout")]
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let Some(model) = self.model.upgrade() else {
             return muxy_ui::empty();
         };
@@ -944,7 +953,7 @@ impl Render for ExtensionsView {
             Some((extension, stored))
         });
         if let Some((extension, stored)) = selected {
-            self.sync_setting_inputs(&extension, &stored, cx);
+            self.sync_setting_inputs(&extension, &stored, window, cx);
         }
         let registry = &model.read(cx).extensions.registry;
         let installed: Vec<_> = registry
