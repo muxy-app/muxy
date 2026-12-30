@@ -132,6 +132,10 @@ fn file_chooser_search_cancel_and_remember_preserve_the_source_project(cx: &mut 
     let picker = chooser(&model, cx);
     cx.run_until_parked();
     click(cx, "picker-footer-remember");
+    cx.simulate_input("preview");
+    picker.read_with(cx, |picker, _| assert_eq!(picker.query(), "preview"));
+    cx.simulate_keystrokes("tab space enter");
+    assert_eq!(chooser(&model, cx), picker, "the switch keeps the keyboard");
     model.update(cx, |model, _| {
         let other = model
             .state

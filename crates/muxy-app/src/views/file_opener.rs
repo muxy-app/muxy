@@ -36,7 +36,6 @@ impl AppModel {
                 PickerEvent::FooterAction(action) if action.as_ref() == "remember" => {
                     if let Some(Overlay::FileOpener(open)) = &mut model.overlay {
                         open.remember = !open.remember;
-                        open.picker.update(cx, Picker::focus_query);
                     }
                     model.update_file_chooser(cx);
                 }

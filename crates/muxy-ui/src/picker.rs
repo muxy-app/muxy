@@ -2182,6 +2182,9 @@ impl Picker {
             .on_activate(cx.listener(move |_, _, _, cx| {
                 cx.emit(PickerEvent::FooterAction(action_id.clone()));
             }))
+            .on_press(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default();
+            })
             .when_some(
                 self.controls.get(&Control::Footer(action.id.clone())),
                 crate::Stack::track_focus,
@@ -2209,6 +2212,9 @@ impl Picker {
             .h(style.length(ControlSize::Small.height()))
             .mr_auto()
             .gap(self.metrics.spacing3())
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default();
+            })
             .child(switch)
             .child(label)
             .into_any_element()
@@ -3287,17 +3293,20 @@ mod gpui_regression_tests {
         cx.run_until_parked();
         let toggled = [PickerEvent::FooterAction("remember".into())];
 
-        cx.simulate_keystrokes("tab tab space");
-        assert_eq!(ran(&host, cx), toggled);
-        cx.simulate_keystrokes("enter");
-        assert_eq!(ran(&host, cx), toggled);
-
         for selector in ["picker-footer-remember", "picker-footer-label-remember"] {
             let bounds = cx.debug_bounds(selector).expect("footer switch");
             cx.simulate_click(bounds.center(), gpui::Modifiers::none());
             cx.run_until_parked();
             assert_eq!(ran(&host, cx), toggled, "{selector}");
+            cx.update(|window, cx| {
+                assert!(picker.read(cx).input.focus_handle(cx).is_focused(window));
+            });
         }
+
+        cx.simulate_keystrokes("tab tab space");
+        assert_eq!(ran(&host, cx), toggled);
+        cx.simulate_keystrokes("enter");
+        assert_eq!(ran(&host, cx), toggled);
     }
 
     #[gpui::test]
