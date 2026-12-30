@@ -1061,12 +1061,17 @@ impl Render for ExtensionsView {
             .min_height(Length::ZERO)
             .text_style(TextStyle::BODY)
             .child(
-                header
-                    .fixed()
-                    .padding_on(Sides::TOP, Space::S2)
-                    .padding_on(Sides::BOTTOM, Space::S7)
-                    .border_width(Sides::BOTTOM, BorderWidth::Hairline)
-                    .border_paint(Paint::Border),
+                muxy_ui::Scroll::new(&self.style(), "extension-header-scroll")
+                    .margin(Sides::HORIZONTAL, -controls::FOCUS_ROOM)
+                    .padding_on(Sides::HORIZONTAL, controls::FOCUS_ROOM)
+                    .child(
+                        header
+                            .fixed()
+                            .padding_on(Sides::TOP, Space::S2)
+                            .padding_on(Sides::BOTTOM, Space::S7)
+                            .border_width(Sides::BOTTOM, BorderWidth::Hairline)
+                            .border_paint(Paint::Border),
+                    ),
             )
             .child(
                 Stack::block(&self.style())
