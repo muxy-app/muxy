@@ -14,6 +14,12 @@ pub enum RunIn {
     NewTab,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum CommandField {
+    Name,
+    Command,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct CustomCommand {
     pub id: String,
@@ -51,25 +57,33 @@ impl CustomCommand {
                 "command IDs must contain 1–64 letters, digits, hyphens, or underscores",
             ));
         }
+        match self.invalid_field() {
+            Some(CommandField::Name) => Err(Error::new(
+                "commands",
+                "enter a name of 1–256 bytes without control characters",
+            )),
+            Some(CommandField::Command) => Err(Error::new(
+                "commands",
+                "enter a single-line command without control characters, shorter than 64 KiB",
+            )),
+            None => Ok(()),
+        }
+    }
+
+    pub fn invalid_field(&self) -> Option<CommandField> {
         if self.name.trim().is_empty()
             || self.name.len() > 256
             || self.name.chars().any(char::is_control)
         {
-            return Err(Error::new(
-                "commands",
-                "enter a name of 1–256 bytes without control characters",
-            ));
-        }
-        if self.command.trim().is_empty()
+            Some(CommandField::Name)
+        } else if self.command.trim().is_empty()
             || self.command.len() >= 64 * 1024
             || self.command.chars().any(char::is_control)
         {
-            return Err(Error::new(
-                "commands",
-                "enter a single-line command without control characters, shorter than 64 KiB",
-            ));
+            Some(CommandField::Command)
+        } else {
+            None
         }
-        Ok(())
     }
 }
 

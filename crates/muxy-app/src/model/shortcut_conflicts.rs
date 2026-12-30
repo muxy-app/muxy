@@ -73,7 +73,11 @@ impl AppModel {
         }
     }
 
-    fn validate_reserved_shortcut(&self, id: &str, chord: &KeyChord) -> Result<(), String> {
+    pub(crate) fn validate_reserved_shortcut(
+        &self,
+        id: &str,
+        chord: &KeyChord,
+    ) -> Result<(), String> {
         self.validate_quick_conflict(chord)?;
         if id.starts_with("command.") && self.terminal.keybindings.bindings.contains_key(chord) {
             return Err(tr!(

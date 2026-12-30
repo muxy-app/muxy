@@ -1,4 +1,4 @@
-use muxy_app_core::settings::{CustomCommand, KeyChord, RunIn};
+use muxy_app_core::settings::{CommandField, CustomCommand, KeyChord, RunIn};
 use muxy_ui::controls::{self, ButtonKind, Choice, collection};
 use muxy_ui::form::Form;
 use muxy_ui::popover::Popover;
@@ -7,17 +7,24 @@ use muxy_ui::runtime::{
     Keystroke, SharedString, Subscription, Window,
 };
 use muxy_ui::text_input::TextInput;
-use muxy_ui::{KeystrokeRecorder, Paint, Spacer, Stack};
+use muxy_ui::{Identified, KeystrokeRecorder, Paint, Spacer, Stack};
 
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
 use super::settings::recorded_chord;
 use crate::l10n::{tr, tr_key};
-use crate::model::AppModel;
 use crate::model::preferences::Change;
+use crate::model::{AppModel, FormError};
 
 const NEW_TAB: &str = "new-tab";
 const CURRENT_TERMINAL: &str = "current-terminal";
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Field {
+    Name,
+    Command,
+    Shortcut,
+}
 
 pub(crate) struct CommandForm {
     command: CustomCommand,
@@ -27,20 +34,70 @@ pub(crate) struct CommandForm {
     shortcut: Option<KeyChord>,
     recorder: FocusHandle,
     recording: Option<Subscription>,
-    error: Option<String>,
+    error: Option<FormError<Field>>,
     _recorder: KeystrokeRecorder,
     _subscriptions: [Subscription; 2],
 }
 
 impl CommandForm {
-    fn submitted(&self, cx: &runtime::App) -> Change {
+    fn submitted(&self, cx: &runtime::App) -> (CustomCommand, Option<KeyChord>) {
         let mut command = self.command.clone();
         let text = self.text.read(cx).text();
         let unfinished = command.run_in == RunIn::CurrentTerminal && !command.press_enter;
         command.name = self.name.read(cx).text().trim().into();
         command.command = if unfinished { text } else { text.trim() }.into();
-        Change::Command(command, self.shortcut.clone())
+        (command, self.shortcut.clone())
     }
+
+    fn text_field(
+        &self,
+        model: &AppModel,
+        field: Field,
+        id: &str,
+        input: &Entity<TextInput>,
+    ) -> AnyElement {
+        controls::TextField::new(&model.style(), id, input)
+            .invalid(
+                self.error
+                    .as_ref()
+                    .is_some_and(|error| error.field == Some(field)),
+            )
+            .into_any_element()
+    }
+
+    fn error_message(&self, model: &AppModel, field: Option<Field>) -> Option<Stack<Identified>> {
+        let error = self.error.as_ref().filter(|error| error.field == field)?;
+        Some(Form::new(&model.style()).message(
+            "command-form-error",
+            error.message.clone(),
+            model.theme.danger,
+            true,
+        ))
+    }
+
+    fn labeled(&self, model: &AppModel, field: Field, label: &str, control: AnyElement) -> Stack {
+        Form::new(&model.style())
+            .labeled(label, control)
+            .children(self.error_message(model, Some(field)))
+    }
+}
+
+fn incomplete(command: &CustomCommand) -> Option<FormError<Field>> {
+    let (field, message) = match command.invalid_field()? {
+        CommandField::Name if command.name.is_empty() => (Field::Name, tr!("Enter a name.")),
+        CommandField::Name => (
+            Field::Name,
+            tr!("Shorten the name and remove any tabs or line breaks."),
+        ),
+        CommandField::Command if command.command.trim().is_empty() => {
+            (Field::Command, tr!("Enter a command."))
+        }
+        CommandField::Command => (
+            Field::Command,
+            tr!("Shorten the command and remove any tabs or line breaks."),
+        ),
+    };
+    Some(FormError::at(field, message.to_string()))
 }
 
 impl AppModel {
@@ -155,7 +212,12 @@ impl AppModel {
         }
         match recorded_chord(keystroke) {
             Ok(chord) => form.shortcut = Some(chord),
-            Err(error) => form.error = Some(error.to_string()),
+            Err(_) => {
+                form.error = Some(FormError::at(
+                    Field::Shortcut,
+                    tr!("That key can't be used in a shortcut.").to_string(),
+                ));
+            }
         }
     }
 
@@ -163,7 +225,18 @@ impl AppModel {
         let Some(Overlay::CommandForm(form)) = &self.overlay else {
             return;
         };
-        let change = form.submitted(cx);
+        let (command, shortcut) = form.submitted(cx);
+        let refused = incomplete(&command).or_else(|| {
+            let chord = shortcut.as_ref()?;
+            self.validate_reserved_shortcut(&command.shortcut_id(), chord)
+                .err()
+                .map(|error| FormError::at(Field::Shortcut, error))
+        });
+        if let Some(error) = refused {
+            self.refuse_command_form(error, cx);
+            return;
+        }
+        let change = Change::Command(command, shortcut);
         if !self.ask_to_replace_shortcut(&change, cx) {
             self.save_command_form(change, cx);
         }
@@ -180,9 +253,31 @@ impl AppModel {
             Ok(()) => {}
             Err(error) => {
                 self.preference_result("commands", None, cx);
-                self.change_command_form(|form| form.error = Some(error), cx);
+                self.refuse_command_form(error.into(), cx);
             }
         }
+    }
+
+    fn refuse_command_form(&mut self, error: FormError<Field>, cx: &mut Context<Self>) {
+        let Some(Overlay::CommandForm(form)) = &self.overlay else {
+            return;
+        };
+        let focus = match error.field {
+            Some(Field::Name) => {
+                form.name.update(cx, TextInput::select_all_text);
+                Some(form.name.focus_handle(cx))
+            }
+            Some(Field::Command) => {
+                form.text.update(cx, TextInput::select_all_text);
+                Some(form.text.focus_handle(cx))
+            }
+            Some(Field::Shortcut) => Some(form.recorder.clone()),
+            None => None,
+        };
+        if let Some(focus) = focus {
+            self.focus_owner.request(&focus);
+        }
+        self.change_command_form(|form| form.error = Some(error), cx);
     }
 }
 
@@ -214,7 +309,6 @@ fn render(
 ) -> AnyElement {
     let style = &model.style();
     let fields = Form::new(style);
-    let text = |id: &str, input: &Entity<TextInput>| controls::text_field(style, id, input, None);
     let hint =
         |id: &'static str, text: SharedString| fields.message(id, text, Paint::FgMuted, false);
     let typed = form.command.run_in == RunIn::CurrentTerminal;
@@ -224,26 +318,39 @@ fn render(
         tr!("Create Custom Command")
     };
     let body = form::body(model, "command-form", heading.clone())
-        .child(fields.labeled(&tr!("Name"), text("command-name", &form.name)))
+        .child(form.labeled(
+            model,
+            Field::Name,
+            &tr!("Name"),
+            form.text_field(model, Field::Name, "command-name", &form.name),
+        ))
         .child(
-            fields
-                .labeled(&tr!("Command"), text("command-text", &form.text))
-                .child(hint(
-                    "command-text-hint",
-                    if typed {
-                        tr!("A single line for the shell or the program running in the terminal.")
-                    } else {
-                        tr!("A single-line shell command, such as cargo test or npm run dev.")
-                    },
-                )),
+            form.labeled(
+                model,
+                Field::Command,
+                &tr!("Command"),
+                form.text_field(model, Field::Command, "command-text", &form.text),
+            )
+            .child(hint(
+                "command-text-hint",
+                if typed {
+                    tr!("A single line for the shell or the program running in the terminal.")
+                } else {
+                    tr!("A single-line shell command, such as cargo test or npm run dev.")
+                },
+            )),
         )
         .child(
-            fields
-                .labeled(&tr!("Shortcut"), shortcut_control(form, style, cx))
-                .child(hint(
-                    "command-shortcut-hint",
-                    tr!("Works while Muxy is focused."),
-                )),
+            form.labeled(
+                model,
+                Field::Shortcut,
+                &tr!("Shortcut"),
+                shortcut_control(form, style, cx),
+            )
+            .child(hint(
+                "command-shortcut-hint",
+                tr!("Works while Muxy is focused."),
+            )),
         )
         .child(
             fields
@@ -275,11 +382,7 @@ fn render(
                     )),
             )
         })
-        .children(
-            form.error
-                .clone()
-                .map(|error| fields.message("command-form-error", error, model.theme.danger, true)),
-        );
+        .children(form.error_message(model, None));
     form::traversal(
         form::frame(model, window, "command-form", heading),
         model,

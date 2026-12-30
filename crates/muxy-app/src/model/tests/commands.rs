@@ -760,8 +760,7 @@ fn an_invalid_command_keeps_the_form_open_until_it_is_fixed(cx: &mut TestAppCont
     let (model, cx, _requests, _) = attached_split(cx);
     show_commands(&model, cx);
     click(cx, "settings-add-command");
-    cx.simulate_input("Tests");
-    cx.simulate_keystrokes("enter");
+    click(cx, "command-save");
     redraw(cx);
     assert!(cx.debug_bounds("command-form-error").is_some());
     model.read_with(cx, |model, cx| {
@@ -772,15 +771,24 @@ fn an_invalid_command_keeps_the_form_open_until_it_is_fixed(cx: &mut TestAppCont
             "only the form shows the error"
         );
     });
-    cx.simulate_keystrokes("tab");
-    cx.simulate_input("cargo test");
+    cx.simulate_input("Tests");
     redraw(cx);
     assert!(cx.debug_bounds("command-form-error").is_none());
+    cx.simulate_keystrokes("enter");
+    redraw(cx);
+    assert!(cx.debug_bounds("command-form-error").is_some());
+    cx.simulate_input("cargo test");
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
     model.read_with(cx, |model, _| {
         assert!(model.overlay.is_none());
-        assert_eq!(model.settings.commands.len(), 1);
+        let [command] = &model.settings.commands[..] else {
+            panic!("one command");
+        };
+        assert_eq!(
+            (command.name.as_str(), command.command.as_str()),
+            ("Tests", "cargo test")
+        );
     });
 }
 
