@@ -204,17 +204,15 @@ impl ExtensionsView {
             )
         };
         let byline = Self::byline(&details.about);
-        let actions = collection::actions(&self.layout_style())
-            .fixed()
-            .when_some(local, |actions, (extension, _, unpacked)| {
-                actions.children(self.manage_actions(extension, *unpacked, cx))
-            })
-            .child(action);
         let (inline, trailing) = if self.compact() {
-            (Some(actions), None)
+            (Some(action), None)
         } else {
-            (None, Some(actions))
+            (None, Some(action))
         };
+        let manage = local.map_or_default(|(extension, _, unpacked)| {
+            self.manage_actions(extension, *unpacked, cx)
+        });
+        let actions: Vec<_> = inline.into_iter().chain(manage).collect();
         Stack::new(&self.style())
             .align(Align::Start)
             .gap(Space::S7)
@@ -276,11 +274,14 @@ impl ExtensionsView {
                                 ),
                         )
                     })
-                    .children(inline.map(|actions| {
-                        Stack::new(&self.style())
-                            .padding_on(Sides::TOP, Space::S4)
-                            .child(actions)
-                    })),
+                    .when(!actions.is_empty(), |column| {
+                        column.child(
+                            collection::actions(&self.layout_style())
+                                .wrap(true)
+                                .padding_on(Sides::TOP, Space::S4)
+                                .children(actions),
+                        )
+                    }),
             )
             .children(trailing)
     }
@@ -386,44 +387,29 @@ impl ExtensionsView {
         cx: &Context<Self>,
     ) -> Vec<Stack<Identified>> {
         let name = extension.name.clone();
-        let mut actions = vec![self.icon_button(
+        let mut actions = vec![self.button(
             "extension-reload",
             tr_key!("Reload"),
-            Icon::Refresh,
-            false,
             |view, _, cx| view.reload(cx),
             cx,
         )];
-        if let Some((label, task)) = self.agent_action(extension, unpacked, cx) {
-            actions.push(self.icon_button(
-                &format!("extension-agent-{name}"),
-                label,
-                Icon::Sparkles,
-                false,
-                move |view, _, cx| view.agent_task(task.clone(), cx),
-                cx,
-            ));
-        }
+        actions.extend(self.agent_button("extension-agent", extension, unpacked, cx));
         if unpacked {
             let folder = self
                 .model
                 .upgrade()
                 .and_then(|model| model.read(cx).extension_source(&name).ok())
                 .unwrap_or_else(|| extension.directory.clone());
-            actions.push(self.icon_button(
+            actions.push(self.button(
                 "extension-reveal-folder",
                 crate::opener::reveal_key(),
-                Icon::Folder,
-                false,
                 move |view, _, cx| view.reveal(folder.clone(), cx),
                 cx,
             ));
             let owner = name.clone();
-            actions.push(self.icon_button(
+            actions.push(self.button(
                 "extension-publish",
                 tr_key!("Publish…"),
-                Icon::CircleArrowUp,
-                false,
                 move |view, _, cx| view.publish(&owner, cx),
                 cx,
             ));
@@ -434,24 +420,20 @@ impl ExtensionsView {
             .filter(|(published, _)| *published == name)
             .map(|(_, url)| url.clone())
         {
-            actions.push(self.icon_button(
+            actions.push(self.button(
                 "extension-open-pull-request",
                 tr_key!("Open Pull Request"),
-                Icon::External,
-                false,
                 move |view, _, cx| view.open_link(url.clone(), cx),
                 cx,
             ));
         }
-        actions.push(self.icon_button(
+        actions.push(self.button(
             "extension-remove",
             if unpacked {
                 tr_key!("Unload folder")
             } else {
                 tr_key!("Uninstall")
             },
-            Icon::Trash,
-            true,
             move |view, window, cx| view.remove(&name, unpacked, window, cx),
             cx,
         ));
