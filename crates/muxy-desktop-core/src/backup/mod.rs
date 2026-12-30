@@ -16,7 +16,7 @@ use muxy_core::tr;
 
 pub(crate) use mobile::apply_mobile_settings;
 pub(crate) use transaction::apply_pending;
-pub use transaction::{cancel_pending, stage};
+pub use transaction::{cancel_pending, is_pending, stage};
 
 pub(super) const ROOTS: &[&str] = &[
     "settings.toml",

@@ -184,9 +184,7 @@ impl RecorderFocus {
 }
 
 pub(crate) struct SettingsView {
-    backup_busy: bool,
-    backup_import: Option<crate::backup::PreparedImport>,
-    backup_status: String,
+    backup: backup::State,
     pub(crate) extensions: Option<Entity<extensions::ExtensionsView>>,
     pub(crate) servers: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
     pub(crate) clients: Option<Entity<super::cached::CachedView<crate::model::AppModel>>>,
@@ -302,9 +300,7 @@ impl SettingsView {
             });
         });
         let mut pane = Self {
-            backup_busy: false,
-            backup_import: None,
-            backup_status: String::new(),
+            backup: backup::State::default(),
             extensions: None,
             servers: None,
             clients: None,
