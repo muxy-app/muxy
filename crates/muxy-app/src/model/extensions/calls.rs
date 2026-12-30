@@ -72,6 +72,10 @@ impl AppModel {
                 self.extension_storage(call, cx);
                 return;
             }
+            verb if verb.starts_with("secrets.") => {
+                self.extension_secrets(call, cx);
+                return;
+            }
             "tabs.new" | "tabs.close" | "tabs.rename" | "tabs.setColor" | "tabs.pin"
             | "tabs.move" | "tabs.moveToWindow" | "tabs.dock" => self.tab_control(&call, cx),
             verb if verb.starts_with("tabs.") => self.tabs_call(&call, cx),
@@ -271,6 +275,20 @@ impl AppModel {
                 .ok_or("extension disabled")?;
             state
                 .storage
+                .call(extension, &operation.verb, &operation.args)
+        });
+        Self::answer_call(call, task, cx);
+    }
+
+    fn extension_secrets(&mut self, call: Call, cx: &mut Context<Self>) {
+        let operation = call.clone();
+        let task = self.extensions.local.submit(move |state| {
+            let extension = state
+                .registry
+                .enabled(&operation.owner)
+                .ok_or("extension disabled")?;
+            state
+                .secrets
                 .call(extension, &operation.verb, &operation.args)
         });
         Self::answer_call(call, task, cx);

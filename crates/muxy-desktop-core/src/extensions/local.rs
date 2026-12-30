@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
-use muxy_app_core::extensions::{Grants, Registry, Settings, Storage};
+use muxy_app_core::extensions::{Grants, Registry, Secrets, Settings, Storage};
 use serde_json::{Map, Value};
 
 pub struct State {
@@ -10,6 +10,7 @@ pub struct State {
     pub registry: Registry,
     pub grants: Result<Grants, String>,
     pub storage: Storage,
+    pub secrets: Secrets,
     pub settings: Settings,
 }
 
@@ -67,6 +68,7 @@ impl Local {
                     registry: Registry::load(&profile),
                     grants: Grants::load(&profile),
                     storage: Storage::new(&profile),
+                    secrets: Secrets::new(&profile, Box::new(super::vault::SystemVault)),
                     settings: Settings::new(&profile),
                 };
                 for job in jobs {

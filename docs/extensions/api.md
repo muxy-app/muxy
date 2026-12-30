@@ -17,7 +17,7 @@ a message.
 
 | Namespace | Pages | Scripts | Background |
 | --- | :-: | :-: | :-: |
-| `notifications`, `dialog`, `storage`, `shortcuts`, `topbar`, `rail`, `statusbar`, `agents`, `gh`, `git`, `exec`, `modal`, `panels` | ✓ | ✓ | ✓ |
+| `notifications`, `dialog`, `storage`, `secrets`, `shortcuts`, `topbar`, `rail`, `statusbar`, `agents`, `gh`, `git`, `exec`, `modal`, `panels` | ✓ | ✓ | ✓ |
 | `app`, `ui`, `commands`, `composer`, `layouts`, `preferences`, `settings`, `clipboard` | ✓ | ✓ | ✓ |
 | `tabs.open` | ✓ | ✓ | ✓ |
 | other `tabs`, `panes`, `projects`, `workspaces`, `worktrees`, `files`, `toast`, `execAsync` | ✓ | ✓ | |
@@ -180,6 +180,39 @@ await muxy.storage.keys();         // sorted keys
 ```
 
 Values are JSON, up to 1 MiB each and 5 MiB in total.
+
+## Secrets
+
+Tokens, passwords and API keys, kept in the system's own store: the Keychain
+on macOS, Credential Manager on Windows, and the Secret Service keyring (such
+as GNOME Keyring or KWallet) on Linux. Never put them in `muxy.storage`, which
+is a plain file.
+
+```js
+await muxy.secrets.set("token", "abc123");
+await muxy.secrets.get("token");     // "abc123", or null
+await muxy.secrets.delete("token");
+```
+
+- Values are text, up to 2560 bytes each, the most Windows Credential Manager
+  allows.
+- An extension sees only its own secrets. Uninstalling it deletes them.
+- When no keyring is available, as on a Linux system without a running Secret
+  Service, calls fail with an error. Muxy never saves a secret to a file
+  instead.
+- Muxy can't tell which stored values are secret. An extension that kept a
+  token in `muxy.storage` moves it itself:
+
+```js
+const old = await muxy.storage.get("token");
+if (old) {
+  await muxy.secrets.set("token", old);
+  await muxy.storage.delete("token");
+}
+```
+
+Check `muxy.secrets` before using it when the extension also runs on Muxy
+versions without it.
 
 ## Web requests
 

@@ -737,6 +737,9 @@ impl AppModel {
                     .as_mut()
                     .map_err(|error| error.clone())?
                     .clear(&owner)?;
+                let _ = state
+                    .secrets
+                    .forget(muxy_app_core::extensions::Scope::Extension(&owner));
                 if let Ok(done) = flushed {
                     let _ = done.recv_blocking();
                 }

@@ -2,6 +2,7 @@ mod audit;
 mod manifest;
 pub mod panels;
 mod permissions;
+mod secrets;
 mod sources;
 mod storage;
 
@@ -17,6 +18,7 @@ pub use manifest::{
 pub use permissions::{
     Choice, Consent, Gate, Grants, Request, Rule, TRUSTED, event_permission, required_permission,
 };
+pub use secrets::{MAX_SECRET_BYTES, Scope, Secrets, Vault, VaultError};
 pub use sources::{Marketplace, OFFICIAL_MARKETPLACE};
 pub use storage::{Settings, Storage};
 

@@ -264,6 +264,11 @@ declare namespace Muxy {
       delete(key: string): Promise<void>;
       keys(): Promise<string[]>;
     };
+    secrets: {
+      get(key: string): Promise<string | null>;
+      set(key: string, value: string): Promise<void>;
+      delete(key: string): Promise<void>;
+    };
     shortcuts: {
       register(shortcut: { id: string; combo: string }): Promise<void>;
       unregister(id: string): Promise<void>;

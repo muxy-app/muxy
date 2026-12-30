@@ -7,6 +7,7 @@ pub mod logs;
 pub mod marketplace;
 pub mod pictures;
 pub mod publish;
+pub mod vault;
 
 #[cfg(test)]
 #[cfg(not(windows))]
