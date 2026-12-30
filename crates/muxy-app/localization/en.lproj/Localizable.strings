@@ -164,6 +164,8 @@
 "Add %@?" = "Add %@?";
 "Add Binding" = "Add Binding";
 "Add Command" = "Add Command";
+"Add Command, Control, or Option to the shortcut." = "Add Command, Control, or Option to the shortcut.";
+"Add Ctrl or Alt to the shortcut." = "Add Ctrl or Alt to the shortcut.";
 "Add Font…" = "Add Font…";
 "Add Map" = "Add Map";
 "Add Marketplace" = "Add Marketplace";
@@ -956,9 +958,11 @@
 "Enhanced prompt is ready in Composer." = "Enhanced prompt is ready in Composer.";
 "Enter a GitHub repository like owner/repo, such as muxy-app/extensions." = "Enter a GitHub repository like owner/repo, such as muxy-app/extensions.";
 "Enter a branch name." = "Enter a branch name.";
+"Enter a command." = "Enter a command.";
 "Enter a commit message of up to 10,000 characters" = "Enter a commit message of up to 10,000 characters";
 "Enter a file pattern, such as *.md or Dockerfile." = "Enter a file pattern, such as *.md or Dockerfile.";
 "Enter a group name" = "Enter a group name";
+"Enter a name." = "Enter a name.";
 "Enter a new name for this browser profile." = "Enter a new name for this browser profile.";
 "Enter a number" = "Enter a number";
 "Enter a path on %@…" = "Enter a path on %@…";
@@ -2173,6 +2177,8 @@
 "Shopping Bag" = "Shopping Bag";
 "Shortcut" = "Shortcut";
 "Shortcut conflicts with Quick Terminal" = "Shortcut conflicts with Quick Terminal";
+"Shorten the command and remove any tabs or line breaks." = "Shorten the command and remove any tabs or line breaks.";
+"Shorten the name and remove any tabs or line breaks." = "Shorten the name and remove any tabs or line breaks.";
 "Show" = "Show";
 "Show All" = "Show All";
 "Show All Projects" = "Show All Projects";
@@ -2352,6 +2358,7 @@
 "Text fields" = "Text fields";
 "Text to send. Write special keys as escapes, such as \\e for Escape or \\x01 for Control-A." = "Text to send. Write special keys as escapes, such as \\e for Escape or \\x01 for Control-A.";
 "That browser is no longer available" = "That browser is no longer available";
+"That key can't be used in a shortcut." = "That key can't be used in a shortcut.";
 "That only works in a terminal." = "That only works in a terminal.";
 "That pane no longer exists." = "That pane no longer exists.";
 "That project is no longer on the server." = "That project is no longer on the server.";
