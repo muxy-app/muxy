@@ -557,8 +557,26 @@ pub fn above_origin(
     )
 }
 
-pub(crate) fn height_above(anchor: Bounds<Pixels>) -> Pixels {
-    (anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN).max(px(0.0))
+pub(crate) fn rising_bounds(
+    anchor: Bounds<Pixels>,
+    mut panel: Size<Pixels>,
+    viewport: Size<Pixels>,
+    top: Pixels,
+) -> Bounds<Pixels> {
+    if panel.height <= anchor.top() - DROPDOWN_GAP - top {
+        return Bounds::new(above_origin(anchor, panel, viewport), panel);
+    }
+    panel.height = panel
+        .height
+        .min((viewport.height - top - VIEWPORT_MARGIN).max(px(0.0)));
+    let right = anchor.right() + DROPDOWN_GAP;
+    let left = if right + panel.width <= viewport.width - VIEWPORT_MARGIN {
+        right
+    } else {
+        anchor.left() - panel.width - DROPDOWN_GAP
+    };
+    let beside = point(left, (anchor.bottom() - panel.height).max(top));
+    Bounds::new(clamp_to_viewport(beside, panel, viewport), panel)
 }
 
 pub fn left_origin(
@@ -585,7 +603,8 @@ pub(crate) fn dropdown_max_height(
     if below >= minimum {
         return below;
     }
-    height_above(anchor).max(below)
+    let above = anchor.top() - DROPDOWN_GAP - VIEWPORT_MARGIN;
+    above.max(below).max(px(0.0))
 }
 
 pub fn dropdown_origin(
