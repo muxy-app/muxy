@@ -1200,7 +1200,6 @@
 "Import settings and %lld projects with their layouts on the next launch. Projects you already have keep their details and tabs, and workspaces with the same name are combined. A recovery copy is saved in the profile’s Backups folder." = "Import settings and %lld projects with their layouts on the next launch. Projects you already have keep their details and tabs, and workspaces with the same name are combined. A recovery copy is saved in the profile’s Backups folder.";
 "Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped." = "Import supported settings and local projects from the installed 1.x app, only its projects and workspaces, or a backup file. Unsupported options are skipped.";
 "Imported %lld cookies from %@ into “%@”" = "Imported %lld cookies from %@ into “%@”";
-"Imported %lld supported 1.x items." = "Imported %lld supported 1.x items.";
 "Imported %lld visits and %lld bookmarks from %@" = "Imported %lld visits and %lld bookmarks from %@";
 "Imported settings" = "Imported settings";
 "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key." = "Imports go into the default profile. Cookies bring your sign-ins; macOS may ask to allow access to the browser's key.";
@@ -1210,6 +1209,7 @@
 "Inbox" = "Inbox";
 "Include providers" = "Include providers";
 "Include unstaged changes" = "Include unstaged changes";
+"Includes %lld supported 1.x items." = "Includes %lld supported 1.x items.";
 "Increase Font Size" = "Increase Font Size";
 "Increase font size" = "Increase font size";
 "Indigo" = "Indigo";

@@ -281,6 +281,9 @@ impl SettingsTab {
                     executor
                         .spawn(async move {
                             if matches!(action, Action::Cancel) {
+                                if import.is_some() && crate::backup::is_pending(&profile) {
+                                    return Ok(None);
+                                }
                                 crate::backup::cancel_pending(&profile)
                                     .map(|()| Some(tr!("Import cancelled.").to_string()))
                             } else if let Some(import) = import {
@@ -330,5 +333,15 @@ impl SettingsTab {
 impl SettingsView {
     pub(crate) fn set_backup_pending(&mut self, pending: bool) {
         self.backup.pending = pending;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn review_import(
+        &mut self,
+        import: crate::backup::PreparedImport,
+        cx: &mut Context<Self>,
+    ) {
+        self.backup.import = Some(import);
+        cx.notify();
     }
 }

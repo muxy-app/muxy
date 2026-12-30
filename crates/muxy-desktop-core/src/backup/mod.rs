@@ -340,7 +340,7 @@ fn describe_legacy(summary: &mut String, report: &ImportReport) -> Result<()> {
     write!(
         summary,
         "\n\n{}",
-        tr!("Imported %lld supported 1.x items.", report.imported)
+        tr!("Includes %lld supported 1.x items.", report.imported)
     )?;
     describe_left_out(summary, report)
 }

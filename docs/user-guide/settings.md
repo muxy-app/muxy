@@ -271,7 +271,8 @@ again to pick another app.
 - Under **Restore backup**, click **Choose backup…** and review the summary.
   Select **Restore on next launch** and reopen Muxy to apply the backup.
   **Cancel import** appears while an import is chosen or waiting for the next
-  launch. Muxy keeps a recovery copy in the profile’s `Backups/` folder and
+  launch; cancelling a chosen one keeps an import that is already waiting.
+  Muxy keeps a recovery copy in the profile’s `Backups/` folder and
   applies saved layouts to existing projects. Restart the local server to apply
   its restored settings.
 - Backups never include running terminals, paired phones, extension packages,
