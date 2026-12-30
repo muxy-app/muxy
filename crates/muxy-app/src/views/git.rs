@@ -302,6 +302,12 @@ impl AppModel {
             }
             Kind::Changes => {
                 let selected = !picker.selected.is_empty();
+                let idle = |action| {
+                    offline
+                        || repository.is_none_or(|repository| {
+                            footer_paths(repository, &picker.selected, action).is_empty()
+                        })
+                };
                 actions.push(
                     PickerAction::new(
                         "stage",
@@ -311,7 +317,7 @@ impl AppModel {
                             tr!("Stage All")
                         },
                     )
-                    .disabled(offline),
+                    .disabled(idle("stage")),
                 );
                 actions.push(
                     PickerAction::new(
@@ -322,7 +328,7 @@ impl AppModel {
                             tr!("Unstage All")
                         },
                     )
-                    .disabled(offline),
+                    .disabled(idle("unstage")),
                 );
             }
         }
@@ -335,7 +341,15 @@ impl AppModel {
         {
             PickerStatus::Loading(tr!("Loading…"))
         } else if items.is_empty() {
-            PickerStatus::Empty(tr!("No matches"))
+            PickerStatus::Empty(match (picker.kind, repository) {
+                (Kind::Branches, Some(repository)) if repository.branches.is_empty() => {
+                    tr!("No branches")
+                }
+                (Kind::Changes, Some(repository)) if repository.files.is_empty() => {
+                    tr!("No changes")
+                }
+                _ => tr!("No matches"),
+            })
         } else {
             PickerStatus::Ready
         };
@@ -442,19 +456,7 @@ impl AppModel {
         let Some(repository) = self.git.projects.get(&project).filter(|r| !r.busy()) else {
             return;
         };
-        let paths: Vec<_> = repository
-            .files
-            .iter()
-            .filter(|file| picker.selected.is_empty() || picker.selected.contains(&file.path))
-            .filter(|f| {
-                if action == "stage" {
-                    f.unstaged() || f.untracked()
-                } else {
-                    f.staged()
-                }
-            })
-            .map(|f| f.path.clone())
-            .collect();
+        let paths = footer_paths(repository, &picker.selected, action);
         if paths.is_empty() {
             return;
         }
@@ -890,6 +892,22 @@ fn picker_items(mut rows: Vec<PickerRow>, query: &str, group_by_status: bool) ->
         items.push(PickerItem::Row(row));
     }
     items
+}
+
+fn footer_paths(repository: &Repository, selected: &[ServerPath], action: &str) -> Vec<ServerPath> {
+    repository
+        .files
+        .iter()
+        .filter(|file| selected.is_empty() || selected.contains(&file.path))
+        .filter(|file| {
+            if action == "stage" {
+                file.unstaged() || file.untracked()
+            } else {
+                file.staged()
+            }
+        })
+        .map(|file| file.path.clone())
+        .collect()
 }
 
 fn path_key(path: &ServerPath) -> String {

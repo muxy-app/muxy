@@ -396,6 +396,12 @@ pub struct PickerAction {
 }
 
 impl PickerAction {
+    pub const RETRY: &str = "retry";
+
+    pub fn retry() -> Self {
+        Self::new(Self::RETRY, tr!("Try Again"))
+    }
+
     pub fn new(id: impl Into<SharedString>, label: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(),
@@ -1241,7 +1247,10 @@ impl Picker {
     }
 
     fn tab_pressed(&mut self, _: &TabPressed, window: &mut Window, cx: &mut Context<Self>) {
-        if self.config.completion_on_tab && self.focused_control(window).is_none() {
+        if self.config.completion_on_tab
+            && !matches!(self.state.status(), PickerStatus::Error(_))
+            && self.focused_control(window).is_none()
+        {
             if self.accepts_submission() {
                 cx.emit(PickerEvent::CompletionRequested);
             }
@@ -1342,7 +1351,7 @@ impl Picker {
         }
     }
 
-    fn geometry(&self, layout: PickerLayout, window: &Window) -> PickerGeometry {
+    fn limits(&self, layout: PickerLayout, window: &Window) -> PickerGeometry {
         let viewport = window.viewport_size();
         let mut metrics = PickerMetrics::default().scaled(self.metrics);
         if let Some(height) = self.config.height {
@@ -1371,9 +1380,6 @@ impl Picker {
         if self.config.compact {
             geometry.height = geometry.height.min(f32::from(self.metrics.scaled(268.0)));
         }
-        geometry.height = self
-            .fitted_height(layout, self.state.items())
-            .min(geometry.height);
         geometry
     }
 
@@ -1994,7 +2000,7 @@ impl Picker {
             })
     }
 
-    fn status_message(&self, layout: PickerLayout, status: &PickerStatus) -> gpui::Div {
+    fn status_message(&self, layout: PickerLayout, status: &PickerStatus) -> AnyElement {
         let metrics = self.metrics;
         let (message, icon) = match status {
             PickerStatus::Ready => (tr!("No matches"), None),
@@ -2007,18 +2013,40 @@ impl Picker {
         } else {
             self.theme.fg_at_least(0.75)
         };
-        h_flex()
+        let size = layout.title_size(metrics);
+        let line_height = (size * 1.4).round();
+        let above = if self.config.searchable {
+            metrics.scaled(layout.search_gap)
+        } else {
+            px(0.0)
+        };
+        v_flex()
+            .id("picker-status")
             .flex_grow(1.)
             .min_h(px(0.0))
-            .px(metrics.scaled(layout.content_inset()))
-            .gap(metrics.scaled(layout.item_gap))
-            .text_size(layout.title_size(metrics))
-            .line_height(relative(1.4))
-            .text_color(color)
-            .when_some(icon, |row, icon| {
-                row.child(IconGlyph::new(icon, metrics.icon_md(), color))
-            })
-            .child(div().min_w(px(0.)).line_clamp(2).child(message))
+            .overflow_y_scroll()
+            .child(
+                h_flex()
+                    .flex_shrink_0()
+                    .items_start()
+                    .my_auto()
+                    .px(metrics.scaled(layout.content_inset()))
+                    .pt(metrics.spacing3())
+                    .pb(metrics.spacing3() + above)
+                    .gap(metrics.scaled(layout.item_gap))
+                    .text_size(size)
+                    .line_height(line_height)
+                    .text_color(color)
+                    .when_some(icon, |row, icon| {
+                        row.child(h_flex().flex_none().h(line_height).child(IconGlyph::new(
+                            icon,
+                            metrics.icon_md(),
+                            color,
+                        )))
+                    })
+                    .child(div().min_w(px(0.)).child(message)),
+            )
+            .into_any_element()
     }
 
     fn render_footer(&self, layout: PickerLayout, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -2304,7 +2332,10 @@ impl Render for Picker {
         }
         self.sync_controls(window, cx);
         let layout = PickerLayout::resolve(self.config.presentation, self.config.compact);
-        let geometry = self.geometry(layout, window);
+        let mut geometry = self.limits(layout, window);
+        let tallest = geometry.height;
+        geometry.height = self.fitted_height(layout, self.state.items()).min(tallest);
+        let listed = *self.state.status() == PickerStatus::Ready && self.state.item_count() > 0;
         self.center_new_list(layout, geometry.height);
         let gutter = if self.fitted_height(layout, self.state.items()) > geometry.height {
             self.metrics.scaled(SCROLLBAR_GUTTER)
@@ -2352,7 +2383,13 @@ impl Render for Picker {
                 cx.listener(Self::end_scrollbar_drag),
             )
             .w(px(geometry.width))
-            .h(px(geometry.height))
+            .map(|panel| {
+                if listed {
+                    panel.h(px(geometry.height))
+                } else {
+                    panel.min_h(px(geometry.height)).max_h(px(tallest))
+                }
+            })
             .overflow_hidden();
         if self.config.tabs.len() > 1 && !layout.inline_tabs {
             panel = panel.child(
@@ -2404,9 +2441,10 @@ impl Render for Picker {
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
             });
-        panel = match self.state.status() {
-            PickerStatus::Ready if self.state.item_count() > 0 => panel.child(list),
-            status => panel.child(self.status_message(layout, status)),
+        panel = if listed {
+            panel.child(list)
+        } else {
+            panel.child(self.status_message(layout, self.state.status()))
         };
         if let Some(footer) = self.render_footer(layout, cx) {
             panel = panel.child(footer);

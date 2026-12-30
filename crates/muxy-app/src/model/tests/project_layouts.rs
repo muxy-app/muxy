@@ -282,3 +282,35 @@ fn project_layout_replacement_rejects_panes_added_during_confirmation(cx: &mut T
             .any(|(_, work)| matches!(work, Work::Discard(..)))
     );
 }
+
+#[muxy_ui::test]
+fn a_failed_layout_listing_can_be_tried_again_from_the_keyboard(cx: &mut TestAppContext) {
+    let (state, first, _, _, _) = projects::two_projects();
+    let (boot, requests) = stub_boot(state);
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        model.servers.local.connection = ConnectionState::Ready;
+        acknowledge_catalog(model, cx);
+    });
+    let listing = open_picker(&view, cx, &requests, first);
+    view.update(cx, |model, cx| {
+        model.receive_project_layouts(first, listing, Err("unreadable".into()), cx);
+    });
+    cx.run_until_parked();
+    requests.try_iter().for_each(drop);
+
+    cx.simulate_keystrokes("tab enter");
+    cx.run_until_parked();
+    let retried = drain_work(&requests)
+        .into_iter()
+        .find_map(|work| match work {
+            Work::ProjectLayouts { project, request } if project == first => Some(request),
+            _ => None,
+        })
+        .expect("another listing request");
+    view.update(cx, |model, cx| {
+        model.receive_project_layouts(first, retried, Ok(vec![descriptor()]), cx);
+    });
+    choose(&view, cx, first, retried, "panes: [{tab: nvim}]");
+    assert!(cx.has_pending_prompt(), "the retried list can be applied");
+}

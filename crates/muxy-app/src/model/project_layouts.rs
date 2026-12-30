@@ -5,7 +5,8 @@ use muxy_app_core::project_layouts::{Config, Descriptor};
 use muxy_app_core::{PaneId, ProjectId, ProjectStatus, ServerId, TabId};
 use muxy_ui::icon::Icon;
 use muxy_ui::picker::{
-    Picker, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow, PickerStatus,
+    Picker, PickerAction, PickerConfig, PickerEvent, PickerItem, PickerLeading, PickerRow,
+    PickerStatus,
 };
 use muxy_ui::runtime::{self, Context, Entity};
 
@@ -122,6 +123,9 @@ impl AppModel {
                     model.choose_project_layout(selection.id.as_ref(), cx);
                 }
                 PickerEvent::QueryChanged { .. } => model.update_layout_picker(cx),
+                PickerEvent::FooterAction(action) if action.as_ref() == PickerAction::RETRY => {
+                    model.retry_project_layouts(cx);
+                }
                 _ => {}
             },
             cx,
@@ -139,6 +143,18 @@ impl AppModel {
         );
         self.update_layout_picker(cx);
         cx.notify();
+    }
+
+    fn retry_project_layouts(&mut self, cx: &mut Context<Self>) {
+        let Some(Overlay::Layouts(overlay)) = &self.overlay else {
+            return;
+        };
+        let request = self.request_project_layouts(overlay.project, cx);
+        if let Some(Overlay::Layouts(overlay)) = &mut self.overlay {
+            overlay.request = request;
+            overlay.picker.update(cx, Picker::focus_query);
+        }
+        self.update_layout_picker(cx);
     }
 
     pub(super) fn receive_project_layouts(
@@ -202,9 +218,15 @@ impl AppModel {
         } else {
             PickerStatus::Ready
         };
+        let footer = if !overlay.loading && !listing.pending && listing.error.is_some() {
+            vec![PickerAction::retry()]
+        } else {
+            Vec::new()
+        };
         overlay.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
+            picker.set_footer_actions(footer, cx);
         });
     }
 

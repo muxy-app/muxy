@@ -337,3 +337,48 @@ fn a_terminal_that_ended_meanwhile_gets_nothing_and_remembers_nothing(cx: &mut T
         );
     });
 }
+
+#[muxy_ui::test]
+fn a_failed_listing_is_tried_again_in_the_same_folder_over_the_current_connection(
+    cx: &mut TestAppContext,
+) {
+    let (view, cx, requests) = attached(cx);
+    cx.simulate_keystrokes(ShortcutId::InsertPath.definition().keys[0]);
+    cx.run_until_parked();
+    terminal(&view, cx).update(cx, |pane, cx| {
+        let lost = Source {
+            list: Ok(Arc::new(|directory| match directory {
+                "/tmp" => Ok(vec![entry("docs", true)]),
+                _ => Err("Muxy lost its connection to the server.".to_owned()),
+            })),
+            home: None,
+            recents: Vec::new(),
+        };
+        pane.browse_paths(lost, cx);
+    });
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    assert_eq!(rows(&view, cx), Vec::<String>::new());
+    requests.try_iter().for_each(drop);
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("tab enter");
+    cx.run_until_parked();
+    assert!(
+        requests
+            .try_iter()
+            .any(|(_, work)| matches!(work, Work::ExtensionConnection(_))),
+        "the retry asks for the current connection"
+    );
+    terminal(&view, cx).update(cx, |pane, cx| pane.browse_paths(source(&[]), cx));
+    cx.run_until_parked();
+    assert_eq!(rows(&view, cx), ["guide.md"]);
+
+    type_text(cx, "zz");
+    assert_eq!(
+        rows(&view, cx),
+        Vec::<String>::new(),
+        "the filter has the keyboard"
+    );
+}

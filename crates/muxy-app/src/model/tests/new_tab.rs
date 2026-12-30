@@ -867,7 +867,6 @@ fn show_remote_folder_picker(
     created: Arc<Mutex<Vec<String>>>,
     cx: &mut VisualTestContext,
 ) {
-    use crate::views::project_picker::ProjectPicker;
     use muxy_desktop_core::picker::path_service::{DirectoryItem, TypedPathState};
     use muxy_desktop_core::picker::remote::RemoteFolders;
 
@@ -887,6 +886,18 @@ fn show_remote_folder_picker(
             Ok(())
         },
     );
+
+    show_folders(view, server, purpose, folders, cx);
+}
+
+fn show_folders(
+    view: &Entity<AppModel>,
+    server: ServerId,
+    purpose: Purpose,
+    folders: muxy_desktop_core::picker::remote::RemoteFolders,
+    cx: &mut VisualTestContext,
+) {
+    use crate::views::project_picker::ProjectPicker;
 
     view.update(cx, |model, cx| {
         let picker = cx.new(|cx| {
@@ -1217,4 +1228,81 @@ fn a_new_tab_starts_its_shell_before_its_first_layout(cx: &mut TestAppContext) {
             .collect();
         assert_eq!(attached, [(opened, area)]);
     });
+}
+
+fn folders_client() -> muxy_client::Client {
+    use muxy_protocol::wire::{Decoder, Encoder};
+    use muxy_protocol::{
+        CONTROL, ErrorCode, ErrorReply, Message, ReplyBody, RequestBody, ServerInfo, ServerPath,
+    };
+
+    let (client, server) = muxy_protocol::transport::socket_pair().expect("socket pair");
+    std::thread::spawn(move || {
+        let mut decoder = Decoder::new(server.try_clone().expect("clone"));
+        let mut encoder = Encoder::new(server);
+        decoder.next().expect("hello");
+        let mut reply = Message::HelloReply {
+            versions: muxy_protocol::SUPPORTED.to_vec(),
+            server: ServerInfo::current(),
+            features: Vec::new(),
+        };
+        while encoder.send(CONTROL, &reply).is_ok() {
+            let Ok((_, Message::Request { id, body })) = decoder.next() else {
+                return;
+            };
+            let body = match body {
+                RequestBody::ListFolders(_) => {
+                    ReplyBody::Folders(vec![ServerPath::from("Workspace")])
+                }
+                _ => ReplyBody::Error(ErrorReply {
+                    code: ErrorCode::Unsupported,
+                    message: "only lists folders".into(),
+                }),
+            };
+            reply = Message::Reply { id, body };
+        }
+    });
+    muxy_client::Client::from_stream(Box::new(client)).expect("client")
+}
+
+#[muxy_ui::test]
+fn failed_server_folders_are_tried_again_over_the_current_connection(cx: &mut TestAppContext) {
+    use muxy_desktop_core::picker::path_service::TypedPathState;
+    use muxy_desktop_core::picker::remote::RemoteFolders;
+
+    let server = ServerId::new();
+    let (boot, _requests, remotes) = remote_boot(
+        state_with_project(),
+        vec![servers::entry(server, "buildbox")],
+    );
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        servers::connect_remote(model, server, vec![], &[], cx);
+    });
+    let connection = remotes.borrow()[&server]
+        .try_iter()
+        .find_map(|(_, work)| match work {
+            Work::ExtensionConnection(sender) => Some(sender),
+            _ => None,
+        })
+        .expect("a connection request");
+    let lost = RemoteFolders::new(
+        "buildbox".into(),
+        "/home/dev",
+        |_| Err("Muxy lost its connection to the server.".into()),
+        |_, _| Ok(TypedPathState::Missing),
+        |_, _| Ok(()),
+    );
+    show_folders(&view, server, Purpose::AddProject, lost, cx);
+    assert!(cx.debug_bounds("picker-footer-retry").is_some());
+    connection
+        .try_send(Ok(folders_client()))
+        .expect("the new connection");
+    cx.run_until_parked();
+
+    cx.simulate_keystrokes("shift-tab enter");
+    load_folders(cx);
+    assert!(cx.debug_bounds("picker-footer-retry").is_none());
+    assert!(cx.debug_bounds("picker-row-path-1").is_some());
 }
