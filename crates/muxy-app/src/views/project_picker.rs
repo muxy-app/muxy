@@ -1555,14 +1555,7 @@ mod tests {
         } else {
             "ctrl-shift-enter"
         };
-        let displayed = |key| {
-            Some(
-                runtime::Keystroke::parse_with_os(key, crate::OS)
-                    .expect("keystroke")
-                    .display(crate::OS)
-                    .to_string(),
-            )
-        };
+        let displayed = |key| Some(crate::views::command_palette::chord_label(key));
         assert_eq!(
             confirmation_shortcut(&keymap, secondary),
             displayed(preferred)

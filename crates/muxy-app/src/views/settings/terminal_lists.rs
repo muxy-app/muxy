@@ -11,6 +11,7 @@ use super::terminal::change_button;
 use super::{PickerKind, SettingsEvent, SettingsView};
 use crate::l10n::{tr, tr_key};
 use crate::model::preferences::Change;
+use crate::views::command_palette::chord_label;
 
 pub(super) const BINDING_ACTION: &str = "keybind-action";
 pub(super) const BINDING_CHORD: &str = "keybind-chord";
@@ -349,7 +350,7 @@ pub(super) fn bindings(
                 format!("{label}: {parameter}")
             };
             let edit = (chord.clone(), action.clone());
-            let row = format!("{chord}  ·  {description}");
+            let row = format!("{}  ·  {description}", chord_label(chord.as_str()));
             list_row(
                 pane,
                 row.clone(),
@@ -374,7 +375,7 @@ pub(super) fn bindings(
                             .enabled(!editing)
                             .size(controls::ControlSize::Small),
                         [
-                            tr!("Delete the Binding for %@?", chord.as_str()).to_string(),
+                            tr!("Delete the Binding for %@?", chord_label(chord.as_str())).to_string(),
                             tr!("The key does what it did before you added the binding. To get the binding back, you have to add it again.").to_string(),
                             tr!("Delete Binding").to_string(),
                         ],
@@ -417,7 +418,7 @@ fn binding_editor(pane: &SettingsView, cx: &mut Context<SettingsView>) -> Stack 
     let recording = pane.recording.as_deref() == Some(BINDING_CHORD);
     let key = editor.chord.as_ref().map_or_else(
         || tr!("Record Key"),
-        |chord| chord.as_str().to_owned().into(),
+        |chord| chord_label(chord.as_str()).into(),
     );
     let prompt = tr!("Press a key…");
     let hint = if editor.action.ends_with("font_size") {

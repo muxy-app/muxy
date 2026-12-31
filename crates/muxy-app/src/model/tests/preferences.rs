@@ -1661,6 +1661,11 @@ fn a_restart_pressed_while_server_settings_save_asks_once_the_save_ends(cx: &mut
     );
 }
 
+fn binding_delete_title() -> &'static str {
+    let chord = crate::views::command_palette::chord_label("ctrl-alt-x");
+    format!("Delete the Binding for {chord}?").leak()
+}
+
 #[muxy_ui::test]
 fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppContext) {
     use muxy_app_core::opener::FileRule;
@@ -1714,7 +1719,7 @@ fn small_deletions_in_settings_ask_first_and_cancel_keeps_them(cx: &mut TestAppC
             3,
             "Key bindings",
             "settings-keybind-delete-0",
-            "Delete the Binding for ctrl-alt-x?",
+            binding_delete_title(),
             "Delete Binding",
         ),
         (

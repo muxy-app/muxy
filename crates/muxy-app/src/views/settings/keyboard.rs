@@ -1,6 +1,7 @@
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
+use crate::views::command_palette::chord_label;
 use crate::views::workspace::commands::{GROUPS, shortcut_title, title_in_vertical_tabs};
 use muxy_core::shortcuts::ALL;
 use muxy_ui::Style;
@@ -57,7 +58,7 @@ pub(super) fn extension_row(
     } else {
         shortcut.chord.as_ref().map_or_else(
             || tr!("Not assigned"),
-            |chord| chord.as_str().to_owned().into(),
+            |chord| chord_label(chord.as_str()).into(),
         )
     };
     let focus = &pane.results.extension_focus[&id];
@@ -142,7 +143,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     } else {
         chord.map_or_else(
             || tr!("Not assigned"),
-            |chord| chord.as_str().to_owned().into(),
+            |chord| chord_label(chord.as_str()).into(),
         )
     };
     let name = shortcut_title(id).unwrap_or_default();
@@ -238,7 +239,7 @@ impl SettingsView {
             }
             Ok(chord) => cx.emit(SettingsEvent::Change(Change::Binding(id, Some(chord)))),
             Err(error) => {
-                self.errors.insert(id, format!("{error}"));
+                self.errors.insert(id, error);
             }
         }
         cx.notify();
@@ -247,7 +248,7 @@ impl SettingsView {
 
 pub(crate) fn recorded_chord(
     keystroke: &Keystroke,
-) -> muxy_app_core::settings::Result<muxy_app_core::settings::KeyChord> {
+) -> Result<muxy_app_core::settings::KeyChord, String> {
     let modifiers = keystroke.modifiers;
     let mut value = String::new();
     for (name, enabled) in [
@@ -263,5 +264,7 @@ pub(crate) fn recorded_chord(
         }
     }
     value.push_str(&keystroke.key);
-    value.parse()
+    value
+        .parse()
+        .map_err(|_| tr!("That key can't be used in a shortcut.").to_string())
 }

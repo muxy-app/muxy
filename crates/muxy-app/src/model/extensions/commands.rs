@@ -10,7 +10,7 @@ use muxy_ui::shortcuts::{self, Binding};
 
 use super::AppModel;
 use crate::l10n::{tr, tr_key};
-use crate::views::command_palette::Handler;
+use crate::views::command_palette::{Handler, chord_label};
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct ExtensionShortcut {
@@ -221,7 +221,7 @@ impl AppModel {
                 if let Some((_, key)) = bindings.iter().find(|(binding, _)| {
                     binding.owner == extension.name && binding.command == command.id
                 }) {
-                    item = item.shortcut(key.to_string());
+                    item = item.shortcut(chord_label(key.as_str()));
                 }
                 registry.register(item);
             }

@@ -5,6 +5,7 @@ use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Reg
 use muxy_ui::runtime::{self, AppContext, Context, Entity, Focusable, Window};
 
 use super::overlays::Overlay;
+use super::shortcut_hints::caps;
 use crate::model::AppModel;
 
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
@@ -27,9 +28,15 @@ pub(crate) fn with_shortcut(
 }
 
 pub(crate) fn chord_label(chord: &str) -> String {
+    if cfg!(target_os = "macos") {
+        return caps(chord).concat();
+    }
     runtime::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
         |_| chord.to_string(),
-        |key| key.display(crate::OS).to_string(),
+        |key| {
+            let function = if key.modifiers.function { "fn-" } else { "" };
+            format!("{function}{}", key.display(crate::OS))
+        },
     )
 }
 

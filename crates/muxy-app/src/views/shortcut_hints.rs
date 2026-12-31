@@ -38,6 +38,32 @@ impl ShortcutHints {
     }
 }
 
+pub(crate) fn caps(chord: &str) -> Vec<String> {
+    let Ok(key) = runtime::Keystroke::parse_with_os(chord, crate::OS) else {
+        return vec![chord.to_owned()];
+    };
+    let modifiers = key.modifiers;
+    let names = if cfg!(target_os = "macos") {
+        ["fn", "⌃", "⌥", "⇧", "⌘"]
+    } else {
+        ["Fn", "Ctrl", "Alt", "Shift", "Super"]
+    };
+    let held = [
+        modifiers.function,
+        modifiers.control,
+        modifiers.alt,
+        modifiers.shift,
+        modifiers.platform,
+    ];
+    names
+        .into_iter()
+        .zip(held)
+        .filter(|(_, held)| *held)
+        .map(|(name, _)| name.to_owned())
+        .chain([key_glyph(&key.key)])
+        .collect()
+}
+
 pub(crate) fn key_glyph(key: &str) -> String {
     match key {
         "enter" => "↩".into(),

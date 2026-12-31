@@ -25,7 +25,7 @@ use super::{ART_RADIUS, Layout};
 use crate::l10n::tr;
 use crate::model::AppModel;
 use crate::model::onboarding::Step;
-use crate::views::shortcut_hints::key_glyph;
+use crate::views::shortcut_hints::caps;
 
 pub(crate) const STORE_QR_MODULE: f32 = 3.0;
 
@@ -241,29 +241,4 @@ pub(crate) fn key_caps(id: ShortcutId, model: &AppModel) -> Vec<String> {
 pub(crate) fn chord_text(id: ShortcutId, model: &AppModel) -> runtime::SharedString {
     let separator = if cfg!(target_os = "macos") { "" } else { "+" };
     key_caps(id, model).join(separator).into()
-}
-
-fn caps(chord: &str) -> Vec<String> {
-    let Ok(key) = runtime::Keystroke::parse_with_os(chord, crate::OS) else {
-        return vec![chord.to_owned()];
-    };
-    let modifiers = key.modifiers;
-    let names = if cfg!(target_os = "macos") {
-        ["⌃", "⌥", "⇧", "⌘"]
-    } else {
-        ["Ctrl", "Alt", "Shift", "Super"]
-    };
-    let held = [
-        modifiers.control,
-        modifiers.alt,
-        modifiers.shift,
-        modifiers.platform,
-    ];
-    names
-        .into_iter()
-        .zip(held)
-        .filter(|(_, held)| *held)
-        .map(|(name, _)| name.to_owned())
-        .chain([key_glyph(&key.key)])
-        .collect()
 }

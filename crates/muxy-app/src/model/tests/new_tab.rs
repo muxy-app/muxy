@@ -1024,12 +1024,9 @@ fn the_add_project_dropdown_is_available_without_saved_servers(cx: &mut TestAppC
     view.read_with(cx, |model, cx| {
         assert_eq!(
             crate::views::menu::Command::AddProject(ServerId::local()).shortcut(model, cx),
-            Some(
-                Keystroke::parse(ShortcutId::AddProject.definition().keys[0])
-                    .expect("shortcut")
-                    .display(crate::OS)
-                    .to_string()
-            )
+            Some(crate::views::command_palette::chord_label(
+                ShortcutId::AddProject.definition().keys[0]
+            ))
         );
     });
 }
