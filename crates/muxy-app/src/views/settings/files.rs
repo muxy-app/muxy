@@ -67,7 +67,7 @@ pub(super) fn body(
                 .map(|(index, rule)| rule_row(pane, index, rule, cx)),
         )
         .when(
-            pane.snapshot.settings.openers.file_rules.is_empty(),
+            pane.snapshot.settings.openers.file_rules.is_empty() && pane.file_rule_editor.is_none(),
             |body| body.child(pane.note(&tr!(
                 "No custom rules. Matching extensions open automatically; overlaps show a chooser. Unmatched local files go to the file manager."
             ), false)),

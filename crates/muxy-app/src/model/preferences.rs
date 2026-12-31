@@ -1592,12 +1592,12 @@ fn change_id(change: &Change) -> &str {
         Change::ShellIntegration(_) => "shell-integration",
         Change::ResumePrograms(_) => "resume-programs",
         Change::Browser(change) => match change {
+            BrowserChange::AddProfile(_) => "browser-profile-name",
             BrowserChange::Enabled(_) => "browser-enabled",
             BrowserChange::TerminalLinks(_) => "browser-terminal-links",
             BrowserChange::SearchEngine(_) => "browser-search-engine",
             BrowserChange::Import { .. } => "browser-import",
             BrowserChange::DefaultProfile(_)
-            | BrowserChange::AddProfile(_)
             | BrowserChange::RenameProfile(..)
             | BrowserChange::ClearProfile(_)
             | BrowserChange::DeleteProfile(_) => "browser-profiles",

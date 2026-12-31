@@ -13,16 +13,18 @@ pub(crate) enum FontSlot {
     Italic,
     BoldItalic,
     Codepoint,
+    Composer,
 }
 
 impl FontSlot {
-    pub(super) const ALL: [Self; 6] = [
+    pub(super) const ALL: [Self; 7] = [
         Self::Regular,
         Self::Fallback,
         Self::Bold,
         Self::Italic,
         Self::BoldItalic,
         Self::Codepoint,
+        Self::Composer,
     ];
 
     pub(super) fn id(self) -> &'static str {
@@ -33,6 +35,7 @@ impl FontSlot {
             Self::Italic => "font-family-italic",
             Self::BoldItalic => "font-family-bold-italic",
             Self::Codepoint => "font-codepoint-map",
+            Self::Composer => "composer-font",
         }
     }
 }

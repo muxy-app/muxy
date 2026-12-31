@@ -7,7 +7,9 @@ use crate::model::quick_terminal::stored_shortcut;
 use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
-use muxy_core::quick_terminal::limits::{DEFAULT_HEIGHT, DEFAULT_WIDTH, HEIGHT, WIDTH};
+use muxy_core::quick_terminal::limits::{
+    DEFAULT_BLUR, DEFAULT_HEIGHT, DEFAULT_TRANSPARENCY, DEFAULT_WIDTH, HEIGHT, WIDTH,
+};
 use muxy_ui::runtime::{self, AnyElement, Context, IntoElement, Window};
 use muxy_ui::task::then;
 use muxy_ui::{Align, Direction, Length, LiveRegion, Sides, Space, Stack, controls};
@@ -219,36 +221,33 @@ pub(super) fn size(
         .into_any_element()
 }
 
-pub(super) fn blur(
+pub(super) fn resettable(
     view: &SettingsView,
     id: &'static str,
     label: &str,
+    slider: AnyElement,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
-    let mut next = view.snapshot.settings.quick_terminal.clone();
-    let slider = view.slider(
-        Slider::new(id, (0.0, 100.0), 1.0, "%", Commit::Quick),
-        label,
-        f32::from(next.blur),
-        cx,
-    );
-    next.transparency = 18;
-    next.blur = 70;
+    let standard = u16::from(if id == "quick-blur" {
+        DEFAULT_BLUR
+    } else {
+        DEFAULT_TRANSPARENCY
+    });
+    let reset = controls::Button::new(
+        &view.layout_style(),
+        format!("settings-button-{id}-reset"),
+        &tr!("Reset"),
+    )
+    .named(&tr!("Reset %@", label))
+    .test_selector(move || format!("settings-button-{id}-reset"))
+    .on_activate(cx.listener(move |_, _, _, cx| {
+        cx.emit(SettingsEvent::Change(Change::QuickNumber(id, standard)));
+    }));
     Stack::new(&view.layout_style())
-        .align(Align::Center)
+        .direction(Direction::Column)
         .gap(Space::S4)
         .child(slider)
-        .child(
-            controls::Button::new(
-                &view.layout_style(),
-                "settings-button-quick-appearance-reset",
-                &tr!("Reset"),
-            )
-            .named(&tr!("Reset %@", &tr!("Appearance")))
-            .on_activate(cx.listener(move |_, _, _, cx| {
-                cx.emit(SettingsEvent::Change(Change::QuickTerminal(next.clone())));
-            })),
-        )
+        .child(Stack::new(&view.layout_style()).child(reset))
         .into_any_element()
 }
 

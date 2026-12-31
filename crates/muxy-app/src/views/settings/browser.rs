@@ -1,7 +1,7 @@
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
 use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle};
 
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
@@ -102,7 +102,13 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
                     "settings-button-browser-add-profile",
                     &tr!("Add Profile"),
                 )
-                .on_activate(cx.listener(move |view, _, _, cx| {
+                .test_selector(|| "settings-add-browser-profile".into())
+                .on_activate(cx.listener(move |view, _, window, cx| {
+                    if added.is_empty() {
+                        view.fields["browser-profile-name"]
+                            .focus_handle(cx)
+                            .focus(window, cx);
+                    }
                     view.clear_browser_profile_name(cx);
                     cx.emit(SettingsEvent::Change(Change::Browser(
                         BrowserChange::AddProfile(added.clone()),
@@ -110,6 +116,13 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
                 })),
             ),
     )
+    .when_some(view.errors.get("browser-profile-name"), |list, error| {
+        list.child(super::announced_error(
+            view.note(error, true),
+            "browser-profile-name",
+            error,
+        ))
+    })
     .child(view.note(&tr!(
         "Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar."
     ), false))
