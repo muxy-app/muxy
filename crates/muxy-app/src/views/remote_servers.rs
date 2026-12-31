@@ -565,7 +565,7 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
         .id(SharedString::from(selector.clone()));
     keyed_row(header, row, model)
         .test_selector(move || selector.clone())
-        .padding_on(Sides::TOP, Space::S3)
+        .padding_on(Sides::VERTICAL, Space::scaled(5.0))
         .when(highlighted, |header| {
             header.background(Paint::Hover).radius(Radius::SM)
         })
