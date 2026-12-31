@@ -136,7 +136,7 @@ fn paint_state_mark(
             stroke(&[(8.0, 2.0), (2.0, 8.0)], window);
         }
         StateMark::Idle => {
-            let ring = Bounds::from_corners(at(1.5, 1.5), at(8.5, 8.5));
+            let ring = Bounds::from_corners(at(0.5, 0.5), at(9.5, 9.5));
             if let Some(path) = ring_path(ring, 1.0, unit * 1.5) {
                 window.paint_path(path, color);
             }
