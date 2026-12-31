@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use muxy_app_core::ServerId;
+use muxy_core::capability::Feature;
 use muxy_ui::activity::{LampSize, lamp};
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::IconGlyph;
@@ -843,10 +844,17 @@ impl AppModel {
     }
 
     pub(crate) fn show_servers_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.require(Feature::SshRemotes, cx) {
+            return;
+        }
         self.close_sidebar_filter(cx);
         if !self.servers_button_shown() {
+            let main = self.window;
+            let viewport = main
+                .update(cx, |_, window, _| window.viewport_size())
+                .unwrap_or_else(|_| window.viewport_size());
             let inset = self.metrics.scaled(8.0);
-            let bottom = window.viewport_size().height - self.metrics.status_bar_height();
+            let bottom = viewport.height - self.metrics.status_bar_height();
             self.remote_anchor.set(Some(Bounds::new(
                 runtime::point(inset, bottom),
                 runtime::Size::default(),
@@ -985,6 +993,7 @@ impl AppModel {
         else {
             return;
         };
+        self.remote_popover.pointed = false;
         match row {
             PopoverRow::Server(id) => {
                 self.open_popover_server_menu(id, position, window, cx);

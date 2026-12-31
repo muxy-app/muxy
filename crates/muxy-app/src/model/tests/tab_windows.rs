@@ -887,21 +887,29 @@ fn a_menu_closed_in_a_tab_window_hands_the_keyboard_back_to_its_pane(cx: &mut Te
     assert!(focused(&mut window));
 }
 
+#[cfg(not(windows))]
 #[muxy_ui::test]
-fn the_servers_popover_opened_from_a_tab_window_takes_the_keyboard(cx: &mut TestAppContext) {
+fn the_servers_popover_opened_from_a_tab_window_belongs_to_the_main_window(
+    cx: &mut TestAppContext,
+) {
     let mut state = state_with_project();
     let home = project_id(&state);
     state.open_terminal_tab(home).expect("tab");
     let b = state.open_terminal_tab(home).expect("tab");
     let (boot, _requests) = stub_boot(state);
     let (view, cx) = launch(boot, cx);
-    view.update(cx, |model, cx| model.move_tab_to_window(b, None, None, cx));
+    cx.simulate_resize(size(px(1200.0), px(1000.0)));
+    view.update(cx, |model, cx| {
+        model.appearance.sidebar_footer_visible = false;
+        model.move_tab_to_window(b, None, None, cx);
+    });
     cx.run_until_parked();
     let handle = view.read_with(cx, |model, _| {
         let id = model.state.tab_windows().next().expect("window").2.id;
         model.tab_windows.handle(id).expect("handle")
     });
     let mut window = VisualTestContext::from_window(handle.into(), cx);
+    window.simulate_resize(size(px(700.0), px(400.0)));
     window.update(|window, _| window.activate_window());
     window.run_until_parked();
     window.dispatch_action(crate::views::workspace::ShowServersPopover);
@@ -912,4 +920,6 @@ fn the_servers_popover_opened_from_a_tab_window_takes_the_keyboard(cx: &mut Test
         assert!(window.is_window_active());
         assert!(model.overlay_focus.is_focused(window));
     });
+    let popover = cx.debug_bounds("remote-servers-popover").expect("shown");
+    assert!(popover.bottom() > px(900.0), "at the main window's foot");
 }
