@@ -70,6 +70,7 @@ struct PickerLayout {
     section_height: f32,
     tab_height: f32,
     swatch_size: f32,
+    stacks_swatches: bool,
     row_radius: f32,
     row_inset: f32,
     row_margin: f32,
@@ -95,6 +96,7 @@ impl PickerLayout {
             section_height: 22.0,
             tab_height: 24.0,
             swatch_size: 16.0,
+            stacks_swatches: compact,
             row_radius: 6.0,
             row_inset: 8.0,
             row_margin: 4.0,
@@ -178,7 +180,19 @@ impl PickerLayout {
     fn item_height(self, item: &PickerItem) -> f32 {
         match item {
             PickerItem::Section(_) => self.section_height,
-            PickerItem::Row(_) => self.row_height,
+            PickerItem::Row(row) => self.height_of(row),
+        }
+    }
+
+    fn stacks(self, row: &PickerRow) -> bool {
+        self.stacks_swatches && !row.swatches.is_empty()
+    }
+
+    fn height_of(self, row: &PickerRow) -> f32 {
+        if self.stacks(row) {
+            self.row_height + self.swatch_size + popover::PADDING
+        } else {
+            self.row_height
         }
     }
 }
@@ -1516,6 +1530,8 @@ impl Picker {
                 let hover_id = row.id.clone();
                 let truncation = Truncation::default();
                 let group = SharedString::from(format!("command-row-{}", row.id));
+                let height = self.metrics.scaled(layout.height_of(&row));
+                let stacked = layout.stacks(&row);
                 let element_id = SharedString::from(format!("picker-row-{}", row.id));
                 let content =
                     popover::menu_row(&self.theme, metrics, element_id, !row.disabled, false)
@@ -1559,7 +1575,7 @@ impl Picker {
                     .group(group.clone())
                     .relative()
                     .w_full()
-                    .h(self.metrics.scaled(layout.row_height))
+                    .h(height)
                     .when(!row.disabled, |element| {
                         element
                             .on_hover(cx.listener(move |popover, hovered: &bool, _, cx| {
@@ -1612,48 +1628,45 @@ impl Picker {
                         cx,
                     ));
                 }
-                content = content.child(
-                    h_flex()
-                        .min_w(px(0.0))
-                        .flex_1()
-                        .gap(metrics.spacing4())
-                        .child(
+                let text = h_flex()
+                    .min_w(px(0.0))
+                    .gap(metrics.spacing4())
+                    .child(
+                        div()
+                            .debug_selector({
+                                let id = row.id.clone();
+                                move || format!("picker-title-{id}")
+                            })
+                            .relative()
+                            .min_w(px(0.0))
+                            .when(row.detail.is_some(), |element| element.max_w(relative(0.6)))
+                            .truncate()
+                            .text_size(layout.title_size(metrics))
+                            .font_weight(if saved {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .child(self.result_title(row.title.clone()))
+                            .child(truncation.watch(&style, row.title.clone())),
+                    )
+                    .when_some(row.detail, |element, detail| {
+                        element.child(
                             div()
                                 .debug_selector({
                                     let id = row.id.clone();
-                                    move || format!("picker-title-{id}")
+                                    move || format!("picker-detail-{id}")
                                 })
-                                .relative()
                                 .min_w(px(0.0))
-                                .when(row.detail.is_some(), |element| element.max_w(relative(0.6)))
+                                .flex_1()
                                 .truncate()
-                                .text_size(layout.title_size(metrics))
-                                .font_weight(if saved {
-                                    FontWeight::MEDIUM
-                                } else {
-                                    FontWeight::NORMAL
-                                })
-                                .child(self.result_title(row.title.clone()))
-                                .child(truncation.watch(&style, row.title.clone())),
+                                .text_size(layout.detail_size(metrics))
+                                .text_color(secondary)
+                                .child(detail),
                         )
-                        .when_some(row.detail, |element, detail| {
-                            element.child(
-                                div()
-                                    .debug_selector({
-                                        let id = row.id.clone();
-                                        move || format!("picker-detail-{id}")
-                                    })
-                                    .min_w(px(0.0))
-                                    .flex_1()
-                                    .truncate()
-                                    .text_size(layout.detail_size(metrics))
-                                    .text_color(secondary)
-                                    .child(detail),
-                            )
-                        }),
-                );
+                    });
                 let swatches = row.swatches;
-                if !swatches.is_empty() {
+                let preview = (!swatches.is_empty()).then(|| {
                     let diameter = metrics.scaled(layout.swatch_size);
                     let step = diameter / 2.0;
                     let width = swatches
@@ -1680,8 +1693,21 @@ impl Picker {
                         );
                         left += step;
                     }
-                    content = content.child(preview);
-                }
+                    preview
+                });
+                content = if stacked {
+                    content.child(
+                        v_flex()
+                            .min_w(px(0.0))
+                            .flex_1()
+                            .gap(metrics.spacing1())
+                            .pb(metrics.scaled(3.0))
+                            .child(text)
+                            .children(preview),
+                    )
+                } else {
+                    content.child(text.flex_1()).children(preview)
+                };
                 let shows_actions = highlighted && !row.actions.is_empty();
                 if let Some(trailing) = row.trailing.filter(|_| !shows_actions) {
                     content = content.child(
@@ -1844,7 +1870,7 @@ impl Picker {
                 }
                 div()
                     .w_full()
-                    .h(self.metrics.scaled(layout.row_height))
+                    .h(height)
                     .px(self.metrics.scaled(layout.row_margin))
                     .child(content)
                     .into_any_element()

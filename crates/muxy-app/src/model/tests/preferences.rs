@@ -926,6 +926,7 @@ fn typing_in_a_terminal_picker_selects_the_match_by_id_and_title(cx: &mut TestAp
 
 fn click_settings_picker_outside_split<'a>(
     direction: Direction,
+    ratio: f32,
     setting: &str,
     picker: &'static str,
     row: &'static str,
@@ -938,7 +939,7 @@ fn click_settings_picker_outside_split<'a>(
         .expect("settings");
     let pane = state.window().active_pane.unwrap();
     state.split_pane(pane, direction).expect("split");
-    state.set_ratio(tab, &[], 0.3).expect("ratio");
+    state.set_ratio(tab, &[], ratio).expect("ratio");
     state.focus_pane(pane).expect("settings focus");
     let (boot, _) = stub_boot(state);
     let (model, cx) = settings_tab(boot, cx);
@@ -965,10 +966,11 @@ fn click_settings_picker_outside_split<'a>(
 fn settings_picker_is_clickable_outside_a_narrow_split(cx: &mut TestAppContext) {
     let (model, cx) = click_settings_picker_outside_split(
         Direction::Right,
+        0.15,
         "light-theme",
         "settings-picker-light-theme",
         "picker-row-Muxy",
-        1200.0,
+        2000.0,
         cx,
     );
     model.read_with(cx, |model, _| {
@@ -980,6 +982,7 @@ fn settings_picker_is_clickable_outside_a_narrow_split(cx: &mut TestAppContext) 
 fn settings_picker_is_clickable_outside_a_short_split(cx: &mut TestAppContext) {
     let (model, cx) = click_settings_picker_outside_split(
         Direction::Down,
+        0.3,
         "cursor-style",
         "settings-picker-cursor-style",
         "picker-row-block_hollow",
