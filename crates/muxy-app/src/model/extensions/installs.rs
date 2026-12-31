@@ -348,6 +348,10 @@ async fn download_and_apply(
         model.update(cx, |model, cx| model.update_extension(installed, stage, cx))
     } else {
         let installing = name.clone();
+        model
+            .update(cx, |model, _| model.clear_extension_secrets(&name))
+            .map_err(|error| error.to_string())?
+            .await?;
         io::run(move || marketplace::install(&stage, &directory, &installing)).await?;
         model.update(cx, |model, cx| {
             model.change_extensions(

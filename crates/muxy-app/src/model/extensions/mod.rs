@@ -547,16 +547,42 @@ impl AppModel {
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
+        let checking = path.clone();
+        let checked = self.extensions.local.submit(move |state| {
+            let target = state.registry.unpacked_target(&checking)?;
+            if target.new_source {
+                state.forget_secrets(&target.name);
+            }
+            Ok((target, state.take_cleanups()))
+        });
+        cx.spawn(async move |model, cx| {
+            let (cleaned, cleanups) = checked.await?;
+            cleanups.await?;
+            model
+                .update(cx, |model, cx| model.register_unpacked(path, cleaned, cx))
+                .map_err(|error| error.to_string())?
+                .await
+        })
+    }
+
+    fn register_unpacked(
+        &mut self,
+        path: std::path::PathBuf,
+        cleaned: muxy_app_core::extensions::Unpacked,
+        cx: &mut Context<Self>,
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
                 let target = state.registry.unpacked_target(&path)?;
                 if target.new_source {
+                    if !cleaned.new_source || cleaned.name != target.name {
+                        return Err("the folder changed while it was loading; load it again".into());
+                    }
                     state
                         .grants
                         .as_mut()
                         .map_err(|error| error.clone())?
                         .clear(&target.name)?;
-                    state.forget_secrets(&target.name);
                 }
                 let loaded = state.registry.load_unpacked(&path)?;
                 if loaded.new_source && (!target.new_source || loaded.name != target.name) {
@@ -669,6 +695,18 @@ impl AppModel {
         }
     }
 
+    pub(super) fn clear_extension_secrets(
+        &self,
+        name: &str,
+    ) -> impl Future<Output = Result<(), String>> + use<> {
+        let name = name.to_owned();
+        let queued = self.extensions.local.submit(move |state| {
+            state.forget_secrets(&name);
+            Ok(state.take_cleanups())
+        });
+        async move { queued.await?.await }
+    }
+
     pub(crate) fn set_extension_enabled(
         &mut self,
         owner: &str,
@@ -747,6 +785,11 @@ impl AppModel {
                 .update(cx, |model, cx| {
                     model.change_extensions(
                         move |state| {
+                            if state.registry.enabled(&owner).is_some() {
+                                return Err(
+                                    "the extension was turned on while it was being removed".into(),
+                                );
+                            }
                             state
                                 .grants
                                 .as_mut()
