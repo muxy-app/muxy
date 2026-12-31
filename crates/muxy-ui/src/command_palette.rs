@@ -296,13 +296,17 @@ impl<A: Clone + 'static> CommandPalette<A> {
 
     pub fn dropdown(
         commands: Registry<A>,
+        width: f32,
         theme: Rc<Theme>,
         metrics: Metrics,
         cx: &mut Context<Self>,
     ) -> Self {
         Self::with_config(
             commands,
-            PickerConfig::dropdown("command-palette", tr!("Search commands…")),
+            PickerConfig {
+                width: Some(width),
+                ..PickerConfig::dropdown("command-palette", tr!("Search commands…"))
+            },
             theme,
             metrics,
             cx,

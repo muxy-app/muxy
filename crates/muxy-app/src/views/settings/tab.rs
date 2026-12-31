@@ -252,59 +252,7 @@ impl SettingsTab {
                 });
             }
             super::PickerKind::Theme(_) | super::PickerKind::QuickTheme(_) => {
-                let Some((target, dark)) = request.kind.theme() else {
-                    return;
-                };
-                let Ok(registry) = self.model.update(cx, |model, cx| match target {
-                    theme_picker::ThemeTarget::App => model.command_registry(dark, cx),
-                    theme_picker::ThemeTarget::QuickTerminal => {
-                        model.reload_themes(cx);
-                        let mut registry = muxy_ui::command_palette::Registry::default();
-                        registry.register(theme_picker::command(model, target, dark, cx));
-                        registry
-                    }
-                }) else {
-                    return;
-                };
-                let view = self.view.read(cx);
-                let (theme, metrics) = (view.theme.clone(), view.metrics);
-                let picker = cx.new(|cx| CommandPalette::dropdown(registry, theme, metrics, cx));
-                picker.update(cx, |picker, cx| {
-                    picker.open_root_page(target.page_id(), cx);
-                });
-                let events =
-                    cx.subscribe_in(&picker, window, move |root, picker, event, window, cx| {
-                        let keep_open = matches!(event, CommandPaletteEvent::Applied(_));
-                        if !keep_open {
-                            root.dismiss_overlay(window, cx);
-                        }
-                        if let CommandPaletteEvent::Selected(handler)
-                        | CommandPaletteEvent::Applied(handler) = event
-                            && let Some(model) = root.model.upgrade()
-                        {
-                            let workspace = model.read(cx).window;
-                            let handler = handler.clone();
-                            let picker = picker.clone();
-                            cx.defer(move |cx| {
-                                let _ = workspace.update(cx, |_, window, cx| {
-                                    model.update(cx, |model, cx| {
-                                        handler(model, window, cx);
-                                        if keep_open {
-                                            let active = theme_picker::current(model, target, dark);
-                                            picker.update(cx, |picker, cx| {
-                                                picker.set_current(&active, cx);
-                                            });
-                                        }
-                                    });
-                                });
-                            });
-                        }
-                    });
-                self.overlay = Some(SettingsOverlay::Themes {
-                    _events: events,
-                    picker,
-                    source: request,
-                });
+                self.open_theme_picker(request, window, cx);
             }
             super::PickerKind::Terminal(id) => self.open_terminal_picker(id, request, window, cx),
             super::PickerKind::AiProvider(action) => {
@@ -322,6 +270,67 @@ impl SettingsTab {
             cx.notify();
         });
         cx.notify();
+    }
+
+    fn open_theme_picker(
+        &mut self,
+        request: PickerRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some((target, dark)) = request.kind.theme() else {
+            return;
+        };
+        let Ok(registry) = self.model.update(cx, |model, cx| match target {
+            theme_picker::ThemeTarget::App => model.command_registry(dark, cx),
+            theme_picker::ThemeTarget::QuickTerminal => {
+                model.reload_themes(cx);
+                let mut registry = muxy_ui::command_palette::Registry::default();
+                registry.register(theme_picker::command(model, target, dark, cx));
+                registry
+            }
+        }) else {
+            return;
+        };
+        let view = self.view.read(cx);
+        let (theme, metrics) = (view.theme.clone(), view.metrics);
+        let width = dropdown_width(&request, metrics);
+        let picker = cx.new(|cx| CommandPalette::dropdown(registry, width, theme, metrics, cx));
+        picker.update(cx, |picker, cx| {
+            picker.open_root_page(target.page_id(), cx);
+        });
+        let events = cx.subscribe_in(&picker, window, move |root, picker, event, window, cx| {
+            let keep_open = matches!(event, CommandPaletteEvent::Applied(_));
+            if !keep_open {
+                root.dismiss_overlay(window, cx);
+            }
+            if let CommandPaletteEvent::Selected(handler) | CommandPaletteEvent::Applied(handler) =
+                event
+                && let Some(model) = root.model.upgrade()
+            {
+                let workspace = model.read(cx).window;
+                let handler = handler.clone();
+                let picker = picker.clone();
+                cx.defer(move |cx| {
+                    let _ = workspace.update(cx, |_, window, cx| {
+                        model.update(cx, |model, cx| {
+                            handler(model, window, cx);
+                            if keep_open {
+                                let active = theme_picker::current(model, target, dark);
+                                picker.update(cx, |picker, cx| {
+                                    picker.set_current(&active, cx);
+                                });
+                            }
+                        });
+                    });
+                });
+            }
+        });
+        self.overlay = Some(SettingsOverlay::Themes {
+            _events: events,
+            picker,
+            source: request,
+        });
     }
 
     fn open_field_picker(
