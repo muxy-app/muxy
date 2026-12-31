@@ -574,25 +574,17 @@ impl AppModel {
         self.change_extensions(
             move |state| {
                 let target = state.registry.unpacked_target(&path)?;
+                if target.name != cleaned.name || (target.new_source && !cleaned.new_source) {
+                    return Err("the folder changed while it was loading; load it again".into());
+                }
                 if target.new_source {
-                    if !cleaned.new_source || cleaned.name != target.name {
-                        return Err("the folder changed while it was loading; load it again".into());
-                    }
                     state
                         .grants
                         .as_mut()
                         .map_err(|error| error.clone())?
                         .clear(&target.name)?;
                 }
-                let loaded = state.registry.load_unpacked(&path)?;
-                if loaded.new_source && (!target.new_source || loaded.name != target.name) {
-                    state
-                        .grants
-                        .as_mut()
-                        .map_err(|error| error.clone())?
-                        .clear(&loaded.name)?;
-                    state.forget_secrets(&loaded.name);
-                }
+                state.registry.load_unpacked_as(&path, &cleaned.name)?;
                 Ok(())
             },
             cx,

@@ -194,6 +194,25 @@ impl Registry {
 
     pub fn load_unpacked(&mut self, path: &Path) -> Result<Unpacked, String> {
         let (extension, folder) = self.checked_unpacked(path)?;
+        self.register_unpacked(extension, folder)
+    }
+
+    pub fn load_unpacked_as(&mut self, path: &Path, name: &str) -> Result<Unpacked, String> {
+        let (extension, folder) = self.checked_unpacked(path)?;
+        if extension.name != name {
+            return Err(format!(
+                "its package name changed to '{}' while it was loading; load it again",
+                extension.name
+            ));
+        }
+        self.register_unpacked(extension, folder)
+    }
+
+    fn register_unpacked(
+        &mut self,
+        extension: Extension,
+        folder: PathBuf,
+    ) -> Result<Unpacked, String> {
         let name = extension.name.clone();
         let new_source = self.unpacked.get(&name) != Some(&folder);
         if new_source && self.enabled.contains(&name) {

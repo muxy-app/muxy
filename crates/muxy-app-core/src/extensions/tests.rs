@@ -208,6 +208,31 @@ fn a_name_moved_to_another_folder_starts_disabled() {
 }
 
 #[test]
+fn a_folder_whose_name_changed_while_loading_is_refused_before_anything_changes() {
+    let profile = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    package(source.path(), "hello");
+    let mut registry = Registry::load(profile.path());
+    let target = registry.unpacked_target(source.path()).unwrap();
+    package(source.path(), "renamed");
+
+    assert!(
+        registry
+            .load_unpacked_as(source.path(), &target.name)
+            .is_err()
+    );
+    assert!(registry.extensions.is_empty());
+    assert!(Registry::load(profile.path()).extensions.is_empty());
+    assert_eq!(
+        registry
+            .load_unpacked_as(source.path(), "renamed")
+            .unwrap()
+            .name,
+        "renamed"
+    );
+}
+
+#[test]
 fn a_folder_refused_for_a_loaded_name_is_refused_before_anything_changes() {
     let profile = tempfile::tempdir().unwrap();
     let loaded = tempfile::tempdir().unwrap();
