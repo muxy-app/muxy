@@ -128,6 +128,7 @@ muxy_ui::actions!(
         ShowTabMenu,
         ShowPaneMenu,
         ShowProjectMenu,
+        ShowServersPopover,
         ToggleTabPin,
         CloseOtherTabs,
         CloseTabsToTheLeft,

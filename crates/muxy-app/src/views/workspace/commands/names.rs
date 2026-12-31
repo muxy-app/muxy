@@ -236,6 +236,7 @@ pub(crate) const GROUPS: &[Group] = &[
             command(Id::CreateExtension),
             command(Id::ManageExtensions),
             command(Id::ShowServers),
+            command(Id::ShowServersPopover),
             command(Id::ShowServerStatus),
             command(Id::RestartServer),
             command(Id::ShowProxySettings),

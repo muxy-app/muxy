@@ -30,11 +30,11 @@ use super::{
     RevealProject, ScrollToBottom, ScrollToTop, SelectAllInTerminal, SelectCommandOutput, ShowAll,
     ShowFloatingTerminalInAllProjects, ShowFloatingTerminalInItsProject, ShowGitChanges,
     ShowPaneMenu, ShowProjectMenu, ShowProxySettings, ShowPullRequest, ShowServerStatus,
-    ShowServers, ShowTabMenu, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft, SplitRight, SplitUp,
-    SwitchBranch, SwitchProject, SwitchWorkspace, SwitchWorktree, ToggleAgentSessions,
-    ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer, ToggleFloatingTerminals,
-    ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar, ToggleTabPin,
-    ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
+    ShowServers, ShowServersPopover, ShowTabMenu, ShowTip, ShowWelcomeTour, SplitDown, SplitLeft,
+    SplitRight, SplitUp, SwitchBranch, SwitchProject, SwitchWorkspace, SwitchWorktree,
+    ToggleAgentSessions, ToggleAgentsPanel, ToggleCommandPalette, ToggleComposer,
+    ToggleFloatingTerminals, ToggleFullScreen, ToggleProjectFocus, ToggleSidebar, ToggleStatusBar,
+    ToggleTabPin, ToggleThemePicker, ToggleTopBarButtons, ToggleWorktrees, ToggleZoomPane, Zoom,
 };
 use crate::l10n::{tr_key, translate};
 use crate::model::AppModel;
@@ -829,6 +829,13 @@ static COMMANDS: &[CommandDef] = &[
     .keywords("Show Project Worktree Context Menu Right Click")
     .available(project_present)
     .run(AppModel::show_project_menu),
+    row::<ShowServersPopover>(
+        ShortcutId::ShowServersPopover,
+        Label::Key(tr_key!("Show Servers Popover")),
+    )
+    .keywords("Show Servers Popover Menu Remote")
+    .feature(Feature::SshRemotes)
+    .run(AppModel::show_servers_popover),
     row::<ToggleTabPin>(
         ShortcutId::ToggleTabPin,
         Label::Key(tr_key!("Toggle Tab Pin")),

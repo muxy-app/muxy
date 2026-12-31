@@ -958,6 +958,11 @@ impl StateStyle<'_> {
         self
     }
 
+    pub fn focus_ring(self, inset: bool) -> Self {
+        let shadows = crate::controls::focus_ring(self.style, inset);
+        self.ring(shadows)
+    }
+
     pub fn padding_on(mut self, sides: Sides, padding: Space) -> Self {
         set_edges(
             &mut self.element.style().padding,

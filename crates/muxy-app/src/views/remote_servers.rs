@@ -1,3 +1,5 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use muxy_app_core::ServerId;
@@ -6,18 +8,22 @@ use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::form::Form;
 use muxy_ui::icon::Icon;
+use muxy_ui::menu::{
+    ConfirmHighlighted, HighlightFirst, HighlightLast, HighlightNext, HighlightPrevious, TypeAhead,
+    Typed, find_typed, is_menu_key,
+};
 use muxy_ui::navigation::State;
 use muxy_ui::popover::Popover;
 use muxy_ui::runtime::{
-    self, AnyElement, Color, Context, Entity, FluentBuilder, Focusable, IntoElement, Role,
-    SharedString, Subscription, Window, px,
+    self, AnyElement, Bounds, Color, Context, Entity, FluentBuilder, Focusable, IntoElement,
+    KeyDownEvent, Keystroke, Pixels, Role, SharedString, Subscription, Window, px,
 };
 use muxy_ui::task::then;
 use muxy_ui::text_input::TextInput;
 use muxy_ui::theme::Theme;
 use muxy_ui::{
-    Align, Direction, Identified, Justify, Length, LiveRegion, Paint, PressInfo, Sides, Space,
-    Spacer, Stack, TextStyle, accessibility, controls,
+    Align, Direction, Identified, Justify, Length, LiveRegion, Measure, Paint, PressInfo, Radius,
+    ScrollState, Sides, Space, Spacer, Stack, TextStyle, accessibility, controls,
 };
 
 use super::command_palette::Handler;
@@ -254,7 +260,7 @@ pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
         .on_activate(cx.listener(|model, _, window, cx| {
             model.toggle_remote_popover(window, cx);
         }))
-        .child(muxy_ui::Measure::new(&model.style(), move |bounds| {
+        .child(Measure::new(&model.style(), move |bounds| {
             anchor.set(Some(bounds));
         }))
         .child(super::sidebar::footer_icon(
@@ -267,21 +273,143 @@ pub(crate) fn section(model: &AppModel, cx: &mut Context<AppModel>) -> AnyElemen
         .into_any_element()
 }
 
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum PopoverRow {
+    Group(Option<String>),
+    Server(ServerId),
+    Action(PopoverAction),
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub(crate) enum PopoverAction {
+    Add,
+    Pair,
+    CopyLink,
+    Manage,
+}
+
+impl PopoverAction {
+    const ALL: [Self; 4] = [Self::Add, Self::Pair, Self::CopyLink, Self::Manage];
+
+    fn id(self) -> &'static str {
+        match self {
+            Self::Add => "remote-add-server",
+            Self::Pair => "remote-pair-server",
+            Self::CopyLink => "remote-copy-pair-link",
+            Self::Manage => "remote-manage-servers",
+        }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Self::Add => Icon::Plus,
+            Self::Pair => Icon::Network,
+            Self::CopyLink => Icon::Copy,
+            Self::Manage => Icon::Settings,
+        }
+    }
+
+    fn label(self) -> SharedString {
+        match self {
+            Self::Add => tr!("Add Server…"),
+            Self::Pair => tr!("Pair with Link…"),
+            Self::CopyLink => tr!("Copy My Pair Link"),
+            Self::Manage => tr!("Manage Servers…"),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PopoverKeys {
+    highlighted: Option<PopoverRow>,
+    pointed: bool,
+    typing: TypeAhead,
+    scroll: ScrollState,
+    bounds: Rc<RefCell<HashMap<PopoverRow, Bounds<Pixels>>>>,
+}
+
+enum Listed<'a> {
+    Group(Option<&'a str>),
+    Server(&'a RemoteServer),
+}
+
+impl Listed<'_> {
+    fn row(&self) -> PopoverRow {
+        match self {
+            Self::Group(group) => PopoverRow::Group(group.map(str::to_owned)),
+            Self::Server(server) => PopoverRow::Server(server.entry.id),
+        }
+    }
+
+    fn name(&self) -> SharedString {
+        match self {
+            Self::Group(group) => group_title(*group),
+            Self::Server(server) => server.entry.name.clone().into(),
+        }
+    }
+}
+
+fn listed(servers: &[RemoteServer]) -> Vec<Listed<'_>> {
+    let groups = crate::model::by_group(servers, |server| &server.entry);
+    let headed = groups.iter().any(|(group, _)| group.is_some());
+    groups
+        .into_iter()
+        .flat_map(|(group, members)| {
+            headed
+                .then_some(Listed::Group(group))
+                .into_iter()
+                .chain(members.into_iter().map(Listed::Server))
+        })
+        .collect()
+}
+
+fn group_title(group: Option<&str>) -> SharedString {
+    group.map_or_else(|| tr!("Ungrouped"), |group| group.to_owned().into())
+}
+
+fn keyed_row(row: Stack<Identified>, key: PopoverRow, model: &AppModel) -> Stack<Identified> {
+    let bounds = model.remote_popover.bounds.clone();
+    row.relative()
+        .selected(model.remote_popover.highlighted.as_ref() == Some(&key))
+        .child(
+            Measure::new(&model.style(), move |row| {
+                bounds.borrow_mut().insert(key.clone(), row);
+            })
+            .into_element()
+            .inset(Sides::ALL, Length::ZERO),
+        )
+}
+
+fn pointed_row(
+    row: Stack<Identified>,
+    key: PopoverRow,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Stack<Identified> {
+    let left = key.clone();
+    let pointed = key.clone();
+    keyed_row(row, key, model)
+        .on_pointer_move(cx.listener(move |model, _, _, cx| {
+            model.point_popover_row(pointed.clone(), cx);
+        }))
+        .on_pointer_leave(cx.listener(move |model, (), _, cx| {
+            model.leave_popover_row(&left, cx);
+        }))
+}
+
 fn row_menu_action(
     id: ServerId,
     name: &str,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> Stack<Identified> {
-    let source = SharedString::from(format!("remote-server-{id}"));
     accessibility::action(
         &model.style(),
         format!("remote-server-actions-{id}"),
         tr!("Actions for %@", name),
         cx.listener(
-            move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
-                model.open_server_menu(id, false, *position, window, cx);
-                model.mark_menu_source(&source);
+            move |model, position: &runtime::Point<Pixels>, window, cx| {
+                model.open_popover_server_menu(id, *position, window, cx);
             },
         ),
     )
@@ -294,13 +422,14 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
     let error = install_error(server);
     let hint = install_note(server);
     let name = server.entry.name.clone();
-    let source = group.clone();
-    let open = model.menu_opened_from(&source);
+    let open = model.menu_opened_from(&group);
+    let key = PopoverRow::Server(id);
+    let highlighted = model.remote_popover.highlighted.as_ref() == Some(&key);
+    let row = Popover::new(&model.style()).menu_row(group.clone(), true, highlighted);
     Stack::new(&model.style())
         .direction(Direction::Column)
         .child(
-            Popover::new(&model.style())
-                .row(group.clone(), true, false)
+            pointed_row(row, key, model, cx)
                 .when(open, |row| row.background(Paint::Hover))
                 .group(group.clone())
                 .role(Role::TreeItem)
@@ -316,8 +445,7 @@ fn server_row(server: &RemoteServer, model: &AppModel, cx: &mut Context<AppModel
                 .on_press(
                     runtime::MouseButton::Right,
                     cx.listener(move |model, event: &PressInfo, window, cx| {
-                        model.open_server_menu(id, false, event.position, window, cx);
-                        model.mark_menu_source(&source);
+                        model.open_popover_server_menu(id, event.position, window, cx);
                         cx.stop_propagation();
                     }),
                 )
@@ -428,14 +556,22 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
     let hidden_name = name.clone();
     let key = group.unwrap_or_default();
     let selector = format!("remote-group-{key}");
-    let title = group.map_or_else(|| tr!("Ungrouped"), |group| group.to_owned().into());
-    Popover::new(&model.style())
+    let title = group_title(group);
+    let row = PopoverRow::Group(name.clone());
+    let highlighted = model.remote_popover.highlighted.as_ref() == Some(&row);
+    let header = Popover::new(&model.style())
         .header()
+        .id(SharedString::from(selector.clone()));
+    keyed_row(header, row, model)
         .test_selector(move || selector.clone())
         .padding_on(Sides::TOP, Space::S3)
+        .when(highlighted, |header| {
+            header.background(Paint::Hover).radius(Radius::SM)
+        })
         .on_press(
             runtime::MouseButton::Right,
             cx.listener(move |model, event: &PressInfo, window, cx| {
+                model.remote_popover.highlighted = None;
                 model.open_group_menu(name.as_deref(), event.position, window, cx);
                 cx.stop_propagation();
             }),
@@ -449,7 +585,7 @@ fn group_heading(group: Option<&str>, model: &AppModel, cx: &mut Context<AppMode
             format!("remote-group-actions-{key}"),
             tr!("Actions for %@", &title),
             cx.listener(
-                move |model, position: &runtime::Point<runtime::Pixels>, window, cx| {
+                move |model, position: &runtime::Point<Pixels>, window, cx| {
                     model.open_group_menu(hidden_name.as_deref(), *position, window, cx);
                 },
             ),
@@ -486,6 +622,26 @@ fn popover(model: &AppModel, window: &Window, cx: &mut Context<AppModel>) -> Any
         .on_action(cx.listener(|model, _: &super::menu::DismissMenu, _, cx| {
             model.dismiss_overlay(cx);
         }))
+        .on_action(cx.listener(|model, _: &HighlightNext, _, cx| {
+            model.move_popover_highlight(true, cx);
+        }))
+        .on_action(cx.listener(|model, _: &HighlightPrevious, _, cx| {
+            model.move_popover_highlight(false, cx);
+        }))
+        .on_action(cx.listener(|model, _: &HighlightFirst, _, cx| {
+            model.highlight_popover_end(false, cx);
+        }))
+        .on_action(cx.listener(|model, _: &HighlightLast, _, cx| {
+            model.highlight_popover_end(true, cx);
+        }))
+        .on_action(cx.listener(|model, _: &ConfirmHighlighted, window, cx| {
+            model.press_popover_highlight(window, cx);
+        }))
+        .on_key_down(cx.listener(|model, event: &KeyDownEvent, window, cx| {
+            if model.press_popover_key(&event.keystroke, window, cx) {
+                cx.stop_propagation();
+            }
+        }))
         .into_any_element()
 }
 
@@ -512,30 +668,35 @@ pub(crate) fn list(
     let width = m
         .scaled(320.0)
         .min((window.viewport_size().width - px(16.0)).max(px(0.0)));
-    let groups = crate::model::by_group(&servers, |server| &server.entry);
-    let headed = groups.iter().any(|(group, _)| group.is_some());
-    let mut rows = Vec::new();
-    for (group, members) in groups {
-        if headed {
-            rows.push(group_heading(group, model, cx));
-        }
-        rows.extend(
-            members
-                .into_iter()
-                .map(|server| server_row(server, model, cx).into_any_element()),
-        );
-    }
-    let action = |id: &'static str, icon: Icon, label: SharedString| {
-        Popover::new(&model.style())
-            .row(id, true, false)
-            .role(Role::Button)
-            .accessibility_id(id)
-            .label(label.clone())
-            .test_selector(move || id.into())
-            .child(IconGlyph::new(icon, m.icon_sm(), theme.fg_muted))
-            .child(label)
-    };
+    let rows: Vec<_> = listed(&servers)
+        .into_iter()
+        .map(|row| match row {
+            Listed::Group(group) => group_heading(group, model, cx),
+            Listed::Server(server) => server_row(server, model, cx).into_any_element(),
+        })
+        .collect();
+    let actions: Vec<_> = PopoverAction::ALL
+        .into_iter()
+        .map(|action| {
+            let id = action.id();
+            let label = action.label();
+            let key = PopoverRow::Action(action);
+            let highlighted = model.remote_popover.highlighted.as_ref() == Some(&key);
+            let row = Popover::new(&model.style()).menu_row(id, true, highlighted);
+            pointed_row(row, key, model, cx)
+                .role(Role::Button)
+                .accessibility_id(id)
+                .label(label.clone())
+                .test_selector(move || id.into())
+                .child(IconGlyph::new(action.icon(), m.icon_sm(), theme.fg_muted))
+                .child(label)
+                .on_click(cx.listener(move |model, _, window, cx| {
+                    model.run_popover_action(action, window, cx);
+                }))
+        })
+        .collect();
     Popover::new(&model.style())
+        .scroll_state(&model.remote_popover.scroll)
         .scroll("remote-servers-popover")
         .role(Role::Group)
         .accessibility_id("remote-servers-popover")
@@ -574,32 +735,7 @@ pub(crate) fn list(
             )
         })
         .child(Popover::new(&model.style()).divider())
-        .child(
-            action("remote-add-server", Icon::Plus, tr!("Add Server…"))
-                .on_click(cx.listener(|model, _, _, cx| model.open_server_form(None, cx))),
-        )
-        .child(
-            action("remote-pair-server", Icon::Network, tr!("Pair with Link…"))
-                .on_click(cx.listener(|model, _, _, cx| model.open_pair_form(None, cx))),
-        )
-        .child(
-            action(
-                "remote-copy-pair-link",
-                Icon::Copy,
-                tr!("Copy My Pair Link"),
-            )
-            .on_click(cx.listener(|model, _, _, cx| model.copy_pairing_link(cx))),
-        )
-        .child(
-            action(
-                "remote-manage-servers",
-                Icon::Settings,
-                tr!("Manage Servers…"),
-            )
-            .on_click(cx.listener(|model, _, window, cx| {
-                model.show_servers_settings(window, cx);
-            })),
-        )
+        .children(actions)
 }
 
 pub(crate) fn command(model: &AppModel, cx: &Context<AppModel>) -> Command<Handler> {
@@ -700,9 +836,191 @@ impl AppModel {
             return;
         }
         self.dismiss_overlay(cx);
+        self.remote_popover = PopoverKeys::default();
         self.open_overlay(Overlay::RemoteServers, cx);
         self.overlay_focus.focus(window, cx);
         cx.notify();
+    }
+
+    pub(crate) fn show_servers_popover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_sidebar_filter(cx);
+        if !self.servers_button_shown() {
+            let inset = self.metrics.scaled(8.0);
+            let bottom = window.viewport_size().height - self.metrics.status_bar_height();
+            self.remote_anchor.set(Some(Bounds::new(
+                runtime::point(inset, bottom),
+                runtime::Size::default(),
+            )));
+        }
+        self.toggle_remote_popover(window, cx);
+        if matches!(self.overlay, Some(Overlay::RemoteServers)) {
+            self.focus_owner.request(&self.overlay_focus);
+            self.highlight_popover_end(false, cx);
+        }
+    }
+
+    fn servers_button_shown(&self) -> bool {
+        self.appearance.sidebar_footer_visible
+            && !self.extension_sidebar_active()
+            && if self.appearance.sidebar_auto_hide {
+                self.sidebar_peek_open()
+            } else {
+                self.sidebar_natural_width() > 0.0
+            }
+    }
+
+    fn popover_rows(&self) -> Vec<(PopoverRow, SharedString)> {
+        let servers = self.remote_servers();
+        listed(&servers)
+            .iter()
+            .map(|row| (row.row(), row.name()))
+            .chain(PopoverAction::ALL.map(|action| (PopoverRow::Action(action), action.label())))
+            .collect()
+    }
+
+    fn highlighted_popover_index(&self, rows: &[(PopoverRow, SharedString)]) -> Option<usize> {
+        let highlighted = self.remote_popover.highlighted.as_ref()?;
+        rows.iter().position(|(row, _)| row == highlighted)
+    }
+
+    fn move_popover_highlight(&mut self, down: bool, cx: &mut Context<Self>) {
+        let rows = self.popover_rows();
+        let count = rows.len();
+        let next = match (self.highlighted_popover_index(&rows), down) {
+            (None, true) => 0,
+            (None, false) => count - 1,
+            (Some(index), true) => (index + 1) % count,
+            (Some(index), false) => (index + count - 1) % count,
+        };
+        self.remote_popover.typing.clear();
+        self.highlight_popover_row(rows[next].0.clone(), cx);
+    }
+
+    fn highlight_popover_end(&mut self, last: bool, cx: &mut Context<Self>) {
+        let mut rows = self.popover_rows().into_iter();
+        let end = if last { rows.next_back() } else { rows.next() };
+        if let Some((row, _)) = end {
+            self.remote_popover.typing.clear();
+            self.highlight_popover_row(row, cx);
+        }
+    }
+
+    fn highlight_popover_row(&mut self, row: PopoverRow, cx: &mut Context<Self>) {
+        let keys = &mut self.remote_popover;
+        if let Some(bounds) = keys.bounds.borrow().get(&row) {
+            let view = keys.scroll.bounds();
+            let mut offset = keys.scroll.offset();
+            if bounds.top() < view.top() {
+                offset.y += view.top() - bounds.top();
+            } else if bounds.bottom() > view.bottom() {
+                offset.y -= bounds.bottom() - view.bottom();
+            }
+            keys.scroll.set_offset(offset);
+        }
+        keys.highlighted = Some(row);
+        keys.pointed = false;
+        cx.notify();
+    }
+
+    fn point_popover_row(&mut self, row: PopoverRow, cx: &mut Context<Self>) {
+        if self.remote_popover.highlighted.as_ref() != Some(&row) {
+            self.remote_popover.highlighted = Some(row);
+            self.remote_popover.pointed = true;
+            cx.notify();
+        }
+    }
+
+    fn leave_popover_row(&mut self, row: &PopoverRow, cx: &mut Context<Self>) {
+        if self.remote_popover.pointed && self.remote_popover.highlighted.as_ref() == Some(row) {
+            self.remote_popover.highlighted = None;
+            cx.notify();
+        }
+    }
+
+    fn press_popover_key(
+        &mut self,
+        key: &Keystroke,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if is_menu_key(key) {
+            self.open_popover_row_menu(window, cx);
+            return true;
+        }
+        let now = cx.background_executor().now();
+        match self.remote_popover.typing.press(key, now) {
+            Some(Typed::Confirm) => self.press_popover_highlight(window, cx),
+            Some(Typed::Find(typed)) => {
+                let rows = self.popover_rows();
+                let current = self.highlighted_popover_index(&rows);
+                let names = rows.iter().map(|(_, name)| Some(name.as_ref()));
+                if let Some(index) = find_typed(names, current, &typed) {
+                    self.highlight_popover_row(rows[index].0.clone(), cx);
+                }
+            }
+            None => return false,
+        }
+        true
+    }
+
+    fn press_popover_highlight(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.remote_popover.highlighted.clone() {
+            Some(PopoverRow::Server(server)) => self.open_remote_servers(server, window, cx),
+            Some(PopoverRow::Group(_)) => self.open_popover_row_menu(window, cx),
+            Some(PopoverRow::Action(action)) => self.run_popover_action(action, window, cx),
+            None => {}
+        }
+    }
+
+    fn open_popover_row_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(row) = self.remote_popover.highlighted.clone() else {
+            return;
+        };
+        let Some(position) = self
+            .remote_popover
+            .bounds
+            .borrow()
+            .get(&row)
+            .map(Bounds::top_right)
+        else {
+            return;
+        };
+        match row {
+            PopoverRow::Server(id) => {
+                self.open_popover_server_menu(id, position, window, cx);
+            }
+            PopoverRow::Group(group) => {
+                self.open_group_menu(group.as_deref(), position, window, cx);
+            }
+            PopoverRow::Action(_) => return,
+        }
+        self.highlight_menu(cx);
+    }
+
+    fn open_popover_server_menu(
+        &mut self,
+        id: ServerId,
+        position: runtime::Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.point_popover_row(PopoverRow::Server(id), cx);
+        self.open_server_menu(id, false, position, window, cx);
+        self.mark_menu_source(&format!("remote-server-{id}").into());
+    }
+
+    fn run_popover_action(
+        &mut self,
+        action: PopoverAction,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match action {
+            PopoverAction::Add => self.open_server_form(None, cx),
+            PopoverAction::Pair => self.open_pair_form(None, cx),
+            PopoverAction::CopyLink => self.copy_pairing_link(cx),
+            PopoverAction::Manage => self.show_servers_settings(window, cx),
+        }
     }
 
     pub(crate) fn open_remote_servers(
