@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use muxy_app_core::extensions::{Extension, Registry};
 use muxy_ui::runtime::{self, Context};
 
@@ -75,11 +77,7 @@ impl AppModel {
                                     )
                                 });
                             let restore = enabled
-                                && (result.is_err()
-                                    || next
-                                        .manifest
-                                        .permissions
-                                        .is_subset(&expected.manifest.permissions));
+                                && restores(&state.removing, &expected, &next, result.is_err());
                             finish_update(&mut state.registry, &expected, restore, result)
                         },
                         cx,
@@ -89,6 +87,20 @@ impl AppModel {
             task.await
         })
     }
+}
+
+pub(super) fn restores(
+    removing: &BTreeSet<String>,
+    expected: &Extension,
+    next: &Extension,
+    failed: bool,
+) -> bool {
+    !removing.contains(&expected.name)
+        && (failed
+            || next
+                .manifest
+                .permissions
+                .is_subset(&expected.manifest.permissions))
 }
 
 fn check_installed(registry: &Registry, expected: &Extension) -> Result<(), String> {

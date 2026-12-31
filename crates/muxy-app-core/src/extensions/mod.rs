@@ -175,11 +175,11 @@ impl Registry {
     }
 
     fn checked_unpacked(&self, path: &Path) -> Result<(Extension, PathBuf), String> {
-        let extension = Self::unpacked_extension(path)?;
+        let folder = canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let extension = Self::unpacked_extension(&folder)?;
         if self.extensions.contains_key(&extension.name) {
             return Err("an extension with this name is already loaded".into());
         }
-        let folder = canonicalize(path).map_err(|e| e.to_string())?;
         if let Some((loaded, _)) = self
             .unpacked
             .iter()

@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 const MAX_KEY_CHARACTERS: usize = 256;
+const MAX_SECRET_KEYS: usize = 100;
 pub const MAX_SECRET_BYTES: usize = 2560;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -136,6 +137,11 @@ impl Secrets {
             return Err(format!("secret value exceeds {MAX_SECRET_BYTES} bytes"));
         }
         let mut keys = self.keys(scope)?;
+        if keys.len() >= MAX_SECRET_KEYS && !keys.contains(key) {
+            return Err(format!(
+                "an extension can keep at most {MAX_SECRET_KEYS} secrets"
+            ));
+        }
         let added = keys.insert(key.to_owned());
         if added {
             self.save_keys(scope, &keys)?;
@@ -156,10 +162,10 @@ impl Secrets {
     }
 
     fn delete(&self, scope: Scope<'_>, key: &str) -> Result<(), String> {
+        let mut keys = self.keys(scope)?;
         self.vault
             .delete(&scope.service(&self.profile), key)
             .map_err(VaultError::message)?;
-        let mut keys = self.keys(scope)?;
         if keys.remove(key) {
             self.save_keys(scope, &keys)?;
         }
@@ -167,10 +173,17 @@ impl Secrets {
     }
 
     fn keys(&self, scope: Scope<'_>) -> Result<BTreeSet<String>, String> {
-        match super::storage::read(&scope.index_file(&self.root)) {
-            Ok(value) => serde_json::from_value(value).map_err(|error| error.to_string()),
+        let path = scope.index_file(&self.root);
+        let damaged = |error: &dyn std::fmt::Display| {
+            format!(
+                "the list of saved secret names for this extension is damaged ({error}); remove {} to continue, but the secrets it listed will stay in the keyring",
+                path.display()
+            )
+        };
+        match super::storage::read(&path) {
+            Ok(value) => serde_json::from_value(value).map_err(|error| damaged(&error)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(BTreeSet::new()),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(damaged(&error)),
         }
     }
 

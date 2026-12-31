@@ -27,6 +27,8 @@ pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
@@ -553,6 +555,9 @@ impl AppModel {
         let checking = path.clone();
         let checked = self.extensions.local.submit(move |state| {
             let target = state.registry.unpacked_target(&checking)?;
+            if state.removing.contains(&target.name) {
+                return Err("the extension is being removed".into());
+            }
             if target.new_source {
                 state.forget_secrets(&target.name);
             }
@@ -576,6 +581,9 @@ impl AppModel {
     ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
+                if state.removing.contains(&cleaned.name) {
+                    return Err("the extension is being removed".into());
+                }
                 if state.registry.unpacked_target(&path)? != cleaned {
                     return Err("the folder changed while it was loading; load it again".into());
                 }
@@ -773,10 +781,16 @@ impl AppModel {
         let owner = owner.to_owned();
         let flushed = self.extensions.logs.flush();
         let disabling = owner.clone();
+        let marked = Arc::new(AtomicBool::new(false));
+        let marking = marked.clone();
         let disabled = self.change_extensions(
             move |state| {
+                if state.removing.contains(&disabling) {
+                    return Err("the extension is already being removed".into());
+                }
                 state.registry.set_enabled(&disabling, false)?;
                 state.removing.insert(disabling.clone());
+                marking.store(true, Ordering::Release);
                 state.forget_secrets(&disabling);
                 Ok(())
             },
@@ -784,6 +798,9 @@ impl AppModel {
         );
         cx.spawn(async move |model, cx| {
             let cleaned = disabled.await;
+            if !marked.load(Ordering::Acquire) {
+                return cleaned;
+            }
             model
                 .update(cx, |model, cx| {
                     model.change_extensions(

@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::mpsc::{SyncSender, sync_channel};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
 
 use muxy_app_core::extensions::{Grants, Registry, Scope, Secrets, Settings, Storage, Vault};
 use serde_json::{Map, Value};
@@ -95,6 +95,7 @@ fn worker<S: 'static>(name: &str, start: impl FnOnce() -> S + Send + 'static) ->
 
 fn queue<S: 'static, T: Send + 'static>(
     sender: &Sender<S>,
+    busy: &'static str,
     stopped: &'static str,
     job: impl FnOnce(&mut S) -> Result<T, String> + Send + 'static,
 ) -> Reply<T> {
@@ -105,7 +106,10 @@ fn queue<S: 'static, T: Send + 'static>(
             .try_send(Box::new(move |state| {
                 let _ = reply.try_send(job(state));
             }))
-            .map_err(|error| error.to_string())
+            .map_err(|error| match error {
+                TrySendError::Full(_) => busy.to_owned(),
+                TrySendError::Disconnected(_) => stopped.to_owned(),
+            })
     });
     if let Err(error) = queued {
         let _ = failed.try_send(Err(error));
@@ -129,9 +133,12 @@ impl Keyring {
         &self,
         job: impl FnOnce(&Secrets) -> Result<T, String> + Send + 'static,
     ) -> Reply<T> {
-        queue(&self.sender, "keyring worker stopped", move |secrets| {
-            job(secrets)
-        })
+        queue(
+            &self.sender,
+            "the keyring is busy; try again in a moment",
+            "keyring worker stopped",
+            move |secrets| job(secrets),
+        )
     }
 }
 
@@ -180,10 +187,15 @@ impl Local {
         &self,
         job: F,
     ) -> impl Future<Output = Result<T, String>> + use<T, F> {
-        queue(&self.sender, "extension worker stopped", move |state| {
-            state.revision += 1;
-            job(state)
-        })
+        queue(
+            &self.sender,
+            "extensions are busy; try again in a moment",
+            "extension worker stopped",
+            move |state| {
+                state.revision += 1;
+                job(state)
+            },
+        )
     }
 }
 
@@ -239,6 +251,17 @@ mod tests {
             let _ = sender.send(futures_lite::future::block_on(future));
         });
         receiver.recv_timeout(Duration::from_secs(10)).ok()
+    }
+
+    #[test]
+    fn a_full_or_stopped_worker_says_so_in_words() {
+        let (full, _jobs) = mpsc::sync_channel::<super::Job<()>>(0);
+        let busy = super::queue(&Ok(full), "busy", "stopped", |()| Ok(()));
+        assert_eq!(within(busy), Some(Err("busy".to_owned())));
+        let (gone, jobs) = mpsc::sync_channel::<super::Job<()>>(1);
+        drop(jobs);
+        let stopped = super::queue(&Ok(gone), "busy", "stopped", |()| Ok(()));
+        assert_eq!(within(stopped), Some(Err("stopped".to_owned())));
     }
 
     #[test]

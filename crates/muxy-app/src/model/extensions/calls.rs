@@ -72,7 +72,7 @@ impl AppModel {
                 self.extension_storage(call, cx);
                 return;
             }
-            verb if verb.starts_with("secrets.") => {
+            "secrets.get" | "secrets.set" | "secrets.delete" => {
                 self.extension_secrets(call, cx);
                 return;
             }
@@ -283,6 +283,9 @@ impl AppModel {
     fn extension_secrets(&mut self, call: Call, cx: &mut Context<Self>) {
         let operation = call.clone();
         let queued = self.extensions.local.submit(move |state| {
+            if state.removing.contains(&operation.owner) {
+                return Err("the extension is being removed".into());
+            }
             state
                 .registry
                 .enabled(&operation.owner)
