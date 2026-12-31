@@ -373,8 +373,18 @@ pub(super) fn record_fresh_install(
     } else {
         state.registry.set_source(name, source)
     };
-    if recorded.is_err() {
-        let _ = std::fs::remove_dir_all(state.registry.directory().join(name));
+    if let Err(error) = &recorded {
+        let installed = state.registry.directory().join(name);
+        match std::fs::remove_dir_all(&installed) {
+            Ok(()) => {}
+            Err(removal) if removal.kind() == std::io::ErrorKind::NotFound => {}
+            Err(removal) => {
+                return Err(format!(
+                    "{error}; the installed copy could not be removed ({removal}), remove {} before restarting Muxy",
+                    installed.display()
+                ));
+            }
+        }
     }
     state.registry.reload();
     recorded

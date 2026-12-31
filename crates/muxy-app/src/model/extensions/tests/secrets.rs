@@ -536,3 +536,54 @@ fn a_fresh_install_is_not_recorded_over_a_folder_loaded_under_its_name(cx: &mut 
             && model.extensions.registry.extensions.contains_key("mine")
     }));
 }
+
+#[cfg(unix)]
+#[muxy_ui::test]
+fn a_rejected_install_that_cannot_be_removed_does_not_replace_the_loaded_folder(
+    cx: &mut TestAppContext,
+) {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (model, cx, _profile) = open(cx);
+    let source = folder("mine");
+    let path = source.path().to_owned();
+    let loaded = start(&model, cx, move |model, cx| {
+        model.load_unpacked_extension(path, cx)
+    });
+    finish(&loaded, cx).unwrap();
+    let installed = model.read_with(cx, |model, _| {
+        model.extensions.registry.directory().join("mine")
+    });
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(
+        installed.join("package.json"),
+        json!({"name": "mine", "version": "9.9.9", "muxy": {"permissions": ["secrets:read"]}})
+            .to_string(),
+    )
+    .unwrap();
+    std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+    let recording = start(&model, cx, |model, cx| {
+        model.change_extensions(
+            |state| {
+                installs::record_fresh_install(
+                    state,
+                    "mine",
+                    &muxy_app_core::extensions::Marketplace::official(),
+                )
+            },
+            cx,
+        )
+    });
+    let result = finish(&recording, cx);
+    std::fs::set_permissions(&installed, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let error = result.unwrap_err();
+    assert!(error.contains("could not be removed"), "{error}");
+    assert!(installed.join("package.json").exists());
+    model.read_with(cx, |model, _| {
+        let registered = &model.extensions.registry.extensions["mine"];
+        assert_eq!(registered.version, "1.0.0");
+        assert_ne!(registered.directory, installed);
+    });
+}
