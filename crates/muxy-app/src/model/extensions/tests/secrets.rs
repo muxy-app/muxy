@@ -460,6 +460,26 @@ fn a_fresh_install_does_not_clear_secrets_of_a_folder_loaded_under_its_name(
 }
 
 #[muxy_ui::test]
+fn a_fresh_install_does_not_clear_secrets_of_an_installed_package_muxy_cannot_read(
+    cx: &mut TestAppContext,
+) {
+    let (model, cx, profile) = open(cx);
+    let installed = model.read_with(cx, |model, _| {
+        model.extensions.registry.directory().join("mine")
+    });
+    std::fs::create_dir_all(&installed).unwrap();
+    std::fs::write(installed.join("package.json"), "{").unwrap();
+    save_secret(&model, cx, "mine");
+
+    let installing = start(&model, cx, |model, cx| {
+        let cleared = model.clear_secrets_for_fresh_install("mine");
+        cx.spawn(async move |_, _| cleared.await)
+    });
+    assert!(finish(&installing, cx).is_err());
+    assert_eq!(stored(&profile), 1);
+}
+
+#[muxy_ui::test]
 fn saving_before_exit_waits_for_changes_still_queued_behind_a_full_worker(cx: &mut TestAppContext) {
     let (model, cx, _profile) = open(cx);
     let (started, parked) = channel();

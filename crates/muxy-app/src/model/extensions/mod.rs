@@ -709,6 +709,9 @@ impl AppModel {
             if state.registry.extensions.contains_key(&name) || state.registry.is_unpacked(&name) {
                 return Err("an extension with this name is already loaded".into());
             }
+            if state.registry.directory().join(&name).exists() {
+                return Err("an extension with this name is already installed".into());
+            }
             state.forget_secrets(&name);
             Ok(state.take_cleanups())
         });
