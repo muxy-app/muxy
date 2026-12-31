@@ -883,6 +883,11 @@ enum Control {
     Footer(SharedString),
 }
 
+struct PickerNotice {
+    message: SharedString,
+    placed: bool,
+}
+
 pub struct Picker {
     config: PickerConfig,
     state: PickerState,
@@ -894,7 +899,7 @@ pub struct Picker {
     metrics: Metrics,
     focused: bool,
     can_navigate_back: bool,
-    notice: Option<SharedString>,
+    notice: Option<PickerNotice>,
     scope: Option<SharedString>,
     dropdown: Option<(popover::PopoverAnchor, DropdownWidth)>,
     scrollbar_drag: Option<Pixels>,
@@ -1066,8 +1071,11 @@ impl Picker {
     }
 
     pub fn set_notice(&mut self, notice: Option<SharedString>, cx: &mut Context<Self>) {
-        if self.notice != notice {
-            self.notice = notice;
+        if self.notice.as_ref().map(|notice| &notice.message) != notice.as_ref() {
+            self.notice = notice.map(|message| PickerNotice {
+                message,
+                placed: false,
+            });
             cx.notify();
         }
     }
@@ -2442,8 +2450,17 @@ impl Render for Picker {
         let tallest = geometry.height;
         geometry.height = self.fitted_height(layout, self.state.items()).min(tallest);
         let listed = *self.state.status() == PickerStatus::Ready && self.state.item_count() > 0;
-        let notice = self.notice.clone().filter(|_| listed);
         self.center_new_list(layout, geometry.height);
+        let mut notice = self.notice.as_mut().filter(|_| listed);
+        if let Some(notice) = &mut notice
+            && !std::mem::replace(&mut notice.placed, true)
+        {
+            cx.defer_in(window, |picker, _, cx| {
+                picker.scroll_to_selection(true);
+                cx.notify();
+            });
+        }
+        let notice = notice.map(|notice| notice.message.clone());
         let gutter = if self.fitted_height(layout, self.state.items()) > geometry.height
             || (notice.is_some() && self.scrollbar_geometry().is_some())
         {
@@ -2848,6 +2865,33 @@ mod gpui_regression_tests {
                 platform: false,
             }));
         });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn a_notice_under_a_full_list_leaves_the_row_that_enter_confirms_in_view(
+        cx: &mut TestAppContext,
+    ) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(
+                (0..80)
+                    .map(|index| PickerItem::row(format!("branch-{index}")))
+                    .collect(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up");
+        cx.run_until_parked();
+        picker.update(cx, |picker, cx| {
+            picker.set_notice(Some("Could not read this folder".into()), cx);
+        });
+        cx.run_until_parked();
+        let row = cx.debug_bounds("picker-row-branch-79").expect("selection");
+        let notice = cx.debug_bounds("picker-status").expect("notice");
+        assert!(row.bottom() <= notice.top());
     }
 
     #[cfg(debug_assertions)]
