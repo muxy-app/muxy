@@ -2091,7 +2091,10 @@ impl Picker {
                             color,
                         )))
                     })
-                    .child(div().min_w(px(0.)).child(message)),
+                    .child(div().min_w(px(0.)).child(crate::accessibility::label(
+                        "picker-status-message",
+                        message,
+                    ))),
             )
     }
 
@@ -2553,23 +2556,22 @@ impl Render for Picker {
             .when_some(self.render_scrollbar(cx), |element, scrollbar| {
                 element.child(scrollbar)
             });
-        panel =
-            if listed {
-                panel.child(list).children(notice.map(|notice| {
-                    let inset = self.metrics.scaled(layout.list_vertical_inset);
-                    self.status_message(layout, &PickerStatus::Error(notice), inset)
-                        .flex_grow(0.)
-                        .flex_shrink_0()
-                        .max_h(px(tallest / 2.0))
-                }))
+        panel = if listed {
+            panel.child(list).children(notice.map(|notice| {
+                let inset = self.metrics.scaled(layout.list_vertical_inset);
+                self.status_message(layout, &PickerStatus::Error(notice), inset)
+                    .flex_grow(0.)
+                    .flex_shrink_0()
+                    .max_h(px(tallest / 2.0))
+            }))
+        } else {
+            let above = if self.config.searchable {
+                self.metrics.scaled(layout.search_gap)
             } else {
-                let above = if self.config.searchable {
-                    self.metrics.scaled(layout.search_gap)
-                } else {
-                    px(0.0)
-                };
-                panel.child(self.status_message(layout, self.state.status(), above))
+                px(0.0)
             };
+            panel.child(self.status_message(layout, self.state.status(), above))
+        };
         if let Some(footer) = self.render_footer(layout, cx) {
             panel = panel.child(footer);
         }

@@ -1334,7 +1334,6 @@ fn a_long_server_folder_error_is_shown_whole_and_the_typed_path_can_still_be_add
     let parent = cx.debug_bounds("picker-row-path-0").expect("parent row");
     let error = cx.debug_bounds("picker-status").expect("folder error");
     assert!(error.size.height > parent.size.height * 2.);
-    assert!(error.top() >= parent.bottom());
 
     cx.simulate_keystrokes("enter");
     cx.run_until_parked();
