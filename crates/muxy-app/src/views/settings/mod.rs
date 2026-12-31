@@ -394,9 +394,15 @@ impl SettingsView {
                 }
                 match event {
                     InputEvent::Changed => {
+                        if id == "browser-profile-name" {
+                            pane.errors.remove(id);
+                        }
                         pane.dirty.insert(id);
                         pane.results.dirty = true;
                         cx.notify();
+                    }
+                    InputEvent::Submitted if id == "browser-profile-name" => {
+                        pane.add_browser_profile(cx);
                     }
                     InputEvent::Submitted => pane.commit_field(id, cx),
                     InputEvent::Cancelled => {
@@ -917,6 +923,31 @@ mod tests {
                 assert!(!matches("sidebar"));
             }
         });
+    }
+
+    #[muxy_ui::test]
+    fn the_composer_font_is_picked_and_put_back_apart_from_the_terminal_font(
+        cx: &mut TestAppContext,
+    ) {
+        let (view, cx) = settings(cx);
+        cx.simulate_resize(runtime::size(px(1600.0), px(3000.0)));
+        let fonts = |cx: &VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                (
+                    view.snapshot.settings.composer.font_family.clone(),
+                    view.snapshot.terminal.font_families.clone(),
+                )
+            })
+        };
+        let (standard, terminal) = fonts(cx);
+        view.update(cx, |view, cx| {
+            view.show_page(Category::Composer, cx);
+            view.select_font(pickers::FontSlot::Composer, "Courier".into(), cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(fonts(cx), ("Courier".to_owned(), terminal.clone()));
+        crate::model::tests::click(cx, "settings-button-composer-font-default");
+        assert_eq!(fonts(cx), (standard, terminal));
     }
 
     #[test]

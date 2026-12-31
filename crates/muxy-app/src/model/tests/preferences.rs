@@ -619,6 +619,67 @@ fn terminal_reset_asks_first_then_restores_every_default_on_the_page(cx: &mut Te
     });
 }
 
+#[cfg(not(windows))]
+#[muxy_ui::test]
+fn each_quick_terminal_reset_leaves_the_other_slider_alone(cx: &mut TestAppContext) {
+    use muxy_core::quick_terminal::limits::{DEFAULT_BLUR, DEFAULT_TRANSPARENCY};
+    let (boot, _) = stub_boot(state_with_project());
+    let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(3000.0)));
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::QuickNumber("quick-transparency", 40), cx);
+        model.change_preference(Change::QuickNumber("quick-blur", 30), cx);
+    });
+    let view = model.read_with(cx, |model, _| settings_view(model));
+    view.update(cx, |view, cx| {
+        view.show_page(crate::views::settings::Category::QuickTerminal, cx);
+    });
+    click(cx, "settings-button-quick-blur-reset");
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.settings.quick_terminal.blur, DEFAULT_BLUR);
+        assert_eq!(model.settings.quick_terminal.transparency, 40);
+    });
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::QuickNumber("quick-blur", 30), cx);
+    });
+    click(cx, "settings-button-quick-transparency-reset");
+    model.read_with(cx, |model, _| {
+        assert_eq!(model.settings.quick_terminal.blur, 30);
+        assert_eq!(
+            model.settings.quick_terminal.transparency,
+            DEFAULT_TRANSPARENCY
+        );
+    });
+}
+
+#[cfg(not(windows))]
+#[muxy_ui::test]
+fn a_browser_profile_without_a_name_is_refused_at_its_field(cx: &mut TestAppContext) {
+    let (boot, _) = stub_boot(state_with_project());
+    let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(1920.0), px(3000.0)));
+    let view = model.read_with(cx, |model, _| settings_view(model));
+    view.update(cx, crate::views::settings::SettingsView::show_browser);
+    click(cx, "settings-add-browser-profile");
+    model.update(cx, |model, cx| {
+        assert_eq!(model.settings_browser_profiles().len(), 1);
+        assert!(
+            settings_view(model)
+                .read(cx)
+                .errors
+                .contains_key("browser-profile-name")
+        );
+    });
+    cx.simulate_input("Work");
+    cx.simulate_keystrokes("enter");
+    model.update(cx, |model, cx| {
+        let profiles = model.settings_browser_profiles();
+        assert!(profiles.iter().any(|profile| profile.name == "Work"));
+        assert_eq!(profiles.len(), 2);
+        assert!(settings_view(model).read(cx).errors.is_empty());
+    });
+}
+
 #[muxy_ui::test]
 fn terminal_key_bindings_apply_atomically_and_never_take_a_command_shortcut(
     cx: &mut TestAppContext,

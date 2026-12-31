@@ -173,7 +173,7 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-up-{index}"),
-                        controls::Button::secondary("↑")
+                        controls::Button::secondary(&tr!("Move Up"))
                             .named(&tr!("Move %@ Up", name))
                             .enabled(index > 0)
                             .size(controls::ControlSize::Small),
@@ -183,7 +183,7 @@ pub(super) fn fallbacks(
                     change_button(
                         pane,
                         &format!("fallback-down-{index}"),
-                        controls::Button::secondary("↓")
+                        controls::Button::secondary(&tr!("Move Down"))
                             .named(&tr!("Move %@ Down", name))
                             .enabled(index < last)
                             .size(controls::ControlSize::Small),

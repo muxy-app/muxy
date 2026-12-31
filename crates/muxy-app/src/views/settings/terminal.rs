@@ -5,7 +5,9 @@ use super::terminal_lists::{self, BINDING_ACTION};
 use super::{Category, PickerKind, SettingsEvent, SettingsView, catalog};
 use crate::l10n::{tr, tr_key, translate};
 use crate::model::preferences::Change;
-use muxy_app_core::settings::{CellHeight, PaneSettings, TerminalColor, TerminalSettings};
+use muxy_app_core::settings::{
+    CellHeight, ComposerSettings, PaneSettings, TerminalColor, TerminalSettings,
+};
 use muxy_ui::runtime::{AnyElement, Context, FluentBuilder, IntoElement};
 use muxy_ui::{
     Align, BorderWidth, Direction, Length, Paint, Radius, Sides, Space, Stack, TextStyle, controls,
@@ -83,8 +85,10 @@ pub(super) fn change_button(
     change: Change,
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
+    let selector = format!("settings-button-{id}");
     button
-        .target(&pane.layout_style(), format!("settings-button-{id}"))
+        .target(&pane.layout_style(), selector.clone())
+        .test_selector(move || selector)
         .on_activate(cx.listener(move |pane, _, _, cx| {
             pane.recording = None;
             cx.emit(SettingsEvent::Change(change.clone()));
@@ -158,10 +162,19 @@ pub(super) fn style_font(
     cx: &mut Context<SettingsView>,
 ) -> AnyElement {
     let font = &pane.snapshot.terminal.font;
+    let standard = ComposerSettings::default().font_family;
+    let composer = &pane.snapshot.settings.composer.font_family;
     let current = match slot {
         FontSlot::Bold => font.bold.first(),
         FontSlot::Italic => font.italic.first(),
+        FontSlot::Composer => {
+            Some(composer).filter(|family| !family.is_empty() && **family != standard)
+        }
         _ => font.bold_italic.first(),
+    };
+    let reset = match slot {
+        FontSlot::Composer => Change::Field(slot.id(), standard.clone()),
+        _ => Change::Terminal(slot.id(), String::new()),
     };
     let default = tr!("Default");
     Stack::new(&pane.layout_style())
@@ -180,7 +193,7 @@ pub(super) fn style_font(
                 &format!("{}-default", slot.id()),
                 controls::Button::secondary(&tr!("Use Default"))
                     .named(&tr!("Use Default for %@", label)),
-                Change::Terminal(slot.id(), String::new()),
+                reset,
                 cx,
             ))
         })
@@ -364,6 +377,7 @@ impl SettingsView {
                 .codepoint_editor
                 .as_ref()
                 .map(terminal_lists::CodepointEditor::family),
+            FontSlot::Composer => Some(&self.snapshot.settings.composer.font_family),
         }
         .cloned()
         .unwrap_or_default()
@@ -373,6 +387,7 @@ impl SettingsView {
         match slot {
             FontSlot::Fallback => self.add_fallback(name, cx),
             FontSlot::Codepoint => self.choose_codepoint_font(name, cx),
+            FontSlot::Composer => cx.emit(SettingsEvent::Change(Change::Field(slot.id(), name))),
             slot => cx.emit(SettingsEvent::Change(Change::Terminal(slot.id(), name))),
         }
     }

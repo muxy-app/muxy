@@ -1,7 +1,7 @@
 use muxy_app_core::browser::SearchEngine;
 use muxy_core::capability::Feature;
 use muxy_ui::controls::{self, Choice, Style};
-use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, IntoElement, Window};
+use muxy_ui::runtime::{self, AnyElement, Context, FluentBuilder, Focusable, IntoElement, Window};
 use muxy_ui::{Align, Direction, Justify, Length, Paint, Radius, Sides, Space, Stack, TextStyle};
 
 use super::{Category, SettingsEvent, SettingsView, Snapshot, fields};
@@ -76,11 +76,6 @@ fn engine_id(engine: SearchEngine) -> &'static str {
 }
 
 pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> AnyElement {
-    let name = view.fields["browser-profile-name"]
-        .read(cx)
-        .text()
-        .trim()
-        .to_owned();
     let mut list = Stack::new(&view.layout_style())
         .direction(Direction::Column)
         .gap(Space::S3)
@@ -88,7 +83,6 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
     for profile in &view.snapshot.browser_profiles {
         list = list.child(profile_row(view, profile, cx));
     }
-    let added = name.clone();
     list.child(
         Stack::new(&view.layout_style())
             .align(Align::Center)
@@ -102,14 +96,24 @@ pub(super) fn profiles(view: &SettingsView, cx: &mut Context<SettingsView>) -> A
                     "settings-button-browser-add-profile",
                     &tr!("Add Profile"),
                 )
-                .on_activate(cx.listener(move |view, _, _, cx| {
-                    view.clear_browser_profile_name(cx);
-                    cx.emit(SettingsEvent::Change(Change::Browser(
-                        BrowserChange::AddProfile(added.clone()),
-                    )));
+                .test_selector(|| "settings-add-browser-profile".into())
+                .on_activate(cx.listener(|view, _, window, cx| {
+                    if view.add_browser_profile(cx).is_empty() {
+                        view.fields["browser-profile-name"]
+                            .focus_handle(cx)
+                            .focus(window, cx);
+                    }
                 })),
             ),
     )
+    .when_some(view.errors.get("browser-profile-name"), |list, error| {
+        list.child(super::announced_error(
+            view.note(error, true)
+                .padding_on(Sides::VERTICAL, Space::ZERO),
+            "browser-profile-name",
+            error,
+        ))
+    })
     .child(view.note(&tr!(
         "Each profile keeps its own cookies, cache, history, and logins. Pick a profile per tab from the browser toolbar."
     ), false))
@@ -292,9 +296,17 @@ pub(super) fn sources(view: &SettingsView, cx: &mut Context<SettingsView>) -> An
 }
 
 impl SettingsView {
-    fn clear_browser_profile_name(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn add_browser_profile(&mut self, cx: &mut Context<Self>) -> String {
         self.dirty.remove("browser-profile-name");
-        self.fields["browser-profile-name"].update(cx, |input, cx| input.set_text("", cx));
+        let name = self.fields["browser-profile-name"].update(cx, |input, cx| {
+            let name = input.text().trim().to_owned();
+            input.set_text("", cx);
+            name
+        });
+        cx.emit(SettingsEvent::Change(Change::Browser(
+            BrowserChange::AddProfile(name.clone()),
+        )));
+        name
     }
 }
 

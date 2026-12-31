@@ -163,7 +163,9 @@ impl AppModel {
 
     pub(crate) fn add_browser_profile(&mut self, name: &str) -> Result<(), String> {
         let name = name.trim();
-        let name = if name.is_empty() { "Profile" } else { name };
+        if name.is_empty() {
+            return Err(tr!("A profile needs a name").into());
+        }
         self.browser_profiles()?
             .create(name)
             .map(drop)

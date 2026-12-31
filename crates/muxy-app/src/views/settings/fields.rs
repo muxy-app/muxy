@@ -213,7 +213,7 @@ fields! {
         tr_key!("Text") => {
             "composer-font", tr_key!("Composer font"),
                 tr_key!("Font family used for composing text.")
-                => Text(|s| s.settings.composer.font_family.clone());
+                => StyleFont(FontSlot::Composer);
             "composer-line-height", tr_key!("Composer line height"),
                 tr_key!("Line spacing from 1.1 to 2.0.")
                 => Scale(|s| s.settings.composer.line_height, (1.1, 2.0), 0.05, "", Commit::Field);
@@ -253,7 +253,8 @@ fields! {
                     (0.0, 55.0), 1.0, "%", Commit::Quick);
             "quick-blur", tr_key!("Background vibrancy"),
                 tr_key!("Vibrancy of the glass background.")
-                => Custom(quick_terminal::blur);
+                => Scale(|s| f32::from(s.settings.quick_terminal.blur),
+                    (0.0, 100.0), 1.0, "%", Commit::Quick);
         }
     }
     LocalServer {
@@ -707,6 +708,21 @@ fn control(id: &str) -> Option<&'static Control> {
         .map(|field| &field.control)
 }
 
+fn scale(
+    pane: &SettingsView,
+    slider: Slider,
+    label: &str,
+    value: f32,
+    cx: &mut Context<SettingsView>,
+) -> AnyElement {
+    let control = pane.slider(slider, label, value, cx);
+    if slider.commit == Commit::Quick {
+        quick_terminal::resettable(pane, slider.id, label, control, cx)
+    } else {
+        control
+    }
+}
+
 pub(super) fn choice_label(choices: Choices, selected: &str) -> Option<SharedString> {
     choices
         .iter()
@@ -868,12 +884,10 @@ impl MatchedField {
                 read(snapshot),
                 cx,
             ),
-            Scale(read, range, step, suffix, commit) => pane.slider(
-                Slider::new(id, range, step, suffix, commit),
-                label,
-                read(snapshot),
-                cx,
-            ),
+            Scale(read, range, step, suffix, commit) => {
+                let slider = Slider::new(id, range, step, suffix, commit);
+                scale(pane, slider, label, read(snapshot), cx)
+            }
             TerminalChoice(read, choices) => {
                 let value = choice_label(choices, &read(&snapshot.terminal)).unwrap_or_default();
                 pane.picker(PickerKind::Terminal(id), label, &value, cx)
