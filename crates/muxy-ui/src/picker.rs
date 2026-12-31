@@ -883,6 +883,11 @@ enum Control {
     Footer(SharedString),
 }
 
+struct PickerNotice {
+    message: SharedString,
+    placed: bool,
+}
+
 pub struct Picker {
     config: PickerConfig,
     state: PickerState,
@@ -894,6 +899,7 @@ pub struct Picker {
     metrics: Metrics,
     focused: bool,
     can_navigate_back: bool,
+    notice: Option<PickerNotice>,
     scope: Option<SharedString>,
     dropdown: Option<(popover::PopoverAnchor, DropdownWidth)>,
     scrollbar_drag: Option<Pixels>,
@@ -951,6 +957,7 @@ impl Picker {
             metrics,
             focused: false,
             can_navigate_back: false,
+            notice: None,
             scope: None,
             dropdown: None,
             scrollbar_drag: None,
@@ -1061,6 +1068,16 @@ impl Picker {
         }
         self.state.set_status(status);
         cx.notify();
+    }
+
+    pub fn set_notice(&mut self, notice: Option<SharedString>, cx: &mut Context<Self>) {
+        if self.notice.as_ref().map(|notice| &notice.message) != notice.as_ref() {
+            self.notice = notice.map(|message| PickerNotice {
+                message,
+                placed: false,
+            });
+            cx.notify();
+        }
     }
 
     pub fn set_current_row(&mut self, id: &str, cx: &mut Context<Self>) {
@@ -1347,8 +1364,7 @@ impl Picker {
         };
         self.center_selection = false;
         let heights = scrollbar_item_heights(layout, self.metrics.multiplier(), self.state.items());
-        let visible = panel_height - self.fitted_height(layout, &[])
-            + f32::from(self.metrics.scaled(layout.status_height));
+        let visible = self.list_height(layout, panel_height);
         let above = heights[..index].iter().sum::<f32>();
         let offset = above - (visible - heights[index]) / 2.0;
         self.scroll
@@ -1419,6 +1435,11 @@ impl Picker {
         );
         let borders = 2.0 + f32::from(has_footer);
         f32::from(self.metrics.scaled(logical_height - borders)) + borders
+    }
+
+    fn list_height(&self, layout: PickerLayout, panel_height: f32) -> f32 {
+        panel_height - self.fitted_height(layout, &[])
+            + f32::from(self.metrics.scaled(layout.status_height))
     }
 
     fn render_leading(
@@ -2033,7 +2054,12 @@ impl Picker {
             })
     }
 
-    fn status_message(&self, layout: PickerLayout, status: &PickerStatus) -> AnyElement {
+    fn status_message(
+        &self,
+        layout: PickerLayout,
+        status: &PickerStatus,
+        above: Pixels,
+    ) -> gpui::Stateful<gpui::Div> {
         let metrics = self.metrics;
         let (message, icon) = match status {
             PickerStatus::Ready => (tr!("No matches"), None),
@@ -2048,13 +2074,9 @@ impl Picker {
         };
         let size = layout.title_size(metrics);
         let line_height = (size * 1.4).round();
-        let above = if self.config.searchable {
-            metrics.scaled(layout.search_gap)
-        } else {
-            px(0.0)
-        };
         v_flex()
             .id("picker-status")
+            .debug_selector(|| "picker-status".into())
             .flex_grow(1.)
             .min_h(px(0.0))
             .overflow_y_scroll()
@@ -2077,9 +2099,11 @@ impl Picker {
                             color,
                         )))
                     })
-                    .child(div().min_w(px(0.)).child(message)),
+                    .child(div().min_w(px(0.)).child(crate::accessibility::label(
+                        "picker-status-message",
+                        message,
+                    ))),
             )
-            .into_any_element()
     }
 
     fn render_footer(&self, layout: PickerLayout, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -2427,7 +2451,19 @@ impl Render for Picker {
         geometry.height = self.fitted_height(layout, self.state.items()).min(tallest);
         let listed = *self.state.status() == PickerStatus::Ready && self.state.item_count() > 0;
         self.center_new_list(layout, geometry.height);
-        let gutter = if self.fitted_height(layout, self.state.items()) > geometry.height {
+        let mut notice = self.notice.as_mut().filter(|_| listed);
+        if let Some(notice) = &mut notice
+            && !std::mem::replace(&mut notice.placed, true)
+        {
+            cx.defer_in(window, |picker, _, cx| {
+                picker.scroll_to_selection(true);
+                cx.notify();
+            });
+        }
+        let notice = notice.map(|notice| notice.message.clone());
+        let gutter = if self.fitted_height(layout, self.state.items()) > geometry.height
+            || (notice.is_some() && self.scrollbar_geometry().is_some())
+        {
             self.metrics.scaled(SCROLLBAR_GUTTER)
         } else {
             px(0.0)
@@ -2474,7 +2510,7 @@ impl Render for Picker {
             )
             .w(px(geometry.width))
             .map(|panel| {
-                if listed {
+                if listed && notice.is_none() {
                     panel.h(px(geometry.height))
                 } else {
                     panel.min_h(px(geometry.height)).max_h(px(tallest))
@@ -2523,7 +2559,13 @@ impl Render for Picker {
         let list = v_flex()
             .relative()
             .min_h(px(0.0))
-            .flex_grow(1.)
+            .map(|list| {
+                if notice.is_some() {
+                    list.h(px(self.list_height(layout, geometry.height)))
+                } else {
+                    list.flex_grow(1.)
+                }
+            })
             .on_scroll(cx.listener(|picker, _, window, cx| {
                 picker.leave_controls(window, cx);
             }))
@@ -2532,9 +2574,20 @@ impl Render for Picker {
                 element.child(scrollbar)
             });
         panel = if listed {
-            panel.child(list)
+            panel.child(list).children(notice.map(|notice| {
+                let inset = self.metrics.scaled(layout.list_vertical_inset);
+                self.status_message(layout, &PickerStatus::Error(notice), inset)
+                    .flex_grow(0.)
+                    .flex_shrink_0()
+                    .max_h(px(tallest / 2.0))
+            }))
         } else {
-            panel.child(self.status_message(layout, self.state.status()))
+            let above = if self.config.searchable {
+                self.metrics.scaled(layout.search_gap)
+            } else {
+                px(0.0)
+            };
+            panel.child(self.status_message(layout, self.state.status(), above))
         };
         if let Some(footer) = self.render_footer(layout, cx) {
             panel = panel.child(footer);
@@ -2812,6 +2865,33 @@ mod gpui_regression_tests {
                 platform: false,
             }));
         });
+    }
+
+    #[cfg(debug_assertions)]
+    #[gpui::test]
+    fn a_notice_under_a_full_list_leaves_the_row_that_enter_confirms_in_view(
+        cx: &mut TestAppContext,
+    ) {
+        let (host, cx) = open(cx, PickerPresentation::Popover, false);
+        let picker = host.read_with(cx, |host, _| host.popover.clone());
+        picker.update(cx, |picker, cx| {
+            picker.set_items(
+                (0..80)
+                    .map(|index| PickerItem::row(format!("branch-{index}")))
+                    .collect(),
+                cx,
+            );
+        });
+        cx.run_until_parked();
+        cx.simulate_keystrokes("up");
+        cx.run_until_parked();
+        picker.update(cx, |picker, cx| {
+            picker.set_notice(Some("Could not read this folder".into()), cx);
+        });
+        cx.run_until_parked();
+        let row = cx.debug_bounds("picker-row-branch-79").expect("selection");
+        let notice = cx.debug_bounds("picker-status").expect("notice");
+        assert!(row.bottom() <= notice.top());
     }
 
     #[cfg(debug_assertions)]
