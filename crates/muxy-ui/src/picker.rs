@@ -2051,7 +2051,7 @@ impl Picker {
         layout: PickerLayout,
         status: &PickerStatus,
         above: Pixels,
-    ) -> AnyElement {
+    ) -> gpui::Stateful<gpui::Div> {
         let metrics = self.metrics;
         let (message, icon) = match status {
             PickerStatus::Ready => (tr!("No matches"), None),
@@ -2093,7 +2093,6 @@ impl Picker {
                     })
                     .child(div().min_w(px(0.)).child(message)),
             )
-            .into_any_element()
     }
 
     fn render_footer(&self, layout: PickerLayout, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -2557,7 +2556,11 @@ impl Render for Picker {
         panel =
             if listed {
                 panel.child(list).children(notice.map(|notice| {
-                    self.status_message(layout, &PickerStatus::Error(notice), px(0.0))
+                    let inset = self.metrics.scaled(layout.list_vertical_inset);
+                    self.status_message(layout, &PickerStatus::Error(notice), inset)
+                        .flex_grow(0.)
+                        .flex_shrink_0()
+                        .max_h(px(tallest / 2.0))
                 }))
             } else {
                 let above = if self.config.searchable {
