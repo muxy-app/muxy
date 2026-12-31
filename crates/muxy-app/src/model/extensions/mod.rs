@@ -508,7 +508,7 @@ impl AppModel {
         operation: impl FnOnce(&mut local::State) -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
-        let task = self.extensions.local.submit(move |state| {
+        let task = self.extensions.local.submit_waiting(move |state| {
             let result = operation(state);
             Ok((state.snapshot(), result, state.take_cleanups()))
         });
@@ -697,12 +697,18 @@ impl AppModel {
         }
     }
 
-    pub(super) fn clear_extension_secrets(
+    pub(super) fn clear_secrets_for_fresh_install(
         &self,
         name: &str,
     ) -> impl Future<Output = Result<(), String>> + use<> {
         let name = name.to_owned();
         let queued = self.extensions.local.submit(move |state| {
+            if state.removing.contains(&name) {
+                return Err("the extension is being removed".into());
+            }
+            if state.registry.extensions.contains_key(&name) || state.registry.is_unpacked(&name) {
+                return Err("an extension with this name is already loaded".into());
+            }
             state.forget_secrets(&name);
             Ok(state.take_cleanups())
         });
@@ -728,7 +734,7 @@ impl AppModel {
     }
 
     pub(crate) fn extension_writes_done(&self) -> impl Future<Output = ()> + use<> {
-        let done = self.extensions.local.submit(|_| Ok(()));
+        let done = self.extensions.local.submit_waiting(|_| Ok(()));
         async move {
             let _ = done.await;
         }

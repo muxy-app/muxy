@@ -272,6 +272,17 @@ fn a_second_removal_is_refused_while_the_first_is_still_clearing_secrets(cx: &mu
     assert_eq!(stored(&profile), 0);
 }
 
+fn settle(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
+    let settled = start(model, cx, |model, cx| {
+        let done = model.extension_writes_done();
+        cx.spawn(async move |_, _| {
+            done.await;
+            Ok(())
+        })
+    });
+    finish(&settled, cx).unwrap();
+}
+
 fn send_secret(model: &Entity<AppModel>, cx: &mut VisualTestContext, owner: &str) {
     model.update_in(cx, |model, window, cx| {
         let (reply, _replies) = std::sync::mpsc::sync_channel(1);
@@ -303,11 +314,7 @@ fn an_extension_being_removed_cannot_save_secrets_even_if_turned_back_on(cx: &mu
     let (answer, held) = channel();
     set_trouble(&profile, Some(Trouble::HeldDeletes(held)));
     let removing = start(&model, cx, |model, cx| model.remove_extension("mine", cx));
-    pump_until(cx, |cx| {
-        model.read_with(cx, |model, _| {
-            model.extensions.registry.enabled("mine").is_none()
-        })
-    });
+    settle(&model, cx);
     let reenabled = start(&model, cx, |model, cx| {
         let queued = model
             .extensions
@@ -317,14 +324,7 @@ fn an_extension_being_removed_cannot_save_secrets_even_if_turned_back_on(cx: &mu
     });
     finish(&reenabled, cx).unwrap();
     send_secret(&model, cx, "mine");
-    let queued = start(&model, cx, |model, cx| {
-        let done = model.extension_writes_done();
-        cx.spawn(async move |_, _| {
-            done.await;
-            Ok(())
-        })
-    });
-    finish(&queued, cx).unwrap();
+    settle(&model, cx);
 
     answer.send(Ok(())).unwrap();
     finish(&removing, cx).unwrap();
@@ -363,6 +363,7 @@ fn a_folder_cannot_be_loaded_again_while_its_removal_is_clearing_secrets(cx: &mu
     let (answer, held) = channel();
     set_trouble(&profile, Some(Trouble::HeldDeletes(held)));
     let removing = start(&model, cx, |model, cx| model.remove_extension("mine", cx));
+    settle(&model, cx);
     std::fs::write(path.join("package.json"), manifest).unwrap();
     let again = start(&model, cx, move |model, cx| {
         model.load_unpacked_extension(path, cx)
@@ -435,4 +436,103 @@ fn a_load_waiting_on_old_secrets_is_refused_when_a_removal_starts_meanwhile(
             && !model.extensions.registry.is_unpacked("mine")
     }));
     assert_eq!(stored(&profile), 0);
+}
+
+#[muxy_ui::test]
+fn a_fresh_install_does_not_clear_secrets_of_a_folder_loaded_under_its_name(
+    cx: &mut TestAppContext,
+) {
+    let (model, cx, profile) = open(cx);
+    let source = folder("mine");
+    let path = source.path().to_owned();
+    let loaded = start(&model, cx, move |model, cx| {
+        model.load_unpacked_extension(path, cx)
+    });
+    finish(&loaded, cx).unwrap();
+    save_secret(&model, cx, "mine");
+
+    let installing = start(&model, cx, |model, cx| {
+        let cleared = model.clear_secrets_for_fresh_install("mine");
+        cx.spawn(async move |_, _| cleared.await)
+    });
+    assert!(finish(&installing, cx).is_err());
+    assert_eq!(stored(&profile), 1);
+}
+
+#[muxy_ui::test]
+fn saving_before_exit_waits_for_changes_still_queued_behind_a_full_worker(cx: &mut TestAppContext) {
+    let (model, cx, _profile) = open(cx);
+    let (started, parked) = channel();
+    let (release, held) = channel::<()>();
+    let _parking = model.update(cx, |model, _| {
+        model.extensions.local.submit(move |_| {
+            let _ = started.send(());
+            let _ = held.recv();
+            Ok(())
+        })
+    });
+    parked.recv().unwrap();
+    let _filling: Vec<_> = model.update(cx, |model, _| {
+        (0..64)
+            .map(|_| model.extensions.local.submit(|_| Ok(())))
+            .collect()
+    });
+    let changed = Arc::new(AtomicBool::new(false));
+    let marking = changed.clone();
+    let _change = start(&model, cx, move |model, cx| {
+        model.change_extensions(
+            move |_| {
+                marking.store(true, Ordering::SeqCst);
+                Ok(())
+            },
+            cx,
+        )
+    });
+    let flushed = start(&model, cx, move |model, cx| {
+        let done = model.extension_writes_done();
+        cx.spawn(async move |_, _| {
+            done.await;
+            if changed.load(Ordering::SeqCst) {
+                Ok(())
+            } else {
+                Err("the flush finished before the change".into())
+            }
+        })
+    });
+    release.send(()).unwrap();
+    finish(&flushed, cx).unwrap();
+}
+
+#[muxy_ui::test]
+fn a_fresh_install_is_not_recorded_over_a_folder_loaded_under_its_name(cx: &mut TestAppContext) {
+    let (model, cx, _profile) = open(cx);
+    let source = folder("mine");
+    let path = source.path().to_owned();
+    let loaded = start(&model, cx, move |model, cx| {
+        model.load_unpacked_extension(path, cx)
+    });
+    finish(&loaded, cx).unwrap();
+    let installed = model.read_with(cx, |model, _| {
+        model.extensions.registry.directory().join("mine")
+    });
+    std::fs::create_dir_all(&installed).unwrap();
+
+    let recording = start(&model, cx, |model, cx| {
+        model.change_extensions(
+            |state| {
+                installs::record_fresh_install(
+                    state,
+                    "mine",
+                    &muxy_app_core::extensions::Marketplace::official(),
+                )
+            },
+            cx,
+        )
+    });
+    assert!(finish(&recording, cx).is_err());
+    assert!(!installed.exists());
+    assert!(model.read_with(cx, |model, _| {
+        model.extensions.registry.is_unpacked("mine")
+            && model.extensions.registry.extensions.contains_key("mine")
+    }));
 }

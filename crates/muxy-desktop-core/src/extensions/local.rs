@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{SyncSender, TrySendError, channel, sync_channel};
 
 use muxy_app_core::extensions::{Grants, Registry, Scope, Secrets, Settings, Storage, Vault};
 use serde_json::{Map, Value};
@@ -78,6 +78,7 @@ impl std::fmt::Debug for Snapshot {
 
 type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
 type Sender<S> = Result<SyncSender<Job<S>>, String>;
+type Forwarder<S> = std::sync::mpsc::Sender<Job<S>>;
 
 fn worker<S: 'static>(name: &str, start: impl FnOnce() -> S + Send + 'static) -> Sender<S> {
     let (sender, jobs) = sync_channel::<Job<S>>(64);
@@ -99,22 +100,47 @@ fn queue<S: 'static, T: Send + 'static>(
     stopped: &'static str,
     job: impl FnOnce(&mut S) -> Result<T, String> + Send + 'static,
 ) -> Reply<T> {
-    let (reply, result) = async_channel::bounded(1);
-    let failed = reply.clone();
-    let queued = sender.as_ref().map_err(Clone::clone).and_then(|sender| {
+    dispatch(stopped, job, |job| {
         sender
-            .try_send(Box::new(move |state| {
-                let _ = reply.try_send(job(state));
-            }))
+            .as_ref()
+            .map_err(Clone::clone)?
+            .try_send(job)
             .map_err(|error| match error {
                 TrySendError::Full(_) => busy.to_owned(),
                 TrySendError::Disconnected(_) => stopped.to_owned(),
             })
-    });
-    if let Err(error) = queued {
+    })
+}
+
+fn dispatch<S: 'static, T: Send + 'static>(
+    stopped: &'static str,
+    job: impl FnOnce(&mut S) -> Result<T, String> + Send + 'static,
+    send: impl FnOnce(Job<S>) -> Result<(), String>,
+) -> Reply<T> {
+    let (reply, result) = async_channel::bounded(1);
+    let failed = reply.clone();
+    if let Err(error) = send(Box::new(move |state| {
+        let _ = reply.try_send(job(state));
+    })) {
         let _ = failed.try_send(Err(error));
     }
     Box::pin(async move { result.recv().await.unwrap_or_else(|_| Err(stopped.into())) })
+}
+
+fn forwarder<S: 'static>(sender: &Sender<S>) -> Result<Forwarder<S>, String> {
+    let worker = sender.clone()?;
+    let (forward, jobs) = channel::<Job<S>>();
+    std::thread::Builder::new()
+        .name("extension-queue".into())
+        .spawn(move || {
+            for job in jobs {
+                if worker.send(job).is_err() {
+                    break;
+                }
+            }
+        })
+        .map(|_| forward)
+        .map_err(|error| error.to_string())
 }
 
 #[derive(Clone)]
@@ -145,6 +171,7 @@ impl Keyring {
 #[derive(Clone)]
 pub struct Local {
     sender: Sender<State>,
+    waiting: Result<Forwarder<State>, String>,
 }
 
 impl std::fmt::Debug for Local {
@@ -166,18 +193,18 @@ impl Local {
                 Secrets::new(&keyring_profile, vault)
             }),
         };
-        Self {
-            sender: worker("extension-storage", move || State {
-                revision: 0,
-                registry: Registry::load(&profile),
-                grants: Grants::load(&profile),
-                storage: Storage::new(&profile),
-                secrets,
-                settings: Settings::new(&profile),
-                removing: BTreeSet::new(),
-                cleanups: Vec::new(),
-            }),
-        }
+        let sender = worker("extension-storage", move || State {
+            revision: 0,
+            registry: Registry::load(&profile),
+            grants: Grants::load(&profile),
+            storage: Storage::new(&profile),
+            secrets,
+            settings: Settings::new(&profile),
+            removing: BTreeSet::new(),
+            cleanups: Vec::new(),
+        });
+        let waiting = forwarder(&sender);
+        Self { sender, waiting }
     }
 
     pub fn submit<
@@ -190,12 +217,36 @@ impl Local {
         queue(
             &self.sender,
             "extensions are busy; try again in a moment",
-            "extension worker stopped",
-            move |state| {
-                state.revision += 1;
-                job(state)
-            },
+            STOPPED,
+            counted(job),
         )
+    }
+
+    pub fn submit_waiting<
+        T: Send + 'static,
+        F: FnOnce(&mut State) -> Result<T, String> + Send + 'static,
+    >(
+        &self,
+        job: F,
+    ) -> impl Future<Output = Result<T, String>> + use<T, F> {
+        dispatch(STOPPED, counted(job), |job| {
+            self.waiting
+                .as_ref()
+                .map_err(Clone::clone)?
+                .send(job)
+                .map_err(|_| STOPPED.to_owned())
+        })
+    }
+}
+
+const STOPPED: &str = "extension worker stopped";
+
+fn counted<T>(
+    job: impl FnOnce(&mut State) -> Result<T, String> + Send + 'static,
+) -> impl FnOnce(&mut State) -> Result<T, String> + Send + 'static {
+    move |state| {
+        state.revision += 1;
+        job(state)
     }
 }
 
@@ -251,6 +302,45 @@ mod tests {
             let _ = sender.send(futures_lite::future::block_on(future));
         });
         receiver.recv_timeout(Duration::from_secs(10)).ok()
+    }
+
+    #[test]
+    fn muxy_changes_wait_for_a_full_storage_queue_instead_of_being_dropped() {
+        let root = tempfile::tempdir().unwrap();
+        let (_answer, prompt) = mpsc::channel();
+        let local = Local::with_vault(
+            root.path(),
+            Box::new(PromptingVault {
+                entries: Entries::default(),
+                answer: Mutex::new(prompt),
+            }),
+        );
+        let (started, parked) = mpsc::channel();
+        let (release, held) = mpsc::channel::<()>();
+        let _parking = local.submit(move |_| {
+            let _ = started.send(());
+            let _ = held.recv();
+            Ok(())
+        });
+        parked.recv_timeout(Duration::from_secs(10)).unwrap();
+        let _filling: Vec<_> = (0..64).map(|_| local.submit(|_| Ok(()))).collect();
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let [first, second] = [1, 2].map(|number| {
+            let order = order.clone();
+            local.submit_waiting(move |_| {
+                order.lock().unwrap().push(number);
+                Ok(())
+            })
+        });
+        let busy = within(local.submit(|_| Ok(())));
+        assert_eq!(
+            busy,
+            Some(Err("extensions are busy; try again in a moment".to_owned()))
+        );
+        release.send(()).unwrap();
+        assert_eq!(within(first), Some(Ok(())));
+        assert_eq!(within(second), Some(Ok(())));
+        assert_eq!(*order.lock().unwrap(), [1, 2]);
     }
 
     #[test]
