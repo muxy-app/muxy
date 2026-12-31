@@ -14,6 +14,11 @@ pub const BLANK: &str = "about:blank";
 pub const MIN_ZOOM: f64 = 0.5;
 pub const MAX_ZOOM: f64 = 3.0;
 const ZOOM_STEP: f64 = 1.1;
+const AUTHORITY_END: &[char] = if cfg!(target_os = "macos") {
+    &['/', '?', '#']
+} else {
+    &['/', '?', '#', '\\']
+};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct BrowserPane {
@@ -155,7 +160,7 @@ pub fn web_address(url: &str) -> Option<WebAddress<'_>> {
     if !plain && !scheme.eq_ignore_ascii_case("https") {
         return None;
     }
-    let (authority, rest) = after.split_at(after.find(['/', '?', '#']).unwrap_or(after.len()));
+    let (authority, rest) = after.split_at(after.find(AUTHORITY_END).unwrap_or(after.len()));
     let site = authority
         .rsplit_once('@')
         .map_or(authority, |(_, site)| site);
@@ -178,7 +183,7 @@ pub fn engine_loads(url: &str) -> bool {
 
 pub fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
-    let authority = rest.split(['/', '?', '#']).next()?;
+    let authority = rest.split(AUTHORITY_END).next()?;
     let host = authority
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
@@ -425,6 +430,21 @@ mod tests {
             );
         }
         assert_eq!(address("data:text/html,https://bank.example"), None);
+    }
+
+    #[test]
+    fn a_backslash_ends_the_site_where_this_systems_engine_ends_it() {
+        let url = "http://one.example\\@two.example/login";
+        let loaded = if cfg!(target_os = "macos") {
+            "two.example"
+        } else {
+            "one.example"
+        };
+        assert_eq!(
+            web_address(url).map(|address| (address.host, address.insecure)),
+            Some((loaded, true))
+        );
+        assert_eq!(display_title("", Some(url)), Some(loaded));
     }
 
     #[test]
