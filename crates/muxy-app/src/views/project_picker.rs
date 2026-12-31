@@ -19,7 +19,7 @@ use muxy_ui::picker::{
 };
 use muxy_ui::runtime::{
     self, App, AppContext, Context, Entity, EventEmitter, FocusHandle, Focusable, IntoElement,
-    Render, Subscription,
+    Render, SharedString, Subscription,
 };
 use muxy_ui::task::{after, each};
 use muxy_ui::theme::{Metrics, Theme};
@@ -399,21 +399,8 @@ impl ProjectPicker {
             (Some(_), Some(error)) => error.clone(),
             _ => tr!("Could not read this folder").to_string(),
         };
-        if !loading && self.session.shows_unavailable_state() && !items.is_empty() {
-            let label = if matches!(self.session.load_state, LoadState::Failed) {
-                unreadable.clone()
-            } else if self.session.input_mode() == InputMode::Path {
-                if self.session.path_state().leaf_filter.is_empty() {
-                    tr!("Folder is empty").to_string()
-                } else {
-                    tr!("No matching folders").to_string()
-                }
-            } else {
-                tr!("No matching folders").to_string()
-            };
-            let mut row = PickerRow::new("path-unavailable", label);
-            row.disabled = true;
-            items.push(PickerItem::Row(row));
+        if !loading && !items.is_empty() {
+            items.extend(self.unavailable_row());
         }
         let targets = self.target_items();
         let has_targets = !targets.is_empty();
@@ -440,16 +427,37 @@ impl ProjectPicker {
             }
             LoadState::Loaded => PickerStatus::Ready,
         };
+        let notice = self
+            .listing_error
+            .is_some()
+            .then(|| SharedString::from(unreadable));
         let ghost = self.session.ghost_text();
         self.picker.update(cx, |picker, cx| {
             picker.set_items(items, cx);
             picker.set_status(status, cx);
+            picker.set_notice(notice, cx);
             self.sync_selection(picker, cx);
             picker.set_can_navigate_back(self.session.input_mode() == InputMode::Path, cx);
             picker
                 .input()
                 .update(cx, |input, cx| input.set_ghost(ghost, cx));
         });
+    }
+
+    fn unavailable_row(&self) -> Option<PickerItem> {
+        if self.listing_error.is_some() || !self.session.shows_unavailable_state() {
+            return None;
+        }
+        let label = if self.session.input_mode() == InputMode::Path
+            && self.session.path_state().leaf_filter.is_empty()
+        {
+            tr!("Folder is empty")
+        } else {
+            tr!("No matching folders")
+        };
+        let mut row = PickerRow::new("path-unavailable", label);
+        row.disabled = true;
+        Some(PickerItem::Row(row))
     }
 
     fn sync_selection(&self, picker: &mut Picker, cx: &mut Context<Picker>) {

@@ -1303,3 +1303,44 @@ fn failed_server_folders_are_tried_again_over_the_current_connection(cx: &mut Te
     assert!(cx.debug_bounds("picker-footer-retry").is_none());
     assert!(cx.debug_bounds("picker-row-path-1").is_some());
 }
+
+#[muxy_ui::test]
+fn a_long_server_folder_error_is_shown_whole_and_the_typed_path_can_still_be_added(
+    cx: &mut TestAppContext,
+) {
+    use muxy_desktop_core::picker::path_service::TypedPathState;
+    use muxy_desktop_core::picker::remote::RemoteFolders;
+
+    let server = ServerId::new();
+    let (boot, _requests, _remotes) = remote_boot(
+        state_with_project(),
+        vec![servers::entry(server, "buildbox")],
+    );
+    let (view, cx) = launch(boot, cx);
+    view.update(cx, |model, cx| {
+        connect_local(model, cx);
+        servers::connect_remote(model, server, vec![], &[], cx);
+    });
+    let locked = RemoteFolders::new(
+        "buildbox".into(),
+        "/home/dev",
+        |_| Err("You do not have permission to read this folder. ".repeat(8)),
+        |_, _| Ok(TypedPathState::Directory),
+        |_, _| Ok(()),
+    );
+    show_folders(&view, server, Purpose::AddProject, locked, cx);
+    replace_query(cx, "/srv/Locked/");
+    load_folders(cx);
+    let parent = cx.debug_bounds("picker-row-path-0").expect("parent row");
+    let error = cx.debug_bounds("picker-status").expect("folder error");
+    assert!(error.size.height > parent.size.height * 2.);
+    assert!(error.top() >= parent.bottom());
+
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    view.read_with(cx, |model, _| {
+        assert!(model.state.projects().iter().any(|project| {
+            project.server_id == server && project.directory == std::path::Path::new("/srv/Locked")
+        }));
+    });
+}
