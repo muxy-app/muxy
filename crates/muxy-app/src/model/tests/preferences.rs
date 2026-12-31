@@ -639,8 +639,12 @@ fn each_quick_terminal_reset_leaves_the_other_slider_alone(cx: &mut TestAppConte
         assert_eq!(model.settings.quick_terminal.blur, DEFAULT_BLUR);
         assert_eq!(model.settings.quick_terminal.transparency, 40);
     });
+    model.update(cx, |model, cx| {
+        model.change_preference(Change::QuickNumber("quick-blur", 30), cx);
+    });
     click(cx, "settings-button-quick-transparency-reset");
     model.read_with(cx, |model, _| {
+        assert_eq!(model.settings.quick_terminal.blur, 30);
         assert_eq!(
             model.settings.quick_terminal.transparency,
             DEFAULT_TRANSPARENCY
@@ -665,6 +669,14 @@ fn a_browser_profile_without_a_name_is_refused_at_its_field(cx: &mut TestAppCont
                 .errors
                 .contains_key("browser-profile-name")
         );
+    });
+    cx.simulate_input("Work");
+    cx.simulate_keystrokes("enter");
+    model.update(cx, |model, cx| {
+        let profiles = model.settings_browser_profiles();
+        assert!(profiles.iter().any(|profile| profile.name == "Work"));
+        assert_eq!(profiles.len(), 2);
+        assert!(settings_view(model).read(cx).errors.is_empty());
     });
 }
 

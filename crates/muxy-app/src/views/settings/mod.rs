@@ -401,6 +401,9 @@ impl SettingsView {
                         pane.results.dirty = true;
                         cx.notify();
                     }
+                    InputEvent::Submitted if id == "browser-profile-name" => {
+                        pane.add_browser_profile(cx);
+                    }
                     InputEvent::Submitted => pane.commit_field(id, cx),
                     InputEvent::Cancelled => {
                         pane.dirty.remove(id);
