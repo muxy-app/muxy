@@ -1,6 +1,6 @@
 use muxy_app_core::settings::{AgentsPanelDensity, AgentsPanelDock, AgentsPanelIcon};
 use muxy_core::shortcuts::ShortcutId;
-use muxy_ui::activity::{LampSize, lamp};
+use muxy_ui::activity::{STATE_MARK_SIZE, StateMark, badge_mark, state_mark};
 use muxy_ui::grouped_list::{self, ActionState, RowState};
 use muxy_ui::icon::Icon;
 use muxy_ui::navigation::{self, State};
@@ -30,11 +30,12 @@ const POPUP_MAX_HEIGHT: f32 = 380.0;
 const RESIZE_GRIP: f32 = 18.0;
 const RESIZE_EDGE: f32 = 6.0;
 
-fn status_color(status: AgentStatus, model: &AppModel) -> Color {
+fn agent_mark(status: AgentStatus) -> Option<StateMark> {
     match status {
-        AgentStatus::Blocked => model.theme.warning,
-        AgentStatus::Working | AgentStatus::Completed => model.theme.accent,
-        AgentStatus::Idle => model.theme.fg_dim,
+        AgentStatus::Blocked => Some(StateMark::Waiting),
+        AgentStatus::Working => None,
+        AgentStatus::Completed => Some(StateMark::Finished),
+        AgentStatus::Idle => Some(StateMark::Idle),
     }
 }
 
@@ -230,21 +231,21 @@ fn status_counts(
                 .zip(counts)
                 .filter(|(_, count)| **count > 0)
                 .map(|(status, count)| {
-                    let mark = if status == AgentStatus::Working {
-                        super::tab_activity::status_glyph_in(
+                    let drawn = agent_mark(status);
+                    let mark = match drawn {
+                        Some(mark) => state_mark(style, mark).into_any_element(),
+                        None => super::tab_activity::status_glyph_in(
                             format!("agents-panel-count-{key}"),
                             hidden_status(status),
                             model.metrics.icon_xs(),
                             Some(owner),
                             model,
-                        )
-                    } else {
-                        lamp(style, LampSize::Small, status_color(status, model)).into_any_element()
+                        ),
                     };
-                    let tone = if status == AgentStatus::Idle {
-                        model.theme.fg_muted
-                    } else {
-                        status_color(status, model)
+                    let tone = match drawn {
+                        Some(StateMark::Idle) => Paint::FgMuted,
+                        Some(mark) => mark.paint(),
+                        None => Paint::Accent,
                     };
                     grouped_list::count(style, mark, *count, tone)
                 }),
@@ -881,11 +882,7 @@ pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> 
     }
     let style = &model.style();
     let state = State::open(open);
-    let urgent = model
-        .running_agents()
-        .first()
-        .map(|agent| agent.status)
-        .filter(|status| *status != AgentStatus::Idle);
+    let urgent = model.collapsed_agents_status();
     Some(
         navigation::tile(
             style,
@@ -916,10 +913,20 @@ pub(crate) fn collapsed_button(model: &AppModel, cx: &mut Context<AppModel>) -> 
             state,
         ))
         .children(urgent.map(|status| {
-            lamp(style, LampSize::Small, status_color(status, model))
+            let mark = match agent_mark(status) {
+                Some(mark) => badge_mark(style, mark).into_any_element(),
+                None => super::tab_activity::spinner(
+                    "agents-panel-button-spinner",
+                    model.metrics.scaled(STATE_MARK_SIZE),
+                    model,
+                ),
+            };
+            Stack::block(style)
+                .test_selector(|| "agents-panel-button-mark".into())
                 .absolute()
-                .top(Length::scaled(5.0))
-                .right(Length::scaled(5.0))
+                .top(Length::scaled(3.5))
+                .right(Length::scaled(3.5))
+                .child(mark)
         }))
         .into_any_element(),
     )

@@ -72,7 +72,7 @@ pub(super) fn tab_icon(
             .size(size)
             .child(front),
     };
-    tab_activity::with_lamp(glyph, ("tab", tab.id), status, stacked, model).into_any_element()
+    tab_activity::with_mark(glyph, ("tab", tab.id), status, stacked, model).into_any_element()
 }
 
 pub(crate) fn front(

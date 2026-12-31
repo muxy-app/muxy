@@ -1,4 +1,4 @@
-use muxy_ui::activity::{LampSize, Spinners, lamp, progress_ring};
+use muxy_ui::activity::{Spinners, StateMark, progress_ring, state_mark};
 use muxy_ui::assets::Assets;
 use muxy_ui::bars::{
     StatusItem, fact, split_action, split_button, split_chevron, split_status, status_text,
@@ -691,7 +691,7 @@ impl Gallery {
         let expanded = self.expanded[1];
         let idle = grouped_list::counts(style).child(grouped_list::count(
             style,
-            lamp(style, LampSize::Small, Paint::FgDim),
+            state_mark(style, StateMark::Idle),
             2,
             Paint::FgMuted,
         ));
@@ -834,7 +834,7 @@ impl Gallery {
                     .child(controls::badge(style, false).child("Unpacked"))
                     .child(controls::badge(style, true).child("Connected"))
                     .child(controls::compact_tag(style, "PRIMARY"))
-                    .child(lamp(style, LampSize::Small, Paint::Warning))
+                    .child(state_mark(style, StateMark::Waiting))
                     .child("Waiting")
                     .child(progress_ring(style, Length::ICON_MD, 0.6, Paint::Danger))
                     .child("Failed"),
@@ -1687,11 +1687,10 @@ fn worktree_rows(style: &Style) -> Stack {
             ]
             .map(|(name, state)| worktree(name, state)),
         )
-        .child(worktree("Working worktree", State::default()).child(lamp(
-            style,
-            LampSize::Medium,
-            Paint::Accent,
-        )))
+        .child(
+            worktree("Finished worktree", State::default())
+                .child(state_mark(style, StateMark::Finished)),
+        )
         .child(
             navigation::action_child_row(style, "new-worktree", "New Worktree", State::default())
                 .child(navigation::tree_child_mark(style, false))

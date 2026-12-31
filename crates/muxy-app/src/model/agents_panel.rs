@@ -359,6 +359,14 @@ impl AppModel {
         agents
     }
 
+    pub(crate) fn collapsed_agents_status(&self) -> Option<AgentStatus> {
+        self.running_agents()
+            .into_iter()
+            .map(|agent| agent.status)
+            .min()
+            .filter(|status| *status != AgentStatus::Idle)
+    }
+
     pub(crate) fn agents_panel_entries(&self) -> Vec<Entry> {
         self.agents_panel_entries_from(self.running_agents())
     }

@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use muxy_app_core::ServerId;
-use muxy_ui::activity::{LampSize, lamp};
+use muxy_ui::activity::lamp;
 use muxy_ui::command_palette::{Command, Registry};
 use muxy_ui::components::IconGlyph;
 use muxy_ui::form::Form;
@@ -203,7 +203,7 @@ pub(crate) fn can_update(server: &RemoteServer) -> bool {
 }
 
 pub(crate) fn dot(color: Color, model: &AppModel) -> Stack {
-    lamp(&model.style(), LampSize::ExtraSmall, color)
+    lamp(&model.style(), color)
 }
 
 fn attention(server: &RemoteServer) -> usize {

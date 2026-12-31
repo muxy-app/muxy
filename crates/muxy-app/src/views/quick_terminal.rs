@@ -6,7 +6,7 @@ use crate::views::terminal::pane::TerminalPane;
 use muxy_app_core::ServerId;
 use muxy_core::capability::Feature;
 use muxy_ui::accessibility;
-use muxy_ui::activity::{LampSize, lamp};
+use muxy_ui::activity::lamp;
 use muxy_ui::drop_down_panel::{DropDownPanel, DropDownPanelConfiguration, EffectiveAppearance};
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
@@ -442,7 +442,7 @@ impl Render for QuickTerminalView {
                     .gap(Space::S4)
                     .padding_on(Sides::HORIZONTAL, Space::S5)
                     .background(bridge_background)
-                    .child(lamp(style, LampSize::ExtraSmall, self.model.lamp))
+                    .child(lamp(style, self.model.lamp))
                     .child(
                         Stack::block(style)
                             .text_style(TextStyle::BODY.weight(FontWeight::SEMIBOLD))

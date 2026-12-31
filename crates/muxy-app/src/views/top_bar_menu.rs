@@ -150,15 +150,11 @@ pub(super) fn button(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
         )
         .when(changed, |button| {
             button.child(
-                muxy_ui::activity::lamp(
-                    style,
-                    muxy_ui::activity::LampSize::ExtraSmall,
-                    model.theme.accent,
-                )
-                .test_selector(|| "more-actions-dot".into())
-                .absolute()
-                .top(Length::scaled(2.0))
-                .right(Length::scaled(1.0)),
+                muxy_ui::activity::lamp(style, model.theme.accent)
+                    .test_selector(|| "more-actions-dot".into())
+                    .absolute()
+                    .top(Length::scaled(2.0))
+                    .right(Length::scaled(1.0)),
             )
         })
 }

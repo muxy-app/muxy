@@ -6,7 +6,7 @@ use muxy_app_core::{
     activity::{ActivityIndicator, indicator},
 };
 use muxy_protocol::{AgentProvider, ProgressState, SessionId, TerminalProgress};
-use muxy_ui::activity::{LampSize, lamp};
+use muxy_ui::activity::{StateMark, badge_mark, state_mark};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{self, AnyElement, Color, IntoElement, Pixels, SharedString};
 use muxy_ui::tabs::PaneIcon;
@@ -20,6 +20,17 @@ pub(super) enum Status {
     Blocked,
     Unread(usize),
     Completed,
+}
+
+impl Status {
+    pub(super) fn mark(self) -> Option<StateMark> {
+        match self {
+            Self::Blocked => Some(StateMark::Waiting),
+            Self::Completed => Some(StateMark::Finished),
+            Self::Unread(_) => Some(StateMark::Unread),
+            Self::None | Self::Busy(_) | Self::Progress(_) => None,
+        }
+    }
 }
 
 fn resolve(
@@ -308,28 +319,26 @@ fn decorated(
         .justify(Justify::Center)
         .size(size)
         .child(icon);
-    with_lamp(glyph, (kind, id), status, false, model).into_any_element()
+    with_mark(glyph, (kind, id), status, false, model).into_any_element()
 }
 
-pub(super) fn with_lamp(
+pub(super) fn with_mark(
     glyph: Stack,
     (kind, id): (&str, impl std::fmt::Display),
     status: Status,
     stacked: bool,
     model: &AppModel,
 ) -> Stack {
-    let color = match status {
-        Status::Blocked => model.theme.warning,
-        Status::Completed | Status::Unread(_) => model.theme.accent,
-        _ => return glyph,
+    let Some(mark) = status.mark() else {
+        return glyph;
     };
     let completion = format!("{kind}-completion-{id}");
     glyph.child(
-        lamp(&model.style(), LampSize::ExtraSmall, color)
+        badge_mark(&model.style(), mark)
             .test_selector(move || completion.clone())
             .absolute()
-            .top(Length::scaled(if stacked { 3.0 } else { -3.0 }))
-            .right(Length::scaled(-3.0)),
+            .top(Length::scaled(if stacked { 1.0 } else { -4.0 }))
+            .right(Length::scaled(-4.0)),
     )
 }
 
@@ -381,7 +390,6 @@ pub(super) fn status_glyph_in(
     owner: Option<runtime::EntityId>,
     model: &AppModel,
 ) -> AnyElement {
-    let theme = &model.theme;
     let (kind, tooltip, glyph) = match status {
         Status::None => return muxy_ui::empty(),
         Status::Busy(key) => (
@@ -412,25 +420,16 @@ pub(super) fn status_glyph_in(
                 progress_circle(&id, progress, size, owner, model),
             )
         }
-        Status::Blocked | Status::Completed => {
-            let blocked = status == Status::Blocked;
-            let color = if blocked { theme.warning } else { theme.accent };
-            let tooltip = if blocked {
-                tr!("An agent is waiting for your attention.")
-            } else {
-                tr!("Work finished and is ready to review.")
-            };
-            let lamp_size = if id.starts_with("tab-") || id.starts_with("agents-panel-") {
-                LampSize::Small
-            } else {
-                LampSize::Medium
-            };
-            (
-                if blocked { "blocked" } else { "completion" },
-                tooltip.to_string(),
-                lamp(&model.style(), lamp_size, color).into_any_element(),
-            )
-        }
+        Status::Blocked => (
+            "blocked",
+            tr!("An agent is waiting for your attention.").to_string(),
+            state_mark(&model.style(), StateMark::Waiting).into_any_element(),
+        ),
+        Status::Completed => (
+            "completion",
+            tr!("Work finished and is ready to review.").to_string(),
+            state_mark(&model.style(), StateMark::Finished).into_any_element(),
+        ),
         Status::Unread(count) => (
             "unread",
             if count == 1 {
@@ -438,7 +437,7 @@ pub(super) fn status_glyph_in(
             } else {
                 tr!("%lld unread notifications", count).to_string()
             },
-            lamp(&model.style(), LampSize::Medium, Paint::Accent).into_any_element(),
+            state_mark(&model.style(), StateMark::Unread).into_any_element(),
         ),
     };
     let selector = if let Some(tab) = id.strip_prefix("tab-") {

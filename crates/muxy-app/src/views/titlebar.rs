@@ -1,4 +1,5 @@
 use muxy_core::shortcuts::ShortcutId;
+use muxy_ui::activity::{StateMark, badge_mark};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
     self, AnyElement, App, Context, FluentBuilder, IntoElement, MouseButton, Pixels, Point, Window,
@@ -277,11 +278,9 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
     } else {
         Status::None
     };
-    let color = match status {
-        Status::Blocked => Some(model.theme.warning),
-        Status::Progress(_) => Some(model.theme.danger),
-        Status::Completed => Some(model.theme.accent),
-        _ => None,
+    let mark = match status {
+        Status::Progress(_) => Some(StateMark::Failed),
+        status => status.mark(),
     };
     Stack::block(&model.style())
         .relative()
@@ -311,16 +310,12 @@ fn sidebar_toggle(model: &AppModel, cx: &mut Context<AppModel>) -> Stack {
                 model.toggle_sidebar(window, cx);
             })),
         )
-        .children(color.map(|color| {
-            muxy_ui::activity::lamp(
-                &model.style(),
-                muxy_ui::activity::LampSize::ExtraSmall,
-                color,
-            )
-            .test_selector(|| "sidebar-toggle-dot".into())
-            .absolute()
-            .top(Length::scaled(2.0))
-            .right(Length::scaled(1.0))
+        .children(mark.map(|mark| {
+            badge_mark(&model.style(), mark)
+                .test_selector(|| "sidebar-toggle-mark".into())
+                .absolute()
+                .top(Length::scaled(1.0))
+                .right(Length::ZERO)
         }))
 }
 

@@ -1,4 +1,4 @@
-use crate::activity::{LampSize, lamp};
+use crate::activity::lamp;
 use crate::bars::{BarState, bar_button};
 use crate::components::IconGlyph;
 use crate::controls::{Button, ButtonKind, ControlSize, emphasis};
@@ -198,7 +198,7 @@ pub fn target(
         .gap(Space::S3)
         .text_style(TextStyle::FOOTNOTE)
         .text_paint(Paint::FgMuted)
-        .child(lamp(style, LampSize::ExtraSmall, Paint::DiffAdd))
+        .child(lamp(style, Paint::DiffAdd))
         .child(
             Stack::block(style)
                 .min_width(Length::ZERO)

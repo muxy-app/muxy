@@ -69,7 +69,9 @@ other languages show the CLI as idle.
 | Idle | The agent is done or not doing anything. |
 
 Tabs, worktrees, and projects show the agent's icon and state. When several
-agents run, "waiting" wins.
+agents run, "waiting" wins. Each state has its own shape, so they can be told
+apart without color: a `!` in a disc for waiting, a spinner for working, a check
+for finished, and a dot for unread.
 
 ## Notifications
 

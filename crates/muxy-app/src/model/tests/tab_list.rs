@@ -352,7 +352,7 @@ fn the_sidebar_button_reports_other_tabs_while_the_sidebar_is_hidden(cx: &mut Te
     }
     state.select_project(root).expect("project");
     let (view, cx, _sent) = open_state(state, cx);
-    let dot = |cx: &mut VisualTestContext| drawn("sidebar-toggle-dot".into(), cx);
+    let dot = |cx: &mut VisualTestContext| drawn("sidebar-toggle-mark".into(), cx);
     view.update(cx, |model, cx| wait_for_input(model, &[(2, other)], cx));
     assert!(!dot(cx), "the list shows it");
     view.update_in(cx, AppModel::toggle_sidebar);

@@ -1,5 +1,5 @@
 use muxy_protocol::ProjectId;
-use muxy_ui::activity::{LampSize, lamp};
+use muxy_ui::activity::lamp;
 use muxy_ui::components::IconGlyph;
 use muxy_ui::icon::Icon;
 use muxy_ui::menu::{FlatMenu, Host, Item, List, Popup};
@@ -273,9 +273,7 @@ fn render_provider_menu(
                                         ),
                                 )
                                 .child(Stack::block(style).flexible().min_width(Space::S6))
-                                .when(overridden, |row| {
-                                    row.child(lamp(style, LampSize::ExtraSmall, Paint::Accent))
-                                })
+                                .when(overridden, |row| row.child(lamp(style, Paint::Accent)))
                         }
                     }
                 },

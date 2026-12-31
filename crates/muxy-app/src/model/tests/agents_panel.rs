@@ -412,6 +412,58 @@ fn idle_time_comes_from_the_last_finish_of_resting_agents(cx: &mut TestAppContex
 }
 
 #[muxy_ui::test]
+fn the_collapsed_button_reports_the_most_urgent_agent(cx: &mut TestAppContext) {
+    let (view, cx, fixture) = agents(cx);
+    let receive = |cx: &mut VisualTestContext, states: [AgentState; 3]| {
+        view.update(cx, |model, cx| {
+            let agents = states
+                .into_iter()
+                .zip(1..)
+                .map(|(state, id)| AgentActivity {
+                    session: SessionId::new(id).expect("session"),
+                    project: fixture.root,
+                    provider: AgentProvider::Claude,
+                    state,
+                    title: None,
+                })
+                .collect();
+            let finished = ActivityEvent {
+                id: 9,
+                session: SessionId::new(2).expect("session"),
+                project: fixture.root,
+                provider: AgentProvider::Claude,
+                timestamp: 0,
+                kind: ActivityKind::Completed,
+                read: false,
+            };
+            model.receive_activity(
+                ServerId::local(),
+                Ok(ActivitySnapshot {
+                    agents,
+                    events: vec![finished],
+                    ..ActivitySnapshot::default()
+                }),
+                cx,
+            );
+            model.collapsed_agents_status()
+        })
+    };
+    assert_eq!(
+        receive(cx, [AgentState::Idle, AgentState::Idle, AgentState::Idle]),
+        Some(AgentStatus::Completed),
+        "an idle agent listed first does not hide a finished one"
+    );
+    assert_eq!(
+        receive(
+            cx,
+            [AgentState::Blocked, AgentState::Idle, AgentState::Idle]
+        ),
+        Some(AgentStatus::Blocked),
+        "a waiting agent outranks the others"
+    );
+}
+
+#[muxy_ui::test]
 fn the_active_card_prefers_the_focused_session_in_a_split_tab(cx: &mut TestAppContext) {
     let (view, cx, fixture) = agents(cx);
     view.update(cx, |model, cx| {

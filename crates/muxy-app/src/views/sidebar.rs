@@ -1106,7 +1106,6 @@ fn offline_dot(server: ServerId, model: &AppModel) -> Stack {
     .test_selector(move || format!("sidebar-server-state-{server}"))
     .child(muxy_ui::activity::lamp(
         style,
-        muxy_ui::activity::LampSize::Small,
         super::remote_servers::status_tone(model.status_of(server), failed, &model.theme),
     ))
 }
@@ -1236,7 +1235,6 @@ fn server_state(server: ServerId, word: Option<SharedString>, model: &AppModel) 
             .text_paint(Paint::FgMuted)
             .child(muxy_ui::activity::lamp(
                 style,
-                muxy_ui::activity::LampSize::Small,
                 super::remote_servers::status_tone(state, failed, &model.theme),
             ))
             .children(word),

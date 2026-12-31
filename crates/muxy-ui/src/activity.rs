@@ -1,28 +1,22 @@
 #[cfg(target_os = "macos")]
 use crate::spinner::{MotionObserver, NativeSpinner};
-use crate::{Length, Paint, Radius, Sides, Space, Stack, Style, controls::emphasis, runtime};
+use crate::theme::contrast_ratio;
+use crate::{
+    Align, Justify, Length, Paint, Radius, Sides, Space, Stack, Style, controls::emphasis, runtime,
+};
 use gpui::{Bounds, ElementId, Hsla, PathBuilder, Pixels, Styled, canvas, point, px};
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
-#[derive(Clone, Copy, Debug)]
-pub enum LampSize {
-    ExtraSmall,
-    Small,
-    Medium,
-}
+const LAMP_SIZE: f32 = 7.0;
+pub const STATE_MARK_SIZE: f32 = 10.0;
 
-pub fn lamp(style: &Style, size: LampSize, color: impl Into<Paint>) -> Stack {
-    let diameter = match size {
-        LampSize::ExtraSmall => 6.0,
-        LampSize::Small => 7.0,
-        LampSize::Medium => 8.0,
-    };
+pub fn lamp(style: &Style, color: impl Into<Paint>) -> Stack {
     let fill = emphasis(&style.theme, style.paint(color), style.theme.raised());
     Stack::block(style)
         .fixed()
         .relative()
-        .size(Length::scaled(diameter))
+        .size(Length::scaled(LAMP_SIZE))
         .radius(Radius::FULL)
         .background(fill)
         .child(
@@ -32,6 +26,123 @@ pub fn lamp(style: &Style, size: LampSize, color: impl Into<Paint>) -> Stack {
                 .radius(Radius::FULL)
                 .background(fill.opacity(0.15)),
         )
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StateMark {
+    Waiting,
+    Finished,
+    Failed,
+    Unread,
+    Idle,
+}
+
+impl StateMark {
+    pub fn paint(self) -> Paint {
+        match self {
+            Self::Waiting => Paint::Warning,
+            Self::Finished | Self::Unread => Paint::Accent,
+            Self::Failed => Paint::Danger,
+            Self::Idle => Paint::FgDim,
+        }
+    }
+}
+
+pub fn state_mark(style: &Style, mark: StateMark) -> Stack {
+    outlined_mark(style, mark, None)
+}
+
+pub fn badge_mark(style: &Style, mark: StateMark) -> Stack {
+    outlined_mark(style, mark, Some(style.theme.bg))
+}
+
+fn outlined_mark(style: &Style, mark: StateMark, outline: Option<Hsla>) -> Stack {
+    let slot = Stack::new(style)
+        .align(Align::Center)
+        .justify(Justify::Center)
+        .fixed()
+        .size(Length::scaled(STATE_MARK_SIZE));
+    if mark == StateMark::Unread {
+        return slot.child(lamp(style, mark.paint()));
+    }
+    let color = emphasis(
+        &style.theme,
+        style.paint(mark.paint()),
+        style.theme.raised(),
+    );
+    let (black, white) = (gpui::black(), gpui::white());
+    let cut = if contrast_ratio(black, color) > contrast_ratio(white, color) {
+        black
+    } else {
+        white
+    };
+    let shape = canvas(
+        |_, _, _| (),
+        move |bounds, (), window, _| paint_state_mark(mark, bounds, color, cut, outline, window),
+    )
+    .size_full();
+    slot.child(shape)
+}
+
+fn paint_state_mark(
+    mark: StateMark,
+    bounds: Bounds<Pixels>,
+    color: Hsla,
+    cut: Hsla,
+    outline: Option<Hsla>,
+    window: &mut gpui::Window,
+) {
+    let unit = bounds.size.width / STATE_MARK_SIZE;
+    let at = |x: f32, y: f32| bounds.origin + point(unit * x, unit * y);
+    let pill = |left: f32, top: f32, right: f32, bottom: f32, color: Hsla| {
+        gpui::fill(
+            Bounds::from_corners(at(left, top), at(right, bottom)),
+            color,
+        )
+        .corner_radii(unit * ((right - left).min(bottom - top) / 2.0))
+    };
+    let line = |points: &[(f32, f32)], width: f32, color: Hsla, window: &mut gpui::Window| {
+        let mut builder = PathBuilder::stroke(unit * width);
+        for (index, (x, y)) in points.iter().enumerate() {
+            if index == 0 {
+                builder.move_to(at(*x, *y));
+            } else {
+                builder.line_to(at(*x, *y));
+            }
+        }
+        if let Ok(path) = builder.build() {
+            window.paint_path(path, color);
+        }
+    };
+    let stroke = |points: &[(f32, f32)], window: &mut gpui::Window| {
+        if let Some(outline) = outline {
+            line(points, 4.0, outline, window);
+        }
+        line(points, 2.0, color, window);
+    };
+    match mark {
+        StateMark::Waiting => {
+            if let Some(outline) = outline {
+                let edge = STATE_MARK_SIZE + 1.0;
+                window.paint_quad(pill(-1.0, -1.0, edge, edge, outline));
+            }
+            window.paint_quad(pill(0.0, 0.0, STATE_MARK_SIZE, STATE_MARK_SIZE, color));
+            window.paint_quad(pill(4.0, 1.8, 6.0, 6.0, cut));
+            window.paint_quad(pill(4.0, 6.9, 6.0, 8.9, cut));
+        }
+        StateMark::Finished => stroke(&[(1.0, 5.2), (3.8, 8.0), (9.0, 2.4)], window),
+        StateMark::Failed => {
+            stroke(&[(2.0, 2.0), (8.0, 8.0)], window);
+            stroke(&[(8.0, 2.0), (2.0, 8.0)], window);
+        }
+        StateMark::Idle => {
+            let ring = Bounds::from_corners(at(1.5, 1.5), at(8.5, 8.5));
+            if let Some(path) = ring_path(ring, 1.0, unit * 1.5) {
+                window.paint_path(path, color);
+            }
+        }
+        StateMark::Unread => {}
+    }
 }
 
 pub fn corner_badge(style: &Style, inset: Pixels, size: Pixels, surface: Paint) -> Stack {

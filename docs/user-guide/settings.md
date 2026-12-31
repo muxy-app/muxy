@@ -223,7 +223,7 @@ off in the Tabs view at first.
 **Collapsed sidebar style** in **Settings → Appearance** picks what a collapsed
 sidebar leaves in the Projects view and in an extension sidebar: **Icons**, a
 narrow column of icons, or **Hidden**. In the Tabs view a collapsed sidebar is
-always hidden. While the sidebar is hidden, a dot on its button shows that an
+always hidden. While the sidebar is hidden, a mark on its button shows that an
 agent waits for you, failed or finished in a tab you aren't looking at.
 
 Turn on **Auto-hide sidebar** to give the window its full width. The sidebar
