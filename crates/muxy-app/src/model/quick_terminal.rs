@@ -21,6 +21,7 @@ use super::close_check::CloseCheck;
 use super::{AppModel, ConnectionState, Quitting, ServerStatus};
 use crate::boot::{CloseCheckId, Work};
 use crate::l10n::tr;
+use crate::views::command_palette::combo_label;
 use crate::views::quick_terminal::{QuickTerminalView, QuickTerminalViewModel};
 use crate::views::remote_servers::status_tone;
 use crate::views::terminal::colors::Palette;
@@ -207,7 +208,7 @@ impl AppModel {
     pub(crate) fn quick_shortcut_label(&self) -> String {
         match stored_shortcut(self.quick.shortcuts.shortcut().clone()) {
             QuickTerminalShortcut::Unassigned => tr!("Unassigned").to_string(),
-            QuickTerminalShortcut::KeyCombo { key_combo, .. } => key_combo.display(),
+            QuickTerminalShortcut::KeyCombo { key_combo, .. } => combo_label(&key_combo),
         }
     }
 

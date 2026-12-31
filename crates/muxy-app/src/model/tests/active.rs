@@ -367,7 +367,7 @@ fn tab_progress_returns_after_a_missed_shortcut_release_and_clears_on_finish(
 #[muxy_ui::test]
 fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
     use crate::views::command_palette::chord_label;
-    use crate::views::workspace::{FindNext, NewTab};
+    use crate::views::workspace::{FindNext, FindPrevious, NewTab};
 
     let (boot, _requests) = stub_boot(state_with_project());
     let (view, cx) = launch(boot, cx);
@@ -388,6 +388,10 @@ fn tooltips_show_the_key_of_the_command_they_run(cx: &mut TestAppContext) {
         assert_eq!(
             muxy_ui::shortcuts::tooltip_text("Next match", &FindNext, cx),
             format!("Next match ({})", key(ShortcutId::FindNext))
+        );
+        assert_eq!(
+            muxy_ui::shortcuts::tooltip_text("Previous match", &FindPrevious, cx),
+            format!("Previous match ({})", key(ShortcutId::FindPrevious))
         );
         assert_eq!(
             muxy_ui::shortcuts::tooltip_text("Reset Tab Title", &ResetTabTitle, cx),

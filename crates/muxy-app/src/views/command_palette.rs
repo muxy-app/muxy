@@ -1,11 +1,12 @@
 use std::rc::Rc;
 
+use muxy_core::quick_terminal::keys::KeyCombo;
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::command_palette::{Command, CommandPalette, CommandPaletteEvent, Registry};
 use muxy_ui::runtime::{self, AppContext, Context, Entity, Focusable, Window};
 
 use super::overlays::Overlay;
-use super::shortcut_hints::caps;
+use crate::l10n::tr;
 use crate::model::AppModel;
 
 pub(crate) type Handler = Rc<dyn Fn(&mut AppModel, &mut Window, &mut Context<AppModel>)>;
@@ -28,15 +29,16 @@ pub(crate) fn with_shortcut(
 }
 
 pub(crate) fn chord_label(chord: &str) -> String {
-    if cfg!(target_os = "macos") {
-        return caps(chord).concat();
-    }
     runtime::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
         |_| chord.to_string(),
-        |key| {
-            let function = if key.modifiers.function { "fn-" } else { "" };
-            format!("{function}{}", key.display(crate::OS))
-        },
+        |key| muxy_ui::shortcuts::label(&key.modifiers, &key.key, crate::OS),
+    )
+}
+
+pub(crate) fn combo_label(combo: &KeyCombo) -> String {
+    combo.keystroke().map_or_else(
+        || tr!("Unassigned").to_string(),
+        |chord| chord_label(&chord),
     )
 }
 
