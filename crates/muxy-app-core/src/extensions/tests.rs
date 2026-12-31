@@ -1164,12 +1164,20 @@ fn a_command_that_opens_a_modal_counts_as_a_page() {
 
 type VaultEntries = std::sync::Arc<std::sync::Mutex<BTreeMap<(String, String), Vec<u8>>>>;
 
+#[derive(Clone, Copy, Default)]
+enum Saving {
+    #[default]
+    Works,
+    LosesReply,
+    Declined,
+}
+
 #[derive(Clone, Default)]
 struct FakeVault {
     entries: VaultEntries,
     unavailable: bool,
     failing_deletes: bool,
-    failing_sets: bool,
+    saving: Saving,
 }
 
 impl Vault for FakeVault {
@@ -1189,11 +1197,14 @@ impl Vault for FakeVault {
         if self.unavailable {
             return Err(VaultError::Unavailable("no Secret Service".into()));
         }
+        if matches!(self.saving, Saving::Declined) {
+            return Err(VaultError::Declined("unlock dismissed".into()));
+        }
         self.entries
             .lock()
             .unwrap()
             .insert((service.into(), account.into()), secret.to_vec());
-        if self.failing_sets {
+        if matches!(self.saving, Saving::LosesReply) {
             return Err(VaultError::Failed("reply lost".into()));
         }
         Ok(())
@@ -1212,15 +1223,6 @@ impl Vault for FakeVault {
             .remove(&(service.into(), account.into()));
         Ok(())
     }
-}
-
-fn two_extensions(root: &Path) -> (Extension, Extension) {
-    package(&root.join("first"), "first");
-    package(&root.join("second"), "second");
-    (
-        Extension::load(&root.join("first")).unwrap(),
-        Extension::load(&root.join("second")).unwrap(),
-    )
 }
 
 fn files_containing(root: &Path, needle: &str) -> Vec<PathBuf> {
@@ -1246,31 +1248,30 @@ fn files_containing(root: &Path, needle: &str) -> Vec<PathBuf> {
 #[test]
 fn an_extension_sees_only_its_own_secrets_and_uninstall_removes_them() {
     let root = tempfile::tempdir().unwrap();
-    let (first, second) = two_extensions(root.path());
     let vault = FakeVault::default();
     let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
     let call = |extension, verb, args| secrets.call(extension, verb, &args).unwrap();
 
     call(
-        &first,
+        "first",
         "secrets.set",
         json!({"key":"token","value":"first-token"}),
     );
     call(
-        &second,
+        "second",
         "secrets.set",
         json!({"key":"token","value":"second-token"}),
     );
     assert_eq!(
-        call(&first, "secrets.get", json!({"key":"token"})),
+        call("first", "secrets.get", json!({"key":"token"})),
         json!("first-token")
     );
     assert_eq!(
-        call(&second, "secrets.get", json!({"key":"token"})),
+        call("second", "secrets.get", json!({"key":"token"})),
         json!("second-token")
     );
     assert_eq!(
-        call(&second, "secrets.get", json!({"key":"other"})),
+        call("second", "secrets.get", json!({"key":"other"})),
         serde_json::Value::Null
     );
     assert_eq!(
@@ -1280,11 +1281,11 @@ fn an_extension_sees_only_its_own_secrets_and_uninstall_removes_them() {
 
     secrets.forget(Scope::Extension("first")).unwrap();
     assert_eq!(
-        call(&first, "secrets.get", json!({"key":"token"})),
+        call("first", "secrets.get", json!({"key":"token"})),
         serde_json::Value::Null
     );
     assert_eq!(
-        call(&second, "secrets.get", json!({"key":"token"})),
+        call("second", "secrets.get", json!({"key":"token"})),
         json!("second-token")
     );
     assert_eq!(vault.entries.lock().unwrap().len(), 1);
@@ -1293,14 +1294,17 @@ fn an_extension_sees_only_its_own_secrets_and_uninstall_removes_them() {
 #[test]
 fn deleting_a_secret_removes_it_from_the_keyring_and_from_uninstall_cleanup() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let vault = FakeVault::default();
     let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
     secrets
-        .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
         .unwrap();
     secrets
-        .call(&first, "secrets.delete", &json!({"key":"token"}))
+        .call("first", "secrets.delete", &json!({"key":"token"}))
         .unwrap();
     assert!(vault.entries.lock().unwrap().is_empty());
     assert_eq!(
@@ -1312,11 +1316,14 @@ fn deleting_a_secret_removes_it_from_the_keyring_and_from_uninstall_cleanup() {
 #[test]
 fn a_secret_that_could_not_be_removed_on_uninstall_is_tried_again() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let profile = root.path().join("Muxy");
     let vault = FakeVault::default();
     Secrets::new(&profile, Box::new(vault.clone()))
-        .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
         .unwrap();
 
     let locked = FakeVault {
@@ -1339,7 +1346,6 @@ fn a_secret_that_could_not_be_removed_on_uninstall_is_tried_again() {
 #[test]
 fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let vault = FakeVault {
         unavailable: true,
         ..FakeVault::default()
@@ -1347,7 +1353,7 @@ fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
     let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault));
     let error = secrets
         .call(
-            &first,
+            "first",
             "secrets.set",
             &json!({"key":"token","value":"do-not-write-me"}),
         )
@@ -1363,7 +1369,7 @@ fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
     );
     assert!(
         secrets
-            .call(&first, "secrets.get", &json!({"key":"token"}))
+            .call("first", "secrets.get", &json!({"key":"token"}))
             .is_err()
     );
     secrets.forget(Scope::Extension("first")).unwrap();
@@ -1372,16 +1378,19 @@ fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
 #[test]
 fn a_secret_saved_by_a_write_that_reported_failure_is_still_removed_on_uninstall() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let profile = root.path().join("Muxy");
     let vault = FakeVault::default();
     let lost_reply = FakeVault {
-        failing_sets: true,
+        saving: Saving::LosesReply,
         ..vault.clone()
     };
     assert!(
         Secrets::new(&profile, Box::new(lost_reply))
-            .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+            .call(
+                "first",
+                "secrets.set",
+                &json!({"key":"token","value":"abc"})
+            )
             .is_err()
     );
     assert_eq!(vault.entries.lock().unwrap().len(), 1);
@@ -1391,20 +1400,49 @@ fn a_secret_saved_by_a_write_that_reported_failure_is_still_removed_on_uninstall
     assert!(vault.entries.lock().unwrap().is_empty());
 }
 
+#[test]
+fn a_save_the_keyring_declined_does_not_hold_up_uninstall() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    let declining = FakeVault {
+        saving: Saving::Declined,
+        ..FakeVault::default()
+    };
+    assert!(
+        Secrets::new(&profile, Box::new(declining))
+            .call(
+                "first",
+                "secrets.set",
+                &json!({"key":"token","value":"abc"})
+            )
+            .is_err()
+    );
+    let locked = FakeVault {
+        failing_deletes: true,
+        ..FakeVault::default()
+    };
+    Secrets::new(&profile, Box::new(locked))
+        .forget(Scope::Extension("first"))
+        .unwrap();
+}
+
 #[cfg(unix)]
 #[test]
 fn a_profile_reached_through_a_symlink_keeps_its_secrets() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     fs::create_dir_all(root.path().join("a").join("Muxy")).unwrap();
     std::os::unix::fs::symlink(root.path().join("a"), root.path().join("b")).unwrap();
     let vault = FakeVault::default();
     Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()))
-        .call(&first, "secrets.set", &json!({"key":"token","value":"abc"}))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
         .unwrap();
     assert_eq!(
         Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault))
-            .call(&first, "secrets.get", &json!({"key":"token"}))
+            .call("first", "secrets.get", &json!({"key":"token"}))
             .unwrap(),
         json!("abc")
     );
@@ -1413,10 +1451,15 @@ fn a_profile_reached_through_a_symlink_keeps_its_secrets() {
 #[test]
 fn secrets_must_be_text_that_fits_the_windows_credential_limit() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let vault = FakeVault::default();
     let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
-    let set = |value| secrets.call(&first, "secrets.set", &json!({"key":"token","value":value}));
+    let set = |value| {
+        secrets.call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":value}),
+        )
+    };
     assert!(set(json!(42)).is_err());
     assert!(set(json!({"token":"abc"})).is_err());
     assert!(set(json!("x".repeat(MAX_SECRET_BYTES + 1))).is_err());
@@ -1425,7 +1468,7 @@ fn secrets_must_be_text_that_fits_the_windows_credential_limit() {
     for key in ["", "token\0.other", "line\nbreak"] {
         assert!(
             secrets
-                .call(&first, "secrets.set", &json!({"key":key,"value":"abc"}))
+                .call("first", "secrets.set", &json!({"key":key,"value":"abc"}))
                 .is_err(),
             "{key:?}"
         );
@@ -1435,17 +1478,24 @@ fn secrets_must_be_text_that_fits_the_windows_credential_limit() {
 #[test]
 fn profiles_in_folders_with_the_same_name_keep_separate_secrets() {
     let root = tempfile::tempdir().unwrap();
-    let (first, _) = two_extensions(root.path());
     let vault = FakeVault::default();
     let one = Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()));
     let two = Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault.clone()));
-    one.call(&first, "secrets.set", &json!({"key":"token","value":"one"}))
-        .unwrap();
-    two.call(&first, "secrets.set", &json!({"key":"token","value":"two"}))
-        .unwrap();
+    one.call(
+        "first",
+        "secrets.set",
+        &json!({"key":"token","value":"one"}),
+    )
+    .unwrap();
+    two.call(
+        "first",
+        "secrets.set",
+        &json!({"key":"token","value":"two"}),
+    )
+    .unwrap();
     two.forget(Scope::Extension("first")).unwrap();
     assert_eq!(
-        one.call(&first, "secrets.get", &json!({"key":"token"}))
+        one.call("first", "secrets.get", &json!({"key":"token"}))
             .unwrap(),
         json!("one")
     );

@@ -1,17 +1,21 @@
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::pin::Pin;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
-use muxy_app_core::extensions::{Grants, Registry, Secrets, Settings, Storage};
+use muxy_app_core::extensions::{Grants, Registry, Scope, Secrets, Settings, Storage, Vault};
 use serde_json::{Map, Value};
+
+pub type Reply<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send>>;
 
 pub struct State {
     revision: u64,
     pub registry: Registry,
     pub grants: Result<Grants, String>,
     pub storage: Storage,
-    pub secrets: Secrets,
+    pub secrets: Keyring,
     pub settings: Settings,
+    cleanups: Vec<Reply<()>>,
 }
 
 impl std::fmt::Debug for State {
@@ -21,6 +25,28 @@ impl std::fmt::Debug for State {
 }
 
 impl State {
+    pub fn forget_secrets(&mut self, owner: &str) {
+        let owner = owner.to_owned();
+        let cleanup = self
+            .secrets
+            .submit(move |secrets| secrets.forget(Scope::Extension(&owner)));
+        self.cleanups.push(cleanup);
+    }
+
+    pub fn take_cleanups(&mut self) -> impl Future<Output = Result<(), String>> + Send + use<> {
+        let cleanups = std::mem::take(&mut self.cleanups);
+        async move {
+            let mut result = Ok(());
+            for cleanup in cleanups {
+                let outcome = cleanup.await;
+                if result.is_ok() {
+                    result = outcome;
+                }
+            }
+            result
+        }
+    }
+
     pub fn snapshot(&self) -> Snapshot {
         Snapshot {
             revision: self.revision,
@@ -49,35 +75,99 @@ impl std::fmt::Debug for Snapshot {
     }
 }
 
-type Job = Box<dyn FnOnce(&mut State) + Send>;
+type Job<S> = Box<dyn FnOnce(&mut S) + Send>;
+type Sender<S> = Result<SyncSender<Job<S>>, String>;
 
-#[derive(Clone, Debug)]
+fn worker<S: 'static>(name: &str, start: impl FnOnce() -> S + Send + 'static) -> Sender<S> {
+    let (sender, jobs) = sync_channel::<Job<S>>(64);
+    std::thread::Builder::new()
+        .name(name.into())
+        .spawn(move || {
+            let mut state = start();
+            for job in jobs {
+                job(&mut state);
+            }
+        })
+        .map(|_| sender)
+        .map_err(|error| error.to_string())
+}
+
+fn queue<S: 'static, T: Send + 'static>(
+    sender: &Sender<S>,
+    stopped: &'static str,
+    job: impl FnOnce(&mut S) -> Result<T, String> + Send + 'static,
+) -> Reply<T> {
+    let (reply, result) = async_channel::bounded(1);
+    let failed = reply.clone();
+    let queued = sender.as_ref().map_err(Clone::clone).and_then(|sender| {
+        sender
+            .try_send(Box::new(move |state| {
+                let _ = reply.try_send(job(state));
+            }))
+            .map_err(|error| error.to_string())
+    });
+    if let Err(error) = queued {
+        let _ = failed.try_send(Err(error));
+    }
+    Box::pin(async move { result.recv().await.unwrap_or_else(|_| Err(stopped.into())) })
+}
+
+#[derive(Clone)]
+pub struct Keyring {
+    sender: Sender<Secrets>,
+}
+
+impl std::fmt::Debug for Keyring {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Keyring").finish_non_exhaustive()
+    }
+}
+
+impl Keyring {
+    pub fn submit<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&Secrets) -> Result<T, String> + Send + 'static,
+    ) -> Reply<T> {
+        queue(&self.sender, "keyring worker stopped", move |secrets| {
+            job(secrets)
+        })
+    }
+}
+
+#[derive(Clone)]
 pub struct Local {
-    sender: Result<SyncSender<Job>, String>,
+    sender: Sender<State>,
+}
+
+impl std::fmt::Debug for Local {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Local").finish_non_exhaustive()
+    }
 }
 
 impl Local {
     pub fn new(profile: &Path) -> Self {
+        Self::with_vault(profile, Box::new(super::vault::SystemVault))
+    }
+
+    pub fn with_vault(profile: &Path, vault: Box<dyn Vault>) -> Self {
         let profile = profile.to_owned();
-        let (sender, jobs) = sync_channel::<Job>(64);
-        let worker = std::thread::Builder::new()
-            .name("extension-storage".into())
-            .spawn(move || {
-                let mut state = State {
-                    revision: 0,
-                    registry: Registry::load(&profile),
-                    grants: Grants::load(&profile),
-                    storage: Storage::new(&profile),
-                    secrets: Secrets::new(&profile, Box::new(super::vault::SystemVault)),
-                    settings: Settings::new(&profile),
-                };
-                for job in jobs {
-                    state.revision += 1;
-                    job(&mut state);
-                }
-            });
+        let keyring_profile = profile.clone();
+        let secrets = Keyring {
+            sender: worker("extension-secrets", move || {
+                Secrets::new(&keyring_profile, vault)
+            }),
+        };
         Self {
-            sender: worker.map(|_| sender).map_err(|error| error.to_string()),
+            sender: worker("extension-storage", move || State {
+                revision: 0,
+                registry: Registry::load(&profile),
+                grants: Grants::load(&profile),
+                storage: Storage::new(&profile),
+                secrets,
+                settings: Settings::new(&profile),
+                cleanups: Vec::new(),
+            }),
         }
     }
 
@@ -88,27 +178,105 @@ impl Local {
         &self,
         job: F,
     ) -> impl Future<Output = Result<T, String>> + use<T, F> {
-        let (reply, result) = async_channel::bounded(1);
-        let failed = reply.clone();
-        let queued = self
-            .sender
-            .as_ref()
-            .map_err(Clone::clone)
-            .and_then(|sender| {
-                sender
-                    .try_send(Box::new(move |state| {
-                        let _ = reply.try_send(job(state));
-                    }))
-                    .map_err(|error| error.to_string())
-            });
-        if let Err(error) = queued {
-            let _ = failed.try_send(Err(error));
+        queue(&self.sender, "extension worker stopped", move |state| {
+            state.revision += 1;
+            job(state)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
+    use muxy_app_core::extensions::{Vault, VaultError};
+    use serde_json::json;
+
+    use super::Local;
+
+    type Entries = Arc<Mutex<BTreeMap<(String, String), Vec<u8>>>>;
+
+    struct PromptingVault {
+        entries: Entries,
+        answer: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Vault for PromptingVault {
+        fn get(&self, service: &str, account: &str) -> Result<Option<Vec<u8>>, VaultError> {
+            Ok(self
+                .entries
+                .lock()
+                .unwrap()
+                .get(&(service.into(), account.into()))
+                .cloned())
         }
-        async move {
-            result
-                .recv()
-                .await
-                .unwrap_or_else(|_| Err("extension worker stopped".into()))
+
+        fn set(&self, service: &str, account: &str, secret: &[u8]) -> Result<(), VaultError> {
+            let _ = self.answer.lock().unwrap().recv();
+            self.entries
+                .lock()
+                .unwrap()
+                .insert((service.into(), account.into()), secret.to_vec());
+            Ok(())
         }
+
+        fn delete(&self, service: &str, account: &str) -> Result<(), VaultError> {
+            self.entries
+                .lock()
+                .unwrap()
+                .remove(&(service.into(), account.into()));
+            Ok(())
+        }
+    }
+
+    fn within<T: Send + 'static>(future: impl Future<Output = T> + Send + 'static) -> Option<T> {
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(futures_lite::future::block_on(future));
+        });
+        receiver.recv_timeout(Duration::from_secs(10)).ok()
+    }
+
+    #[test]
+    fn an_unanswered_keyring_prompt_does_not_hold_up_storage_and_uninstall_waits_for_queued_writes()
+    {
+        let root = tempfile::tempdir().unwrap();
+        let entries = Entries::default();
+        let (answer, prompt) = mpsc::channel();
+        let local = Local::with_vault(
+            root.path(),
+            Box::new(PromptingVault {
+                entries: entries.clone(),
+                answer: Mutex::new(prompt),
+            }),
+        );
+
+        let write = within(local.submit(|state| {
+            Ok(state.secrets.submit(|secrets| {
+                secrets.call(
+                    "first",
+                    "secrets.set",
+                    &json!({"key":"token","value":"abc"}),
+                )
+            }))
+        }))
+        .expect("storage worker stuck")
+        .unwrap();
+        within(local.submit(|_| Ok(())))
+            .expect("storage worker stuck behind the keyring")
+            .unwrap();
+        let cleanup = within(local.submit(|state| {
+            state.forget_secrets("first");
+            Ok(state.take_cleanups())
+        }))
+        .expect("storage worker stuck")
+        .unwrap();
+
+        answer.send(()).unwrap();
+        within(write).unwrap().unwrap();
+        within(cleanup).unwrap().unwrap();
+        assert!(entries.lock().unwrap().is_empty());
     }
 }

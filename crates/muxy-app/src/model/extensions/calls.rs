@@ -282,16 +282,16 @@ impl AppModel {
 
     fn extension_secrets(&mut self, call: Call, cx: &mut Context<Self>) {
         let operation = call.clone();
-        let task = self.extensions.local.submit(move |state| {
-            let extension = state
+        let queued = self.extensions.local.submit(move |state| {
+            state
                 .registry
                 .enabled(&operation.owner)
                 .ok_or("extension disabled")?;
-            state
-                .secrets
-                .call(extension, &operation.verb, &operation.args)
+            Ok(state.secrets.submit(move |secrets| {
+                secrets.call(&operation.owner, &operation.verb, &operation.args)
+            }))
         });
-        Self::answer_call(call, task, cx);
+        Self::answer_call(call, async move { queued.await?.await }, cx);
     }
 
     fn extension_notify(&mut self, call: &Call, cx: &mut Context<Self>) -> Result<Value, String> {

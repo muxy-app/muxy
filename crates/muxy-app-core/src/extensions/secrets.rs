@@ -28,6 +28,7 @@ impl Scope<'_> {
 #[derive(Debug, PartialEq, Eq)]
 pub enum VaultError {
     Unavailable(String),
+    Declined(String),
     Failed(String),
 }
 
@@ -37,7 +38,7 @@ impl VaultError {
             Self::Unavailable(detail) => format!(
                 "No system keyring is available to keep secrets ({detail}). On Linux, start a Secret Service keyring such as GNOME Keyring or KWallet."
             ),
-            Self::Failed(detail) => detail,
+            Self::Declined(detail) | Self::Failed(detail) => detail,
         }
     }
 }
@@ -76,13 +77,8 @@ impl Secrets {
         }
     }
 
-    pub fn call(
-        &self,
-        extension: &super::Extension,
-        verb: &str,
-        args: &Value,
-    ) -> Result<Value, String> {
-        let scope = Scope::Extension(&extension.name);
+    pub fn call(&self, extension: &str, verb: &str, args: &Value) -> Result<Value, String> {
+        let scope = Scope::Extension(extension);
         let key = args["key"].as_str().ok_or("missing argument 'key'")?;
         if key.is_empty() {
             return Err("secret key must not be empty".into());
@@ -147,7 +143,12 @@ impl Secrets {
         let saved = self
             .vault
             .set(&scope.service(&self.profile), key, value.as_bytes());
-        if added && matches!(saved, Err(VaultError::Unavailable(_))) {
+        if added
+            && matches!(
+                saved,
+                Err(VaultError::Unavailable(_) | VaultError::Declined(_))
+            )
+        {
             keys.remove(key);
             self.save_keys(scope, &keys)?;
         }

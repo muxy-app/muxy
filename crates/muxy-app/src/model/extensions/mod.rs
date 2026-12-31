@@ -505,16 +505,17 @@ impl AppModel {
     ) -> runtime::Task<Result<(), String>> {
         let task = self.extensions.local.submit(move |state| {
             let result = operation(state);
-            Ok((state.snapshot(), result))
+            Ok((state.snapshot(), result, state.take_cleanups()))
         });
         cx.spawn(async move |model, cx| {
-            let (snapshot, result) = task.await?;
+            let (snapshot, result, cleanups) = task.await?;
             model
                 .update(cx, |model, cx| {
                     model.receive_extension_snapshot(snapshot, cx);
                 })
                 .map_err(|error| error.to_string())?;
-            result
+            let cleaned = cleanups.await;
+            result.and(cleaned)
         })
     }
 
@@ -555,6 +556,7 @@ impl AppModel {
                         .as_mut()
                         .map_err(|error| error.clone())?
                         .clear(&target.name)?;
+                    state.forget_secrets(&target.name);
                 }
                 let loaded = state.registry.load_unpacked(&path)?;
                 if loaded.new_source && (!target.new_source || loaded.name != target.name) {
@@ -563,6 +565,7 @@ impl AppModel {
                         .as_mut()
                         .map_err(|error| error.clone())?
                         .clear(&loaded.name)?;
+                    state.forget_secrets(&loaded.name);
                 }
                 Ok(())
             },
@@ -729,24 +732,37 @@ impl AppModel {
     ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         let flushed = self.extensions.logs.flush();
-        self.change_extensions(
+        let disabling = owner.clone();
+        let disabled = self.change_extensions(
             move |state| {
-                state.registry.set_enabled(&owner, false)?;
-                state
-                    .secrets
-                    .forget(muxy_app_core::extensions::Scope::Extension(&owner))?;
-                state
-                    .grants
-                    .as_mut()
-                    .map_err(|error| error.clone())?
-                    .clear(&owner)?;
-                if let Ok(done) = flushed {
-                    let _ = done.recv_blocking();
-                }
-                state.registry.remove(&owner)
+                state.registry.set_enabled(&disabling, false)?;
+                state.forget_secrets(&disabling);
+                Ok(())
             },
             cx,
-        )
+        );
+        cx.spawn(async move |model, cx| {
+            disabled.await?;
+            model
+                .update(cx, |model, cx| {
+                    model.change_extensions(
+                        move |state| {
+                            state
+                                .grants
+                                .as_mut()
+                                .map_err(|error| error.clone())?
+                                .clear(&owner)?;
+                            if let Ok(done) = flushed {
+                                let _ = done.recv_blocking();
+                            }
+                            state.registry.remove(&owner)
+                        },
+                        cx,
+                    )
+                })
+                .map_err(|error| error.to_string())?
+                .await
+        })
     }
 
     pub(super) fn stop_extensions(&mut self, cx: &mut Context<Self>) {

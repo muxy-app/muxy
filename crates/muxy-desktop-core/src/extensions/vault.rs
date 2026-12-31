@@ -47,16 +47,16 @@ impl SystemVault {
             let collection = service
                 .default_collection()
                 .await
-                .map_err(|error| secret_service(&error))?;
+                .map_err(|error| declined(&error))?;
             if collection
                 .is_locked()
                 .await
-                .map_err(|error| secret_service(&error))?
+                .map_err(|error| declined(&error))?
             {
                 collection
                     .unlock(None)
                     .await
-                    .map_err(|error| secret_service(&error))?;
+                    .map_err(|error| declined(&error))?;
             }
             Ok(collection)
         })
@@ -74,6 +74,13 @@ impl SystemVault {
 #[cfg(target_os = "linux")]
 fn secret_service(error: &oo7::dbus::Error) -> VaultError {
     VaultError::Failed(format!("the Secret Service refused the request: {error}"))
+}
+
+#[cfg(target_os = "linux")]
+fn declined(error: &oo7::dbus::Error) -> VaultError {
+    VaultError::Declined(format!(
+        "the Secret Service could not open the keyring: {error}"
+    ))
 }
 
 #[cfg(target_os = "linux")]
