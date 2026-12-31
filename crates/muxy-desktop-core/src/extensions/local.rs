@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::mpsc::{SyncSender, sync_channel};
@@ -15,6 +15,7 @@ pub struct State {
     pub storage: Storage,
     pub secrets: Keyring,
     pub settings: Settings,
+    pub removing: BTreeSet<String>,
     cleanups: Vec<Reply<()>>,
 }
 
@@ -166,6 +167,7 @@ impl Local {
                 storage: Storage::new(&profile),
                 secrets,
                 settings: Settings::new(&profile),
+                removing: BTreeSet::new(),
                 cleanups: Vec::new(),
             }),
         }

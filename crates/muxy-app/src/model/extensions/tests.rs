@@ -4,6 +4,7 @@ mod marketplaces;
 mod pages;
 mod project_icons;
 mod rail;
+pub(super) mod secrets;
 
 use super::*;
 use crate::model::tests::{first_project, launch, project_id, state_with_project, stub_boot};

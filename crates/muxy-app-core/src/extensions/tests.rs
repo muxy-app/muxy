@@ -216,16 +216,18 @@ fn a_folder_whose_name_changed_while_loading_is_refused_before_anything_changes(
     let target = registry.unpacked_target(source.path()).unwrap();
     package(source.path(), "renamed");
 
-    assert!(
-        registry
-            .load_unpacked_as(source.path(), &target.name)
-            .is_err()
-    );
+    assert!(registry.load_unpacked_as(source.path(), &target).is_err());
+    let swapped = Unpacked {
+        name: "renamed".into(),
+        new_source: false,
+    };
+    assert!(registry.load_unpacked_as(source.path(), &swapped).is_err());
     assert!(registry.extensions.is_empty());
     assert!(Registry::load(profile.path()).extensions.is_empty());
+    let renamed = registry.unpacked_target(source.path()).unwrap();
     assert_eq!(
         registry
-            .load_unpacked_as(source.path(), "renamed")
+            .load_unpacked_as(source.path(), &renamed)
             .unwrap()
             .name,
         "renamed"

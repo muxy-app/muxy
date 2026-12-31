@@ -95,7 +95,10 @@ impl Runtime {
         Self {
             registry: Registry::empty(profile),
             grants: Err("extensions are loading".into()),
+            #[cfg(not(test))]
             local: local::Local::new(profile),
+            #[cfg(test)]
+            local: local::Local::with_vault(profile, Box::new(tests::secrets::TestVault)),
             local_revision: 0,
             epoch: 1,
             epochs: HashMap::new(),
@@ -573,18 +576,17 @@ impl AppModel {
     ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
-                let target = state.registry.unpacked_target(&path)?;
-                if target.name != cleaned.name || (target.new_source && !cleaned.new_source) {
+                if state.registry.unpacked_target(&path)? != cleaned {
                     return Err("the folder changed while it was loading; load it again".into());
                 }
-                if target.new_source {
+                if cleaned.new_source {
                     state
                         .grants
                         .as_mut()
                         .map_err(|error| error.clone())?
-                        .clear(&target.name)?;
+                        .clear(&cleaned.name)?;
                 }
-                state.registry.load_unpacked_as(&path, &cleaned.name)?;
+                state.registry.load_unpacked_as(&path, &cleaned)?;
                 Ok(())
             },
             cx,
@@ -706,7 +708,15 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
-        self.change_extensions(move |state| state.registry.set_enabled(&owner, enabled), cx)
+        self.change_extensions(
+            move |state| {
+                if enabled && state.removing.contains(&owner) {
+                    return Err("the extension is being removed".into());
+                }
+                state.registry.set_enabled(&owner, enabled)
+            },
+            cx,
+        )
     }
 
     pub(crate) fn extension_writes_done(&self) -> impl Future<Output = ()> + use<> {
@@ -766,22 +776,20 @@ impl AppModel {
         let disabled = self.change_extensions(
             move |state| {
                 state.registry.set_enabled(&disabling, false)?;
+                state.removing.insert(disabling.clone());
                 state.forget_secrets(&disabling);
                 Ok(())
             },
             cx,
         );
         cx.spawn(async move |model, cx| {
-            disabled.await?;
+            let cleaned = disabled.await;
             model
                 .update(cx, |model, cx| {
                     model.change_extensions(
                         move |state| {
-                            if state.registry.enabled(&owner).is_some() {
-                                return Err(
-                                    "the extension was turned on while it was being removed".into(),
-                                );
-                            }
+                            state.removing.remove(&owner);
+                            cleaned?;
                             state
                                 .grants
                                 .as_mut()
