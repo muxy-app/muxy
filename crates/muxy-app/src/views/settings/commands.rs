@@ -9,6 +9,7 @@ use muxy_ui::{
 use super::{Category, SettingsEvent, SettingsView};
 use crate::l10n::tr;
 use crate::model::preferences::Change;
+use crate::views::command_palette::chord_label;
 
 pub(super) fn matching(pane: &SettingsView) -> Vec<usize> {
     pane.snapshot
@@ -99,7 +100,7 @@ pub(super) fn row(pane: &SettingsView, index: usize, cx: &mut Context<SettingsVi
     } else {
         chord.map_or_else(
             || tr!("Record shortcut"),
-            |chord| chord.as_str().to_owned().into(),
+            |chord| chord_label(chord.as_str()).into(),
         )
     };
     let focus = &pane.results.command_focus[&id];

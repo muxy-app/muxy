@@ -1,4 +1,7 @@
-use gpui::{Action, App, FontWeight, IntoElement, KeyBinding, Pixels, SharedString};
+use gpui::{
+    Action, App, FontWeight, IntoElement, KeyBinding, Keystroke, Modifiers, OperatingSystem,
+    Pixels, SharedString,
+};
 
 use crate::{
     Align, Justify, Paint, Radius, Stack, Style, TextStyle, components, form, menu, picker,
@@ -278,6 +281,69 @@ pub fn with_key(name: &str, key: &str) -> SharedString {
     format!("{name} ({key})").into()
 }
 
+pub fn label(modifiers: &Modifiers, key: &str, os: OperatingSystem) -> String {
+    if cfg!(target_os = "macos") {
+        return caps(modifiers, key).concat();
+    }
+    let function = if modifiers.function { "fn-" } else { "" };
+    let key = Keystroke {
+        modifiers: *modifiers,
+        key: key.into(),
+        key_char: None,
+    };
+    format!("{function}{}", key.display(os))
+}
+
+pub fn caps(modifiers: &Modifiers, key: &str) -> Vec<String> {
+    let names = if cfg!(target_os = "macos") {
+        ["fn", "⌃", "⌥", "⇧", "⌘"]
+    } else {
+        ["Fn", "Ctrl", "Alt", "Shift", "Super"]
+    };
+    let held = [
+        modifiers.function,
+        modifiers.control,
+        modifiers.alt,
+        modifiers.shift,
+        modifiers.platform,
+    ];
+    names
+        .into_iter()
+        .zip(held)
+        .filter(|(_, held)| *held)
+        .map(|(name, _)| name.to_owned())
+        .chain([key_glyph(key)])
+        .collect()
+}
+
+pub fn key_glyph(key: &str) -> String {
+    match key {
+        "enter" => "↩".into(),
+        "escape" => "⎋".into(),
+        "tab" => "⇥".into(),
+        "space" => "␣".into(),
+        "backspace" => "⌫".into(),
+        "delete" => "⌦".into(),
+        "insert" => "Ins".into(),
+        "home" => "↖".into(),
+        "end" => "↘".into(),
+        "pageup" => "⇞".into(),
+        "pagedown" => "⇟".into(),
+        "up" => "↑".into(),
+        "down" => "↓".into(),
+        "left" => "←".into(),
+        "right" => "→".into(),
+        key => {
+            let upper = key.to_uppercase();
+            if upper.chars().count() == key.chars().count() {
+                upper
+            } else {
+                key.into()
+            }
+        }
+    }
+}
+
 pub fn key_for(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
@@ -285,7 +351,7 @@ pub fn key_for(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let keys: Vec<_> = binding
         .keystrokes()
         .iter()
-        .map(|key| key.display(cx.platform_info().os).to_string())
+        .map(|key| label(key.modifiers(), key.key(), cx.platform_info().os))
         .collect();
     Some(keys.join(" ").into())
 }
@@ -295,5 +361,14 @@ pub fn tooltip_text(name: impl Into<SharedString>, action: &dyn Action, cx: &App
     match key_for(action, cx) {
         Some(key) => with_key(&name, &key),
         None => name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_key_whose_capital_is_two_letters_keeps_its_own_name() {
+        assert_eq!(super::key_glyph("ß"), "ß");
+        assert_eq!(super::key_glyph("ö"), "Ö");
     }
 }

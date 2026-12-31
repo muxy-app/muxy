@@ -179,38 +179,6 @@ impl KeyCombo {
         });
         Some(parts.join("-"))
     }
-
-    pub fn display(&self) -> String {
-        if !self.is_assigned() {
-            return "Unassigned".to_owned();
-        }
-        if cfg!(target_os = "macos") {
-            let mut value = String::new();
-            if self.modifiers & CONTROL != 0 {
-                value.push('⌃');
-            }
-            if self.modifiers & OPTION != 0 {
-                value.push('⌥');
-            }
-            if self.modifiers & SHIFT != 0 {
-                value.push('⇧');
-            }
-            if self.modifiers & COMMAND != 0 {
-                value.push('⌘');
-            }
-            value.push_str(match self.key.as_str() {
-                "leftarrow" => "←",
-                "rightarrow" => "→",
-                "uparrow" => "↑",
-                "downarrow" => "↓",
-                "tab" => "⇥",
-                "return" => "↩",
-                key => key,
-            });
-            return value;
-        }
-        self.keystroke().unwrap_or_default()
-    }
 }
 
 #[cfg(test)]
@@ -226,7 +194,6 @@ mod tests {
                 assert_eq!(imported.effective_modifiers(), flags);
             } else {
                 assert_eq!(imported.keystroke(), native.keystroke());
-                assert_eq!(imported.display(), native.display());
                 assert_eq!(imported.effective_modifiers(), native.modifiers);
             }
             assert_eq!(imported.modifiers, flags);

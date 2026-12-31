@@ -9,6 +9,7 @@ use muxy_ui::runtime::{
 use muxy_ui::text_input::TextInput;
 use muxy_ui::{Identified, KeystrokeRecorder, Paint, Spacer, Stack};
 
+use super::command_palette::chord_label;
 use super::form;
 use super::overlays::{Mark, Overlay, OverlayView, Placement};
 use super::settings::recorded_chord;
@@ -212,12 +213,7 @@ impl AppModel {
         }
         match recorded_chord(keystroke) {
             Ok(chord) => form.shortcut = Some(chord),
-            Err(_) => {
-                form.error = Some(FormError::at(
-                    Field::Shortcut,
-                    tr!("That key can't be used in a shortcut.").to_string(),
-                ));
-            }
+            Err(error) => form.error = Some(FormError::at(Field::Shortcut, error)),
         }
     }
 
@@ -435,7 +431,7 @@ fn shortcut_control(
     let recording = form.recording.is_some();
     let idle = form.shortcut.as_ref().map_or_else(
         || tr!("Record shortcut"),
-        |chord| chord.as_str().to_owned().into(),
+        |chord| chord_label(chord.as_str()).into(),
     );
     let prompt = tr!("Press a shortcut…");
     collection::actions(style)

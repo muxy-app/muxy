@@ -6,7 +6,7 @@ use muxy_ui::runtime::{App, Context, Entity};
 use super::tabs::OpenTerminal;
 use super::{AppModel, ProjectStatus, Quitting};
 use crate::l10n::tr;
-use crate::views::command_palette::Handler;
+use crate::views::command_palette::{Handler, chord_label};
 use crate::views::terminal::pane::TerminalPane;
 
 #[derive(Clone, PartialEq, muxy_ui::Action)]
@@ -152,7 +152,7 @@ impl AppModel {
                 .keywords(format!("custom command terminal {}", command.command))
                 .disabled(!self.can_run_custom_command(command, target, cx));
             if let Some(chord) = self.settings.keymap.binding(&command.shortcut_id()) {
-                item = item.shortcut(chord.to_string());
+                item = item.shortcut(chord_label(chord.as_str()));
             }
             registry.register(item);
         }

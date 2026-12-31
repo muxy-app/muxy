@@ -3,6 +3,7 @@ use std::time::Duration;
 use muxy_app_core::settings::Keymap;
 use muxy_core::shortcuts::ShortcutId;
 use muxy_ui::runtime::{self, Context, Modifiers, Task};
+use muxy_ui::shortcuts;
 
 use crate::model::AppModel;
 
@@ -34,29 +35,15 @@ impl ShortcutHints {
         if self.modifiers == Modifiers::default() || key.modifiers != self.modifiers {
             return None;
         }
-        Some(key_glyph(&key.key))
+        Some(shortcuts::key_glyph(&key.key))
     }
 }
 
-pub(crate) fn key_glyph(key: &str) -> String {
-    match key {
-        "enter" => "↩".into(),
-        "escape" => "⎋".into(),
-        "tab" => "⇥".into(),
-        "space" => "␣".into(),
-        "backspace" => "⌫".into(),
-        "delete" => "⌦".into(),
-        "insert" => "Ins".into(),
-        "home" => "↖".into(),
-        "end" => "↘".into(),
-        "pageup" => "⇞".into(),
-        "pagedown" => "⇟".into(),
-        "up" => "↑".into(),
-        "down" => "↓".into(),
-        "left" => "←".into(),
-        "right" => "→".into(),
-        key => key.to_uppercase(),
-    }
+pub(crate) fn caps(chord: &str) -> Vec<String> {
+    runtime::Keystroke::parse_with_os(chord, crate::OS).map_or_else(
+        |_| vec![chord.to_owned()],
+        |key| shortcuts::caps(&key.modifiers, &key.key),
+    )
 }
 
 impl AppModel {
@@ -67,7 +54,7 @@ impl AppModel {
     ) -> runtime::SharedString {
         let name = name.into();
         match self.shortcut_label(id) {
-            Some(key) => muxy_ui::shortcuts::with_key(&name, &key),
+            Some(key) => shortcuts::with_key(&name, &key),
             None => name,
         }
     }

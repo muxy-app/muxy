@@ -4,6 +4,7 @@ use crate::l10n::{tr, translate};
 use crate::model::capabilities::service_error;
 use crate::model::preferences::Change;
 use crate::model::quick_terminal::stored_shortcut;
+use crate::views::command_palette::combo_label;
 use muxy_app_core::settings::QuickTerminalSettings;
 use muxy_core::capability::Feature;
 use muxy_core::quick_terminal::QuickTerminalShortcut;
@@ -45,7 +46,7 @@ pub(super) fn rows(view: &SettingsView, cx: &mut Context<SettingsView>) -> Vec<A
                 "quick-shortcut" => settings
                     .shortcut
                     .key_combo()
-                    .map_or_else(|| tr!("Not assigned"), |combo| combo.display().into()),
+                    .map_or_else(|| tr!("Not assigned"), |combo| combo_label(combo).into()),
                 "quick-size" => format!("{} × {}", settings.width, settings.height).into(),
                 "quick-light-theme" => theme_label(settings, false),
                 "quick-dark-theme" => theme_label(settings, true),
@@ -112,7 +113,7 @@ pub(super) fn shortcut(
     let label: runtime::SharedString = if recording {
         tr!("Press a shortcut…")
     } else {
-        combo.map_or_else(|| tr!("Not assigned"), |combo| combo.display().into())
+        combo.map_or_else(|| tr!("Not assigned"), |combo| combo_label(combo).into())
     };
     let mut unassigned = settings.clone();
     unassigned.shortcut = QuickTerminalShortcut::Unassigned;
