@@ -302,6 +302,7 @@ pub enum ShortcutId {
     ShowTabMenu,
     ShowPaneMenu,
     ShowProjectMenu,
+    ShowServersPopover,
 }
 
 impl ShortcutId {
@@ -1962,6 +1963,12 @@ pub const ALL: &[Shortcut] = &[
     },
     Shortcut {
         id: "show_project_menu",
+        keys: &[],
+        contexts: &[Some("WorkspaceTabs")],
+        key_contexts: &[],
+    },
+    Shortcut {
+        id: "show_servers_popover",
         keys: &[],
         contexts: &[Some("WorkspaceTabs")],
         key_contexts: &[],

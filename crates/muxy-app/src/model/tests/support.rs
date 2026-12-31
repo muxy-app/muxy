@@ -208,18 +208,26 @@ pub(super) fn wait_for_extensions(model: &Entity<AppModel>, cx: &mut VisualTestC
     });
 }
 
+#[track_caller]
 pub(crate) fn pump_until(
     cx: &mut VisualTestContext,
-    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+    done: impl FnMut(&mut VisualTestContext) -> bool,
 ) {
+    assert!(pumped(cx, done), "the background work did not finish");
+}
+
+pub(crate) fn pumped(
+    cx: &mut VisualTestContext,
+    mut done: impl FnMut(&mut VisualTestContext) -> bool,
+) -> bool {
     for _ in 0..2000 {
         cx.run_until_parked();
         if done(cx) {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    panic!("the background work did not finish");
+    false
 }
 
 pub(crate) fn drain_work(requests: &std::sync::mpsc::Receiver<(u64, Work)>) -> Vec<Work> {

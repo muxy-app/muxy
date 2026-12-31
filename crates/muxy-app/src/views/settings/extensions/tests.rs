@@ -15,7 +15,7 @@ use super::{AgentTask, ExtensionsView, Mutation, Tab, permissions_note};
 use crate::extensions::marketplace::{About, ExtensionDetails, MarketplaceItem, Sort};
 use crate::model::AppModel;
 use crate::model::extensions::{ActiveInstall, FinishedInstall};
-use crate::model::tests::{click, launch, pump_until, stub_boot};
+use crate::model::tests::{click, launch, pump_until, pumped, stub_boot};
 use crate::views::overlays::Overlay;
 use muxy_app_core::settings::ExtensionsLayout;
 
@@ -87,10 +87,22 @@ fn open_view(model: &Entity<AppModel>, cx: &mut VisualTestContext) -> Entity<Ext
     view
 }
 
+#[track_caller]
 fn finished(model: &Entity<AppModel>, cx: &mut VisualTestContext) {
-    pump_until(cx, |cx| {
+    let done = pumped(cx, |cx| {
         model.read_with(cx, |model, _| model.extensions.installs.active.is_none())
     });
+    assert!(done, "the job did not finish: {}", job_state(model, cx));
+}
+
+fn job_state(model: &Entity<AppModel>, cx: &VisualTestContext) -> String {
+    model.read_with(cx, |model, _| {
+        let installs = &model.extensions.installs;
+        format!(
+            "active {:?}, status {:?}, finished {:?}, error {:?}",
+            installs.active, installs.status, installs.finished, model.error
+        )
+    })
 }
 
 fn installed_version(model: &Entity<AppModel>, name: &str, cx: &VisualTestContext) -> String {
@@ -138,7 +150,12 @@ fn update_all_finishes_without_a_view(cx: &mut TestAppContext) {
     });
     assert!(started);
     finished(&model, cx);
-    assert_eq!(installed_version(&model, "reader", cx), "2.0.0");
+    assert_eq!(
+        installed_version(&model, "reader", cx),
+        "2.0.0",
+        "{}",
+        job_state(&model, cx)
+    );
     model.read_with(cx, |model, _| {
         assert_eq!(
             model.extensions.installs.finished,

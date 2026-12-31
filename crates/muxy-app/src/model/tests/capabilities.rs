@@ -225,6 +225,15 @@ fn shortcuts_for_features_without_a_backend_report_why(cx: &mut TestAppContext) 
             assert_eq!(model.error, Some(reason(feature)));
         });
     }
+    view.update(cx, |model, _| {
+        without(model, &[Feature::SshRemotes]);
+        model.error = None;
+    });
+    cx.dispatch_action(crate::views::workspace::ShowServersPopover);
+    view.read_with(cx, |model, _| {
+        assert_eq!(model.error, Some(reason(Feature::SshRemotes)));
+        assert!(model.overlay.is_none());
+    });
 }
 
 #[muxy_ui::test]

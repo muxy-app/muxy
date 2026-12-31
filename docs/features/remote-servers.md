@@ -48,6 +48,8 @@ On Linux hosts that end your processes when you log out, run
   new host key.
 - Press a server in the **Servers** popover, as its arrow shows, or
   right-click it, for its actions. Hover it and use its pencil to edit it.
+  The command **Show Servers Popover** opens it for the
+  [keyboard](../user-guide/keyboard-shortcuts.md#menus).
 - Put servers in a **Group** from **Add Server…** or **Edit…**, or with
   **Move to Group** in their menu. The popover and **Settings → Remote Servers** list
   them by group. In `settings.toml`, it is `group = "…"`.

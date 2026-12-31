@@ -1,6 +1,6 @@
 use muxy_ui::{
-    Align, ClickInfo, Direction, Identified, Justify, Length, Paint, PressInfo, Sides, Space,
-    Stack, TextStyle,
+    Align, ClickInfo, Direction, Identified, Justify, Length, Paint, PressInfo, Radius, Sides,
+    Space, Stack, TextStyle,
 };
 mod background;
 pub(crate) mod filter;
@@ -939,8 +939,13 @@ fn add_project_id(server: ServerId) -> SharedString {
     }
 }
 
+fn headed(group: &ServerGroup, model: &AppModel) -> bool {
+    group.heading || server_offline(group.server, model)
+}
+
 pub(super) fn server_heading(
     server: ServerId,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -956,9 +961,13 @@ pub(super) fn server_heading(
     };
     let group = id.clone();
     let source = server_menu_id(server);
+    let held = focus.holds(ListRow::Server(server));
     Stack::new(&model.style())
         .align(Align::Center)
         .id(id.clone())
+        .map(|row| filter::held(row, held, model))
+        .radius(Radius::MD)
+        .focus_visible(|row| row.focus_ring(true))
         .role(Role::Heading)
         .accessibility_id(id)
         .label(name.clone())
@@ -986,7 +995,7 @@ pub(super) fn server_heading(
             }),
         )
         .child(muxy_ui::fit([Some(status), None].map(|word| {
-            server_title(server, &name, &group, word, model, cx)
+            server_title(server, &name, &group, word, held, model, cx)
         })))
         .children(reconnect_button(server, &name, model, cx))
         .into_any_element()
@@ -997,6 +1006,7 @@ fn server_title(
     name: &SharedString,
     row: &SharedString,
     word: Option<SharedString>,
+    held: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -1015,7 +1025,14 @@ fn server_title(
                 .test_selector(move || format!("sidebar-server-name-{server}"))
                 .child(name.clone()),
         )
-        .child(server_menu_button(server, name, row.clone(), model, cx))
+        .child(server_menu_button(
+            server,
+            name,
+            row.clone(),
+            held,
+            model,
+            cx,
+        ))
         .children(server_state(server, word, model))
         .into_any_element()
 }
@@ -1027,6 +1044,7 @@ fn server_offline(server: ServerId, model: &AppModel) -> bool {
 fn server_divider(
     server: ServerId,
     separated: bool,
+    focus: ListFocus,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
@@ -1054,11 +1072,9 @@ fn server_divider(
         state,
     )
     .height(m.control_medium())
+    .map(|mark| filter::held(mark, focus.holds(ListRow::Server(server)), model))
     .when(!state.open, |mark| mark.tooltip(tooltip))
-    .on_activate(cx.listener(move |model, event: &ClickInfo, window, cx| {
-        model.open_sidebar_server_menu(server, event.position, window, cx);
-        model.mark_menu_source(&source);
-    }))
+    .map(|mark| opens_server_menu(mark, server, source, model, cx))
     .child(
         Stack::block(style)
             .fixed()
@@ -1151,7 +1167,7 @@ fn offers_reconnect(server: ServerId, model: &AppModel) -> bool {
     !server.is_local() && model.status_of(server) == ServerStatus::Disconnected
 }
 
-fn server_menu_id(server: ServerId) -> SharedString {
+pub(super) fn server_menu_id(server: ServerId) -> SharedString {
     format!("sidebar-server-menu-{server}").into()
 }
 
@@ -1159,14 +1175,13 @@ fn server_menu_button(
     server: ServerId,
     name: &SharedString,
     row: SharedString,
+    held: bool,
     model: &AppModel,
     cx: &mut Context<AppModel>,
 ) -> AnyElement {
     let id = server_menu_id(server);
     let open = model.menu_opened_from(&id);
     let source = id.clone();
-    let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
-    let anchor = bounds.clone();
     navigation::row_action(
         &model.style(),
         id,
@@ -1176,25 +1191,39 @@ fn server_menu_button(
         open,
     )
     .when(!open, |button| button.tooltip(tr!("Server Actions")))
-    .on_activate_at(
-        cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
-            cx.stop_propagation();
-            let position = position
-                .is_none()
-                .then(|| anchor.get().map(|b| b.bottom_left()))
-                .flatten()
-                .unwrap_or_else(|| window.mouse_position());
-            model.open_sidebar_server_menu(server, position, window, cx);
-            model.mark_menu_source(&source);
-        }),
-    )
-    .child(
-        Measure::new(&model.style(), move |b| bounds.set(Some(b)))
-            .into_element()
-            .inset(Sides::ALL, Length::auto())
-            .fill(),
-    )
+    .when(held, |button| button.opacity(1.0))
+    .map(|button| opens_server_menu(button, server, source, model, cx))
     .into_any_element()
+}
+
+fn opens_server_menu(
+    button: Stack<Identified>,
+    server: ServerId,
+    source: SharedString,
+    model: &AppModel,
+    cx: &mut Context<AppModel>,
+) -> Stack<Identified> {
+    let bounds = Rc::new(Cell::new(None::<Bounds<Pixels>>));
+    let anchor = bounds.clone();
+    button
+        .on_activate_at(
+            cx.listener(move |model, position: &Option<Point<Pixels>>, window, cx| {
+                cx.stop_propagation();
+                let position = position
+                    .is_none()
+                    .then(|| anchor.get().map(|b| b.bottom_left()))
+                    .flatten()
+                    .unwrap_or_else(|| window.mouse_position());
+                model.open_sidebar_server_menu(server, position, window, cx);
+                model.mark_menu_source(&source);
+            }),
+        )
+        .child(
+            Measure::new(&model.style(), move |b| bounds.set(Some(b)))
+                .into_element()
+                .inset(Sides::ALL, Length::auto())
+                .fill(),
+        )
 }
 
 pub(super) fn server_status_label(server: ServerId, model: &AppModel) -> SharedString {
@@ -1457,16 +1486,16 @@ fn grouped_rows(
         (!filtering || !group.projects.is_empty()).then_some(group)
     });
     for (position, group) in groups.enumerate() {
-        if group.heading || server_offline(group.server, model) {
+        if headed(&group, model) {
             rows.push(if wide {
                 Stack::block(&model.style())
                     .when(position > 0, |heading| {
                         heading.padding_on(Sides::TOP, Space::S3)
                     })
-                    .child(server_heading(group.server, model, cx))
+                    .child(server_heading(group.server, focus, model, cx))
                     .into_any_element()
             } else {
-                server_divider(group.server, position > 0, model, cx)
+                server_divider(group.server, position > 0, focus, model, cx)
             });
             ids.push(None);
         }

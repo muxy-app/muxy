@@ -9,6 +9,7 @@ mod client_access;
 mod commands;
 mod forms;
 mod groups;
+mod keyboard;
 mod pairing;
 mod tab;
 mod updates;

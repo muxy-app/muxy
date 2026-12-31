@@ -179,6 +179,7 @@ fn generate_test_function(
                             #cx_varname.run_until_parked();
                             #cx_varname.update(|cx| { cx.background_executor().forbid_parking(); cx.quit(); });
                             #cx_varname.run_until_parked();
+                            #cx_varname.quit();
                             drop(#cx_varname);
                         ));
                         inner_fn_args.extend(quote!(&mut #cx_varname,));
@@ -247,6 +248,7 @@ fn generate_test_function(
                                     #cx_varname.run_until_parked();
                                     #cx_varname.update(|cx| { cx.background_executor().forbid_parking(); cx.quit(); });
                                     #cx_varname.run_until_parked();
+                                    #cx_varname.quit();
                                     drop(#cx_varname);
                                 ));
                             continue;
@@ -264,6 +266,7 @@ fn generate_test_function(
                                 #cx_varname.run_until_parked();
                                 #cx_varname.update(|cx| { cx.background_executor().forbid_parking(); cx.quit(); });
                                 #cx_varname.run_until_parked();
+                                #cx_varname.quit();
                                 drop(#cx_varname);
                             ));
                             inner_fn_args.extend(quote!(&mut #cx_varname,));

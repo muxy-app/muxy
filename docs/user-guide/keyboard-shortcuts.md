@@ -126,6 +126,14 @@ also opens the pane menu from a terminal. A Mac keyboard has no `Menu` key: use
 the commands **Show Tab Menu**, **Show Pane Menu** and **Show Project Menu**,
 or give them a shortcut.
 
+Server headings are rows of the sidebar list too. On one, `Return`, `Menu` or
+`Shift+F10` opens the server's menu. While you type a filter, the arrow keys
+skip the headings.
+
+The command **Show Servers Popover** opens the popover of the **Servers** button.
+There the keys work as in a menu. `Return` or Space on a server opens its
+actions, and `Menu` or `Shift+F10` opens the menu of a server or a group.
+
 ## Commands without a shortcut
 
 These commands are in the command palette and in **Settings → Keyboard**, where
@@ -139,7 +147,7 @@ you can give them a shortcut.
 | Terminal | Clear screen, select all, scroll to top, reset font size, select command output |
 | Browser | Open page in default browser |
 | Git | Switch branch, new branch, Git changes, commit, create pull request, pull request status |
-| Server | Server status, restart server, proxy settings |
+| Server | Show Servers popover, server status, restart server, proxy settings |
 | App | Keyboard shortcuts, reload configuration, toggle status bar, toggle top bar buttons, create custom command, create extension, manage extensions, check for updates, show welcome tour, show Muxy tip |
 
 Clear screen, select all, scroll to top, and reset font size already have

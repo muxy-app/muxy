@@ -41,7 +41,7 @@ pub(super) fn list(model: &AppModel, window: &Window, cx: &mut Context<AppModel>
         let (kind, element) = match row {
             TabListRow::Server(server) => (
                 Kind::Server,
-                super::sidebar::server_heading(*server, model, cx),
+                super::sidebar::server_heading(*server, focus, model, cx),
             ),
             TabListRow::Group(group) => {
                 let root = group.project.parent_id.unwrap_or(group.project.id);
@@ -199,6 +199,10 @@ impl AppModel {
                     let items = self.project_menu(project);
                     self.open_menu_from(&group_id(id), items, position, window, cx);
                 }
+            }
+            ListRow::Server(server) => {
+                self.open_sidebar_server_menu(server, position, window, cx);
+                self.mark_menu_source(&super::sidebar::server_menu_id(server));
             }
         }
     }

@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
-use muxy_app_core::{Project, ProjectId, ProjectStatus, TabId};
+use muxy_app_core::{Project, ProjectId, ProjectStatus, ServerId, TabId};
 use muxy_ui::motion::VisibilityMotion;
 use muxy_ui::runtime::{
     AnyElement, App, AppContext as _, Bounds, Context, Entity, FluentBuilder, FocusHandle,
@@ -74,6 +74,7 @@ pub(crate) enum ListRow {
     Project(ProjectId),
     Worktree(ProjectId),
     Tab(TabId),
+    Server(ServerId),
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -347,6 +348,7 @@ impl AppModel {
     }
 
     fn list_rows(&self, cx: &App) -> Vec<ListRow> {
+        let headings = !self.sidebar_filter.active();
         if self.tab_view() {
             return self
                 .tab_list(cx)
@@ -354,26 +356,32 @@ impl AppModel {
                 .filter_map(|row| match row {
                     TabListRow::Group(group) => Some(ListRow::Project(group.project.id)),
                     TabListRow::Tab(tab) => Some(ListRow::Tab(tab.id)),
-                    TabListRow::Server(_) | TabListRow::Creating { .. } => None,
+                    TabListRow::Server(server) => headings.then_some(ListRow::Server(server)),
+                    TabListRow::Creating { .. } => None,
                 })
                 .collect();
         }
         let mut rows = Vec::new();
-        for project in self
-            .sidebar_projects()
-            .into_iter()
-            .filter(|project| self.project_listed(project))
-        {
-            rows.push(ListRow::Project(project.id));
-            if super::worktrees::listed(project, self) {
-                if self.project_matches(project) {
-                    rows.push(ListRow::Worktree(project.id));
+        for group in self.sidebar_groups() {
+            if headings && super::headed(&group, self) {
+                rows.push(ListRow::Server(group.server));
+            }
+            for project in group
+                .projects
+                .into_iter()
+                .filter(|project| self.project_listed(project))
+            {
+                rows.push(ListRow::Project(project.id));
+                if super::worktrees::listed(project, self) {
+                    if self.project_matches(project) {
+                        rows.push(ListRow::Worktree(project.id));
+                    }
+                    rows.extend(
+                        self.matching_worktrees(project)
+                            .into_iter()
+                            .map(|worktree| ListRow::Worktree(worktree.id)),
+                    );
                 }
-                rows.extend(
-                    self.matching_worktrees(project)
-                        .into_iter()
-                        .map(|worktree| ListRow::Worktree(worktree.id)),
-                );
             }
         }
         rows
@@ -392,6 +400,7 @@ impl AppModel {
             }),
             ListRow::Worktree(id) => self.state.project(*id).is_some_and(opens),
             ListRow::Tab(id) => self.tab_project(*id).is_some_and(available),
+            ListRow::Server(_) => false,
         })
     }
 
@@ -442,8 +451,21 @@ impl AppModel {
         cx.notify();
     }
 
+    fn open_held_row_menu(&mut self, row: ListRow, window: &mut Window, cx: &mut Context<Self>) {
+        let position = self
+            .sidebar_filter
+            .anchor
+            .get()
+            .map_or_else(Point::default, |row| row.bottom_left());
+        self.open_list_row_menu(row, position, window, cx);
+        self.highlight_menu(cx);
+    }
+
     pub(super) fn open_list_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(row) = self.sidebar_filter.selected {
+            if matches!(row, ListRow::Server(_)) {
+                return self.open_held_row_menu(row, window, cx);
+            }
             self.show_list_row(row, cx);
             if !(self.tab_view() && matches!(row, ListRow::Project(_))) {
                 self.focus_active(window, cx);
@@ -464,13 +486,7 @@ impl AppModel {
             return false;
         };
         if muxy_ui::menu::is_menu_key(key) {
-            let position = self
-                .sidebar_filter
-                .anchor
-                .get()
-                .map_or_else(Point::default, |row| row.bottom_left());
-            self.open_list_row_menu(row, position, window, cx);
-            self.highlight_menu(cx);
+            self.open_held_row_menu(row, window, cx);
             return true;
         }
         match (key.key.as_str(), row) {
@@ -508,6 +524,7 @@ impl AppModel {
             ListRow::Project(id) if self.tab_view() => self.press_group(id, cx),
             ListRow::Project(id) => self.open_project(self.pressed_project(id), cx),
             ListRow::Worktree(id) => self.select_project(id, cx),
+            ListRow::Server(_) => {}
         }
     }
 }
