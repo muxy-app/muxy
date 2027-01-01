@@ -65,6 +65,9 @@ await muxy.modal.submitWebview({ title: "My note" });   // resolves openWebview 
 await muxy.modal.closeWebview();                         // resolves it with null
 ```
 
-The size is kept within 120–900 × 120–760, and results up to 256 KiB. Clicking
-outside closes the modal unless `dismissOnOutsideClick` is `false`. A command
-can open one directly with the `openModal` action.
+Muxy adds a header above the page with your extension's name and a close
+button, so the page doesn't need its own. `width` and `height` are the page's
+size, kept within 120–900 × 120–760, and results up to 256 KiB. Clicking outside
+closes the modal unless `dismissOnOutsideClick` is `false`. The close button and
+Escape close it either way. A command can open one directly with the
+`openModal` action.

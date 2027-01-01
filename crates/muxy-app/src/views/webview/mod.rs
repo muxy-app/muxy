@@ -1,6 +1,6 @@
 #[cfg(all(test, target_os = "macos"))]
 mod fixture;
-use muxy_ui::{Length, Paint, Radius, Stack, empty_state};
+use muxy_ui::{Length, Paint, Radius, Sides, Stack, empty_state};
 
 pub(crate) mod automation;
 mod glyph;
@@ -191,6 +191,9 @@ impl Webview {
             background.into(),
         )
         .map_err(|error| service_error(Feature::ExtensionWebviews, error))?;
+        if kind == SurfaceKind::Modal {
+            native.square_top_corners();
+        }
         opening.reached(Phase::Created);
         Ok(cx.new(move |cx| {
             cx.on_release(|view: &mut Self, cx| view.clear_snapshot(cx))
@@ -655,6 +658,11 @@ impl Render for Webview {
             reason = "A corner radius is a few points"
         )]
         let corners = px(radius as f32);
+        let rounded = if self.kind == SurfaceKind::Modal {
+            Sides::BOTTOM
+        } else {
+            Sides::ALL
+        };
         let pass_through = self.pass_through;
         Stack::new(style)
             .when(!pass_through, |page| page.track_focus(&self.focus))
@@ -681,14 +689,19 @@ impl Render for Webview {
             .min_width(Length::ZERO)
             .min_height(Length::ZERO)
             .background(background)
-            .radius(Radius::px(f32::from(corners)))
+            .radius_on(rounded, Radius::px(f32::from(corners)))
             .clip(true)
             .children(
                 self.snapshot
                     .clone()
                     .filter(|_| drawn || self.presentation.show_snapshot(failed))
                     .map(|image| {
-                        muxy_ui::Image::snapshot(style, image, Radius::px(f32::from(corners)))
+                        muxy_ui::Image::snapshot_on(
+                            style,
+                            image,
+                            rounded,
+                            Radius::px(f32::from(corners)),
+                        )
                     }),
             )
             .children(self.error.clone().map(|error| {
@@ -697,7 +710,7 @@ impl Render for Webview {
                 empty_state::pane(style, "webview-error", message)
                     .absolute()
                     .background(Paint::Bg)
-                    .radius(Radius::px(f32::from(corners)))
+                    .radius_on(rounded, Radius::px(f32::from(corners)))
             }))
             .child(pointer.surface(
                 style,
@@ -781,6 +794,13 @@ pub(crate) fn placeholder(owner: &str, kind: &str, style: &muxy_ui::Style) -> ru
         vec![],
     );
     empty_state::pane(style, "webview-placeholder", message).into_any_element()
+}
+
+#[cfg(all(test, not(windows)))]
+impl Webview {
+    pub(crate) fn fixture_allows_close(&mut self) {
+        self.fail_closes();
+    }
 }
 
 #[cfg(test)]

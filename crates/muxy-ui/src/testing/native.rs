@@ -156,6 +156,12 @@ impl Spare {
 }
 
 impl NativeWebview {
+    pub fn square_top_corners(&self) {
+        if let Some(live) = &self.live {
+            live.square_top_corners();
+        }
+    }
+
     pub fn new(
         cx: &App,
         window: &Window,
