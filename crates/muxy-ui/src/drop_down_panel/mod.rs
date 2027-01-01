@@ -10,7 +10,7 @@ pub mod shortcut_service;
 use async_channel::Receiver;
 
 pub use panel::{
-    AccessibilityPreferences, DropDownPanelConfiguration, EffectiveAppearance,
+    AccessibilityPreferences, DropDownPanelConfiguration, EffectiveAppearance, PanelPlacement,
     effective_appearance, transition_duration,
 };
 pub use platform::DropDownPanel;

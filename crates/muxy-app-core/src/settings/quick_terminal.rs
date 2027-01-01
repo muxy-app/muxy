@@ -14,6 +14,9 @@ pub struct QuickTerminalSettings {
     pub transparency: u8,
     pub blur: u8,
     pub pinned: bool,
+    pub detached: bool,
+    pub x: i32,
+    pub y: i32,
     pub shortcut: QuickTerminalShortcut,
     pub dark_theme: String,
     pub light_theme: String,
@@ -28,6 +31,9 @@ impl Default for QuickTerminalSettings {
             transparency: limits::DEFAULT_TRANSPARENCY,
             blur: limits::DEFAULT_BLUR,
             pinned: false,
+            detached: false,
+            x: 0,
+            y: 0,
             shortcut: QuickTerminalShortcut::Unassigned,
             dark_theme: String::new(),
             light_theme: String::new(),
@@ -54,10 +60,22 @@ impl QuickTerminalSettings {
         }
     }
 
+    pub fn origin(&self) -> Option<(i32, i32)> {
+        self.detached.then_some((self.x, self.y))
+    }
+
+    fn fits(&self, range: &std::ops::RangeInclusive<u16>, value: u16) -> bool {
+        if self.detached {
+            value >= *range.start()
+        } else {
+            range.contains(&value)
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         for (name, valid) in [
-            ("width", limits::WIDTH.contains(&self.width)),
-            ("height", limits::HEIGHT.contains(&self.height)),
+            ("width", self.fits(&limits::WIDTH, self.width)),
+            ("height", self.fits(&limits::HEIGHT, self.height)),
             (
                 "transparency",
                 limits::TRANSPARENCY.contains(&self.transparency),
@@ -111,6 +129,9 @@ mod tests {
                 transparency: 25,
                 blur: 40,
                 pinned: false,
+                detached: false,
+                x: 0,
+                y: 0,
                 shortcut: QuickTerminalShortcut::Unassigned,
                 dark_theme: String::new(),
                 light_theme: String::new(),
@@ -173,6 +194,57 @@ mod tests {
                 .quick_terminal,
             settings
         );
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn only_a_detached_panel_may_outgrow_the_size_limits() {
+        let oversized = QuickTerminalSettings {
+            width: limits::WIDTH.end() + 400,
+            height: limits::HEIGHT.end() + 400,
+            ..QuickTerminalSettings::default()
+        };
+        assert!(oversized.validate().is_err());
+        assert!(
+            QuickTerminalSettings {
+                detached: true,
+                ..oversized.clone()
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            QuickTerminalSettings {
+                detached: true,
+                width: limits::WIDTH.start() - 1,
+                ..QuickTerminalSettings::default()
+            }
+            .validate()
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn detached_position_and_size_round_trip() {
+        let directory =
+            std::env::temp_dir().join(format!("muxy-quick-detached-{}", crate::ProjectId::new()));
+        std::fs::create_dir(&directory).unwrap();
+        let path = directory.join("settings.toml");
+        let settings = QuickTerminalSettings {
+            detached: true,
+            x: -1200,
+            y: 340,
+            width: 900,
+            height: 500,
+            ..QuickTerminalSettings::default()
+        };
+        settings.save(&path).unwrap();
+        let loaded = crate::settings::Settings::load(&path)
+            .unwrap()
+            .quick_terminal;
+        assert_eq!(loaded, settings);
+        assert_eq!(loaded.origin(), Some((-1200, 340)));
+        assert_eq!(QuickTerminalSettings::default().origin(), None);
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

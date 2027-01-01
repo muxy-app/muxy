@@ -20,7 +20,7 @@ dropdown at the top of the page.
 | Section | What's in it |
 | --- | --- |
 | General | Closing tabs and panes, file types and opener rules, default window size, worktree locations |
-| Quick Terminal | Enablement, pinning, global shortcut, size, light and dark themes, transparency and vibrancy where supported |
+| Quick Terminal | Enablement, pinning, detaching (macOS), global shortcut, size, light and dark themes, transparency and vibrancy where supported |
 | Composer | Clearing, font, line height and image submission |
 | Appearance | App language, themes, interface size, sidebar, status bar, rail, pane headers, Open in App, top bar buttons, menu bar item (macOS), tips, worktrees and the agents panel |
 | Keyboard | Record, reset or unassign [app shortcuts](keyboard-shortcuts.md) |

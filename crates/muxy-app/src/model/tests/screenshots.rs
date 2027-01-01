@@ -1389,6 +1389,8 @@ impl Screens<'_> {
             height: 480,
             transparency: 0,
             blur: 0,
+            origin: None,
+            min_size: (0, 0),
         };
         let model = QuickTerminalViewModel {
             appearance: effective_appearance(configuration, AccessibilityPreferences::default()),
@@ -1400,6 +1402,7 @@ impl Screens<'_> {
             server: "Local Server".into(),
             shortcut: "⌃`".into(),
             pinned: true,
+            detached: false,
         };
         let handle = self
             .cx

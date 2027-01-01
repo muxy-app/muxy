@@ -27,6 +27,7 @@ pub(crate) enum BridgeAction {
     Close,
     OpenSettings,
     TogglePin,
+    ToggleDetach,
 }
 
 pub(crate) struct QuickTerminalViewModel {
@@ -39,6 +40,7 @@ pub(crate) struct QuickTerminalViewModel {
     pub server: String,
     pub shortcut: String,
     pub pinned: bool,
+    pub detached: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -92,7 +94,11 @@ impl QuickTerminalView {
                     model.quick_terminal_focus_changed(active, cx);
                 });
             });
-            if hide_for_activation_change(view.visible, view.model.pinned, active) {
+            if hide_for_activation_change(
+                view.visible,
+                view.model.pinned || view.model.detached,
+                active,
+            ) {
                 view.visible = false;
                 let owner = view.owner.clone();
                 cx.defer(move |cx| {
@@ -107,9 +113,20 @@ impl QuickTerminalView {
         });
         let panel = DropDownPanel::configure(window)
             .map_err(|error| service_error(Feature::QuickTerminal, error));
-        let bounds_subscription = cx.observe_window_bounds(window, |view, _, _| {
+        let bounds_subscription = cx.observe_window_bounds(window, |view, _, cx| {
             if let Ok(panel) = &view.panel {
                 panel.sync_bounds(view.visible);
+                if view.model.detached
+                    && view.visible
+                    && let Some(placement) = panel.placement()
+                {
+                    let owner = view.owner.clone();
+                    cx.defer(move |cx| {
+                        let _ = owner.update(cx, |model, cx| {
+                            model.quick_terminal_placed(placement, cx);
+                        });
+                    });
+                }
             }
         });
         Self {
@@ -141,6 +158,18 @@ impl QuickTerminalView {
         }
         self.model = model;
         self.terminal = terminal;
+    }
+
+    pub(crate) fn placement(&self) -> Option<muxy_ui::drop_down_panel::PanelPlacement> {
+        self.panel.as_ref().ok().and_then(DropDownPanel::placement)
+    }
+
+    fn begin_drag(&self) {
+        if self.model.detached
+            && let Ok(panel) = &self.panel
+        {
+            panel.begin_drag();
+        }
     }
 
     pub(crate) fn prepare(&mut self, window: &mut Window) -> Result<(), String> {
@@ -274,6 +303,7 @@ impl Render for QuickTerminalView {
             .into_iter()
             .flatten();
         let pinned = self.model.pinned;
+        let detached = self.model.detached;
         let owner_shortcut = self.owner.clone();
         let status = self.model.status.clone();
         let shortcut = self.model.shortcut.clone();
@@ -287,7 +317,11 @@ impl Render for QuickTerminalView {
         let owner = self.owner.clone();
         let button = |id: &'static str, tooltip, name, icon, action| {
             let owner = owner.clone();
-            let selected = matches!(action, BridgeAction::TogglePin) && pinned;
+            let selected = match action {
+                BridgeAction::TogglePin => pinned,
+                BridgeAction::ToggleDetach => detached,
+                _ => false,
+            };
             bridge
                 .action(style, id, name, icon, selected)
                 .accessibility_id(id)
@@ -456,6 +490,12 @@ impl Render for QuickTerminalView {
                             .ellipsis()
                             .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                             .text_paint(Paint::FgMuted)
+                            .on_press(
+                                MouseButton::Left,
+                                cx.listener(|view, _: &muxy_ui::PressInfo, _, _| {
+                                    view.begin_drag();
+                                }),
+                            )
                             .child(status),
                     )
                     .child(bridge_header_button(
@@ -472,6 +512,24 @@ impl Render for QuickTerminalView {
                         Icon::Settings,
                         BridgeAction::OpenSettings,
                     ))
+                    .children(DropDownPanel::DETACHABLE.then(|| {
+                        button(
+                            "quick-terminal-detach",
+                            if detached {
+                                tr!("Attach")
+                            } else {
+                                tr!("Detach")
+                            },
+                            if detached {
+                                tr!("Attach Quick Terminal to the top of the screen")
+                            } else {
+                                tr!("Detach Quick Terminal to move and resize it")
+                            },
+                            Icon::External,
+                            BridgeAction::ToggleDetach,
+                        )
+                        .selected(detached)
+                    }))
                     .child(
                         button(
                             "quick-terminal-pin",
@@ -540,6 +598,7 @@ fn dispatch_bridge_action(owner: &WeakEntity<AppModel>, action: BridgeAction, cx
             BridgeAction::Close => model.hide_quick_terminal(true, cx),
             BridgeAction::OpenSettings => model.open_quick_terminal_settings(cx),
             BridgeAction::TogglePin => model.toggle_quick_terminal_pin(cx),
+            BridgeAction::ToggleDetach => model.toggle_quick_terminal_detach(cx),
         });
     });
 }

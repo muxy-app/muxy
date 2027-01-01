@@ -1,6 +1,6 @@
 use super::PanelFailure;
 use crate::ServiceError;
-use crate::drop_down_panel::DropDownPanelConfiguration;
+use crate::drop_down_panel::{DropDownPanelConfiguration, PanelPlacement};
 use gpui::Window;
 use std::time::Duration;
 
@@ -53,5 +53,23 @@ impl DropDownPanel {
 
     pub fn forget_previous_focus(&mut self) {
         self.0.forget_previous_focus();
+    }
+
+    pub const DETACHABLE: bool = cfg!(target_os = "macos");
+
+    pub fn placement(&self) -> Option<PanelPlacement> {
+        #[cfg(target_os = "macos")]
+        {
+            Some(self.0.placement())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            None
+        }
+    }
+
+    pub fn begin_drag(&self) {
+        #[cfg(target_os = "macos")]
+        self.0.begin_drag();
     }
 }
