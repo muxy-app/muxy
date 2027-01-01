@@ -98,7 +98,7 @@ impl BrowserView {
         };
         find.input
             .update(cx, |input, cx| input.set_text("unmatched", cx));
-        find.found = Some(false);
+        find.matches = Some(Matches::default());
         cx.notify();
     }
 }

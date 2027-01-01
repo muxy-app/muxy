@@ -297,19 +297,22 @@ pub(super) fn suggestions(view: &BrowserView, cx: &mut Context<BrowserView>) -> 
 pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Option<AnyElement> {
     let find = view.find.as_ref()?;
     let style = &view.style();
-    let missing = (find.found == Some(false)).then(|| {
-        find::result(style, tr!("Not found"), true)
-            .id("browser-find-missing")
-            .label(tr!("Not found"))
+    let count = find.matches.map(|matches| {
+        let text: SharedString = tr!("%lld of %lld", matches.number, matches.total);
+        find::result(style, text.clone(), matches.total == 0)
+            .id("browser-find-count")
+            .label(text)
             .live_region(LiveRegion::Polite)
     });
+    let steps = !find.input.read(cx).text().is_empty()
+        && find.matches.is_none_or(|matches| matches.total > 0);
     Some(
         find::strip(
             style,
             "browser-find",
             tr!("Find on page"),
             &find.input,
-            missing,
+            count,
             [
                 button(
                     view,
@@ -318,6 +321,7 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
                     Icon::ChevronUp,
                     tr!("Previous match"),
                 )
+                .enabled(steps)
                 .shortcut(key_for(&FindPrevious, cx))
                 .into_element()
                 .on_accessible_click(cx.listener(|view, _, _, cx| view.step_find(true, cx))),
@@ -328,6 +332,7 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
                     Icon::ChevronDown,
                     tr!("Next match"),
                 )
+                .enabled(steps)
                 .shortcut(key_for(&FindNext, cx))
                 .into_element()
                 .on_accessible_click(cx.listener(|view, _, _, cx| view.step_find(false, cx))),

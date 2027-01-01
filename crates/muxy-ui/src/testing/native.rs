@@ -117,6 +117,23 @@ type BrowserError = ServiceError<webview::Failure>;
 type BrowserError = ServiceError;
 
 impl NativeBrowser {
+    pub fn find(
+        &self,
+        query: &str,
+        step: browser::FindStep,
+        done: impl FnOnce(Option<browser::Matches>) + Send + 'static,
+    ) {
+        if let Some(live) = &self.live {
+            live.find(query, step, done);
+        }
+    }
+
+    pub fn clear_find(&self) {
+        if let Some(live) = &self.live {
+            live.clear_find();
+        }
+    }
+
     pub fn new(
         cx: &App,
         window: &Window,

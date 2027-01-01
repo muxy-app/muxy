@@ -4,9 +4,9 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
-use polybrowser::{Cookie, FindOptions, Image, Profile, Result};
+use polybrowser::{Cookie, Image, Profile, Result};
 
-use super::{Event, Options};
+use super::{Event, FindStep, Matches, Options};
 use crate::ServiceError;
 use crate::webview::Pointer;
 
@@ -125,12 +125,12 @@ impl NativeBrowser {
     pub fn find(
         &self,
         _query: &str,
-        _options: FindOptions,
-        _done: impl FnOnce(Result<bool>) + Send + 'static,
-    ) -> Result<()> {
+        _step: FindStep,
+        _done: impl FnOnce(Option<Matches>) + Send + 'static,
+    ) {
         match *self {}
     }
-    pub fn clear_find(&self) -> Result<()> {
+    pub fn clear_find(&self) {
         match *self {}
     }
     pub fn is_devtools_open(&self) -> bool {

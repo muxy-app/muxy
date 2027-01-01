@@ -6,10 +6,10 @@ use std::time::{Duration, Instant};
 
 use async_channel::Receiver;
 use gpui::{Bounds, CursorStyle, Keystroke, Pixels, Window};
-use polybrowser::{Cookie, Engine, Error, FindOptions, Image, Profile, Result};
+use polybrowser::{Cookie, Engine, Error, Image, Profile, Result};
 
 use super::{Events, NEXT, NativeWebview, Shared, page, post};
-use crate::browser::{Event, Options, ProfileError};
+use crate::browser::{Event, FindStep, Matches, Options, ProfileError};
 use crate::sync::Unpoison;
 use crate::webview::{Failure, Pointer, gate::Gate};
 
@@ -148,6 +148,7 @@ impl NativeBrowser {
         if matches!(event, Pointer::Pressed { .. }) {
             self.clicked.set(Some(Instant::now()));
             self.focus();
+            self.page.with(|_, page| page.browser_find_lost());
             if let Events::Browser(sender, _) = &self.page.events {
                 let _ = sender.try_send(Event::Clicked);
             }
@@ -237,16 +238,16 @@ impl NativeBrowser {
     pub fn find(
         &self,
         query: &str,
-        options: FindOptions,
-        done: impl FnOnce(Result<bool>) + Send + 'static,
-    ) -> Result<()> {
+        step: FindStep,
+        done: impl FnOnce(Option<Matches>) + Send + 'static,
+    ) {
         let query = query.to_owned();
-        self.request(done, move |runtime, page, done| {
-            page.browser_find(runtime, &query, options, done);
-        })
+        self.page.with(move |runtime, page| {
+            page.browser_find(runtime, &query, step, Box::new(done));
+        });
     }
-    pub fn clear_find(&self) -> Result<()> {
-        self.command(|runtime, page| page.browser_action(runtime, "clear-find"))
+    pub fn clear_find(&self) {
+        let _ = self.command(|runtime, page| page.browser_action(runtime, "clear-find"));
     }
     pub fn is_devtools_open(&self) -> bool {
         self.inspector.get()

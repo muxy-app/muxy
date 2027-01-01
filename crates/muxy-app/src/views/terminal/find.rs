@@ -428,12 +428,13 @@ pub(crate) fn bar(
     let button = |id, icon, name: runtime::SharedString, shortcut| {
         ToolbarButton::new(style, id, name, icon).shortcut(shortcut)
     };
-    let ignores_case = find.results.ignore_case;
-    let case = ToolbarButton::lettered(style, "find-ignore-case", tr!("Ignore Case"), "Aa")
-        .engaged(ignores_case)
+    let matches_case = !find.results.ignore_case;
+    let steps = !find.results.query.is_empty() && !find.results.missing();
+    let case = ToolbarButton::lettered(style, "find-match-case", tr!("Match Case"), "Aa")
+        .engaged(matches_case)
         .into_element()
         .role(runtime::Role::Switch)
-        .toggled(if ignores_case {
+        .toggled(if matches_case {
             runtime::Toggled::True
         } else {
             runtime::Toggled::False
@@ -461,6 +462,7 @@ pub(crate) fn bar(
                 tr!("Previous match"),
                 key_for(&FindPrevious, cx),
             )
+            .enabled(steps)
             .into_element()
             .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
             button(
@@ -469,6 +471,7 @@ pub(crate) fn bar(
                 tr!("Next match"),
                 key_for(&FindNext, cx),
             )
+            .enabled(steps)
             .into_element()
             .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
             case,

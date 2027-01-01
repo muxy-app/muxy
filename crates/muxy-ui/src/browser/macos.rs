@@ -1,24 +1,63 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
 use async_channel::{Receiver, Sender};
 use gpui::{Bounds, CursorStyle, Pixels, Window};
-use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{NSView, NSWorkspace};
-use objc2_foundation::{NSString, NSURL};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSString, NSURL};
 use objc2_web_kit::WKWebView;
-use polybrowser::{Browser, NewWindowPolicy, Rect};
+use polybrowser::{Browser, FindOptions, NewWindowPolicy, Rect};
 use raw_window_handle::{
     AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
 };
 
-use super::{ENGINE, Event, Options};
+use super::{ENGINE, Event, FindStep, Finder, Matches, Options, RESTART_FIND};
 use crate::webview::host::{Host, Signal};
+
+const COUNT_IGNORES_CASE: usize = 1;
+const COUNT_LIMIT: usize = u32::MAX as usize - 1;
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "MuxyUIFindDelegate"]
+    #[ivars = RefCell<Finder>]
+    struct FindDelegate;
+
+    unsafe impl NSObjectProtocol for FindDelegate {}
+
+    impl FindDelegate {
+        #[unsafe(method(_webView:didCountMatches:forString:))]
+        fn counted(&self, _: &WKWebView, total: usize, _: &NSString) {
+            let answer = self.ivars().borrow_mut().counted(total);
+            if let Some((done, matches)) = answer {
+                done(Some(matches));
+            }
+        }
+    }
+);
+
+impl FindDelegate {
+    fn attach(page: &WKWebView, mtm: MainThreadMarker) -> Option<Retained<Self>> {
+        let supported = page.respondsToSelector(sel!(_countStringMatches:options:maxCount:))
+            && page.respondsToSelector(sel!(_setFindDelegate:));
+        supported.then(|| {
+            let this = Self::alloc(mtm).set_ivars(RefCell::default());
+            let delegate: Retained<Self> = unsafe { msg_send![super(this), init] };
+            let _: () = unsafe { msg_send![page, _setFindDelegate: &*delegate] };
+            delegate
+        })
+    }
+}
 
 pub struct NativeBrowser {
     browser: Browser,
+    page: Retained<WKWebView>,
+    finder: Option<Retained<FindDelegate>>,
     host: Host,
     sender: Sender<Event>,
     snapshot_id: Cell<u64>,
@@ -99,8 +138,13 @@ impl NativeBrowser {
             .lastObject()
             .and_then(|view| view.downcast::<WKWebView>().ok())
             .ok_or("the browser view is missing")?;
+        let finder = FindDelegate::attach(&page, mtm);
         let keys = sender.clone();
-        host.attach(page, move |signal| {
+        let clicked = finder.clone();
+        host.attach(page.clone(), move |signal| {
+            if let (Signal::Clicked, Some(finder)) = (&signal, &clicked) {
+                finder.ivars().borrow_mut().lose_place();
+            }
             keys.try_send(match signal {
                 Signal::Escape => Event::Escape,
                 Signal::Shortcut(keystroke) => Event::Shortcut(keystroke),
@@ -111,6 +155,8 @@ impl NativeBrowser {
         Ok((
             Self {
                 browser,
+                page,
+                finder,
                 host,
                 sender,
                 snapshot_id: Cell::new(0),
@@ -126,6 +172,35 @@ impl NativeBrowser {
 
     pub fn browser(&self) -> &Browser {
         &self.browser
+    }
+
+    pub fn find(&self, query: &str, step: FindStep, done: impl FnOnce(Option<Matches>) + 'static) {
+        let options = |step| FindOptions {
+            backwards: step == FindStep::Previous,
+            ..FindOptions::default()
+        };
+        let Some(finder) = &self.finder else {
+            let _ = self.browser.find(query, options(step), move |found| {
+                done((!found.unwrap_or(false)).then(Matches::default));
+            });
+            return;
+        };
+        let step = finder.ivars().borrow_mut().ask(query, step, Box::new(done));
+        if step == FindStep::First {
+            let _ = self.browser.evaluate_script(RESTART_FIND);
+        }
+        let _ = self.browser.find(query, options(step), |_| {});
+        let query = NSString::from_str(query);
+        unsafe {
+            let _: () = msg_send![&*self.page, _countStringMatches: &*query, options: COUNT_IGNORES_CASE, maxCount: COUNT_LIMIT];
+        }
+    }
+
+    pub fn clear_find(&self) {
+        if let Some(finder) = &self.finder {
+            finder.ivars().take();
+        }
+        let _ = self.browser.clear_find();
     }
 
     pub fn set_shortcuts(&self, modal: bool, shortcuts: Rc<Vec<gpui::Keystroke>>) {

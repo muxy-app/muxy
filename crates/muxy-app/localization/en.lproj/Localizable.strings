@@ -1186,7 +1186,6 @@
 "Identity file (automatic)" = "Identity file (automatic)";
 "Idle" = "Idle";
 "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again." = "If it was revoked, moved, or reset, copy a new pairing link from its Settings → Clients to pair again.";
-"Ignore Case" = "Ignore Case";
 "Ignore key" = "Ignore key";
 "Image" = "Image";
 "Image submission" = "Image submission";
@@ -1380,6 +1379,7 @@
 "Mark each agent with the color of the project it runs in." = "Mark each agent with the color of the project it runs in.";
 "Marketplace repository" = "Marketplace repository";
 "Marketplaces" = "Marketplaces";
+"Match Case" = "Match Case";
 "Matching files open the way the remaining rules say. To get this rule back, you have to add it again." = "Matching files open the way the remaining rules say. To get this rule back, you have to add it again.";
 "Maximize" = "Maximize";
 "Maximize Pane" = "Maximize Pane";
@@ -1611,7 +1611,6 @@
 "Not assigned" = "Not assigned";
 "Not available in Muxy 2 (%lld): %@" = "Not available in Muxy 2 (%lld): %@";
 "Not connected" = "Not connected";
-"Not found" = "Not found";
 "Not installed" = "Not installed";
 "Not installed yet" = "Not installed yet";
 "Not listening: %@" = "Not listening: %@";

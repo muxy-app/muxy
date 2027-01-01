@@ -1159,7 +1159,7 @@ impl Gallery {
             [
                 button("find-previous", "Previous match", Icon::ChevronUp, true),
                 button("find-next", "Next match", Icon::ChevronDown, true),
-                ToolbarButton::lettered(style, "find-case", "Ignore Case", "Aa")
+                ToolbarButton::lettered(style, "find-case", "Match Case", "Aa")
                     .engaged(true)
                     .into_element(),
                 button("find-close", "Close search", Icon::X, true),
