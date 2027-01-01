@@ -1,6 +1,6 @@
 use muxy_desktop_core::repository_actions::Action as AiAction;
 use muxy_ui::command_palette::{CommandPalette, CommandPaletteEvent};
-use muxy_ui::picker::{Picker, PickerConfig, PickerEvent, PickerItem, PickerRow};
+use muxy_ui::picker::{DropdownWidth, Picker, PickerConfig, PickerEvent, PickerItem, PickerRow};
 use muxy_ui::runtime::{
     AnyElement, App, AppContext, Context, Entity, Focusable, IntoElement, MouseButton, Render,
     SharedString, Subscription, WeakEntity, Window,
@@ -9,7 +9,7 @@ use muxy_ui::task::then;
 use muxy_ui::theme::Metrics;
 use muxy_ui::{Length, Stack};
 
-use super::{PickerRequest, SettingsEvent, SettingsView, pickers};
+use super::{Category, PickerRequest, SettingsEvent, SettingsView, pickers};
 use crate::l10n::{tr, translate};
 use crate::model::AppModel;
 use crate::model::preferences::Change;
@@ -264,6 +264,7 @@ impl SettingsTab {
             super::PickerKind::ExtensionSidebar => self.open_sidebar_picker(request, window, cx),
             super::PickerKind::FileOpener => self.open_file_opener_picker(request, window, cx),
             super::PickerKind::AppLanguage => self.open_app_language_picker(request, window, cx),
+            super::PickerKind::Category => self.open_category_picker(request, window, cx),
         }
         self.view.update(cx, |view, cx| {
             view.active_picker = self.overlay.as_ref().map(|overlay| overlay.source().kind);
@@ -355,7 +356,15 @@ impl SettingsTab {
             },
             ..config
         };
-        let picker = cx.new(|cx| Picker::new(config, theme, metrics, cx));
+        let below =
+            (request.kind == super::PickerKind::Category).then(|| request.anchor.bounds.clone());
+        let picker = cx.new(|cx| {
+            let picker = Picker::new(config, theme, metrics, cx);
+            match below {
+                Some(anchor) => picker.with_dropdown_anchor(anchor, DropdownWidth::Natural),
+                None => picker,
+            }
+        });
         let choices: Vec<_> = rows
             .into_iter()
             .map(|row| {
@@ -425,6 +434,40 @@ impl SettingsTab {
             move |root, value, cx| {
                 root.view
                     .update(cx, |view, cx| view.choose_terminal_option(id, value, cx));
+            },
+            window,
+            cx,
+        );
+    }
+
+    fn open_category_picker(
+        &mut self,
+        request: PickerRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let view = self.view.read(cx);
+        let current = view.query.is_empty().then_some(view.category);
+        let rows = Category::ALL
+            .into_iter()
+            .map(|category| {
+                let mut row = PickerRow::new(category.label(), translate(category.label()));
+                row.current = current == Some(category);
+                row
+            })
+            .collect();
+        self.open_field_picker(
+            request,
+            PickerConfig::popover("category", tr!("Search options…")),
+            rows,
+            |root, label, cx| {
+                if let Some(category) = Category::ALL
+                    .into_iter()
+                    .find(|category| category.label() == label)
+                {
+                    root.view
+                        .update(cx, |view, cx| view.show_page(category, cx));
+                }
             },
             window,
             cx,

@@ -14,6 +14,9 @@ On macOS, choose **About Muxy** (or **About Muxy Beta**) from the app menu to op
 
 ## Sections
 
+Choose a section in the list on the left. In a narrow window, choose it from the
+dropdown at the top of the page.
+
 | Section | What's in it |
 | --- | --- |
 | General | Closing tabs and panes, file types and opener rules, default window size, worktree locations |
