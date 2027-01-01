@@ -539,14 +539,28 @@ impl AppModel {
         self.settings.quick_terminal = settings;
         self.quick.placement_save = Some(after(cx, PLACEMENT_SAVE_DELAY, |model, cx| {
             model.quick.placement_save = None;
-            let settings = model.settings.quick_terminal.clone();
-            if let Err(error) = settings.save(&model.path.with_file_name("settings.toml")) {
-                model.fail(error.to_string(), cx);
-                return;
+            if model.save_quick_terminal_placement(cx) {
+                model.refresh_quick_terminal(cx);
+                model.sync_preferences(cx);
             }
-            model.refresh_quick_terminal(cx);
-            model.sync_preferences(cx);
         }));
+    }
+
+    fn save_quick_terminal_placement(&mut self, cx: &mut Context<Self>) -> bool {
+        let settings = self.settings.quick_terminal.clone();
+        match settings.save(&self.path.with_file_name("settings.toml")) {
+            Ok(()) => true,
+            Err(error) => {
+                self.fail(error.to_string(), cx);
+                false
+            }
+        }
+    }
+
+    pub(crate) fn flush_quick_terminal_placement(&mut self, cx: &mut Context<Self>) {
+        if self.quick.placement_save.take().is_some() {
+            self.save_quick_terminal_placement(cx);
+        }
     }
 
     pub(super) fn prepare_quick_terminal(&mut self, cx: &mut Context<Self>) {
