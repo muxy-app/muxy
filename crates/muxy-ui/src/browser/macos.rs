@@ -201,6 +201,9 @@ impl NativeBrowser {
         if let Some(finder) = &self.finder {
             finder.ivars().take();
         }
+        if self.page.respondsToSelector(sel!(_hideFindUI)) {
+            let _: () = unsafe { msg_send![&*self.page, _hideFindUI] };
+        }
         let _ = self.browser.evaluate_script(CLEAR_MATCH);
     }
 
