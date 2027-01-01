@@ -15,7 +15,7 @@ use raw_window_handle::{
     AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WindowHandle,
 };
 
-use super::{ENGINE, Event, FindStep, Finder, Matches, Options, RESTART_FIND};
+use super::{CLEAR_MATCH, ENGINE, Event, FOCUS_PAGE, FindStep, Finder, Matches, Options};
 use crate::webview::host::{Host, Signal};
 
 const COUNT_IGNORES_CASE: usize = 1;
@@ -187,7 +187,8 @@ impl NativeBrowser {
         };
         let step = finder.ivars().borrow_mut().ask(query, step, Box::new(done));
         if step == FindStep::First {
-            let _ = self.browser.evaluate_script(RESTART_FIND);
+            let _ = self.browser.evaluate_script(FOCUS_PAGE);
+            let _ = self.browser.evaluate_script(CLEAR_MATCH);
         }
         let _ = self.browser.find(query, options(step), |_| {});
         let query = NSString::from_str(query);
@@ -200,7 +201,7 @@ impl NativeBrowser {
         if let Some(finder) = &self.finder {
             finder.ivars().take();
         }
-        let _ = self.browser.clear_find();
+        let _ = self.browser.evaluate_script(CLEAR_MATCH);
     }
 
     pub fn set_shortcuts(&self, modal: bool, shortcuts: Rc<Vec<gpui::Keystroke>>) {

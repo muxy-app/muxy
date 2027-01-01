@@ -2,7 +2,7 @@ use super::{
     Api, Callback, Cell, FALSE, HashMap, Page, Rc, RefCell, Runtime, TRUE, c_int, c_uint, connect,
     cstring, ffi, gboolean, gpointer, guard, ptr, target, text, web_context,
 };
-use crate::browser::{FindStep, Finder, Found, RESTART_FIND};
+use crate::browser::{CLEAR_MATCH, FOCUS_PAGE, FindStep, Finder, Found};
 use crate::webview::linux::browser::error;
 use polybrowser::{BrowserEvent, Engine, Image, Profile, ProfileId, Result};
 type Done<T> = Box<dyn FnOnce(Result<T>)>;
@@ -313,7 +313,7 @@ impl Page {
                     g.webkit_find_controller_search_finish(
                         g.webkit_web_view_get_find_controller(self.view),
                     );
-                    self.evaluate(runtime, "window.getSelection()?.removeAllRanges()");
+                    self.evaluate(runtime, CLEAR_MATCH);
                 }
                 _ => (),
             }
@@ -359,7 +359,8 @@ impl Page {
             let finder = g.webkit_web_view_get_find_controller(self.view);
             match step {
                 FindStep::First => {
-                    self.evaluate(runtime, RESTART_FIND);
+                    self.evaluate(runtime, FOCUS_PAGE);
+                    self.evaluate(runtime, CLEAR_MATCH);
                     g.webkit_find_controller_search(finder, text.as_ptr(), options, c_uint::MAX);
                 }
                 FindStep::Next => g.webkit_find_controller_search_next(finder),

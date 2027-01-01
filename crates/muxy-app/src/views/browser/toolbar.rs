@@ -324,7 +324,10 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
                 .enabled(steps)
                 .shortcut(key_for(&FindPrevious, cx))
                 .into_element()
-                .on_accessible_click(cx.listener(|view, _, _, cx| view.step_find(true, cx))),
+                .when(steps, |button| {
+                    button
+                        .on_accessible_click(cx.listener(|view, _, _, cx| view.step_find(true, cx)))
+                }),
                 button(
                     view,
                     style,
@@ -335,7 +338,11 @@ pub(super) fn find_bar(view: &BrowserView, cx: &mut Context<BrowserView>) -> Opt
                 .enabled(steps)
                 .shortcut(key_for(&FindNext, cx))
                 .into_element()
-                .on_accessible_click(cx.listener(|view, _, _, cx| view.step_find(false, cx))),
+                .when(steps, |button| {
+                    button.on_accessible_click(
+                        cx.listener(|view, _, _, cx| view.step_find(false, cx)),
+                    )
+                }),
                 button(
                     view,
                     style,

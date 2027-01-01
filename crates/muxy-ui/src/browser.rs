@@ -46,7 +46,10 @@ pub struct Matches {
 }
 
 #[cfg(not(windows))]
-pub(crate) const RESTART_FIND: &str = "(() => { const clear = (frame) => { try { frame.getSelection()?.removeAllRanges(); } catch {} for (let i = 0; i < frame.length; i++) clear(frame[i]); }; window.focus(); clear(window); })()";
+pub(crate) const FOCUS_PAGE: &str = "window.focus()";
+
+#[cfg(not(windows))]
+pub(crate) const CLEAR_MATCH: &str = "(() => { const clear = (frame) => { try { frame.getSelection()?.removeAllRanges(); } catch {} for (let i = 0; i < frame.length; i++) clear(frame[i]); }; clear(window); })()";
 
 #[cfg(not(windows))]
 pub(crate) type Found = Box<dyn FnOnce(Option<Matches>)>;
@@ -99,7 +102,7 @@ impl Finder {
     }
 
     pub(crate) fn lose_place(&mut self) {
-        self.total = 0;
+        self.query.clear();
     }
 }
 
@@ -175,9 +178,12 @@ mod tests {
         assert_eq!(count(&mut finder, 3), Some((2, 3)));
         finder.lose_place();
         assert_eq!(ask(&mut finder, "a", FindStep::Next), FindStep::First);
+        finder.lose_place();
+        assert_eq!(count(&mut finder, 3), Some((1, 3)));
+        assert_eq!(ask(&mut finder, "a", FindStep::Next), FindStep::First);
         assert_eq!(count(&mut finder, 3), Some((1, 3)));
         assert_eq!(ask(&mut finder, "ab", FindStep::Next), FindStep::First);
         assert_eq!(count(&mut finder, 0), Some((0, 0)));
-        assert_eq!(answers.borrow().len(), 5);
+        assert_eq!(answers.borrow().len(), 6);
     }
 }

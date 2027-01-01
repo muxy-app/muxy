@@ -56,6 +56,12 @@ fn search_replies_ignore_old_queries_continue_empty_pages_and_restart_stale_curs
     assert_eq!(results.current, Some(1));
     results.step(false);
     assert_eq!(results.current, Some(0));
+    results.error = Some("one match could not be loaded".into());
+    assert!(results.can_step());
+    results.query = "c".into();
+    let unmatched = results.restart().expect("request");
+    results.receive(&unmatched, Ok(page(vec![], None, 50)));
+    assert!(!results.can_step());
 }
 
 fn pane<'a>(model: &'a AppModel, cx: &'a runtime::App) -> &'a TerminalPane {

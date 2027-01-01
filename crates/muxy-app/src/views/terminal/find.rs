@@ -8,7 +8,7 @@ use muxy_protocol::{ErrorCode, HistoryCursor, SearchMatch, SearchPage};
 use muxy_ui::find::{self, ToolbarButton};
 use muxy_ui::icon::Icon;
 use muxy_ui::runtime::{
-    self, AppContext, Context, Entity, Focusable, IntoElement, Subscription, Window,
+    self, AppContext, Context, Entity, FluentBuilder, Focusable, IntoElement, Subscription, Window,
 };
 use muxy_ui::shortcuts::key_for;
 use muxy_ui::task::after;
@@ -138,6 +138,10 @@ impl Results {
         } else {
             tr!("%lld of %lld", current, total).into()
         }
+    }
+
+    pub(crate) fn can_step(&self) -> bool {
+        self.pending.is_some() || !self.matches.is_empty()
     }
 
     fn missing(&self) -> bool {
@@ -429,7 +433,7 @@ pub(crate) fn bar(
         ToolbarButton::new(style, id, name, icon).shortcut(shortcut)
     };
     let matches_case = !find.results.ignore_case;
-    let steps = !find.results.query.is_empty() && !find.results.missing();
+    let steps = find.results.can_step();
     let case = ToolbarButton::lettered(style, "find-match-case", tr!("Match Case"), "Aa")
         .engaged(matches_case)
         .into_element()
@@ -464,7 +468,9 @@ pub(crate) fn bar(
             )
             .enabled(steps)
             .into_element()
-            .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx))),
+            .when(steps, |button| {
+                button.on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(true, cx)))
+            }),
             button(
                 "find-next",
                 Icon::ChevronDown,
@@ -473,7 +479,9 @@ pub(crate) fn bar(
             )
             .enabled(steps)
             .into_element()
-            .on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx))),
+            .when(steps, |button| {
+                button.on_accessible_click(cx.listener(|pane, _, _, cx| pane.step_find(false, cx)))
+            }),
             case,
             button(
                 "find-close",
