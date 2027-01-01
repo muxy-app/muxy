@@ -51,6 +51,7 @@ pub(crate) enum PickerKind {
     ExtensionSidebar,
     FileOpener,
     AppLanguage,
+    Category,
 }
 
 impl PickerKind {
@@ -76,6 +77,7 @@ impl PickerKind {
             Self::ExtensionSidebar => "extension-sidebar",
             Self::FileOpener => "file-opener",
             Self::AppLanguage => "app-language",
+            Self::Category => "category",
         }
     }
 }

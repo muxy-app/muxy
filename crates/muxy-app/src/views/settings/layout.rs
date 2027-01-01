@@ -9,8 +9,10 @@ use muxy_ui::{
     navigation::{self, State},
 };
 
-use super::{Category, SettingsEvent, SettingsView};
+use super::{Category, PickerKind, SettingsEvent, SettingsView};
 use crate::l10n::{tr, tr_key, translate};
+
+const PAGE_BAR_ITEM_WIDTH: f32 = 150.0;
 
 impl Category {
     fn sections(self) -> &'static [&'static str] {
@@ -103,17 +105,11 @@ impl SettingsView {
             .role(Role::TabList)
             .label(tr!("Settings"))
             .gap(Space::S1)
-            .map(|nav| {
-                if self.compact {
-                    nav.wrap(true)
-                } else {
-                    nav.direction(Direction::Column)
-                }
-            });
+            .direction(Direction::Column);
         for category in Category::ALL {
             let selected = self.query.is_empty() && self.category == category;
             let expanded = self.expanded.contains(&category);
-            let sections: Vec<_> = if expanded && !self.compact {
+            let sections: Vec<_> = if expanded {
                 self.listed_sections(category)
             } else {
                 Vec::new()
@@ -138,12 +134,10 @@ impl SettingsView {
                 .when(category == Category::General, |row| {
                     row.track_focus(&self.navbar_focus)
                 })
-                .when(!self.compact, |row| {
-                    row.child(self.disclosure(category, cx))
-                })
+                .child(self.disclosure(category, cx))
                 .child(translate(category.label())),
             );
-            if !self.compact && !category.sections().is_empty() {
+            if !category.sections().is_empty() {
                 let view = cx.weak_entity();
                 categories = categories.child(
                     accessibility::action(
@@ -211,33 +205,69 @@ impl SettingsView {
                     .height(Space::S6)
                     .fixed(),
             )
+            .child(if self.compact {
+                self.page_bar(cx)
+            } else {
+                self.sidebar(cx)
+            })
+            .into_any_element()
+    }
+
+    fn sidebar(&self, cx: &mut Context<Self>) -> AnyElement {
+        Stack::new(&self.layout_style())
+            .direction(Direction::Column)
+            .min_height(Length::ZERO)
+            .flexible()
+            .padding_on(Sides::HORIZONTAL, Space::S6)
+            .gap(Space::S6)
+            .child(self.search_box().fixed())
+            .child(
+                muxy_ui::Scroll::new(&self.layout_style(), "settings-categories")
+                    .block()
+                    .min_height(Length::ZERO)
+                    .child(self.categories(cx)),
+            )
+            .padding_on(Sides::BOTTOM, Space::S6)
+            .into_any_element()
+    }
+
+    fn page_bar(&self, cx: &mut Context<Self>) -> AnyElement {
+        let page = translate(if self.query.is_empty() {
+            self.category.label()
+        } else {
+            tr_key!("Settings")
+        });
+        Stack::new(&self.layout_style())
+            .wrap(true)
+            .gap(Space::S4)
+            .padding_on(Sides::HORIZONTAL, Space::S8)
+            .padding_on(Sides::BOTTOM, Space::S6)
             .child(
                 Stack::new(&self.layout_style())
                     .direction(Direction::Column)
-                    .min_height(Length::ZERO)
+                    .justify(Justify::Center)
+                    .height(Length::CONTROL_LARGE)
                     .flexible()
-                    .padding_on(Sides::HORIZONTAL, Space::S6)
-                    .gap(Space::S6)
-                    .child(
-                        Stack::new(&self.layout_style())
-                            .fixed()
-                            .height(Length::CONTROL_LARGE)
-                            .align(Align::Center)
-                            .child(controls::search(
-                                &self.layout_style(),
-                                "settings-search",
-                                &self.search,
-                            )),
-                    )
-                    .child(
-                        muxy_ui::Scroll::new(&self.layout_style(), "settings-categories")
-                            .block()
-                            .min_height(Length::ZERO)
-                            .child(self.categories(cx)),
-                    )
-                    .padding_on(Sides::BOTTOM, Space::S6),
+                    .min_width(Length::scaled(PAGE_BAR_ITEM_WIDTH))
+                    .child(self.picker(PickerKind::Category, &tr!("Settings"), &page, cx)),
+            )
+            .child(
+                self.search_box()
+                    .flexible()
+                    .min_width(Length::scaled(PAGE_BAR_ITEM_WIDTH)),
             )
             .into_any_element()
+    }
+
+    fn search_box(&self) -> Stack {
+        Stack::new(&self.layout_style())
+            .height(Length::CONTROL_LARGE)
+            .align(Align::Center)
+            .child(controls::search(
+                &self.layout_style(),
+                "settings-search",
+                &self.search,
+            ))
     }
 
     fn header(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -344,8 +374,10 @@ impl SettingsView {
         } else {
             self.layout_metrics.spacing10()
         };
-        for anchor in self.picker_anchors.values() {
-            anchor.bounds.set(None);
+        for (kind, anchor) in &self.picker_anchors {
+            if *kind != PickerKind::Category {
+                anchor.bounds.set(None);
+            }
         }
         let content = Stack::new(&self.layout_style())
             .direction(Direction::Column)
@@ -422,6 +454,9 @@ impl SettingsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.compact = size.width < self.layout_metrics.scaled(660.0);
+        if !self.compact {
+            self.picker_anchors[&PickerKind::Category].bounds.set(None);
+        }
         self.refresh_results(size.height, cx);
         Stack::new(&self.layout_style())
             .test_selector(|| "settings-container".into())

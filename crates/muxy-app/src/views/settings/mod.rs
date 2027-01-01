@@ -344,6 +344,7 @@ impl SettingsView {
                 PickerKind::ExtensionSidebar,
                 PickerKind::FileOpener,
                 PickerKind::AppLanguage,
+                PickerKind::Category,
             ]
             .into_iter()
             .chain(pickers::FontSlot::ALL.map(PickerKind::Font))
@@ -602,6 +603,14 @@ impl SettingsView {
         self.category == Category::Clients && self.query.is_empty()
     }
 
+    fn page_list_focus(&self) -> &FocusHandle {
+        if self.compact {
+            &self.picker_anchors[&PickerKind::Category].focus
+        } else {
+            &self.navbar_focus
+        }
+    }
+
     fn matches(&self, category: Category, label: &str) -> bool {
         self.matches_setting(category, label, None)
     }
@@ -839,7 +848,7 @@ impl Render for SettingsView {
                 view.search.focus_handle(cx).focus(window, cx);
             }))
             .on_action(cx.listener(|view, _: &FocusSettingsNavbar, window, cx| {
-                view.navbar_focus.focus(window, cx);
+                view.page_list_focus().focus(window, cx);
             }))
             .on_action(cx.listener(|view, _: &NextSettingsControl, window, cx| {
                 view.advance_focus(false, window, cx);

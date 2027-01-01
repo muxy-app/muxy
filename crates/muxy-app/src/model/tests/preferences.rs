@@ -1863,3 +1863,21 @@ fn an_extension_shortcut_is_taken_and_reset_only_after_asking(cx: &mut TestAppCo
     change(reset, "Replace", cx);
     assert_eq!(bound(cx), (default, false, None));
 }
+
+#[muxy_ui::test]
+fn the_smallest_window_reaches_a_settings_page_and_changes_it(cx: &mut TestAppContext) {
+    let (boot, _) = stub_boot(AppState::bootstrap().expect("state"));
+    let (model, cx) = settings_tab(boot, cx);
+    cx.simulate_resize(size(px(640.0), px(400.0)));
+    cx.run_until_parked();
+    let before = model.read_with(cx, |model, _| model.settings.composer.clear_after_sending);
+    click(cx, "settings-picker-category");
+    cx.simulate_input("composer");
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    click(cx, "settings-toggle-composer-clear-after");
+    assert_ne!(
+        model.read_with(cx, |model, _| model.settings.composer.clear_after_sending),
+        before
+    );
+}
