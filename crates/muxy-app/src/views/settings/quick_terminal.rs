@@ -150,11 +150,7 @@ pub(super) fn shortcut(
     };
     Stack::new(style)
         .direction(Direction::Column)
-        .align(if view.compact {
-            Align::Start
-        } else {
-            Align::End
-        })
+        .align(Align::Start)
         .gap(Space::S4)
         .child(buttons)
         .children(status.map(|status: runtime::SharedString| {

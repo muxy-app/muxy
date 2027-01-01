@@ -256,7 +256,9 @@ fn row(
                     .items_center()
                     .gap_x(metrics.spacing9())
                     .gap_y(metrics.spacing6())
-                    .child(text.flex_grow(1.0).flex_basis(metrics.scaled(TEXT_WIDTH)))
+                    .child(text.flex_grow(1.0).when(description.is_some(), |text| {
+                        text.flex_basis(metrics.scaled(TEXT_WIDTH))
+                    }))
                     .child(control)
             }
         })
