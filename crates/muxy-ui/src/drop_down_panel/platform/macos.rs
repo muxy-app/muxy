@@ -407,15 +407,11 @@ impl PanelAdapter {
         self.target_frame = Some(target_frame);
         self.collapsed_mask_frame = Some(rect_to_ns(collapsed));
         self.collapsed_mask_radius = collapsed_radius;
-        if placed.is_some() {
-            self.window.setFrame_display(target_frame, false);
-        } else {
-            let target_size = size(px(frame.size.width as f32), px(frame.size.height as f32));
-            if window.viewport_size() != target_size {
-                window.resize(target_size);
-            }
-            self.apply_target_origin();
+        let target_size = size(px(frame.size.width as f32), px(frame.size.height as f32));
+        if window.viewport_size() != target_size {
+            window.resize(target_size);
         }
+        self.place_origin(placed.is_some(), frame);
         if !self.window.isVisible() {
             set_mask_frame(
                 &self.reveal_mask,
@@ -537,6 +533,18 @@ impl PanelAdapter {
         }
         if sync_reveal_mask(&self.reveal_mask, self.mask_host.bounds(), revealed) {
             self.window.invalidateShadow();
+        }
+    }
+
+    fn place_origin(&self, detached: bool, frame: Rect) {
+        if detached {
+            let held_top = frame.origin.y + frame.size.height;
+            self.window.setFrameOrigin(NSPoint::new(
+                frame.origin.x,
+                held_top - self.window.frame().size.height,
+            ));
+        } else {
+            self.apply_target_origin();
         }
     }
 

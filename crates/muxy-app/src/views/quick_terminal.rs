@@ -174,9 +174,11 @@ impl QuickTerminalView {
 
     pub(crate) fn prepare(
         &mut self,
+        configuration: DropDownPanelConfiguration,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<(), String> {
+        self.model.configuration = configuration;
         let panel = self.panel.as_mut().map_err(|error| error.clone())?;
         panel.prepare(self.model.configuration, window)?;
         if self.model.detached && !panel.is_detached() {

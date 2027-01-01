@@ -404,9 +404,7 @@ impl AppModel {
         let Some(panel) = self.quick.panel else {
             return Err(tr!("Quick Terminal panel unavailable").to_string());
         };
-        panel
-            .update(cx, QuickTerminalView::prepare)
-            .map_err(|error| error.to_string())??;
+        self.prepare_quick_panel(panel, cx)?;
         let quick = self.prepare_quick_terminal_session(cx)?;
         self.quick.visible = true;
         self.set_pane_completed(quick, false);
@@ -563,11 +561,24 @@ impl AppModel {
         }
     }
 
+    fn prepare_quick_panel(
+        &self,
+        panel: WindowHandle<QuickTerminalView>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let configuration = self.quick_configuration();
+        panel
+            .update(cx, move |view, window, cx| {
+                view.prepare(configuration, window, cx)
+            })
+            .map_err(|error| error.to_string())?
+    }
+
     pub(super) fn prepare_quick_terminal(&mut self, cx: &mut Context<Self>) {
         if self.quick.visible
             && let Some(panel) = self.quick.panel
         {
-            let _ = panel.update(cx, QuickTerminalView::prepare);
+            let _ = self.prepare_quick_panel(panel, cx);
         }
     }
 
