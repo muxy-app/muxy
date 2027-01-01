@@ -31,6 +31,7 @@ use objc2_foundation::{
     NSOperationQueue, NSPoint, NSRect, NSSize,
 };
 use objc2_quartz_core::{CACornerMask, CALayer, CATransaction, kCACornerCurveContinuous};
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -251,7 +252,7 @@ pub(super) struct PanelAdapter {
     reveal_mask: Retained<CALayer>,
     target_frame: Option<NSRect>,
     detached: bool,
-    applied_size: Option<(u16, u16)>,
+    applied_size: Cell<Option<(u16, u16)>>,
     collapsed_mask_frame: Option<NSRect>,
     collapsed_mask_radius: f64,
     focus_snapshot: Option<FocusSnapshot>,
@@ -309,7 +310,7 @@ impl PanelAdapter {
             reveal_mask,
             target_frame: None,
             detached: false,
-            applied_size: None,
+            applied_size: Cell::new(None),
             collapsed_mask_frame: None,
             collapsed_mask_radius: 14.0,
             focus_snapshot: None,
@@ -366,7 +367,8 @@ impl PanelAdapter {
             configuration.preferred_size(),
         );
         let placed = self.detached_target(configuration, &screens);
-        self.applied_size = Some((configuration.width, configuration.height));
+        self.applied_size
+            .set(Some((configuration.width, configuration.height)));
         self.set_detached(placed.is_some(), configuration, &screens);
         let frame = placed.unwrap_or(anchored);
         let panel_top = frame.origin.y + frame.size.height;
@@ -405,11 +407,15 @@ impl PanelAdapter {
         self.target_frame = Some(target_frame);
         self.collapsed_mask_frame = Some(rect_to_ns(collapsed));
         self.collapsed_mask_radius = collapsed_radius;
-        let target_size = size(px(frame.size.width as f32), px(frame.size.height as f32));
-        if window.viewport_size() != target_size {
-            window.resize(target_size);
+        if placed.is_some() {
+            self.window.setFrame_display(target_frame, false);
+        } else {
+            let target_size = size(px(frame.size.width as f32), px(frame.size.height as f32));
+            if window.viewport_size() != target_size {
+                window.resize(target_size);
+            }
+            self.apply_target_origin();
         }
-        self.apply_target_origin();
         if !self.window.isVisible() {
             set_mask_frame(
                 &self.reveal_mask,
@@ -434,7 +440,7 @@ impl PanelAdapter {
             .collect::<Vec<_>>();
         let current = rect_from_ns(self.window.frame());
         let configured = configuration.preferred_size();
-        let resized = self.applied_size != Some((configuration.width, configuration.height));
+        let resized = self.applied_size.get() != Some((configuration.width, configuration.height));
         let (origin, size) = if !(self.detached && self.window.isVisible()) {
             (
                 Point {
@@ -520,7 +526,13 @@ impl PanelAdapter {
     }
 
     pub(super) fn sync_bounds(&self, revealed: bool) {
-        if !self.detached {
+        if self.detached {
+            if self.window.isVisible() {
+                let placement = self.placement();
+                self.applied_size
+                    .set(Some((placement.width, placement.height)));
+            }
+        } else {
             self.apply_target_origin();
         }
         if sync_reveal_mask(&self.reveal_mask, self.mask_host.bounds(), revealed) {
