@@ -12,6 +12,8 @@ gpui::actions!(form, [NextControl, PreviousControl]);
 
 pub const KEY_CONTEXT: &str = "Form";
 
+const TEXT_WIDTH: f32 = 240.0;
+
 pub(crate) fn traversal<E: InteractiveElement>(element: E, container: &FocusHandle) -> E {
     let next = container.clone();
     let previous = container.clone();
@@ -220,7 +222,6 @@ fn row(
 ) -> Div {
     let Style { theme, metrics } = style;
     let text = v_flex()
-        .flex_1()
         .min_w(px(0.0))
         .gap(metrics.spacing2())
         .child(
@@ -243,16 +244,24 @@ fn row(
         .flex()
         .min_w(px(0.0))
         .py(metrics.spacing8())
-        .gap(metrics.spacing9())
         .map(|row| {
+            let control = div().min_w(px(0.0)).child(control);
             if stacked {
-                row.flex_col().gap(metrics.spacing6())
+                row.flex_col()
+                    .gap(metrics.spacing6())
+                    .child(text.flex_1())
+                    .child(control.flex_none())
             } else {
-                row.items_center()
+                row.flex_wrap()
+                    .items_center()
+                    .gap_x(metrics.spacing9())
+                    .gap_y(metrics.spacing6())
+                    .child(text.flex_grow(1.0).when(description.is_some(), |text| {
+                        text.flex_basis(metrics.scaled(TEXT_WIDTH))
+                    }))
+                    .child(control)
             }
         })
-        .child(text)
-        .child(div().flex_none().min_w(px(0.0)).child(control))
 }
 
 fn list_row(
