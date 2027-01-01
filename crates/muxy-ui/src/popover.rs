@@ -100,6 +100,10 @@ impl<'a> Popover<'a> {
         Scroll::region(self.style, id.into(), body, self.state.clone()).indicator()
     }
 
+    pub fn pinned_header(&self) -> Stack {
+        Stack::from_element(self.style, dialog_header(self.style))
+    }
+
     pub fn pinned_footer(&self) -> Stack {
         Stack::from_element(self.style, dialog_footer(self.style))
     }
@@ -264,7 +268,7 @@ pub(crate) fn surface(theme: &Theme, metrics: Metrics) -> gpui::Div {
 }
 
 pub const MODAL_TOP: f32 = 48.0;
-const DIALOG_RADIUS: f32 = 12.0;
+pub const DIALOG_RADIUS: f32 = 12.0;
 
 pub fn modal_backdrop(theme: &Theme) -> gpui::Hsla {
     gpui::Hsla {
@@ -289,6 +293,18 @@ pub(crate) fn dialog_title(style: &Style, title: gpui::SharedString) -> gpui::Di
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(style.theme.fg)
         .child(title)
+}
+
+fn dialog_header(style: &Style) -> gpui::Div {
+    let Style { theme, metrics } = style;
+    h_flex()
+        .flex_none()
+        .gap(metrics.spacing4())
+        .h(metrics.header_height())
+        .pl(metrics.spacing8())
+        .pr(metrics.spacing7())
+        .border_b_1()
+        .border_color(divider_color(theme))
 }
 
 pub(crate) fn dialog_footer(style: &Style) -> gpui::Div {

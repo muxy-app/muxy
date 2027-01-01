@@ -567,6 +567,10 @@ impl NativeWebview {
         self.host.sync(bounds, clip, radius);
     }
 
+    pub(super) fn square_top_corners(&self) {
+        self.host.square_top_corners();
+    }
+
     pub(super) fn occlude(&self, occlusions: &[super::Cover], window: &mut Window) {
         self.host.occlude(occlusions, window);
     }

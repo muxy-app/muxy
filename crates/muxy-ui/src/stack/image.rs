@@ -150,10 +150,25 @@ impl Image {
         data: T,
         radius: Radius,
     ) -> impl IntoElement + use<T> {
-        img(data.into().0)
-            .absolute()
-            .size_full()
-            .rounded(style.radius(radius))
+        Self::snapshot_on(style, data, crate::Sides::ALL, radius)
+    }
+
+    #[track_caller]
+    pub fn snapshot_on<T: Into<Bitmap>>(
+        style: &Style,
+        data: T,
+        sides: crate::Sides,
+        radius: Radius,
+    ) -> impl IntoElement + use<T> {
+        let radius = style.radius(radius);
+        let mut image = img(data.into().0).absolute().size_full();
+        if sides.contains(crate::Sides::TOP) {
+            image = image.rounded_t(radius);
+        }
+        if sides.contains(crate::Sides::BOTTOM) {
+            image = image.rounded_b(radius);
+        }
+        image
     }
 
     #[track_caller]

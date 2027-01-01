@@ -15,7 +15,7 @@ use objc2_core_graphics::{CGColor, CGMutablePath, CGPath};
 use objc2_foundation::{
     NSComparisonResult, NSError, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
 };
-use objc2_quartz_core::{CALayer, CAShapeLayer, CATransaction};
+use objc2_quartz_core::{CACornerMask, CALayer, CAShapeLayer, CATransaction};
 use objc2_web_kit::WKWebView;
 
 use super::{Cover, Snapshot};
@@ -468,6 +468,14 @@ impl Host {
         }
         drop(applied);
         self.apply_mask();
+    }
+
+    pub(crate) fn square_top_corners(&self) {
+        if let Some(layer) = self.container.layer() {
+            layer.setMaskedCorners(
+                CACornerMask::LayerMinXMinYCorner | CACornerMask::LayerMaxXMinYCorner,
+            );
+        }
     }
 
     pub(crate) fn occlude(&self, occlusions: &[Cover], window: &mut gpui::Window) {

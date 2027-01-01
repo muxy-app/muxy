@@ -251,6 +251,12 @@ impl NativeWebview {
         self.0.occlude(occlusions, window);
     }
 
+    #[allow(clippy::unused_self)]
+    pub fn square_top_corners(&self) {
+        #[cfg(target_os = "macos")]
+        self.0.square_top_corners();
+    }
+
     pub fn occlude_also(&self, cover: impl Into<Cover>) {
         self.0.occlude_also(cover.into());
     }

@@ -133,3 +133,56 @@ fn the_next_page_takes_the_spare_webview_and_only_a_new_one_replaces_it(cx: &mut
     settle(cx);
     assert!(!ready(cx));
 }
+
+#[muxy_ui::test]
+fn the_close_button_leaves_an_extension_window_that_outside_clicks_keep(cx: &mut TestAppContext) {
+    use muxy_app_core::extensions::{Extension, Manifest};
+    use muxy_ui::runtime::{Modifiers, point, px};
+
+    let (boot, _requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    wait_for_extensions(&view, cx);
+    let extension = Extension {
+        name: "viewer".into(),
+        version: "1.0.0".into(),
+        directory: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/webview"),
+        manifest: Manifest::default(),
+    };
+    let (_, result) = view.update_in(cx, |model, window, cx| {
+        cx.set_global(muxy_ui::testing::native::NativeFixtures);
+        model.capabilities.set(
+            muxy_core::capability::Feature::ExtensionWebviews,
+            muxy_core::capability::Capability::Supported,
+        );
+        let args = serde_json::json!({"entry": "index.html", "dismissOnOutsideClick": false});
+        model
+            .open_extension_modal(&extension, &args, window, cx)
+            .expect("extension window")
+    });
+    let page = view.read_with(cx, |model, _| {
+        let modal = model.webviews.modal.as_ref().expect("extension window");
+        modal.surface.view.clone()
+    });
+    let click = |at, cx: &mut VisualTestContext| {
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    };
+    let allow_close = |cx: &mut VisualTestContext| {
+        page.update(cx, |page, _| page.fixture_allows_close());
+        cx.run_until_parked();
+    };
+    cx.run_until_parked();
+    click(point(px(2.0), px(2.0)), cx);
+    allow_close(cx);
+    assert!(result.try_recv().is_err(), "an outside click closed it");
+
+    let close = cx.debug_bounds("close-extension-modal").expect("close");
+    click(close.center(), cx);
+    assert!(
+        cx.update(|window, cx| page.read(cx).focus.is_focused(window)),
+        "a page that refuses to close loses the keyboard"
+    );
+    allow_close(cx);
+    assert_eq!(result.try_recv(), Ok(serde_json::Value::Null));
+    assert!(view.read_with(cx, |model, _| model.webviews.modal.is_none()));
+}

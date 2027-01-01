@@ -13,7 +13,8 @@ use muxy_app_core::{
     webview::{ModalOptions, ModalResult, WebviewDescriptor},
 };
 use muxy_core::capability::Feature;
-use muxy_ui::runtime::{self, Context, Entity, Subscription, Window};
+use muxy_ui::popover::DIALOG_RADIUS;
+use muxy_ui::runtime::{self, Context, Entity, Subscription, Window, px};
 use muxy_ui::task::then;
 use muxy_ui::webview::assets::Source;
 use muxy_ui::webview::{Covers, Grips};
@@ -141,19 +142,16 @@ impl AppModel {
             self.set_banner_error(Some(error));
         }
         if let Some(modal) = &self.webviews.modal {
-            modal
-                .surface
-                .view
-                .read(cx)
-                .native
-                .set_shortcuts(true, Rc::default());
+            let native = &modal.surface.view.read(cx).native;
+            native.set_shortcuts(true, Rc::default());
+            native.occlude(&[], window);
             modal.surface.view.update(cx, |view, cx| {
                 view.refresh_theme(&self.theme, self.metrics, cx);
                 view.present(
                     true,
                     coverage.hides_overlay_webviews(),
                     window.is_window_active() && view.focus.is_focused(window),
-                    f64::from(f32::from(self.metrics.radius_xl())),
+                    f64::from(f32::from(self.metrics.scaled(DIALOG_RADIUS) - px(1.0))),
                     cx,
                 );
             });
