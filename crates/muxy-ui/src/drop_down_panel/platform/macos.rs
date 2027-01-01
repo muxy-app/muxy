@@ -251,6 +251,7 @@ pub(super) struct PanelAdapter {
     reveal_mask: Retained<CALayer>,
     target_frame: Option<NSRect>,
     detached: bool,
+    applied_size: Option<(u16, u16)>,
     collapsed_mask_frame: Option<NSRect>,
     collapsed_mask_radius: f64,
     focus_snapshot: Option<FocusSnapshot>,
@@ -308,6 +309,7 @@ impl PanelAdapter {
             reveal_mask,
             target_frame: None,
             detached: false,
+            applied_size: None,
             collapsed_mask_frame: None,
             collapsed_mask_radius: 14.0,
             focus_snapshot: None,
@@ -364,6 +366,7 @@ impl PanelAdapter {
             configuration.preferred_size(),
         );
         let placed = self.detached_target(configuration, &screens);
+        self.applied_size = Some((configuration.width, configuration.height));
         self.set_detached(placed.is_some(), configuration, &screens);
         let frame = placed.unwrap_or(anchored);
         let panel_top = frame.origin.y + frame.size.height;
@@ -430,16 +433,26 @@ impl PanelAdapter {
             .map(|screen| rect_from_ns(screen.visibleFrame()))
             .collect::<Vec<_>>();
         let current = rect_from_ns(self.window.frame());
-        let (origin, size) = if self.detached && self.window.isVisible() {
-            (current.origin, current.size)
-        } else {
+        let configured = configuration.preferred_size();
+        let resized = self.applied_size != Some((configuration.width, configuration.height));
+        let (origin, size) = if !(self.detached && self.window.isVisible()) {
             (
                 Point {
                     x: f64::from(x),
                     y: f64::from(y),
                 },
-                configuration.preferred_size(),
+                configured,
             )
+        } else if resized {
+            (
+                Point {
+                    x: current.origin.x,
+                    y: current.origin.y + current.size.height - configured.height,
+                },
+                configured,
+            )
+        } else {
+            (current.origin, current.size)
         };
         detached_frame(&visible_frames, origin, size)
     }
@@ -486,6 +499,10 @@ impl PanelAdapter {
             width: frame.size.width.round().max(0.0) as u16,
             height: frame.size.height.round().max(0.0) as u16,
         }
+    }
+
+    pub(super) fn is_detached(&self) -> bool {
+        self.detached
     }
 
     pub(super) fn begin_drag(&self) {

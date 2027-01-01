@@ -68,6 +68,17 @@ impl DropDownPanel {
         }
     }
 
+    pub fn is_detached(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            self.0.is_detached()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            false
+        }
+    }
+
     pub fn begin_drag(&self) {
         #[cfg(target_os = "macos")]
         self.0.begin_drag();

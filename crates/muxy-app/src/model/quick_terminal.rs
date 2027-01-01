@@ -168,14 +168,31 @@ impl AppModel {
 
     fn quick_configuration(&self) -> DropDownPanelConfiguration {
         let settings = &self.settings.quick_terminal;
+        let detached = self.quick_terminal_detached();
+        let (width, height) = if detached {
+            (settings.width, settings.height)
+        } else {
+            (
+                settings
+                    .width
+                    .clamp(*limits::WIDTH.start(), *limits::WIDTH.end()),
+                settings
+                    .height
+                    .clamp(*limits::HEIGHT.start(), *limits::HEIGHT.end()),
+            )
+        };
         DropDownPanelConfiguration {
-            width: settings.width,
-            height: settings.height,
+            width,
+            height,
             transparency: settings.transparency,
             blur: settings.blur,
-            origin: settings.origin(),
+            origin: settings.origin().filter(|_| detached),
             min_size: (*limits::WIDTH.start(), *limits::HEIGHT.start()),
         }
+    }
+
+    fn quick_terminal_detached(&self) -> bool {
+        self.settings.quick_terminal.detached && muxy_ui::drop_down_panel::DropDownPanel::DETACHABLE
     }
 
     pub(crate) fn quick_theme(&self) -> Option<(Rc<Theme>, Palette)> {
@@ -208,7 +225,7 @@ impl AppModel {
             server: self.server_label(ServerId::local()),
             shortcut: self.quick_shortcut_label(),
             pinned: self.settings.quick_terminal.pinned,
-            detached: self.settings.quick_terminal.detached,
+            detached: self.quick_terminal_detached(),
         }
     }
 
@@ -388,7 +405,7 @@ impl AppModel {
             return Err(tr!("Quick Terminal panel unavailable").to_string());
         };
         panel
-            .update(cx, |view, window, _| view.prepare(window))
+            .update(cx, QuickTerminalView::prepare)
             .map_err(|error| error.to_string())??;
         let quick = self.prepare_quick_terminal_session(cx)?;
         self.quick.visible = true;
@@ -455,13 +472,7 @@ impl AppModel {
     pub(crate) fn toggle_quick_terminal_detach(&mut self, cx: &mut Context<Self>) {
         let mut settings = self.settings.quick_terminal.clone();
         if settings.detached {
-            settings.detached = false;
-            settings.width = settings
-                .width
-                .clamp(*limits::WIDTH.start(), *limits::WIDTH.end());
-            settings.height = settings
-                .height
-                .clamp(*limits::HEIGHT.start(), *limits::HEIGHT.end());
+            Self::dock(&mut settings);
         } else {
             let Some(placement) = self
                 .quick
@@ -474,6 +485,28 @@ impl AppModel {
             settings.detached = true;
             Self::adopt_placement(&mut settings, placement);
         }
+        self.quick.placement_save = None;
+        if let Err(error) = self.apply_quick_settings(settings, cx) {
+            self.fail(error, cx);
+        }
+    }
+
+    fn dock(settings: &mut muxy_app_core::settings::QuickTerminalSettings) {
+        settings.detached = false;
+        settings.width = settings
+            .width
+            .clamp(*limits::WIDTH.start(), *limits::WIDTH.end());
+        settings.height = settings
+            .height
+            .clamp(*limits::HEIGHT.start(), *limits::HEIGHT.end());
+    }
+
+    pub(crate) fn quick_terminal_docked(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.quick_terminal.detached {
+            return;
+        }
+        let mut settings = self.settings.quick_terminal.clone();
+        Self::dock(&mut settings);
         self.quick.placement_save = None;
         if let Err(error) = self.apply_quick_settings(settings, cx) {
             self.fail(error, cx);
@@ -520,7 +553,7 @@ impl AppModel {
         if self.quick.visible
             && let Some(panel) = self.quick.panel
         {
-            let _ = panel.update(cx, |view, window, _| view.prepare(window));
+            let _ = panel.update(cx, QuickTerminalView::prepare);
         }
     }
 

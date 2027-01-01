@@ -172,11 +172,17 @@ impl QuickTerminalView {
         }
     }
 
-    pub(crate) fn prepare(&mut self, window: &mut Window) -> Result<(), String> {
-        self.panel
-            .as_mut()
-            .map_err(|error| error.clone())?
-            .prepare(self.model.configuration, window)
+    pub(crate) fn prepare(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let panel = self.panel.as_mut().map_err(|error| error.clone())?;
+        panel.prepare(self.model.configuration, window)?;
+        if self.model.detached && !panel.is_detached() {
+            self.update_owner(AppModel::quick_terminal_docked, cx);
+        }
+        Ok(())
     }
 
     fn update_owner(
@@ -326,6 +332,7 @@ impl Render for QuickTerminalView {
                 .action(style, id, name, icon, selected)
                 .accessibility_id(id)
                 .tooltip(tooltip)
+                .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_accessible_click(move |_, _, cx| dispatch_bridge_action(&owner, action, cx))
         };
         Stack::new(style)
@@ -476,6 +483,12 @@ impl Render for QuickTerminalView {
                     .gap(Space::S4)
                     .padding_on(Sides::HORIZONTAL, Space::S5)
                     .background(bridge_background)
+                    .on_press(
+                        MouseButton::Left,
+                        cx.listener(|view, _: &muxy_ui::PressInfo, _, _| {
+                            view.begin_drag();
+                        }),
+                    )
                     .child(lamp(style, LampSize::ExtraSmall, self.model.lamp))
                     .child(
                         Stack::block(style)
@@ -490,12 +503,6 @@ impl Render for QuickTerminalView {
                             .ellipsis()
                             .text_style(TextStyle::FOOTNOTE.weight(FontWeight::MEDIUM))
                             .text_paint(Paint::FgMuted)
-                            .on_press(
-                                MouseButton::Left,
-                                cx.listener(|view, _: &muxy_ui::PressInfo, _, _| {
-                                    view.begin_drag();
-                                }),
-                            )
                             .child(status),
                     )
                     .child(bridge_header_button(
@@ -587,6 +594,7 @@ fn bridge_header_button(
         .accessibility_id(id)
         .label(tr!("Quick Terminal shortcut"))
         .value_only(label)
+        .on_press(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, _, cx| dispatch_bridge_action(&owner, BridgeAction::OpenSettings, cx))
         .into_any_element()
 }

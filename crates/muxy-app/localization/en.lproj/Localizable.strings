@@ -305,6 +305,7 @@
 "At Sign" = "At Sign";
 "Attach" = "Attach";
 "Attach File" = "Attach File";
+"Attach Quick Terminal to the top of the screen" = "Attach Quick Terminal to the top of the screen";
 "Attach, drop, or paste them. Files go in as paths, and AI tools can read your images." = "Attach, drop, or paste them. Files go in as paths, and AI tools can read your images.";
 "Attached file is missing: %@" = "Attached file is missing: %@";
 "Attachment paths must be absolute UTF-8 paths" = "Attachment paths must be absolute UTF-8 paths";
@@ -883,6 +884,7 @@
 "Desktop notifications need %@ to run from its app bundle." = "Desktop notifications need %@ to run from its app bundle.";
 "Desktop notifications need the session's D-Bus: %@" = "Desktop notifications need the session's D-Bus: %@";
 "Detach" = "Detach";
+"Detach Quick Terminal to move and resize it" = "Detach Quick Terminal to move and resize it";
 "Detach Terminal" = "Detach Terminal";
 "Detached %@" = "Detached %@";
 "Developer tools" = "Developer tools";
