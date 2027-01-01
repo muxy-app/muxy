@@ -56,6 +56,12 @@ fn search_replies_ignore_old_queries_continue_empty_pages_and_restart_stale_curs
     assert_eq!(results.current, Some(1));
     results.step(false);
     assert_eq!(results.current, Some(0));
+    results.error = Some("one match could not be loaded".into());
+    assert!(results.can_step());
+    results.query = "c".into();
+    let unmatched = results.restart().expect("request");
+    results.receive(&unmatched, Ok(page(vec![], None, 50)));
+    assert!(!results.can_step());
 }
 
 fn pane<'a>(model: &'a AppModel, cx: &'a runtime::App) -> &'a TerminalPane {
@@ -161,7 +167,7 @@ fn find_buttons_leave_the_keyboard_in_the_query_and_closing_returns_it_to_the_sh
     for (selector, typed) in [
         ("find-next", "ab"),
         ("find-previous", "abc"),
-        ("find-ignore-case", "abcd"),
+        ("find-match-case", "abcd"),
     ] {
         click(cx, selector);
         cx.run_until_parked();
@@ -187,6 +193,37 @@ fn find_buttons_leave_the_keyboard_in_the_query_and_closing_returns_it_to_the_sh
             .iter()
             .any(|work| matches!(work, Work::Input(_, bytes) if bytes == b"x"))
     );
+}
+
+#[muxy_ui::test]
+fn the_case_switch_is_on_only_while_case_matters(cx: &mut TestAppContext) {
+    let (boot, requests) = stub_boot(state_with_project());
+    let (view, cx) = launch(boot, cx);
+    open_find(&view, cx);
+    let switch = |cx: &mut VisualTestContext| {
+        muxy_ui::testing::accessibility_tree(cx)
+            .into_iter()
+            .find(|node| node["role"] == "Switch")
+            .expect("case switch")["toggled"]
+            .clone()
+    };
+    let ignores_case = || {
+        drain_work(&requests)
+            .into_iter()
+            .find_map(|work| match work {
+                Work::Search { request, .. } => Some(request.ignore_case),
+                _ => None,
+            })
+            .expect("search")
+    };
+
+    type_text(cx, "a");
+    assert_eq!(switch(cx), "False");
+    assert!(ignores_case());
+    click(cx, "find-match-case");
+    cx.run_until_parked();
+    assert_eq!(switch(cx), "True");
+    assert!(!ignores_case());
 }
 
 #[muxy_ui::test]

@@ -34,6 +34,9 @@ the bar, so you can correct it.
 | Copy the page's address | `Cmd+Shift+C` | `Ctrl+Shift+C` |
 | Web Inspector | `Cmd+Opt+I` | `Ctrl+Shift+I` |
 
+Find on page ignores case and shows which match is selected and how many there
+are, such as **2 of 5**.
+
 The toolbar also opens the page in another browser and switches the tab's
 profile.
 

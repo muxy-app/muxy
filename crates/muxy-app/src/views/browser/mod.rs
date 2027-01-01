@@ -17,10 +17,8 @@ use muxy_app_core::browser::{self, SearchEngine};
 use muxy_core::capability::Feature;
 #[cfg(not(test))]
 use muxy_ui::browser::NativeBrowser;
-use muxy_ui::browser::polybrowser::{
-    BrowserEvent, FindOptions, History, HistoryOrder, HistoryQuery, Profile,
-};
-use muxy_ui::browser::{Event, Options};
+use muxy_ui::browser::polybrowser::{BrowserEvent, History, HistoryOrder, HistoryQuery, Profile};
+use muxy_ui::browser::{Event, FindStep, Matches, Options};
 use muxy_ui::runtime::{
     self, AppContext, Color, Context, Entity, EventEmitter, FluentBuilder, FocusHandle, Focusable,
     IntoElement, Pixels, Point, Render, Subscription, Task, Window,
@@ -91,7 +89,7 @@ struct Suggestions {
 
 struct FindBar {
     input: Entity<TextInput>,
-    found: Option<bool>,
+    matches: Option<Matches>,
     subscription: Subscription,
 }
 
@@ -308,6 +306,10 @@ impl BrowserView {
                     self.sync_address(cx);
                 }
                 self.page.title.clear();
+                if let Some(find) = &mut self.find {
+                    find.matches = None;
+                    self.native.clear_find();
+                }
             }
             BrowserEvent::UrlChanged { url } => {
                 self.page.url.clone_from(&url);
@@ -669,7 +671,7 @@ impl BrowserView {
         self.native.blur();
         self.find = Some(FindBar {
             input,
-            found: None,
+            matches: None,
             subscription,
         });
         cx.notify();
@@ -677,7 +679,7 @@ impl BrowserView {
 
     pub(crate) fn close_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.find.take().is_some() {
-            let _ = self.native.browser().clear_find();
+            self.native.clear_find();
             self.focus_address = false;
             self.focus.focus(window, cx);
             self.native.focus();
@@ -686,45 +688,41 @@ impl BrowserView {
     }
 
     pub(crate) fn step_find(&mut self, backwards: bool, cx: &mut Context<Self>) {
-        let Some(find) = &self.find else {
+        let step = if backwards {
+            FindStep::Previous
+        } else {
+            FindStep::Next
+        };
+        self.find_text(step, cx);
+    }
+
+    fn find_text(&mut self, step: FindStep, cx: &mut Context<Self>) {
+        let Some(find) = &mut self.find else {
             return;
         };
         let query = find.input.read(cx).text().to_owned();
-        self.find_text(&query, backwards, cx);
-    }
-
-    fn find_text(&mut self, query: &str, backwards: bool, cx: &mut Context<Self>) {
         if query.is_empty() {
-            let _ = self.native.browser().clear_find();
+            find.matches = None;
+            self.native.clear_find();
+            cx.notify();
             return;
         }
-        let options = FindOptions {
-            backwards,
-            ..FindOptions::default()
-        };
         let (sender, found) = async_channel::bounded(1);
-        let asked = query.to_owned();
-        if self
-            .native
-            .browser()
-            .find(query, options, move |result| {
-                let _ = sender.try_send(result.unwrap_or(false));
-            })
-            .is_err()
-        {
-            return;
-        }
+        let asked = query.clone();
+        self.native.find(&query, step, move |matches| {
+            let _ = sender.try_send(matches);
+        });
         then(
             cx,
             async move { found.recv().await },
             move |view, result, cx| {
-                let Ok(found) = result else {
+                let Ok(matches) = result else {
                     return;
                 };
                 if let Some(find) = &mut view.find
                     && find.input.read(cx).text() == asked
                 {
-                    find.found = Some(found);
+                    find.matches = matches;
                     cx.notify();
                 }
             },
@@ -1026,21 +1024,11 @@ fn find_subscription(
     window: &mut Window,
     cx: &mut Context<BrowserView>,
 ) -> Subscription {
-    cx.subscribe_in(
-        input,
-        window,
-        |view, input, event, window, cx| match event {
-            InputEvent::Changed => {
-                if let Some(find) = &mut view.find {
-                    find.found = None;
-                }
-                let query = input.read(cx).text().to_owned();
-                view.find_text(&query, false, cx);
-            }
-            InputEvent::Submitted => view.step_find(false, cx),
-            InputEvent::Cancelled => view.close_find(window, cx),
-        },
-    )
+    cx.subscribe_in(input, window, |view, _, event, window, cx| match event {
+        InputEvent::Changed => view.find_text(FindStep::First, cx),
+        InputEvent::Submitted => view.step_find(false, cx),
+        InputEvent::Cancelled => view.close_find(window, cx),
+    })
 }
 
 fn address_subscriptions(

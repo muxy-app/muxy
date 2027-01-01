@@ -140,7 +140,7 @@ impl Screens<'_> {
         match state {
             "browser-find" => {
                 self.assert_web_node("TextInput", "unmatched");
-                self.assert_web_node("Status", "Not found");
+                self.assert_web_node("Status", "0 of 0");
             }
             "browser-suggestions" => {
                 self.assert_web_node("TextInput", "docs");

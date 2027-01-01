@@ -1,9 +1,10 @@
 use super::{
-    Api, Callback, Cell, FALSE, HashMap, Page, Rc, RefCell, Runtime, TRUE, c_int, connect, cstring,
-    ffi, gboolean, gpointer, guard, ptr, target, text, web_context,
+    Api, Callback, Cell, FALSE, HashMap, Page, Rc, RefCell, Runtime, TRUE, c_int, c_uint, connect,
+    cstring, ffi, gboolean, gpointer, guard, ptr, target, text, web_context,
 };
+use crate::browser::{CLEAR_MATCH, FOCUS_PAGE, FindStep, Finder, Found};
 use crate::webview::linux::browser::error;
-use polybrowser::{BrowserEvent, Engine, FindOptions, Image, Profile, ProfileId, Result};
+use polybrowser::{BrowserEvent, Engine, Image, Profile, ProfileId, Result};
 type Done<T> = Box<dyn FnOnce(Result<T>)>;
 
 mod cookies;
@@ -21,6 +22,7 @@ pub(super) struct State {
     pending_url: RefCell<Option<String>>,
     pub(super) zoom: Cell<f64>,
     pub(super) native: RefCell<Option<polybrowser::webkitgtk::NativeView>>,
+    find: RefCell<Finder>,
 }
 
 struct Context {
@@ -97,6 +99,7 @@ impl State {
             pending_url: RefCell::default(),
             zoom: Cell::new(1.0),
             native: RefCell::default(),
+            find: RefCell::default(),
         })
     }
     pub(super) fn cancel(&self, _g: &Api) {
@@ -153,6 +156,13 @@ impl Page {
                 self.view,
                 c"close",
                 callback!(on_close(gpointer, gpointer)),
+                usize::try_from(self.id).unwrap_or(0),
+            );
+            connect(
+                g,
+                g.webkit_web_view_get_find_controller(self.view),
+                c"counted-matches",
+                callback!(on_counted(gpointer, c_uint, gpointer)),
                 usize::try_from(self.id).unwrap_or(0),
             );
             let settings = g.webkit_web_view_get_settings(self.view);
@@ -296,7 +306,15 @@ impl Page {
                 "close-inspector" => {
                     g.webkit_web_inspector_close(g.webkit_web_view_get_inspector(self.view));
                 }
-                "clear-find" => self.evaluate(runtime, "window.getSelection()?.removeAllRanges()"),
+                "clear-find" => {
+                    if let Some(browser) = &self.browser {
+                        browser.find.take();
+                    }
+                    g.webkit_find_controller_search_finish(
+                        g.webkit_web_view_get_find_controller(self.view),
+                    );
+                    self.evaluate(runtime, CLEAR_MATCH);
+                }
                 _ => (),
             }
         }
@@ -325,12 +343,45 @@ impl Page {
     }
     pub(in crate::webview::linux) fn browser_find(
         &self,
-        _runtime: &Runtime,
+        runtime: &Runtime,
         query: &str,
-        options: FindOptions,
-        done: Done<bool>,
+        step: FindStep,
+        done: Found,
     ) {
-        self.with_native(done, |native, done| native.find(query, options, done));
+        let Some(browser) = &self.browser else {
+            return;
+        };
+        let step = browser.find.borrow_mut().ask(query, step, done);
+        let g = runtime.g;
+        let text = cstring(query);
+        let options = ffi::FIND_CASE_INSENSITIVE | ffi::FIND_WRAP_AROUND;
+        unsafe {
+            let finder = g.webkit_web_view_get_find_controller(self.view);
+            match step {
+                FindStep::First => {
+                    self.evaluate(runtime, FOCUS_PAGE);
+                    self.evaluate(runtime, CLEAR_MATCH);
+                    g.webkit_find_controller_search(finder, text.as_ptr(), options, c_uint::MAX);
+                }
+                FindStep::Next => g.webkit_find_controller_search_next(finder),
+                FindStep::Previous => g.webkit_find_controller_search_previous(finder),
+            }
+            g.webkit_find_controller_count_matches(finder, text.as_ptr(), options, c_uint::MAX);
+        }
+    }
+    pub(in crate::webview::linux) fn browser_find_lost(&self) {
+        if let Some(browser) = &self.browser {
+            browser.find.borrow_mut().lose_place();
+        }
+    }
+    fn counted(&self, total: usize) {
+        let Some(browser) = &self.browser else {
+            return;
+        };
+        let answer = browser.find.borrow_mut().counted(total);
+        if let Some((done, matches)) = answer {
+            done(Some(matches));
+        }
     }
     pub(in crate::webview::linux) fn browser_snapshot(
         &self,
@@ -391,6 +442,11 @@ fn complete<T: 'static>(done: Done<T>, call: impl FnOnce(Done<T>) -> Result<()>)
 unsafe extern "C" fn on_changed(_view: gpointer, _property: gpointer, data: gpointer) {
     if let Some((runtime, page)) = target(data) {
         page.sync_browser(runtime.g);
+    }
+}
+unsafe extern "C" fn on_counted(_finder: gpointer, total: c_uint, data: gpointer) {
+    if let Some((_, page)) = target(data) {
+        page.counted(usize::try_from(total).unwrap_or(0));
     }
 }
 unsafe extern "C" fn on_close(_view: gpointer, data: gpointer) {
