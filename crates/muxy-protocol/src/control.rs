@@ -252,6 +252,13 @@ pub enum RequestBody {
         #[n(1)]
         hidden: bool,
     },
+    #[n(59)]
+    SetProjectDirectory {
+        #[n(0)]
+        project: crate::ProjectId,
+        #[n(1)]
+        directory: ServerPath,
+    },
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize, Encode, Decode)]

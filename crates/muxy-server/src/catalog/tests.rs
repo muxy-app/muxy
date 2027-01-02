@@ -1098,3 +1098,65 @@ fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
         Ok(1)
     );
 }
+
+#[test]
+fn a_project_follows_its_folder_to_a_new_location_and_nothing_else_can_move() {
+    let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
+    let home = ProjectId::from_u128(1);
+    let parent = ProjectId::from_u128(2);
+    let worktree = ProjectId::from_u128(3);
+    let target = crate::test_support::folder().join(format!("moved-{}", ProjectId::new()));
+    std::fs::create_dir(&target).unwrap();
+    let moved = ServerPath::from(target.clone());
+
+    let refused = |id: ProjectId, directory: &ServerPath| {
+        let before = catalog.lock().projects[&id].directory.clone();
+        let error = catalog.set_project_directory(id, directory).unwrap_err();
+        assert_eq!(catalog.lock().projects[&id].directory, before);
+        error.code()
+    };
+    assert_eq!(refused(home, &moved), ErrorCode::BadRequest);
+    assert_eq!(refused(worktree, &moved), ErrorCode::BadRequest);
+    assert_eq!(refused(parent, &moved), ErrorCode::BadRequest);
+
+    let mut loose = catalog.lock().projects[&parent].clone();
+    loose.id = ProjectId::new();
+    loose.directory = ServerPath::from(crate::test_support::folder());
+    catalog
+        .begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::Create(loose.clone()),
+        })
+        .unwrap();
+
+    assert_eq!(
+        refused(loose.id, &ServerPath::from("/no/such/folder")),
+        ErrorCode::BadPath
+    );
+    let before = catalog.revision();
+    catalog.set_project_directory(loose.id, &moved).unwrap();
+    assert_eq!(catalog.lock().projects[&loose.id].directory, moved);
+    assert!(catalog.revision() > before);
+    assert_eq!(catalog.lock().projects[&loose.id].name, loose.name);
+    let _ = std::fs::remove_dir(&target);
+}
+
+#[test]
+fn a_project_being_deleted_cannot_be_pointed_at_a_new_folder() {
+    let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
+    let parent = ProjectId::from_u128(2);
+    catalog
+        .begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::Delete(parent),
+        })
+        .unwrap();
+    let moved = ServerPath::from(crate::test_support::folder());
+    assert_eq!(
+        catalog
+            .set_project_directory(parent, &moved)
+            .unwrap_err()
+            .code(),
+        ErrorCode::UnknownProject
+    );
+}

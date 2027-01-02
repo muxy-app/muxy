@@ -248,6 +248,17 @@ impl Registry {
         Ok(self.catalog.revision())
     }
 
+    pub fn set_project_directory(
+        &self,
+        project: muxy_protocol::ProjectId,
+        directory: &ServerPath,
+    ) -> Result<u64, ServerError> {
+        let _operation = self.session_operation();
+        self.git.operations.check_projects(&[project])?;
+        self.catalog.set_project_directory(project, directory)?;
+        Ok(self.catalog.revision())
+    }
+
     pub(crate) fn resume_cleanup(&self) -> Result<(), ServerError> {
         for session in self.catalog.discarding() {
             self.discard_owned(session)?;

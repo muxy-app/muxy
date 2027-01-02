@@ -139,6 +139,25 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
         Project::Icon { project, icon } => {
             patch(client, &project, ProjectPatch::Icon(icon), output, paths)
         }
+        Project::SetDirectory { project, directory } => {
+            if !client.supports(Feature::PROJECT_DIRECTORY) {
+                return Err(
+                    "changing a project's directory needs a newer muxy-server; update Muxy there"
+                        .into(),
+                );
+            }
+            let directory = paths.directory(&directory)?;
+            let directory = if paths == Paths::Local {
+                canonicalize(&directory)?
+            } else {
+                directory
+            };
+            client.set_project_directory(
+                resolve(client, &project, paths)?.id,
+                directory.as_path().into(),
+            )?;
+            output.ok()
+        }
     }
 }
 

@@ -21,11 +21,13 @@ use crate::model::AppModel;
 pub(crate) enum Field {
     Name,
     Icon,
+    Directory,
 }
 
 #[derive(Clone, Copy)]
 enum Target {
     Project(ProjectId),
+    ProjectFolder(ProjectId),
     Tab(TabId),
     Workspace(WorkspaceId),
     NewWorkspace(Option<ProjectId>),
@@ -58,6 +60,18 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(field, Field::Directory) {
+            let Some(project) = self
+                .state
+                .project(id)
+                .filter(|project| self.can_change_folder(project))
+            else {
+                return;
+            };
+            let text = project.directory.display().to_string();
+            self.open_metadata_editor(Target::ProjectFolder(id), text, position, window, cx);
+            return;
+        }
         let Some(project) = self
             .state
             .project(id)
@@ -180,6 +194,16 @@ impl AppModel {
         let text = editor.input.read(cx).text().trim().to_owned();
         let earlier = self.earlier_errors();
         let saved = match target {
+            Target::ProjectFolder(id) => match self.change_project_folder(id, &text, cx) {
+                Ok(()) => true,
+                Err(message) => {
+                    if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
+                        editor.error = Some(message);
+                    }
+                    cx.notify();
+                    return;
+                }
+            },
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
             Target::Project(id) => self.edit_project(|state| state.rename_project(id, &text), cx),
             Target::Workspace(id) => {
@@ -233,6 +257,7 @@ fn title(target: Target) -> &'static str {
     match target {
         Target::Tab(_) => tr_key!("Rename Tab"),
         Target::Project(_) => tr_key!("Rename Project"),
+        Target::ProjectFolder(_) => tr_key!("Change Project Folder"),
         Target::Workspace(_) => tr_key!("Rename Workspace"),
         Target::NewWorkspace(_) => tr_key!("New Workspace"),
         Target::NewServerGroup(_) => tr_key!("New Group"),

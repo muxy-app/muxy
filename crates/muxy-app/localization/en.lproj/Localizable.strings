@@ -456,7 +456,9 @@
 "Cast" = "Cast";
 "Categories" = "Categories";
 "Certificate" = "Certificate";
+"Change Folder…" = "Change Folder…";
 "Change Icon…" = "Change Icon…";
+"Change Project Folder" = "Change Project Folder";
 "Change Theme…" = "Change Theme…";
 "Change settings with…" = "Change settings with…";
 "Changes" = "Changes";
@@ -974,6 +976,7 @@
 "Enter a workspace name." = "Enter a workspace name.";
 "Enter a worktree name." = "Enter a worktree name.";
 "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address" = "Enter an SSH host: a ~/.ssh/config alias, a host name, or an address";
+"Enter the full path of the folder." = "Enter the full path of the folder.";
 "Enter the password for the new address." = "Enter the password for the new address.";
 "Enter the password to test logging in with it." = "Enter the password to test logging in with it.";
 "Enter the proxy's host name or address, without http://" = "Enter the proxy's host name or address, without http://";
@@ -2415,6 +2418,7 @@
 "The extension's page could not be loaded." = "The extension's page could not be loaded.";
 "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one." = "The first button at the bottom of the sidebar shows one workspace, focuses the current project or sorts your projects. Right-click a project → Workspaces to add it to one.";
 "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching." = "The first matching available rule wins. Choose a default, Always ask, or the file manager. Assign custom types to an extension here. Remove a rule to restore automatic matching.";
+"The folder of this project cannot be changed right now." = "The folder of this project cannot be changed right now.";
 "The folder operation was cancelled." = "The folder operation was cancelled.";
 "The image is empty." = "The image is empty.";
 "The images in this message are too large to send together." = "The images in this message are too large to send together.";

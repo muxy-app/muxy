@@ -210,9 +210,11 @@ fn validate_request(body: &RequestBody) -> Result<(), ErrorCode> {
         }
         RequestBody::Git(request) => request.validate(),
         RequestBody::Files(request) => request.validate(),
-        RequestBody::ListFolders(path) | RequestBody::ListEntries(path) => {
-            validate_absolute_path(path)
-        }
+        RequestBody::ListFolders(path)
+        | RequestBody::ListEntries(path)
+        | RequestBody::SetProjectDirectory {
+            directory: path, ..
+        } => validate_absolute_path(path),
         RequestBody::Upload(chunk) => chunk.validate(),
         RequestBody::Exec(request) => request.validate(),
         RequestBody::SyncSessionReferences { sessions, .. } => {

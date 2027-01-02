@@ -965,6 +965,13 @@ fn close_samples() -> Vec<Message> {
                 hidden: true,
             },
         },
+        Message::Request {
+            id: RequestId(99),
+            body: RequestBody::SetProjectDirectory {
+                project: crate::ProjectId::from_u128(1),
+                directory: ServerPath::from("/srv/app"),
+            },
+        },
     ]
 }
 

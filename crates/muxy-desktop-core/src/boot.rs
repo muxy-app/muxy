@@ -368,6 +368,10 @@ pub enum Work {
         project: muxy_protocol::ProjectId,
         hidden: bool,
     },
+    SetProjectDirectory {
+        project: muxy_protocol::ProjectId,
+        directory: muxy_protocol::ServerPath,
+    },
     Search {
         pane: PaneId,
         source: SearchSource,
@@ -486,6 +490,7 @@ impl Work {
             Self::CancelCreation(..) => "CancelCreation",
             Self::MutateProject(..) => "MutateProject",
             Self::HideWorktree { .. } => "HideWorktree",
+            Self::SetProjectDirectory { .. } => "SetProjectDirectory",
             Self::Search { .. } => "Search",
             Self::Connect => "Connect",
             Self::ConnectWithSsh(..) => "ConnectWithSsh",
@@ -580,6 +585,7 @@ pub enum Update {
         hidden: bool,
         result: Result<u64, ClientError>,
     },
+    ProjectDirectory(Result<u64, ClientError>),
     ProjectMutated {
         operation: muxy_protocol::OperationId,
         result: Result<u64, ClientError>,
@@ -1134,6 +1140,7 @@ fn rejected(work: Work, error: ClientError) -> Update {
             hidden,
             result: Err(error),
         },
+        Work::SetProjectDirectory { .. } => Update::ProjectDirectory(Err(error)),
         Work::ProjectLayouts { project, request } => Update::ProjectLayouts {
             project,
             request,
@@ -1293,6 +1300,11 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
                 hidden,
                 result: client.set_worktree_hidden(project, hidden),
             });
+        }
+        Work::SetProjectDirectory { project, directory } => {
+            return Some(Update::ProjectDirectory(
+                client.set_project_directory(project, directory),
+            ));
         }
         Work::ReadServerSettings => {
             return Some(Update::ServerSettings(client.read_server_settings()));

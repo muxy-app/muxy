@@ -71,6 +71,10 @@ pub(crate) enum Project {
         project: String,
         icon: Option<String>,
     },
+    SetDirectory {
+        project: String,
+        directory: PathBuf,
+    },
     Delete(String),
 }
 
@@ -338,6 +342,13 @@ fn project(verb: &str, o: &mut Options<'_>) -> io::Result<Project> {
                     project: o.word(0)?.into(),
                     color: o.word(1)?.into(),
                 }
+            })
+        }
+        "set-directory" => {
+            o.count(2)?;
+            Ok(Project::SetDirectory {
+                project: o.word(0)?.into(),
+                directory: o.words[1].into(),
             })
         }
         "set-icon" if (1..=2).contains(&o.words.len()) => Ok(Project::Icon {

@@ -71,6 +71,42 @@ impl Catalog {
         Ok(!deletes)
     }
 
+    pub(crate) fn set_project_directory(
+        &self,
+        id: ProjectId,
+        directory: &muxy_protocol::ServerPath,
+    ) -> Result<(), ServerError> {
+        if !is_folder(directory) {
+            return Err(ServerError::new(
+                muxy_protocol::ErrorCode::BadPath,
+                "project folder does not exist",
+            ));
+        }
+        self.update(|state| {
+            if state.deleting.contains(&id) {
+                return Err(unknown());
+            }
+            let has_children = state
+                .projects
+                .values()
+                .any(|child| child.parent_id == Some(id));
+            let project = state.projects.get_mut(&id).ok_or_else(unknown)?;
+            if project.home {
+                return Err(bad("The Home project's folder cannot be changed"));
+            }
+            if project.kind == Some(muxy_protocol::ProjectKind::Worktree) {
+                return Err(bad("A worktree's folder is managed by Git"));
+            }
+            if has_children {
+                return Err(bad(
+                    "Remove or move the project's worktrees before changing its folder",
+                ));
+            }
+            project.directory = directory.clone();
+            Ok(())
+        })
+    }
+
     pub(crate) fn deleting(&self) -> Vec<ProjectId> {
         self.lock().deleting.iter().copied().collect()
     }

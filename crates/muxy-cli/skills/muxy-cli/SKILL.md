@@ -139,6 +139,7 @@ start.
 ```bash
 muxy project list
 muxy project add ~/code/app --reuse                 # prints the existing project if there is one
+muxy project set-directory MyProject ~/new/place    # after the folder moved; not for worktrees or projects that have worktrees
 muxy worktree create MyProject login                # branch "login" from HEAD, default location
 muxy worktree create MyProject fix --branch fix/x --base main --hooks
 muxy worktree list MyProject

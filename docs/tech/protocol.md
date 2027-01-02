@@ -103,6 +103,17 @@ feature.
 - Older apps ignore the mark and list the worktree. An older server that saves
   the project list drops it.
 
+A project's folder can change after the folder moves on disk.
+
+- A client sends `SetProjectDirectory` with its own request, only while
+  connected. It is not one of the project edits an app queues offline, because
+  an older version of the app could not read such an edit in its saved state.
+  Servers that accept it list the `PROJECT_DIRECTORY` feature; older servers
+  reply "unsupported".
+- The new folder must be an existing absolute path. The server refuses the Home
+  project, a worktree, and a project that has worktrees.
+- Terminals that are already running keep their folder.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

@@ -37,6 +37,7 @@ pub(super) fn permit(device: Option<DeviceKind>, body: &RequestBody) -> Result<(
         | RequestBody::ReadCatalog { .. }
         | RequestBody::MutateProject(_)
         | RequestBody::SetWorktreeHidden { .. }
+        | RequestBody::SetProjectDirectory { .. }
         | RequestBody::ListProjectSessions { .. }
         | RequestBody::CreateSession { .. }
         | RequestBody::EndSession(_)

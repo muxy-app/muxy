@@ -13,13 +13,22 @@ pub(crate) fn items(
     project: &Project,
     worktrees: Option<Vec<Item>>,
     focus: Item,
+    change_folder: bool,
 ) -> Vec<Item> {
     let id = project.id;
     let removable = !state.server_requires_project(id);
+    let folder = change_folder.then(|| {
+        Item::action(
+            tr!("Change Folder…"),
+            Command::EditProject(id, Field::Directory),
+        )
+    });
     if project.status() != ProjectStatus::Available {
-        return removable
-            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive())
+        return folder
             .into_iter()
+            .chain(removable.then(|| {
+                Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive()
+            }))
             .collect();
     }
     let mut items = terminal_items(id);
@@ -39,6 +48,7 @@ pub(crate) fn items(
         items.push(Item::submenu(tr!("Worktrees"), worktrees).separated_if(true));
     }
     items.extend(path_items(project));
+    items.extend(folder.map(|item| item.separated_if(true)));
     if removable {
         items.push(
             Item::action(tr!("Remove Project…"), Command::RemoveProject(id))
@@ -191,6 +201,7 @@ impl AppModel {
             project,
             repository.then(|| self.worktree_section_items(project)),
             focus,
+            self.can_change_folder(project),
         )
     }
 

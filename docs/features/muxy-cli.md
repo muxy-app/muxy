@@ -61,7 +61,7 @@ muxy help session send  # help for one subcommand
 | `muxy` | Opens the [terminal UI](terminal-ui.md). |
 | `muxy <folder>` | Opens a new terminal in the folder's project in the desktop app, adding the project if needed. Over SSH, or without the desktop app, opens it in the terminal UI. |
 | `muxy server start\|status\|stop` | Starts, inspects, or stops the server. `stop` refuses while terminals run; add `--force` to end them. |
-| `muxy project list\|inspect\|add\|rename\|set-color\|set-icon\|delete` | Manages projects. Deleting ends its terminals but keeps files on disk. |
+| `muxy project list\|inspect\|add\|rename\|set-color\|set-directory\|set-icon\|delete` | Manages projects. `set-directory <project> <folder>` points a project at the folder it moved to. Deleting ends its terminals but keeps files on disk. |
 | `muxy session list\|inspect\|rename\|create\|send\|send-keys\|read-screen\|history\|search\|wait\|end\|discard\|show\|link` | Creates and names terminals, inspects live or saved sessions, sends input, reads output, waits for text or exit, shows a terminal in the desktop app, and prints a [link](#session-links) that opens it. |
 | `muxy worktree list\|create\|checkout-pr\|register\|hide\|unhide\|remove` | Manages Git worktree projects, including checking out pull requests. |
 | `muxy settings get\|set` | Reads or changes [server settings](server.md#settings). |

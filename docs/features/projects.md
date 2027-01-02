@@ -37,8 +37,13 @@ workspaces, and project order are kept by each app.
   stay on disk.
 - **Add Project → Recently Removed** brings back one of the last 10 removed
   projects with its name, icon, and color.
-- If a project's folder disappears, it shows as missing and can only be
-  removed: open it and choose **Remove Project**.
+- If a project's folder disappears, it shows as missing. Right-click it and
+  choose **Change Folder…** to point it at the folder's new location, or
+  choose **Remove Project**.
+- **Change Folder…** also works on a project whose folder is still there. It
+  is not offered for worktrees or for a project that has worktrees, and it
+  needs a server that supports it. Terminals that are already running stay in
+  the folder they started in.
 
 **Home** is an ordinary project for your home folder. It can be renamed,
 reordered, added to workspaces, or removed like any other project. `Cmd+N`

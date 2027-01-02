@@ -31,6 +31,7 @@ pub(crate) use pairing::{PairField, PairingForm};
 mod pane_runtime;
 pub(crate) mod preferences;
 pub(crate) mod project_apps;
+mod project_folder;
 pub(crate) mod project_icons;
 pub(crate) mod project_layouts;
 pub(crate) mod proxy;
@@ -3007,6 +3008,9 @@ impl AppModel {
                 hidden,
                 result,
             } => self.receive_worktree_hidden(server, project, hidden, result, cx),
+            Update::ProjectDirectory(result) => {
+                self.receive_project_folder(server, result, cx);
+            }
             Update::RestoreSessions(result) if local => self.receive_restore_sessions(result, cx),
             Update::ProjectMutated { operation, result } => {
                 self.receive_project_mutation(server, operation, result, cx);

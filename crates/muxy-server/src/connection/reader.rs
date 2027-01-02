@@ -465,6 +465,7 @@ pub(super) fn ordered_request(
         | RequestBody::ReadCatalog { .. }
         | RequestBody::MutateProject(_)
         | RequestBody::SetWorktreeHidden { .. }
+        | RequestBody::SetProjectDirectory { .. }
         | RequestBody::ListProjectSessions { .. } => project_request(body, registry, connection)?,
         RequestBody::ListFolders(directory) => {
             ReplyBody::Folders(crate::files::folders(&directory)?)
@@ -679,6 +680,9 @@ fn project_request(
         },
         RequestBody::SetWorktreeHidden { project, hidden } => ReplyBody::ProjectMutated {
             revision: registry.set_worktree_hidden(project, hidden)?,
+        },
+        RequestBody::SetProjectDirectory { project, directory } => ReplyBody::ProjectMutated {
+            revision: registry.set_project_directory(project, &directory)?,
         },
         RequestBody::ListProjectSessions {
             project,
