@@ -40,6 +40,11 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
         "Change the project color. Quote the color so the shell does not treat # as a comment.",
     ),
     (
+        "project set-directory",
+        "<project> <directory> [--json]",
+        "Point the project at a folder it moved to. The folder must exist. Its worktrees that sat inside or beside the old folder follow it, and Git's links are repaired. For a worktree the new folder must be one Git accepts. Not for the Home project, and not for a copy of the repository. Running terminals keep their current folder.",
+    ),
+    (
         "project set-icon",
         "<project> [icon] [--json]",
         "Set a project icon: one emoji, an Orbit icon such as orbit:rocket, or an SF Symbol such as sf:star. Omit icon to clear it.",

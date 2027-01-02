@@ -3,7 +3,7 @@ use std::future::Future;
 use crate::{Client, ClientError};
 use muxy_protocol::{
     CatalogPage, ErrorCode, MAX_PROJECTS, ProjectId, ProjectIntent, ProjectSession,
-    ProjectSessions, ReplyBody, RequestBody, SessionId, SessionStatus, WireCatalogPage,
+    ProjectSessions, ReplyBody, RequestBody, ServerPath, SessionId, SessionStatus, WireCatalogPage,
 };
 
 const PAGED_ATTEMPTS: usize = 8;
@@ -113,10 +113,7 @@ impl Client {
         }
     }
 
-    pub fn list_folders(
-        &self,
-        directory: muxy_protocol::ServerPath,
-    ) -> Result<Vec<muxy_protocol::ServerPath>, ClientError> {
+    pub fn list_folders(&self, directory: ServerPath) -> Result<Vec<ServerPath>, ClientError> {
         match self.request(RequestBody::ListFolders(directory))? {
             ReplyBody::Folders(names) => Ok(names),
             body => Err(ClientError::UnexpectedReply(Box::new(body))),
@@ -125,7 +122,7 @@ impl Client {
 
     pub fn list_entries(
         &self,
-        directory: muxy_protocol::ServerPath,
+        directory: ServerPath,
     ) -> Result<Vec<muxy_protocol::PathEntry>, ClientError> {
         match self.request(RequestBody::ListEntries(directory))? {
             ReplyBody::Entries(entries) => Ok(entries),
@@ -138,7 +135,7 @@ impl Client {
         session: SessionId,
         name: &str,
         bytes: &[u8],
-    ) -> Result<muxy_protocol::ServerPath, ClientError> {
+    ) -> Result<ServerPath, ClientError> {
         if u64::try_from(bytes.len())
             .ok()
             .is_none_or(|length| length > muxy_protocol::MAX_UPLOAD_BYTES)
@@ -226,6 +223,17 @@ impl Client {
         hidden: bool,
     ) -> Result<u64, ClientError> {
         match self.request(RequestBody::SetWorktreeHidden { project, hidden })? {
+            ReplyBody::ProjectMutated { revision } => Ok(revision),
+            body => Err(ClientError::UnexpectedReply(Box::new(body))),
+        }
+    }
+
+    pub fn set_project_directory(
+        &self,
+        project: ProjectId,
+        directory: ServerPath,
+    ) -> Result<u64, ClientError> {
+        match self.request(RequestBody::SetProjectDirectory { project, directory })? {
             ReplyBody::ProjectMutated { revision } => Ok(revision),
             body => Err(ClientError::UnexpectedReply(Box::new(body))),
         }

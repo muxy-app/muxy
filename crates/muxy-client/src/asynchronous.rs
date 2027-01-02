@@ -1,6 +1,6 @@
 use crate::{Client, ClientError, Request};
 use muxy_protocol::{
-    CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, Size, WireCatalogPage,
+    CatalogPage, ChannelId, ProjectId, ReplyBody, RequestBody, ServerPath, Size, WireCatalogPage,
 };
 use std::time::Duration;
 
@@ -53,6 +53,21 @@ impl Client {
     pub fn set_worktree_hidden_async(&self, project: ProjectId, hidden: bool) -> Request<u64> {
         self.request_async(
             RequestBody::SetWorktreeHidden { project, hidden },
+            crate::client::DEFAULT_TIMEOUT,
+            |body| match body {
+                ReplyBody::ProjectMutated { revision } => Ok(revision),
+                body => Err(ClientError::UnexpectedReply(Box::new(body))),
+            },
+        )
+    }
+
+    pub fn set_project_directory_async(
+        &self,
+        project: ProjectId,
+        directory: ServerPath,
+    ) -> Request<u64> {
+        self.request_async(
+            RequestBody::SetProjectDirectory { project, directory },
             crate::client::DEFAULT_TIMEOUT,
             |body| match body {
                 ReplyBody::ProjectMutated { revision } => Ok(revision),

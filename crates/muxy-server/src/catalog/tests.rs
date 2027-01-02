@@ -1098,3 +1098,63 @@ fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
         Ok(1)
     );
 }
+
+#[test]
+fn projects_move_to_new_folders_together_or_not_at_all() {
+    let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
+    let parent = ProjectId::from_u128(2);
+    let worktree = ProjectId::from_u128(3);
+    let target = crate::test_support::folder().join(format!("moved-{}", ProjectId::new()));
+    std::fs::create_dir(&target).unwrap();
+    let moved = ServerPath::from(target.clone());
+    let directory = |id: ProjectId| catalog.lock().projects[&id].directory.clone();
+    let before = (directory(parent), directory(worktree));
+
+    let missing = ServerPath::from("/no/such/folder");
+    assert_eq!(
+        catalog
+            .set_project_directories(&[(parent, moved.clone()), (worktree, missing)])
+            .unwrap_err()
+            .code(),
+        ErrorCode::BadPath
+    );
+    assert_eq!(
+        catalog
+            .set_project_directories(&[(parent, moved.clone()), (ProjectId::new(), moved.clone())])
+            .unwrap_err()
+            .code(),
+        ErrorCode::UnknownProject
+    );
+    assert_eq!((directory(parent), directory(worktree)), before);
+
+    let revision = catalog.revision();
+    catalog
+        .set_project_directories(&[(parent, moved.clone()), (worktree, moved.clone())])
+        .unwrap();
+    assert_eq!(
+        (directory(parent), directory(worktree)),
+        (moved.clone(), moved)
+    );
+    assert!(catalog.revision() > revision);
+    let _ = std::fs::remove_dir(&target);
+}
+
+#[test]
+fn a_project_being_deleted_cannot_be_pointed_at_a_new_folder() {
+    let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
+    let parent = ProjectId::from_u128(2);
+    catalog
+        .begin_mutation(&ProjectIntent {
+            operation: OperationId::new(),
+            mutation: ProjectMutation::Delete(parent),
+        })
+        .unwrap();
+    let moved = ServerPath::from(crate::test_support::folder());
+    assert_eq!(
+        catalog
+            .set_project_directories(&[(parent, moved)])
+            .unwrap_err()
+            .code(),
+        ErrorCode::UnknownProject
+    );
+}

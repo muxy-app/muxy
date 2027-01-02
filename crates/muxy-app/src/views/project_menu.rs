@@ -13,13 +13,22 @@ pub(crate) fn items(
     project: &Project,
     worktrees: Option<Vec<Item>>,
     focus: Item,
+    change_folder: bool,
 ) -> Vec<Item> {
     let id = project.id;
     let removable = !state.server_requires_project(id);
+    let folder = change_folder.then(|| {
+        Item::action(
+            tr!("Change Folder…"),
+            Command::EditProject(id, Field::Directory),
+        )
+    });
     if project.status() != ProjectStatus::Available {
-        return removable
-            .then(|| Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive())
+        return folder
             .into_iter()
+            .chain(removable.then(|| {
+                Item::action(tr!("Remove Project…"), Command::RemoveProject(id)).destructive()
+            }))
             .collect();
     }
     let mut items = terminal_items(id);
@@ -39,6 +48,7 @@ pub(crate) fn items(
         items.push(Item::submenu(tr!("Worktrees"), worktrees).separated_if(true));
     }
     items.extend(path_items(project));
+    items.extend(folder.map(|item| item.separated_if(true)));
     if removable {
         items.push(
             Item::action(tr!("Remove Project…"), Command::RemoveProject(id))
@@ -113,16 +123,26 @@ pub(crate) fn worktree_items(
     project: &Project,
     primary: bool,
     visibility: Option<Item>,
+    change_folder: bool,
 ) -> Vec<Item> {
     let id = project.id;
+    let folder = (change_folder && !primary).then(|| {
+        Item::action(
+            tr!("Change Folder…"),
+            Command::EditProject(id, Field::Directory),
+        )
+    });
     if project.status() != ProjectStatus::Available {
         return if primary {
             Vec::new()
         } else {
-            vec![Item::action(
-                tr!("Remove Worktree…"),
-                Command::RemoveProject(id),
-            )]
+            folder
+                .into_iter()
+                .chain([Item::action(
+                    tr!("Remove Worktree…"),
+                    Command::RemoveProject(id),
+                )])
+                .collect()
         };
     }
     let mut items = terminal_items(id);
@@ -136,6 +156,7 @@ pub(crate) fn worktree_items(
         );
     }
     items.extend(path_items(project));
+    items.extend(folder.map(|item| item.separated_if(true)));
     if !primary {
         let separate = visibility.is_none();
         items.extend(visibility.map(|item| item.separated_if(true)));
@@ -191,6 +212,7 @@ impl AppModel {
             project,
             repository.then(|| self.worktree_section_items(project)),
             focus,
+            self.can_change_folder(project),
         )
     }
 
@@ -218,7 +240,12 @@ impl AppModel {
             Item::action(label, Command::HideWorktree(project.id, !project.hidden))
                 .enabled(self.can_change_hidden(project))
         });
-        worktree_items(project, primary, visibility)
+        worktree_items(
+            project,
+            primary,
+            visibility,
+            self.can_change_folder(project),
+        )
     }
 
     pub(crate) fn confirm_remove_project(&mut self, project: ProjectId, cx: &mut Context<Self>) {

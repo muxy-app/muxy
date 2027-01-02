@@ -103,6 +103,29 @@ feature.
 - Older apps ignore the mark and list the worktree. An older server that saves
   the project list drops it.
 
+A project's folder can change after the folder moves on disk.
+
+- A client sends `SetProjectDirectory` with its own request, only while
+  connected. It is not one of the project edits an app queues offline, because
+  an older version of the app could not read such an edit in its saved state.
+  Servers that accept it list the `PROJECT_DIRECTORY` feature; older servers
+  reply "unsupported".
+- The new folder must be an existing absolute path, and the server stores its
+  real path. The Home project is refused. Every folder changes in one catalog
+  update, or none does. Git runs before the server's session lock is taken, and
+  the change is applied only if the catalog did not change meanwhile.
+- For a project with worktrees, the new folder must be a Git repository, and
+  the change is refused while a worktree of that repository is still linked to
+  another existing repository, which is what a copy looks like. The server runs
+  `git worktree repair` there. Each worktree that sat inside the old
+  folder, or beside it, follows the move if its counterpart exists in the new
+  place, and the rest keep their folder.
+- For a worktree, the server refuses a folder that another worktree project
+  already uses or that links to another repository, runs `git worktree repair`
+  on it, and refuses the change unless Git then lists it as a linked worktree
+  of the same parent.
+- Terminals that are already running keep their folder.
+
 ## Screen updates
 
 - A row is a list of style runs: text, its style, and its cell widths. Apps need

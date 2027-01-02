@@ -239,6 +239,8 @@ Commands:
   add <directory> [--name NAME] [--create] [--reuse]
   rename <project> <name>
   set-color <project> <#RRGGBB>
+  set-directory <project> <directory>
+                                 Point the project at its new folder after a move
   set-icon <project> [icon]        An emoji, orbit:<name> or sf:<name>; omit to clear
   delete <project> --yes          Ends its terminals and deletes child projects;
                                  files and worktree folders stay on disk

@@ -71,6 +71,28 @@ impl Catalog {
         Ok(!deletes)
     }
 
+    pub(crate) fn set_project_directories(
+        &self,
+        moves: &[(ProjectId, muxy_protocol::ServerPath)],
+    ) -> Result<(), ServerError> {
+        if moves.iter().any(|(_, directory)| !is_folder(directory)) {
+            return Err(ServerError::new(
+                muxy_protocol::ErrorCode::BadPath,
+                "project folder does not exist",
+            ));
+        }
+        self.update(|state| {
+            for (id, directory) in moves {
+                if state.deleting.contains(id) {
+                    return Err(unknown());
+                }
+                let project = state.projects.get_mut(id).ok_or_else(unknown)?;
+                project.directory = directory.clone();
+            }
+            Ok(())
+        })
+    }
+
     pub(crate) fn deleting(&self) -> Vec<ProjectId> {
         self.lock().deleting.iter().copied().collect()
     }

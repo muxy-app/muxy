@@ -1,5 +1,7 @@
-use super::{Result, error, path, read, run, server_path, validate_branch, validate_member};
-use crate::{Registry, catalog::GitReceipt};
+use super::{
+    Result, error, git_path, path, read, run, server_path, validate_branch, validate_member,
+};
+use crate::{Registry, ServerError, catalog::GitReceipt};
 use muxy_core::files::FileId;
 use muxy_core::sync::Unpoison;
 use muxy_protocol::{
@@ -49,6 +51,97 @@ impl Registry {
         self.git.operations.check_projects(&[id])?;
         self.catalog.set_worktree_hidden(id, hidden)?;
         Ok(self.catalog.revision())
+    }
+
+    pub(crate) fn set_project_directory(
+        &self,
+        id: ProjectId,
+        directory: &ServerPath,
+    ) -> Result<u64> {
+        let (changed, revision) = {
+            let (_operation, plan) = loop {
+                let revision = self.catalog.revision();
+                let plan = self.plan_folder_change(id, directory)?;
+                let operation = self.session_operation();
+                if self.catalog.revision() == revision {
+                    break (operation, plan);
+                }
+            };
+            self.git.operations.check_projects(&plan.affected)?;
+            self.catalog.set_project_directories(&plan.moves)?;
+            let changed: Vec<_> = plan.moves.iter().map(|(id, _)| *id).collect();
+            (changed, self.catalog.revision())
+        };
+        self.rebind_git_watches(&changed);
+        self.rebind_file_watches(&changed);
+        Ok(revision)
+    }
+
+    fn plan_folder_change(&self, id: ProjectId, directory: &ServerPath) -> Result<FolderPlan> {
+        let project = self.catalog.project(id)?;
+        if project.home {
+            return Err(error("The Home project's folder cannot be changed"));
+        }
+        let target = path(directory)?;
+        if !target.is_absolute() || !target.is_dir() {
+            return Err(ServerError::new(
+                muxy_protocol::ErrorCode::BadPath,
+                "project folder does not exist",
+            ));
+        }
+        let target = muxy_core::files::canonicalize(&target).map_err(error)?;
+        let children = self.catalog.children(id);
+        let affected: Vec<_> = std::iter::once(id)
+            .chain(children.iter().map(|child| child.id))
+            .collect();
+        self.git.operations.check_projects(&affected)?;
+        let mut moves = vec![(id, server_path(&target)?)];
+        if project.kind == Some(ProjectKind::Worktree) {
+            let parent = self.catalog.project(
+                project
+                    .parent_id
+                    .ok_or_else(|| error("Missing worktree parent"))?,
+            )?;
+            let repository = path(&parent.directory)?;
+            if self
+                .catalog
+                .child_at(parent.id, &target)
+                .is_some_and(|other| other != id)
+            {
+                return Err(error("Another worktree already uses that folder"));
+            }
+            match link_of(&repository, &target)? {
+                Link::Foreign => return Err(error("That folder belongs to another repository")),
+                Link::Absent => return Err(error("That folder is not a Git worktree")),
+                Link::Ours | Link::Free => {}
+            }
+            run(
+                &repository,
+                &[
+                    OsStr::new("worktree"),
+                    OsStr::new("repair"),
+                    target.as_os_str(),
+                ],
+            )?;
+            if validate_member(&repository, &target)?.primary {
+                return Err(error("Choose a linked worktree, not the repository itself"));
+            }
+        } else if !children.is_empty() {
+            refuse_copy(&target)?;
+            let old = path(&project.directory)?;
+            let mut repair = vec![OsString::from("worktree"), OsString::from("repair")];
+            for child in &children {
+                let current = path(&child.directory)?;
+                if let Some(relocated) = relocated(&old, &target, &current)
+                    && matches!(link_of(&target, &relocated)?, Link::Ours | Link::Free)
+                {
+                    repair.push(relocated.clone().into_os_string());
+                    moves.push((child.id, server_path(&relocated)?));
+                }
+            }
+            run(&target, &repair)?;
+        }
+        Ok(FolderPlan { moves, affected })
     }
 
     fn validate_worktree_exists(&self, project: &ProjectDescriptor) -> Result<()> {
@@ -112,7 +205,7 @@ impl Registry {
                 ));
             }
             if let Some(error) = &receipt.failed {
-                return Err(crate::ServerError::new(error.code, &error.message));
+                return Err(ServerError::new(error.code, &error.message));
             }
             if let Some(reply) = &receipt.reply {
                 return Ok(reply.clone());
@@ -724,6 +817,83 @@ fn create_worktree(
         }
         if !same_identity(target, receipt.device, receipt.inode) {
             return Err(error("Worktree directory was replaced during creation"));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn relocated(old: &Path, new: &Path, child: &Path) -> Option<std::path::PathBuf> {
+    if child.is_dir() {
+        return None;
+    }
+    let candidate = if let Ok(inside) = child.strip_prefix(old) {
+        new.join(inside)
+    } else if old.parent().is_some() && child.parent() == old.parent() {
+        new.parent()?.join(child.file_name()?)
+    } else {
+        return None;
+    };
+    candidate.is_dir().then_some(candidate)
+}
+
+struct FolderPlan {
+    moves: Vec<(ProjectId, ServerPath)>,
+    affected: Vec<ProjectId>,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum Link {
+    Ours,
+    Free,
+    Foreign,
+    Absent,
+}
+
+fn link_of(repository: &Path, folder: &Path) -> Result<Link> {
+    let Ok(link) = std::fs::read_to_string(folder.join(".git")) else {
+        return Ok(Link::Absent);
+    };
+    let Some(pointer) = link
+        .lines()
+        .find_map(|line| line.strip_prefix("gitdir:"))
+        .map(str::trim)
+    else {
+        return Ok(Link::Absent);
+    };
+    let Some(common) = folder
+        .join(pointer)
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+    else {
+        return Ok(Link::Absent);
+    };
+    if !common.try_exists().map_err(error)? {
+        return Ok(Link::Free);
+    }
+    let ours = repository.join(git_path(&run(
+        repository,
+        &["rev-parse", "--git-common-dir"],
+    )?)?);
+    let theirs = muxy_core::files::canonicalize(&common).map_err(error)?;
+    let ours = muxy_core::files::canonicalize(&ours).map_err(error)?;
+    Ok(if muxy_core::paths::path_eq(&theirs, &ours) {
+        Link::Ours
+    } else {
+        Link::Foreign
+    })
+}
+
+fn refuse_copy(repository: &Path) -> Result<()> {
+    for worktree in read::worktrees(repository)? {
+        if worktree.primary {
+            continue;
+        }
+        let folder = path(&worktree.directory)?;
+        if folder.is_dir() && link_of(repository, &folder)? == Link::Foreign {
+            return Err(error(
+                "A worktree of this repository is still linked to another repository. Is this folder a copy?",
+            ));
         }
     }
     Ok(())

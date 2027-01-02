@@ -21,11 +21,13 @@ use crate::model::AppModel;
 pub(crate) enum Field {
     Name,
     Icon,
+    Directory,
 }
 
 #[derive(Clone, Copy)]
 enum Target {
     Project(ProjectId),
+    ProjectFolder(ProjectId),
     Tab(TabId),
     Workspace(WorkspaceId),
     NewWorkspace(Option<ProjectId>),
@@ -38,6 +40,7 @@ pub(crate) struct Editor {
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
+    request: Option<u64>,
     pub(crate) error: Option<String>,
 }
 
@@ -58,6 +61,18 @@ impl AppModel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if matches!(field, Field::Directory) {
+            let Some(project) = self
+                .state
+                .project(id)
+                .filter(|project| self.can_change_folder(project))
+            else {
+                return;
+            };
+            let text = project.directory.display().to_string();
+            self.open_metadata_editor(Target::ProjectFolder(id), text, position, window, cx);
+            return;
+        }
         let Some(project) = self
             .state
             .project(id)
@@ -165,6 +180,7 @@ impl AppModel {
                 target,
                 input,
                 position,
+                request: None,
                 error: None,
             }),
             cx,
@@ -177,9 +193,24 @@ impl AppModel {
             return;
         };
         let target = editor.target;
-        let text = editor.input.read(cx).text().trim().to_owned();
+        let typed = editor.input.read(cx).text().to_owned();
+        let text = typed.trim().to_owned();
         let earlier = self.earlier_errors();
         let saved = match target {
+            Target::ProjectFolder(id) => {
+                let sent = self.change_project_folder(id, &typed, cx);
+                if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
+                    match sent {
+                        Ok(token) => {
+                            editor.request = Some(token);
+                            editor.error = None;
+                        }
+                        Err(message) => editor.error = Some(message),
+                    }
+                }
+                cx.notify();
+                return;
+            }
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
             Target::Project(id) => self.edit_project(|state| state.rename_project(id, &text), cx),
             Target::Workspace(id) => {
@@ -209,6 +240,30 @@ impl AppModel {
     }
 }
 
+impl AppModel {
+    pub(crate) fn finish_folder_editor(
+        &mut self,
+        token: u64,
+        error: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay else {
+            return false;
+        };
+        if !matches!(editor.target, Target::ProjectFolder(_)) || editor.request != Some(token) {
+            return false;
+        }
+        match error {
+            Some(message) => {
+                editor.error = Some(message.to_owned());
+                cx.notify();
+            }
+            None => self.dismiss_overlay(cx),
+        }
+        true
+    }
+}
+
 impl OverlayView for Editor {
     fn render(
         &self,
@@ -233,6 +288,7 @@ fn title(target: Target) -> &'static str {
     match target {
         Target::Tab(_) => tr_key!("Rename Tab"),
         Target::Project(_) => tr_key!("Rename Project"),
+        Target::ProjectFolder(_) => tr_key!("Change Project Folder"),
         Target::Workspace(_) => tr_key!("Rename Workspace"),
         Target::NewWorkspace(_) => tr_key!("New Workspace"),
         Target::NewServerGroup(_) => tr_key!("New Group"),

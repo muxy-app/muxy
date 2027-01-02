@@ -28,6 +28,7 @@ impl Feature {
     pub const PUSH_NOTIFICATIONS: Self = Self(5);
     pub const WORKTREE_SYNC: Self = Self(6);
     pub const HIDDEN_WORKTREES: Self = Self(7);
+    pub const PROJECT_DIRECTORY: Self = Self(8);
 }
 
 pub const FEATURES: &[Feature] = &[
@@ -38,4 +39,5 @@ pub const FEATURES: &[Feature] = &[
     Feature::PUSH_NOTIFICATIONS,
     Feature::WORKTREE_SYNC,
     Feature::HIDDEN_WORKTREES,
+    Feature::PROJECT_DIRECTORY,
 ];
