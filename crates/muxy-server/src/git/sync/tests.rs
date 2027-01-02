@@ -943,3 +943,60 @@ fn a_worktree_folder_follows_the_repository_only_where_it_really_exists() {
     );
     let _ = fs::remove_dir_all(&inside);
 }
+
+#[test]
+fn another_repositorys_worktree_is_never_taken_over_by_a_folder_change() {
+    let setup = Setup::new();
+    let (_, child) = setup.add_registered("feature");
+    let other = Setup::new();
+    let foreign = other.add("feature");
+    let link = fs::read(foreign.join(".git")).unwrap();
+    let before = directory(&setup, child);
+
+    assert!(
+        setup
+            .registry
+            .set_project_directory(child, &ServerPath::from(foreign.clone()))
+            .is_err()
+    );
+    assert_eq!(directory(&setup, child), before);
+    assert_eq!(fs::read(foreign.join(".git")).unwrap(), link);
+}
+
+#[test]
+fn a_counterpart_that_belongs_to_another_repository_stays_out_of_the_move() {
+    let setup = Setup::new();
+    let (_, child) = setup.add_registered("feature");
+    let kept = directory(&setup, child);
+    let other = Setup::new();
+    let foreign = other.add("feature");
+    let link = fs::read(foreign.join(".git")).unwrap();
+    let target = moved_to(&setup.repository.path, "app");
+    fs::remove_dir_all(target.join("trees/feature")).unwrap();
+    fs::rename(&foreign, target.join("trees/feature")).unwrap();
+
+    setup
+        .registry
+        .set_project_directory(setup.project, &ServerPath::from(target.clone()))
+        .unwrap();
+
+    assert_eq!(directory(&setup, setup.project), target);
+    assert_eq!(directory(&setup, child), kept);
+    assert_eq!(fs::read(target.join("trees/feature/.git")).unwrap(), link);
+    fs::create_dir_all(&setup.repository.path).unwrap();
+    let _ = fs::remove_dir_all(target.parent().unwrap());
+}
+
+#[test]
+fn a_worktree_cannot_be_pointed_at_its_repository_itself() {
+    let setup = Setup::new();
+    let (tree, child) = setup.add_registered("feature");
+
+    assert!(
+        setup
+            .registry
+            .set_project_directory(child, &ServerPath::from(setup.repository.path.clone()))
+            .is_err()
+    );
+    assert_eq!(directory(&setup, child), tree);
+}

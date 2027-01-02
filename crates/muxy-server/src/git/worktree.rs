@@ -1,4 +1,6 @@
-use super::{Result, error, path, read, run, server_path, validate_branch, validate_member};
+use super::{
+    Result, error, git_path, path, read, run, server_path, validate_branch, validate_member,
+};
 use crate::{Registry, catalog::GitReceipt};
 use muxy_core::files::FileId;
 use muxy_core::sync::Unpoison;
@@ -72,6 +74,9 @@ impl Registry {
                     .ok_or_else(|| error("Missing worktree parent"))?,
             )?;
             let repository = path(&parent.directory)?;
+            if links_elsewhere(&repository, &target)? {
+                return Err(error("That folder belongs to another repository"));
+            }
             run(
                 &repository,
                 &[
@@ -80,13 +85,17 @@ impl Registry {
                     target.as_os_str(),
                 ],
             )?;
-            validate_member(&repository, &target)?;
+            if validate_member(&repository, &target)?.primary {
+                return Err(error("Choose a linked worktree, not the repository itself"));
+            }
         } else if !children.is_empty() {
             let old = path(&project.directory)?;
             let mut repair = vec![OsString::from("worktree"), OsString::from("repair")];
             for child in &children {
                 let current = path(&child.directory)?;
-                if let Some(relocated) = relocated(&old, &target, &current) {
+                if let Some(relocated) = relocated(&old, &target, &current)
+                    && !links_elsewhere(&target, &relocated)?
+                {
                     repair.push(relocated.clone().into_os_string());
                     moves.push((child.id, server_path(&relocated)?));
                 }
@@ -94,6 +103,9 @@ impl Registry {
             run(&target, &repair)?;
         }
         self.catalog.set_project_directories(&moves)?;
+        let changed: Vec<_> = moves.iter().map(|(id, _)| *id).collect();
+        self.rebind_git_watches(&changed);
+        self.rebind_file_watches(&changed);
         Ok(self.catalog.revision())
     }
 
@@ -787,4 +799,35 @@ pub(super) fn relocated(old: &Path, new: &Path, child: &Path) -> Option<std::pat
         return None;
     };
     candidate.is_dir().then_some(candidate)
+}
+
+fn links_elsewhere(repository: &Path, folder: &Path) -> Result<bool> {
+    let Ok(link) = std::fs::read_to_string(folder.join(".git")) else {
+        return Ok(false);
+    };
+    let Some(pointer) = link
+        .lines()
+        .find_map(|line| line.strip_prefix("gitdir:"))
+        .map(str::trim)
+    else {
+        return Ok(false);
+    };
+    let Some(common) = folder
+        .join(pointer)
+        .parent()
+        .and_then(Path::parent)
+        .map(Path::to_path_buf)
+    else {
+        return Ok(false);
+    };
+    if !common.try_exists().map_err(error)? {
+        return Ok(false);
+    }
+    let ours = repository.join(git_path(&run(
+        repository,
+        &["rev-parse", "--git-common-dir"],
+    )?)?);
+    let theirs = muxy_core::files::canonicalize(&common).map_err(error)?;
+    let ours = muxy_core::files::canonicalize(&ours).map_err(error)?;
+    Ok(!muxy_core::paths::path_eq(&theirs, &ours))
 }

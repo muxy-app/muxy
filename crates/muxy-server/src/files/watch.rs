@@ -53,6 +53,34 @@ impl Subscriptions {
     }
 }
 
+impl Registry {
+    pub(crate) fn rebind_file_watches(&self, projects: &[ProjectId]) {
+        for &project in projects {
+            let Ok(descriptor) = self.catalog.project(project) else {
+                continue;
+            };
+            let Ok(directory) = path(&descriptor.directory) else {
+                continue;
+            };
+            let notice = Message::FilesChanged {
+                project,
+                changes: FileChanges {
+                    paths: Vec::new(),
+                    rescan: true,
+                },
+            };
+            self.files.watches.restart(
+                project,
+                |subscribers| {
+                    let root = Root::open(&directory)?;
+                    watch(&root.path, project, subscribers).map(Some)
+                },
+                &notice,
+            );
+        }
+    }
+}
+
 fn watch(root: &Path, project: ProjectId, subscribers: Subscribers) -> Result<DebouncedWatch> {
     let directory = root.to_owned();
     DebouncedWatch::new(

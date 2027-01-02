@@ -100,6 +100,22 @@ impl Shared {
         }
     }
 
+    pub(crate) fn restart(
+        &self,
+        project: ProjectId,
+        start: impl FnOnce(Subscribers) -> Result<Option<DebouncedWatch>, ServerError>,
+        notice: &Message,
+    ) {
+        let Some(slot) = self.slots().get(&project).cloned() else {
+            return;
+        };
+        let mut watch = slot.watch.lock().unpoison();
+        *watch = None;
+        *watch = start(slot.subscribers.clone()).ok().flatten();
+        drop(watch);
+        slot.subscribers.send(notice);
+    }
+
     fn slots(&self) -> std::sync::MutexGuard<'_, HashMap<ProjectId, Arc<Slot>>> {
         self.0.lock().unpoison()
     }

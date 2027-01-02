@@ -166,16 +166,40 @@ impl Registry {
         connection: &Arc<Connection>,
     ) -> Result<Option<Subscription>> {
         let descriptor = self.catalog.project(project)?;
-        let directory = &path(&descriptor.directory)?;
+        let directory = path(&descriptor.directory)?;
         self.git
             .watches
             .subscribe(project, connection, |subscribers| {
-                if !directory.is_dir() || !is_repository(directory)? {
-                    return Ok(None);
-                }
-                watch(Roots::resolve(directory)?, project, subscribers).map(Some)
+                start(&directory, project, subscribers)
             })
     }
+
+    pub(crate) fn rebind_git_watches(&self, projects: &[ProjectId]) {
+        for &project in projects {
+            let Ok(descriptor) = self.catalog.project(project) else {
+                continue;
+            };
+            let Ok(directory) = path(&descriptor.directory) else {
+                continue;
+            };
+            self.git.watches.restart(
+                project,
+                |subscribers| start(&directory, project, subscribers),
+                &Message::GitChanged { project },
+            );
+        }
+    }
+}
+
+fn start(
+    directory: &Path,
+    project: ProjectId,
+    subscribers: Subscribers,
+) -> Result<Option<DebouncedWatch>> {
+    if !directory.is_dir() || !is_repository(directory)? {
+        return Ok(None);
+    }
+    watch(Roots::resolve(directory)?, project, subscribers).map(Some)
 }
 
 fn watch(roots: Roots, project: ProjectId, subscribers: Subscribers) -> Result<DebouncedWatch> {

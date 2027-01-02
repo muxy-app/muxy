@@ -191,19 +191,19 @@ impl AppModel {
             return;
         };
         let target = editor.target;
-        let text = editor.input.read(cx).text().trim().to_owned();
+        let typed = editor.input.read(cx).text().to_owned();
+        let text = typed.trim().to_owned();
         let earlier = self.earlier_errors();
         let saved = match target {
-            Target::ProjectFolder(id) => match self.change_project_folder(id, &text, cx) {
-                Ok(()) => true,
-                Err(message) => {
+            Target::ProjectFolder(id) => {
+                if let Err(message) = self.change_project_folder(id, &typed, cx) {
                     if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
                         editor.error = Some(message);
                     }
                     cx.notify();
-                    return;
                 }
-            },
+                return;
+            }
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
             Target::Project(id) => self.edit_project(|state| state.rename_project(id, &text), cx),
             Target::Workspace(id) => {
@@ -230,6 +230,29 @@ impl AppModel {
             }
         }
         cx.notify();
+    }
+}
+
+impl AppModel {
+    pub(crate) fn finish_folder_editor(
+        &mut self,
+        error: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay else {
+            return false;
+        };
+        if !matches!(editor.target, Target::ProjectFolder(_)) {
+            return false;
+        }
+        match error {
+            Some(message) => {
+                editor.error = Some(message.to_owned());
+                cx.notify();
+            }
+            None => self.dismiss_overlay(cx),
+        }
+        true
     }
 }
 

@@ -256,6 +256,7 @@ impl AppModel {
             }
             self.select_project(project, cx);
         }
+        self.refresh_opener_contexts(cx);
         self.sync_visible(cx);
         if self
             .servers

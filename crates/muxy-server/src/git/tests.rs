@@ -313,6 +313,41 @@ fn every_subscriber_shares_one_watch_until_the_last_leaves() {
     assert_eq!(registry.git.watches.watching(), 0);
 }
 
+#[test]
+fn a_watch_follows_its_project_to_a_new_folder() {
+    let repository = Repository::new();
+    let registry = &repository.registry;
+    let moved = Repository::new();
+    let connection = Arc::new(Connection::new(Arc::default()));
+    let _subscription = registry
+        .watch_git(repository.project, &connection)
+        .unwrap()
+        .unwrap();
+
+    registry
+        .set_project_directory(repository.project, &server_path(&moved.path).unwrap())
+        .unwrap();
+    assert!(
+        connection
+            .take_control()
+            .iter()
+            .any(|message| matches!(message, Message::GitChanged { .. })),
+        "subscribers are told to refresh"
+    );
+
+    std::fs::write(moved.path.join("notes.txt"), "changed").unwrap();
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let mut notified = false;
+    while !notified && Instant::now() < deadline {
+        notified = connection
+            .take_control()
+            .iter()
+            .any(|message| matches!(message, Message::GitChanged { .. }));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(notified, "edits in the new folder reach the subscriber");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_failed_remote_lookup_waits_before_asking_again() {

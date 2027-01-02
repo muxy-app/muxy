@@ -3902,6 +3902,7 @@ pub(crate) mod tests {
     mod pane_titles;
     mod preferences;
     mod project_apps;
+    mod project_folder;
     mod project_layouts;
     mod project_order;
     mod projects;

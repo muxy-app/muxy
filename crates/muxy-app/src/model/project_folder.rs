@@ -45,9 +45,15 @@ impl AppModel {
                 if let Some(runtime) = self.servers.get_mut(server) {
                     runtime.catalog.dirty = runtime.catalog.dirty.max(revision);
                 }
+                self.finish_folder_editor(None, cx);
                 self.refresh_catalog(server, cx);
             }
-            Err(error) => self.fail(self.server_message(server, &error.to_string()), cx),
+            Err(error) => {
+                let message = self.server_message(server, &error.to_string());
+                if !self.finish_folder_editor(Some(&message), cx) {
+                    self.fail(message, cx);
+                }
+            }
         }
     }
 }
