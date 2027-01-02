@@ -152,10 +152,11 @@ pub(super) fn run(command: Project, client: &Client, output: &Output, paths: Pat
             } else {
                 directory
             };
-            client.set_project_directory(
-                resolve(client, &project, paths)?.id,
-                directory.as_path().into(),
-            )?;
+            let project = resolve(client, &project, paths)?;
+            if project.home {
+                return Err("the Home project's folder cannot be changed".into());
+            }
+            client.set_project_directory(project.id, directory.as_path().into())?;
             output.ok()
         }
     }

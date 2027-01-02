@@ -174,6 +174,18 @@ impl Registry {
             })
     }
 
+    pub(crate) fn revive_git_watch(&self, project: ProjectId) {
+        let Ok(descriptor) = self.catalog.project(project) else {
+            return;
+        };
+        let Ok(directory) = path(&descriptor.directory) else {
+            return;
+        };
+        self.git.watches.revive(project, |subscribers| {
+            start(&directory, project, subscribers)
+        });
+    }
+
     pub(crate) fn rebind_git_watches(&self, projects: &[ProjectId]) {
         for &project in projects {
             let Ok(descriptor) = self.catalog.project(project) else {

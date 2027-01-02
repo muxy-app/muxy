@@ -371,6 +371,7 @@ pub enum Work {
     SetProjectDirectory {
         project: muxy_protocol::ProjectId,
         directory: muxy_protocol::ServerPath,
+        token: u64,
     },
     Search {
         pane: PaneId,
@@ -585,7 +586,10 @@ pub enum Update {
         hidden: bool,
         result: Result<u64, ClientError>,
     },
-    ProjectDirectory(Result<u64, ClientError>),
+    ProjectDirectory {
+        token: u64,
+        result: Result<u64, ClientError>,
+    },
     ProjectMutated {
         operation: muxy_protocol::OperationId,
         result: Result<u64, ClientError>,
@@ -1140,7 +1144,10 @@ fn rejected(work: Work, error: ClientError) -> Update {
             hidden,
             result: Err(error),
         },
-        Work::SetProjectDirectory { .. } => Update::ProjectDirectory(Err(error)),
+        Work::SetProjectDirectory { token, .. } => Update::ProjectDirectory {
+            token,
+            result: Err(error),
+        },
         Work::ProjectLayouts { project, request } => Update::ProjectLayouts {
             project,
             request,
@@ -1301,10 +1308,15 @@ fn perform(work: Work, client: &Client, target: &Target) -> Option<Update> {
                 result: client.set_worktree_hidden(project, hidden),
             });
         }
-        Work::SetProjectDirectory { project, directory } => {
-            return Some(Update::ProjectDirectory(
-                client.set_project_directory(project, directory),
-            ));
+        Work::SetProjectDirectory {
+            project,
+            directory,
+            token,
+        } => {
+            return Some(Update::ProjectDirectory {
+                token,
+                result: client.set_project_directory(project, directory),
+            });
         }
         Work::ReadServerSettings => {
             return Some(Update::ServerSettings(client.read_server_settings()));

@@ -8,7 +8,8 @@ use crate::l10n::tr;
 
 impl AppModel {
     pub(crate) fn can_change_folder(&self, project: &Project) -> bool {
-        self.server_supports(project.server_id, Feature::PROJECT_DIRECTORY)
+        !self.state.server_requires_project(project.id)
+            && self.server_supports(project.server_id, Feature::PROJECT_DIRECTORY)
             && self.ready(project.server_id)
     }
 
@@ -17,7 +18,7 @@ impl AppModel {
         project: ProjectId,
         folder: &str,
         cx: &mut Context<Self>,
-    ) -> Result<(), String> {
+    ) -> Result<u64, String> {
         let Some(record) = self
             .state
             .project(project)
@@ -30,13 +31,24 @@ impl AppModel {
         if !directory.is_absolute() {
             return Err(tr!("Enter the full path of the folder.").to_string());
         }
-        self.send(server, Work::SetProjectDirectory { project, directory }, cx);
-        Ok(())
+        self.folder_requests += 1;
+        let token = self.folder_requests;
+        self.send(
+            server,
+            Work::SetProjectDirectory {
+                project,
+                directory,
+                token,
+            },
+            cx,
+        );
+        Ok(token)
     }
 
     pub(super) fn receive_project_folder(
         &mut self,
         server: ServerId,
+        token: u64,
         result: Result<u64, ClientError>,
         cx: &mut Context<Self>,
     ) {
@@ -45,12 +57,12 @@ impl AppModel {
                 if let Some(runtime) = self.servers.get_mut(server) {
                     runtime.catalog.dirty = runtime.catalog.dirty.max(revision);
                 }
-                self.finish_folder_editor(None, cx);
+                self.finish_folder_editor(token, None, cx);
                 self.refresh_catalog(server, cx);
             }
             Err(error) => {
                 let message = self.server_message(server, &error.to_string());
-                if !self.finish_folder_editor(Some(&message), cx) {
+                if !self.finish_folder_editor(token, Some(&message), cx) {
                     self.fail(message, cx);
                 }
             }

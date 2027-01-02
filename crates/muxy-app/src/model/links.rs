@@ -26,17 +26,6 @@ impl AppModel {
         })
     }
 
-    pub(super) fn refresh_opener_contexts(&self, cx: &mut Context<Self>) {
-        for (pane, terminal) in &self.grids {
-            let context = self.opener_context(*pane);
-            terminal.view.update(cx, |view, _| {
-                if view.open_context != context {
-                    view.open_context = context;
-                }
-            });
-        }
-    }
-
     pub(super) fn open_terminal_link(
         &mut self,
         pane: PaneId,

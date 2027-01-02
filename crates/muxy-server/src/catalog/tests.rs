@@ -1102,14 +1102,13 @@ fn a_session_moves_only_to_a_project_that_stays_and_never_while_discarded() {
 #[test]
 fn projects_move_to_new_folders_together_or_not_at_all() {
     let catalog = Catalog::from_state(sample(), None, std::sync::Arc::default());
-    let home = ProjectId::from_u128(1);
     let parent = ProjectId::from_u128(2);
     let worktree = ProjectId::from_u128(3);
     let target = crate::test_support::folder().join(format!("moved-{}", ProjectId::new()));
     std::fs::create_dir(&target).unwrap();
     let moved = ServerPath::from(target.clone());
     let directory = |id: ProjectId| catalog.lock().projects[&id].directory.clone();
-    let before = (directory(parent), directory(worktree), directory(home));
+    let before = (directory(parent), directory(worktree));
 
     let missing = ServerPath::from("/no/such/folder");
     assert_eq!(
@@ -1126,53 +1125,17 @@ fn projects_move_to_new_folders_together_or_not_at_all() {
             .code(),
         ErrorCode::UnknownProject
     );
-    assert_eq!(
-        (directory(parent), directory(worktree), directory(home)),
-        before
-    );
+    assert_eq!((directory(parent), directory(worktree)), before);
 
     let revision = catalog.revision();
     catalog
-        .set_project_directories(&[
-            (parent, moved.clone()),
-            (worktree, moved.clone()),
-            (home, moved.clone()),
-        ])
+        .set_project_directories(&[(parent, moved.clone()), (worktree, moved.clone())])
         .unwrap();
     assert_eq!(
-        (directory(parent), directory(worktree), directory(home)),
-        (moved.clone(), moved.clone(), moved)
+        (directory(parent), directory(worktree)),
+        (moved.clone(), moved)
     );
     assert!(catalog.revision() > revision);
-    let _ = std::fs::remove_dir(&target);
-}
-
-#[test]
-fn the_untouched_home_project_keeps_a_folder_it_was_pointed_at() {
-    let catalog = Catalog::from_state(
-        State::fresh(std::path::Path::new("/tmp")),
-        None,
-        std::sync::Arc::default(),
-    );
-    let home = catalog.lock().home;
-    assert!(catalog.lock().home_placeholder);
-    let target = crate::test_support::folder().join(format!("home-{}", ProjectId::new()));
-    std::fs::create_dir(&target).unwrap();
-    let moved = ServerPath::from(target.clone());
-
-    catalog
-        .set_project_directories(&[(home, moved.clone())])
-        .unwrap();
-    catalog
-        .begin_mutation(&ProjectIntent {
-            operation: OperationId::new(),
-            mutation: ProjectMutation::Patch {
-                project: home,
-                patch: ProjectPatch::Name("Base".into()),
-            },
-        })
-        .unwrap();
-    assert_eq!(catalog.lock().projects[&home].directory, moved);
     let _ = std::fs::remove_dir(&target);
 }
 

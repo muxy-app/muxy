@@ -100,6 +100,20 @@ impl Shared {
         }
     }
 
+    pub(crate) fn revive(
+        &self,
+        project: ProjectId,
+        start: impl FnOnce(Subscribers) -> Result<Option<DebouncedWatch>, ServerError>,
+    ) {
+        let Some(slot) = self.slots().get(&project).cloned() else {
+            return;
+        };
+        let mut watch = slot.watch.lock().unpoison();
+        if watch.is_none() {
+            *watch = start(slot.subscribers.clone()).ok().flatten();
+        }
+    }
+
     pub(crate) fn restart(
         &self,
         project: ProjectId,

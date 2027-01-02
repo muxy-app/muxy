@@ -257,6 +257,7 @@ impl Requests {
                                 .as_ref()
                                 .is_some_and(|current| current.project() == request.project)
                             {
+                                registry.revive_git_watch(request.project);
                                 Ok(muxy_protocol::GitReply::Done)
                             } else {
                                 let subscribed = registry.watch_git(request.project, &output);

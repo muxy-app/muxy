@@ -289,7 +289,7 @@ impl AppModel {
                 })
     }
 
-    fn refresh_open_contexts(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn refresh_open_contexts(&mut self, cx: &mut Context<Self>) {
         let panes: Vec<_> = self.grids.keys().copied().collect();
         for pane in panes {
             let context = self.opener_context(pane);

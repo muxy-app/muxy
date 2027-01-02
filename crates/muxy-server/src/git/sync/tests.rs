@@ -76,6 +76,10 @@ impl Setup {
         children(&self.registry, self.project)
     }
 
+    fn child_ids(&self) -> Vec<ProjectId> {
+        self.children().into_iter().map(|child| child.id).collect()
+    }
+
     fn child(&self, folder: &Path) -> Option<ProjectDescriptor> {
         self.children()
             .into_iter()
@@ -999,4 +1003,135 @@ fn a_worktree_cannot_be_pointed_at_its_repository_itself() {
             .is_err()
     );
     assert_eq!(directory(&setup, child), tree);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_copy_of_the_repository_is_refused_before_git_can_relink_the_original() {
+    let setup = Setup::new();
+    let (tree, child) = setup.add_registered("feature");
+    let link = fs::read(tree.join(".git")).unwrap();
+    let parent = std::env::temp_dir().join(format!("muxy-copy-{}", OperationId::new()));
+    fs::create_dir(&parent).unwrap();
+    let copy = canonicalize(&parent).unwrap().join("app");
+    assert!(
+        std::process::Command::new("cp")
+            .arg("-R")
+            .arg(&setup.repository.path)
+            .arg(&copy)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let before = (directory(&setup, setup.project), directory(&setup, child));
+
+    assert!(
+        setup
+            .registry
+            .set_project_directory(setup.project, &ServerPath::from(copy.clone()))
+            .is_err()
+    );
+    assert_eq!(fs::read(tree.join(".git")).unwrap(), link);
+    assert_eq!(
+        (directory(&setup, setup.project), directory(&setup, child)),
+        before
+    );
+    let _ = fs::remove_dir_all(&parent);
+}
+
+#[test]
+fn two_worktrees_never_end_up_on_the_same_folder() {
+    let setup = Setup::new();
+    let (first, a) = setup.add_registered("first");
+    let (second, _) = setup.add_registered("second");
+
+    let refused = setup
+        .registry
+        .set_project_directory(a, &ServerPath::from(second))
+        .unwrap_err();
+    assert_eq!(
+        refused.message(),
+        "Another worktree already uses that folder"
+    );
+    assert_eq!(directory(&setup, a), first);
+    setup
+        .registry
+        .set_project_directory(a, &ServerPath::from(first.clone()))
+        .unwrap();
+}
+
+#[test]
+fn a_folder_that_does_not_exist_is_refused_plainly_with_or_without_worktrees() {
+    let setup = Setup::new();
+    setup.add_registered("feature");
+    let missing = ServerPath::from("/no/such/folder");
+
+    for project in [setup.project, setup.child_ids()[0]] {
+        let refused = setup
+            .registry
+            .set_project_directory(project, &missing)
+            .unwrap_err();
+        assert_eq!(refused.code(), muxy_protocol::ErrorCode::BadPath);
+        assert_eq!(refused.message(), "project folder does not exist");
+    }
+}
+
+#[test]
+fn the_home_project_keeps_its_folder() {
+    let setup = Setup::new();
+    let home = setup
+        .registry
+        .read_catalog(None, None)
+        .unwrap()
+        .projects
+        .into_iter()
+        .find(|project| project.home)
+        .unwrap()
+        .id;
+    let refused = setup
+        .registry
+        .set_project_directory(home, &ServerPath::from(setup.repository.path.clone()))
+        .unwrap_err();
+    assert_eq!(
+        refused.message(),
+        "The Home project's folder cannot be changed"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_reached_through_a_symbolic_link_is_stored_by_its_real_path() {
+    let setup = Setup::new();
+    let links = std::env::temp_dir().join(format!("muxy-links-{}", OperationId::new()));
+    fs::create_dir(&links).unwrap();
+    let real = canonicalize(&links).unwrap().join("real");
+    fs::create_dir(&real).unwrap();
+    let link = links.join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+
+    setup
+        .registry
+        .set_project_directory(setup.project, &ServerPath::from(link))
+        .unwrap();
+    assert_eq!(directory(&setup, setup.project), real);
+    let _ = fs::remove_dir_all(&links);
+}
+
+#[test]
+fn a_plain_folder_where_a_worktree_should_be_does_not_block_the_move() {
+    let setup = Setup::new();
+    let (_, child) = setup.add_registered("feature");
+    let kept = directory(&setup, child);
+    let target = moved_to(&setup.repository.path, "app");
+    fs::remove_dir_all(target.join("trees/feature")).unwrap();
+    fs::create_dir(target.join("trees/feature")).unwrap();
+
+    setup
+        .registry
+        .set_project_directory(setup.project, &ServerPath::from(target.clone()))
+        .unwrap();
+    assert_eq!(directory(&setup, setup.project), target);
+    assert_eq!(directory(&setup, child), kept);
+    fs::create_dir_all(&setup.repository.path).unwrap();
+    let _ = fs::remove_dir_all(target.parent().unwrap());
 }

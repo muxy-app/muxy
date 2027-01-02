@@ -40,6 +40,7 @@ pub(crate) struct Editor {
     target: Target,
     input: Entity<TextInput>,
     position: Point<Pixels>,
+    request: Option<u64>,
     pub(crate) error: Option<String>,
 }
 
@@ -179,6 +180,7 @@ impl AppModel {
                 target,
                 input,
                 position,
+                request: None,
                 error: None,
             }),
             cx,
@@ -196,12 +198,17 @@ impl AppModel {
         let earlier = self.earlier_errors();
         let saved = match target {
             Target::ProjectFolder(id) => {
-                if let Err(message) = self.change_project_folder(id, &typed, cx) {
-                    if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
-                        editor.error = Some(message);
+                let sent = self.change_project_folder(id, &typed, cx);
+                if let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay {
+                    match sent {
+                        Ok(token) => {
+                            editor.request = Some(token);
+                            editor.error = None;
+                        }
+                        Err(message) => editor.error = Some(message),
                     }
-                    cx.notify();
                 }
+                cx.notify();
                 return;
             }
             Target::Tab(id) => self.edit_tab(|state| state.set_tab_title(id, Some(text)), cx),
@@ -236,13 +243,14 @@ impl AppModel {
 impl AppModel {
     pub(crate) fn finish_folder_editor(
         &mut self,
+        token: u64,
         error: Option<&str>,
         cx: &mut Context<Self>,
     ) -> bool {
         let Some(Overlay::ProjectEditor(editor)) = &mut self.overlay else {
             return false;
         };
-        if !matches!(editor.target, Target::ProjectFolder(_)) {
+        if !matches!(editor.target, Target::ProjectFolder(_)) || editor.request != Some(token) {
             return false;
         }
         match error {

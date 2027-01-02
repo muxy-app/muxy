@@ -33,6 +33,7 @@ impl Subscriptions {
             return Ok(FilesReply::Done);
         }
         if self.watches.contains_key(&request.project) {
+            registry.revive_file_watch(request.project);
             return Ok(FilesReply::Done);
         }
         if self.watches.len() >= 32 {
@@ -54,6 +55,19 @@ impl Subscriptions {
 }
 
 impl Registry {
+    pub(crate) fn revive_file_watch(&self, project: ProjectId) {
+        let Ok(descriptor) = self.catalog.project(project) else {
+            return;
+        };
+        let Ok(directory) = path(&descriptor.directory) else {
+            return;
+        };
+        self.files.watches.revive(project, |subscribers| {
+            let root = Root::open(&directory)?;
+            watch(&root.path, project, subscribers).map(Some)
+        });
+    }
+
     pub(crate) fn rebind_file_watches(&self, projects: &[ProjectId]) {
         for &project in projects {
             let Ok(descriptor) = self.catalog.project(project) else {

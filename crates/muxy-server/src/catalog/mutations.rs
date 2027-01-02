@@ -88,9 +88,6 @@ impl Catalog {
                 }
                 let project = state.projects.get_mut(id).ok_or_else(unknown)?;
                 project.directory = directory.clone();
-                if *id == state.home {
-                    state.home_placeholder = false;
-                }
             }
             Ok(())
         })

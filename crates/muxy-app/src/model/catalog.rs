@@ -4,7 +4,10 @@ use muxy_app_core::browser::api;
 use muxy_app_core::browser::automation::{Args, flag, string};
 use muxy_app_core::{AppError, LocalCatalog, PaneId, ServerId};
 use muxy_client::ClientError;
-use muxy_protocol::{CatalogPage, ErrorCode, OperationId, ProjectId, ProjectMutation, SessionId};
+use muxy_protocol::{
+    CatalogPage, ErrorCode, GitAction, GitPullRequestAction, OperationId, ProjectId,
+    ProjectMutation, SessionId,
+};
 use muxy_ui::runtime::Context;
 use serde_json::Value;
 
@@ -256,7 +259,7 @@ impl AppModel {
             }
             self.select_project(project, cx);
         }
-        self.refresh_opener_contexts(cx);
+        self.refresh_open_contexts(cx);
         self.sync_visible(cx);
         if self
             .servers
@@ -333,7 +336,33 @@ impl AppModel {
         if let Some(alias) = alias {
             self.retire_remote_connection(alias, cx);
         }
+        let moved: Vec<_> = next
+            .projects()
+            .iter()
+            .filter(|project| {
+                self.state
+                    .project(project.id)
+                    .is_some_and(|before| before.directory != project.directory)
+            })
+            .map(|project| project.id)
+            .collect();
         self.state = next;
+        let current = self.state.current_project_id();
+        for project in moved
+            .into_iter()
+            .filter(|project| Some(*project) == current)
+        {
+            self.queue_git_refresh(
+                project,
+                vec![
+                    GitAction::Watch,
+                    GitAction::Summary,
+                    GitAction::Branches,
+                    GitAction::PullRequest(GitPullRequestAction::Info),
+                ],
+                cx,
+            );
+        }
         if let Some(alias) = alias {
             self.server_failed(
                 alias,
