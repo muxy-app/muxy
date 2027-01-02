@@ -815,3 +815,131 @@ fn an_unreachable_project_delays_neither_the_others_nor_clients() {
     }
     until(|| sync.lock().checking.is_empty());
 }
+
+fn moved_to(folder: &Path, name: &str) -> PathBuf {
+    let parent = std::env::temp_dir().join(format!("muxy-move-{}", OperationId::new()));
+    fs::create_dir(&parent).unwrap();
+    let parent = canonicalize(&parent).unwrap();
+    let target = parent.join(name);
+    fs::rename(folder, &target).unwrap();
+    target
+}
+
+fn directory(setup: &Setup, id: ProjectId) -> PathBuf {
+    setup.registry.catalog.project(id).unwrap().directory.into()
+}
+
+#[test]
+fn moving_a_repository_takes_its_worktrees_along_and_repairs_git() {
+    let setup = Setup::new();
+    let (_, child) = setup.add_registered("feature");
+    let (_, gone) = setup.add_registered("gone");
+    let gone_folder = directory(&setup, gone);
+    let target = moved_to(&setup.repository.path, "app");
+    let new_tree = target.join("trees/feature");
+    fs::remove_dir_all(target.join("trees/gone")).unwrap();
+
+    setup
+        .registry
+        .set_project_directory(setup.project, &ServerPath::from(target.clone()))
+        .unwrap();
+
+    assert_eq!(directory(&setup, setup.project), target);
+    assert_eq!(directory(&setup, child), new_tree);
+    assert_eq!(directory(&setup, gone), gone_folder);
+    let listed = read::worktrees(&target).unwrap();
+    assert!(
+        listed
+            .iter()
+            .any(|worktree| worktree.directory.as_path() == new_tree)
+    );
+    fs::create_dir_all(&setup.repository.path).unwrap();
+    let _ = fs::remove_dir_all(target.parent().unwrap());
+}
+
+#[test]
+fn a_moved_repository_that_is_not_a_repository_keeps_everything_as_it_was() {
+    let setup = Setup::new();
+    let (_, child) = setup.add_registered("feature");
+    let plain = std::env::temp_dir().join(format!("muxy-plain-{}", OperationId::new()));
+    fs::create_dir(&plain).unwrap();
+    let plain = canonicalize(&plain).unwrap();
+    let before = (directory(&setup, setup.project), directory(&setup, child));
+
+    assert!(
+        setup
+            .registry
+            .set_project_directory(setup.project, &ServerPath::from(plain.clone()))
+            .is_err()
+    );
+    assert_eq!(
+        (directory(&setup, setup.project), directory(&setup, child)),
+        before
+    );
+    let _ = fs::remove_dir_all(&plain);
+}
+
+#[test]
+fn a_worktree_moved_by_hand_is_repointed_only_when_git_accepts_the_new_folder() {
+    let setup = Setup::new();
+    let (tree, child) = setup.add_registered("feature");
+    let plain = std::env::temp_dir().join(format!("muxy-plain-{}", OperationId::new()));
+    fs::create_dir(&plain).unwrap();
+    let plain = canonicalize(&plain).unwrap();
+    assert!(
+        setup
+            .registry
+            .set_project_directory(child, &ServerPath::from(plain.clone()))
+            .is_err()
+    );
+    assert_eq!(directory(&setup, child), tree);
+
+    let target = moved_to(&tree, "renamed");
+    setup
+        .registry
+        .set_project_directory(child, &ServerPath::from(target.clone()))
+        .unwrap();
+    assert_eq!(directory(&setup, child), target);
+    assert_eq!(directory(&setup, setup.project), setup.repository.path);
+    let _ = fs::remove_dir_all(&plain);
+    let _ = fs::remove_dir_all(target.parent().unwrap());
+}
+
+#[test]
+fn a_worktree_folder_follows_the_repository_only_where_it_really_exists() {
+    use crate::git::worktree::relocated;
+    let old = Path::new("/work/app");
+    let new = Path::new("/elsewhere/app");
+    let inside = std::env::temp_dir().join(format!("muxy-rel-{}", OperationId::new()));
+    let new_inside = inside.join("new");
+    fs::create_dir_all(new_inside.join("trees/a")).unwrap();
+    assert_eq!(
+        relocated(
+            &inside.join("old"),
+            &new_inside,
+            &inside.join("old/trees/a")
+        ),
+        Some(new_inside.join("trees/a"))
+    );
+    assert_eq!(
+        relocated(
+            &inside.join("old"),
+            &new_inside,
+            &inside.join("old/trees/b")
+        ),
+        None
+    );
+    assert_eq!(relocated(old, new, Path::new("/unrelated/a")), None);
+    fs::create_dir_all(inside.join("sibling")).unwrap();
+    fs::create_dir_all(inside.join("other/sibling")).unwrap();
+    assert_eq!(
+        relocated(
+            &inside.join("old"),
+            &inside.join("other/app"),
+            &inside.join("sibling")
+        ),
+        None,
+        "a sibling still on disk is left alone"
+    );
+    let _ = fs::remove_dir_all(&inside);
+}

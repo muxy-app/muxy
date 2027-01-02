@@ -1,4 +1,4 @@
-use muxy_app_core::{Project, ProjectKind, ServerId};
+use muxy_app_core::{Project, ServerId};
 use muxy_client::ClientError;
 use muxy_protocol::{Feature, ProjectId, ServerPath};
 use muxy_ui::runtime::Context;
@@ -8,10 +8,8 @@ use crate::l10n::tr;
 
 impl AppModel {
     pub(crate) fn can_change_folder(&self, project: &Project) -> bool {
-        project.kind != Some(ProjectKind::Worktree)
-            && self.server_supports(project.server_id, Feature::PROJECT_DIRECTORY)
+        self.server_supports(project.server_id, Feature::PROJECT_DIRECTORY)
             && self.ready(project.server_id)
-            && self.worktree_children(project.id).is_empty()
     }
 
     pub(crate) fn change_project_folder(

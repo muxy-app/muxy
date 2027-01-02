@@ -40,9 +40,12 @@ workspaces, and project order are kept by each app.
 - If a project's folder disappears, it shows as missing. Right-click it and
   choose **Change Folder…** to point it at the folder's new location, or
   choose **Remove Project**.
-- **Change Folder…** also works on a project whose folder is still there. It
-  is not offered for worktrees or for a project that has worktrees, and it
-  needs a server that supports it. Terminals that are already running stay in
+- **Change Folder…** also works on a project whose folder is still there, on
+  Home, and on a worktree, and it needs a server that supports it. A project's
+  worktrees that sat inside or beside its old folder follow it to the same
+  place in the new one, and Muxy runs `git worktree repair` so Git's links
+  match. A worktree whose folder was moved by hand is accepted once Git agrees
+  the new folder is that worktree. Terminals that are already running stay in
   the folder they started in.
 
 **Home** is an ordinary project for your home folder. It can be renamed,

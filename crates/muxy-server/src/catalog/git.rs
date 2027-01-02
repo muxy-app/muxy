@@ -90,6 +90,18 @@ impl Catalog {
         }
         state.projects.get(&id).cloned().ok_or_else(unknown)
     }
+    pub(crate) fn children(&self, parent: ProjectId) -> Vec<ProjectDescriptor> {
+        let mut children: Vec<_> = self
+            .lock()
+            .projects
+            .values()
+            .filter(|project| project.parent_id == Some(parent))
+            .cloned()
+            .collect();
+        children.sort_by_key(|project| project.id);
+        children
+    }
+
     pub(crate) fn child_at(&self, parent: ProjectId, path: &Path) -> Option<ProjectId> {
         let canonical = muxy_core::files::canonicalize(path).ok()?;
         let projects: Vec<_> = self

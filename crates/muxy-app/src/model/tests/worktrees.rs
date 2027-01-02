@@ -336,7 +336,7 @@ fn a_missing_worktree_kept_for_its_tabs_can_still_be_removed() {
     std::fs::remove_dir_all(&state.project(gone).expect("worktree").directory).expect("delete");
     state.refresh_project_statuses();
     let project = state.project(gone).expect("kept for its tab");
-    let commands: Vec<_> = crate::views::project_menu::worktree_items(project, false, None)
+    let commands: Vec<_> = crate::views::project_menu::worktree_items(project, false, None, false)
         .iter()
         .filter_map(crate::views::menu::Item::command)
         .collect();

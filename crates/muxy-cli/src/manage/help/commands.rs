@@ -42,7 +42,7 @@ pub(super) const COMMANDS: &[(&str, &str, &str)] = &[
     (
         "project set-directory",
         "<project> <directory> [--json]",
-        "Point the project at a folder it moved to. The folder must exist. Running terminals keep their current folder; a project with worktrees or the Home project cannot be changed.",
+        "Point the project at a folder it moved to. The folder must exist. Its worktrees that sat inside or beside the old folder follow it, and Git's links are repaired. For a worktree the new folder must be one Git accepts. Running terminals keep their current folder.",
     ),
     (
         "project set-icon",

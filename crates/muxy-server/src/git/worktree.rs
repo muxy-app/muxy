@@ -51,6 +51,52 @@ impl Registry {
         Ok(self.catalog.revision())
     }
 
+    pub(crate) fn set_project_directory(
+        &self,
+        id: ProjectId,
+        directory: &ServerPath,
+    ) -> Result<u64> {
+        let project = self.catalog.project(id)?;
+        let target = path(directory)?;
+        let _operation = self.session_operation();
+        let children = self.catalog.children(id);
+        let affected: Vec<_> = std::iter::once(id)
+            .chain(children.iter().map(|child| child.id))
+            .collect();
+        self.git.operations.check_projects(&affected)?;
+        let mut moves = vec![(id, directory.clone())];
+        if project.kind == Some(ProjectKind::Worktree) {
+            let parent = self.catalog.project(
+                project
+                    .parent_id
+                    .ok_or_else(|| error("Missing worktree parent"))?,
+            )?;
+            let repository = path(&parent.directory)?;
+            run(
+                &repository,
+                &[
+                    OsStr::new("worktree"),
+                    OsStr::new("repair"),
+                    target.as_os_str(),
+                ],
+            )?;
+            validate_member(&repository, &target)?;
+        } else if !children.is_empty() {
+            let old = path(&project.directory)?;
+            let mut repair = vec![OsString::from("worktree"), OsString::from("repair")];
+            for child in &children {
+                let current = path(&child.directory)?;
+                if let Some(relocated) = relocated(&old, &target, &current) {
+                    repair.push(relocated.clone().into_os_string());
+                    moves.push((child.id, server_path(&relocated)?));
+                }
+            }
+            run(&target, &repair)?;
+        }
+        self.catalog.set_project_directories(&moves)?;
+        Ok(self.catalog.revision())
+    }
+
     fn validate_worktree_exists(&self, project: &ProjectDescriptor) -> Result<()> {
         let parent = self.catalog.project(
             project
@@ -727,4 +773,18 @@ fn create_worktree(
         }
     }
     Ok(())
+}
+
+pub(super) fn relocated(old: &Path, new: &Path, child: &Path) -> Option<std::path::PathBuf> {
+    if child.is_dir() {
+        return None;
+    }
+    let candidate = if let Ok(inside) = child.strip_prefix(old) {
+        new.join(inside)
+    } else if old.parent().is_some() && child.parent() == old.parent() {
+        new.parent()?.join(child.file_name()?)
+    } else {
+        return None;
+    };
+    candidate.is_dir().then_some(candidate)
 }

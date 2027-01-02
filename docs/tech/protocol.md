@@ -110,8 +110,14 @@ A project's folder can change after the folder moves on disk.
   an older version of the app could not read such an edit in its saved state.
   Servers that accept it list the `PROJECT_DIRECTORY` feature; older servers
   reply "unsupported".
-- The new folder must be an existing absolute path. The server refuses the Home
-  project, a worktree, and a project that has worktrees.
+- The new folder must be an existing absolute path. Every folder changes in one
+  catalog update, or none does.
+- For a project with worktrees, the new folder must be a Git repository. The
+  server runs `git worktree repair` there. Each worktree that sat inside the old
+  folder, or beside it, follows the move if its counterpart exists in the new
+  place, and the rest keep their folder.
+- For a worktree, the server runs `git worktree repair` on the new folder and
+  refuses the change unless Git then lists it as a worktree of the same parent.
 - Terminals that are already running keep their folder.
 
 ## Screen updates
