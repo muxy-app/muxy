@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use muxy_app_core::extensions::{Extension, Marketplace, Registry};
+use muxy_desktop_core::extensions::local;
 use muxy_ui::runtime::{self, AsyncApp, Context, Task, WeakEntity};
 
 use super::AppModel;
@@ -348,22 +349,45 @@ async fn download_and_apply(
         model.update(cx, |model, cx| model.update_extension(installed, stage, cx))
     } else {
         let installing = name.clone();
+        model
+            .update(cx, |model, _| model.clear_secrets_for_fresh_install(&name))
+            .map_err(|error| error.to_string())?
+            .await?;
         io::run(move || marketplace::install(&stage, &directory, &installing)).await?;
         model.update(cx, |model, cx| {
-            model.change_extensions(
-                move |state| {
-                    let recorded = state.registry.set_source(&name, &source);
-                    if recorded.is_err() {
-                        let _ = std::fs::remove_dir_all(state.registry.directory().join(&name));
-                    }
-                    state.registry.reload();
-                    recorded
-                },
-                cx,
-            )
+            model.change_extensions(move |state| record_fresh_install(state, &name, &source), cx)
         })
     };
     task.map_err(|error| error.to_string())?.await
+}
+
+pub(super) fn record_fresh_install(
+    state: &mut local::State,
+    name: &str,
+    source: &Marketplace,
+) -> Result<(), String> {
+    let recorded = if state.removing.contains(name) {
+        Err("the extension is being removed".into())
+    } else if state.registry.is_unpacked(name) {
+        Err("an extension with this name is already loaded".into())
+    } else {
+        state.registry.set_source(name, source)
+    };
+    if let Err(error) = &recorded {
+        let installed = state.registry.directory().join(name);
+        match std::fs::remove_dir_all(&installed) {
+            Ok(()) => {}
+            Err(removal) if removal.kind() == std::io::ErrorKind::NotFound => {}
+            Err(removal) => {
+                return Err(format!(
+                    "{error}; the installed copy could not be removed ({removal}), remove {} before restarting Muxy",
+                    installed.display()
+                ));
+            }
+        }
+    }
+    state.registry.reload();
+    recorded
 }
 
 async fn apply_update(

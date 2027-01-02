@@ -27,6 +27,8 @@ pub(crate) use pages::is_page_verb;
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use muxy_app_core::extensions::{
     AUDIT_LOG, AuditLog, Grants, Registry, Request, Rule, required_permission,
@@ -95,7 +97,10 @@ impl Runtime {
         Self {
             registry: Registry::empty(profile),
             grants: Err("extensions are loading".into()),
+            #[cfg(not(test))]
             local: local::Local::new(profile),
+            #[cfg(test)]
+            local: local::Local::with_vault(profile, Box::new(tests::secrets::TestVault)),
             local_revision: 0,
             epoch: 1,
             epochs: HashMap::new(),
@@ -503,18 +508,19 @@ impl AppModel {
         operation: impl FnOnce(&mut local::State) -> Result<(), String> + Send + 'static,
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
-        let task = self.extensions.local.submit(move |state| {
+        let task = self.extensions.local.submit_waiting(move |state| {
             let result = operation(state);
-            Ok((state.snapshot(), result))
+            Ok((state.snapshot(), result, state.take_cleanups()))
         });
         cx.spawn(async move |model, cx| {
-            let (snapshot, result) = task.await?;
+            let (snapshot, result, cleanups) = task.await?;
             model
                 .update(cx, |model, cx| {
                     model.receive_extension_snapshot(snapshot, cx);
                 })
                 .map_err(|error| error.to_string())?;
-            result
+            let cleaned = cleanups.await;
+            result.and(cleaned)
         })
     }
 
@@ -546,24 +552,49 @@ impl AppModel {
         path: std::path::PathBuf,
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
+        let checking = path.clone();
+        let checked = self.extensions.local.submit(move |state| {
+            let target = state.registry.unpacked_target(&checking)?;
+            if state.removing.contains(&target.name) {
+                return Err("the extension is being removed".into());
+            }
+            if target.new_source {
+                state.forget_secrets(&target.name);
+            }
+            Ok((target, state.take_cleanups()))
+        });
+        cx.spawn(async move |model, cx| {
+            let (cleaned, cleanups) = checked.await?;
+            cleanups.await?;
+            model
+                .update(cx, |model, cx| model.register_unpacked(path, cleaned, cx))
+                .map_err(|error| error.to_string())?
+                .await
+        })
+    }
+
+    fn register_unpacked(
+        &mut self,
+        path: std::path::PathBuf,
+        cleaned: muxy_app_core::extensions::Unpacked,
+        cx: &mut Context<Self>,
+    ) -> runtime::Task<Result<(), String>> {
         self.change_extensions(
             move |state| {
-                let target = state.registry.unpacked_target(&path)?;
-                if target.new_source {
+                if state.removing.contains(&cleaned.name) {
+                    return Err("the extension is being removed".into());
+                }
+                if state.registry.unpacked_target(&path)? != cleaned {
+                    return Err("the folder changed while it was loading; load it again".into());
+                }
+                if cleaned.new_source {
                     state
                         .grants
                         .as_mut()
                         .map_err(|error| error.clone())?
-                        .clear(&target.name)?;
+                        .clear(&cleaned.name)?;
                 }
-                let loaded = state.registry.load_unpacked(&path)?;
-                if loaded.new_source && (!target.new_source || loaded.name != target.name) {
-                    state
-                        .grants
-                        .as_mut()
-                        .map_err(|error| error.clone())?
-                        .clear(&loaded.name)?;
-                }
+                state.registry.load_unpacked_as(&path, &cleaned)?;
                 Ok(())
             },
             cx,
@@ -666,6 +697,27 @@ impl AppModel {
         }
     }
 
+    pub(super) fn clear_secrets_for_fresh_install(
+        &self,
+        name: &str,
+    ) -> impl Future<Output = Result<(), String>> + use<> {
+        let name = name.to_owned();
+        let queued = self.extensions.local.submit(move |state| {
+            if state.removing.contains(&name) {
+                return Err("the extension is being removed".into());
+            }
+            if state.registry.extensions.contains_key(&name) || state.registry.is_unpacked(&name) {
+                return Err("an extension with this name is already loaded".into());
+            }
+            if state.registry.directory().join(&name).exists() {
+                return Err("an extension with this name is already installed".into());
+            }
+            state.forget_secrets(&name);
+            Ok(state.take_cleanups())
+        });
+        async move { queued.await?.await }
+    }
+
     pub(crate) fn set_extension_enabled(
         &mut self,
         owner: &str,
@@ -673,11 +725,19 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
-        self.change_extensions(move |state| state.registry.set_enabled(&owner, enabled), cx)
+        self.change_extensions(
+            move |state| {
+                if enabled && state.removing.contains(&owner) {
+                    return Err("the extension is being removed".into());
+                }
+                state.registry.set_enabled(&owner, enabled)
+            },
+            cx,
+        )
     }
 
     pub(crate) fn extension_writes_done(&self) -> impl Future<Output = ()> + use<> {
-        let done = self.extensions.local.submit(|_| Ok(()));
+        let done = self.extensions.local.submit_waiting(|_| Ok(()));
         async move {
             let _ = done.await;
         }
@@ -729,21 +789,49 @@ impl AppModel {
     ) -> runtime::Task<Result<(), String>> {
         let owner = owner.to_owned();
         let flushed = self.extensions.logs.flush();
-        self.change_extensions(
+        let disabling = owner.clone();
+        let marked = Arc::new(AtomicBool::new(false));
+        let marking = marked.clone();
+        let disabled = self.change_extensions(
             move |state| {
-                state.registry.set_enabled(&owner, false)?;
-                state
-                    .grants
-                    .as_mut()
-                    .map_err(|error| error.clone())?
-                    .clear(&owner)?;
-                if let Ok(done) = flushed {
-                    let _ = done.recv_blocking();
+                if state.removing.contains(&disabling) {
+                    return Err("the extension is already being removed".into());
                 }
-                state.registry.remove(&owner)
+                state.registry.set_enabled(&disabling, false)?;
+                state.removing.insert(disabling.clone());
+                marking.store(true, Ordering::Release);
+                state.forget_secrets(&disabling);
+                Ok(())
             },
             cx,
-        )
+        );
+        cx.spawn(async move |model, cx| {
+            let cleaned = disabled.await;
+            if !marked.load(Ordering::Acquire) {
+                return cleaned;
+            }
+            model
+                .update(cx, |model, cx| {
+                    model.change_extensions(
+                        move |state| {
+                            state.removing.remove(&owner);
+                            cleaned?;
+                            state
+                                .grants
+                                .as_mut()
+                                .map_err(|error| error.clone())?
+                                .clear(&owner)?;
+                            if let Ok(done) = flushed {
+                                let _ = done.recv_blocking();
+                            }
+                            state.registry.remove(&owner)
+                        },
+                        cx,
+                    )
+                })
+                .map_err(|error| error.to_string())?
+                .await
+        })
     }
 
     pub(super) fn stop_extensions(&mut self, cx: &mut Context<Self>) {

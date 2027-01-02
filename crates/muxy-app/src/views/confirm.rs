@@ -385,7 +385,7 @@ pub(crate) async fn prompt_remove_extension(
             tr!("Unload “%@”?", name),
             tr!("Unload"),
             tr!(
-                "The extension stops and leaves Muxy, and every permission answer saved for it is deleted. Its folder stays on disk, so you can load it again."
+                "The extension stops and leaves Muxy, and every permission answer and secret saved for it is deleted. Its folder stays on disk, so you can load it again, but you will need to enter its secrets again."
             ),
         )
     } else {
@@ -393,7 +393,7 @@ pub(crate) async fn prompt_remove_extension(
             tr!("Uninstall “%@”?", name),
             tr!("Uninstall"),
             tr!(
-                "The extension and its files are deleted, along with every permission answer saved for it. You can install it again from Browse."
+                "The extension and its files are deleted, along with every permission answer and secret saved for it. You can install it again from Browse."
             ),
         )
     };

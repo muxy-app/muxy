@@ -9,7 +9,7 @@ use super::panels::{FrameSpec, PanelChrome, PanelScope, SizeSpec};
 
 const MAX_ICON_BYTES: u64 = 256 * 1024;
 
-pub const PERMISSIONS: [&str; 37] = [
+pub const PERMISSIONS: [&str; 39] = [
     "panes:read",
     "panes:write",
     "tabs:read",
@@ -29,6 +29,8 @@ pub const PERMISSIONS: [&str; 37] = [
     "files:write",
     "storage:read",
     "storage:write",
+    "secrets:read",
+    "secrets:write",
     "notifications:write",
     "panels:write",
     "commands:run-script",

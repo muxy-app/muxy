@@ -2,6 +2,7 @@ mod audit;
 mod manifest;
 pub mod panels;
 mod permissions;
+mod secrets;
 mod sources;
 mod storage;
 
@@ -17,6 +18,7 @@ pub use manifest::{
 pub use permissions::{
     Choice, Consent, Gate, Grants, Request, Rule, TRUSTED, event_permission, required_permission,
 };
+pub use secrets::{MAX_SECRET_BYTES, Scope, Secrets, Vault, VaultError};
 pub use sources::{Marketplace, OFFICIAL_MARKETPLACE};
 pub use storage::{Settings, Storage};
 
@@ -173,11 +175,11 @@ impl Registry {
     }
 
     fn checked_unpacked(&self, path: &Path) -> Result<(Extension, PathBuf), String> {
-        let extension = Self::unpacked_extension(path)?;
+        let folder = canonicalize(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let extension = Self::unpacked_extension(&folder)?;
         if self.extensions.contains_key(&extension.name) {
             return Err("an extension with this name is already loaded".into());
         }
-        let folder = canonicalize(path).map_err(|e| e.to_string())?;
         if let Some((loaded, _)) = self
             .unpacked
             .iter()
@@ -192,6 +194,27 @@ impl Registry {
 
     pub fn load_unpacked(&mut self, path: &Path) -> Result<Unpacked, String> {
         let (extension, folder) = self.checked_unpacked(path)?;
+        self.register_unpacked(extension, folder)
+    }
+
+    pub fn load_unpacked_as(
+        &mut self,
+        path: &Path,
+        expected: &Unpacked,
+    ) -> Result<Unpacked, String> {
+        let (extension, folder) = self.checked_unpacked(path)?;
+        let new_source = self.unpacked.get(&extension.name) != Some(&folder);
+        if extension.name != expected.name || new_source != expected.new_source {
+            return Err("the folder changed while it was loading; load it again".into());
+        }
+        self.register_unpacked(extension, folder)
+    }
+
+    fn register_unpacked(
+        &mut self,
+        extension: Extension,
+        folder: PathBuf,
+    ) -> Result<Unpacked, String> {
         let name = extension.name.clone();
         let new_source = self.unpacked.get(&name) != Some(&folder);
         if new_source && self.enabled.contains(&name) {

@@ -20,6 +20,14 @@ pub(super) fn read(path: &Path) -> io::Result<Value> {
 }
 
 pub(super) fn write(path: &Path, value: &Value) -> Result<(), String> {
+    write_with_mode(path, value, 0o644)
+}
+
+pub(super) fn write_private(path: &Path, value: &Value) -> Result<(), String> {
+    write_with_mode(path, value, 0o600)
+}
+
+fn write_with_mode(path: &Path, value: &Value, mode: u32) -> Result<(), String> {
     let write = || -> io::Result<()> {
         let bytes = serde_json::to_vec(value)?;
         if bytes.len() as u64 > MAX_BYTES {
@@ -29,12 +37,12 @@ pub(super) fn write(path: &Path, value: &Value) -> Result<(), String> {
             .parent()
             .ok_or_else(|| io::Error::other("invalid data path"))?;
         std::fs::create_dir_all(directory)?;
-        muxy_core::fs::write_atomic(path, &bytes, 0o644).map_err(Into::into)
+        muxy_core::fs::write_atomic(path, &bytes, mode).map_err(Into::into)
     };
     write().map_err(|error| error.to_string())
 }
 
-fn data_file(root: &Path, name: &str) -> PathBuf {
+pub(super) fn data_file(root: &Path, name: &str) -> PathBuf {
     let mut file = String::with_capacity(name.len() + 8);
     for character in name.chars() {
         if character.is_ascii_uppercase() {

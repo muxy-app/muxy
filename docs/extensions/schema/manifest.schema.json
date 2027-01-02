@@ -177,6 +177,8 @@
         "files:write",
         "storage:read",
         "storage:write",
+        "secrets:read",
+        "secrets:write",
         "notifications:write",
         "panels:write",
         "commands:run-script",

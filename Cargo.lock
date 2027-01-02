@@ -4182,6 +4182,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyring"
+version = "3.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eebcc3aff044e5944a8fbaf69eb277d11986064cba30c468730e8b9909fb551c"
+dependencies = [
+ "byteorder",
+ "log",
+ "windows-sys 0.60.2",
+ "zeroize",
+]
+
+[[package]]
 name = "khronos-egl"
 version = "6.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4718,17 +4730,21 @@ name = "muxy-desktop-core"
 version = "2.0.0-beta-0"
 dependencies = [
  "async-channel",
+ "futures-lite",
  "hayro-jpeg2000",
  "icns",
  "image",
+ "keyring",
  "libloading",
  "muxy-app-core",
  "muxy-client",
  "muxy-core",
  "muxy-protocol",
  "objc2-javascript-core",
+ "oo7",
  "resvg 0.45.1",
  "rustix",
+ "security-framework",
  "serde",
  "serde_json",
  "tempfile",

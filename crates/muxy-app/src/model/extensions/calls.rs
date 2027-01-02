@@ -72,6 +72,10 @@ impl AppModel {
                 self.extension_storage(call, cx);
                 return;
             }
+            "secrets.get" | "secrets.set" | "secrets.delete" => {
+                self.extension_secrets(call, cx);
+                return;
+            }
             "tabs.new" | "tabs.close" | "tabs.rename" | "tabs.setColor" | "tabs.pin"
             | "tabs.move" | "tabs.moveToWindow" | "tabs.dock" => self.tab_control(&call, cx),
             verb if verb.starts_with("tabs.") => self.tabs_call(&call, cx),
@@ -274,6 +278,23 @@ impl AppModel {
                 .call(extension, &operation.verb, &operation.args)
         });
         Self::answer_call(call, task, cx);
+    }
+
+    fn extension_secrets(&mut self, call: Call, cx: &mut Context<Self>) {
+        let operation = call.clone();
+        let queued = self.extensions.local.submit(move |state| {
+            if state.removing.contains(&operation.owner) {
+                return Err("the extension is being removed".into());
+            }
+            state
+                .registry
+                .enabled(&operation.owner)
+                .ok_or("extension disabled")?;
+            Ok(state.secrets.submit(move |secrets| {
+                secrets.call(&operation.owner, &operation.verb, &operation.args)
+            }))
+        });
+        Self::answer_call(call, async move { queued.await?.await }, cx);
     }
 
     fn extension_notify(&mut self, call: &Call, cx: &mut Context<Self>) -> Result<Value, String> {

@@ -68,6 +68,11 @@
     delete: key => dispatch('storage.delete', { key: String(key) }),
     keys: () => dispatch('storage.keys', {}),
   };
+  muxy.secrets = {
+    get: key => dispatch('secrets.get', { key: String(key) }),
+    set: (key, value) => dispatch('secrets.set', { key: String(key), value }),
+    delete: key => dispatch('secrets.delete', { key: String(key) }),
+  };
   muxy.shortcuts = {
     register: opts => dispatch('shortcuts.register', { id: text((opts || {}).id), combo: text((opts || {}).combo) }),
     unregister: id => dispatch('shortcuts.unregister', { id: text(id) }),

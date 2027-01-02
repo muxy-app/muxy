@@ -99,6 +99,8 @@ pub fn required_permission(verb: &str, args: &Value) -> Option<&'static str> {
         "notifications.notify" | "toast" => "notifications:write",
         "storage.get" | "storage.keys" => "storage:read",
         "storage.set" | "storage.delete" => "storage:write",
+        "secrets.get" => "secrets:read",
+        "secrets.set" | "secrets.delete" => "secrets:write",
         "shortcuts.register" | "shortcuts.unregister" => "shortcuts:register",
         _ => return None,
     })

@@ -29,6 +29,7 @@ loading. Ask for the minimum.
 | `git:write` | Every other `git.*` call |
 | `gh:read` | `gh.user` |
 | `storage:read` / `storage:write` | Read / change the extension's storage |
+| `secrets:read` / `secrets:write` | `secrets.get` / `secrets.set`, `secrets.delete` |
 | `notifications:write` | `notifications.notify`, `toast` |
 | `panels:write` | Panels, popovers, modal web views, and setting bar items; panel, popover, and modal commands |
 | `commands:run-script` | `runScript` commands |

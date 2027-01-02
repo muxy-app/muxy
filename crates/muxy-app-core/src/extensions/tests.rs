@@ -208,6 +208,33 @@ fn a_name_moved_to_another_folder_starts_disabled() {
 }
 
 #[test]
+fn a_folder_whose_name_changed_while_loading_is_refused_before_anything_changes() {
+    let profile = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    package(source.path(), "hello");
+    let mut registry = Registry::load(profile.path());
+    let target = registry.unpacked_target(source.path()).unwrap();
+    package(source.path(), "renamed");
+
+    assert!(registry.load_unpacked_as(source.path(), &target).is_err());
+    let swapped = Unpacked {
+        name: "renamed".into(),
+        new_source: false,
+    };
+    assert!(registry.load_unpacked_as(source.path(), &swapped).is_err());
+    assert!(registry.extensions.is_empty());
+    assert!(Registry::load(profile.path()).extensions.is_empty());
+    let renamed = registry.unpacked_target(source.path()).unwrap();
+    assert_eq!(
+        registry
+            .load_unpacked_as(source.path(), &renamed)
+            .unwrap()
+            .name,
+        "renamed"
+    );
+}
+
+#[test]
 fn a_folder_refused_for_a_loaded_name_is_refused_before_anything_changes() {
     let profile = tempfile::tempdir().unwrap();
     let loaded = tempfile::tempdir().unwrap();
@@ -222,6 +249,44 @@ fn a_folder_refused_for_a_loaded_name_is_refused_before_anything_changes() {
         registry.source_folder("hello"),
         Some(canonicalize(loaded.path()).unwrap().as_path())
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_swapped_while_checking_cannot_split_the_loaded_folder_from_the_recorded_one() {
+    let profile = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let root = canonicalize(root.path()).unwrap();
+    package(&root.join("a"), "hello");
+    package(&root.join("b"), "hello");
+    let link = root.join("link");
+    std::os::unix::fs::symlink(root.join("a"), &link).unwrap();
+    let registry = Registry::load(profile.path());
+    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let swapping = {
+        let (done, root, link) = (done.clone(), root.clone(), link.clone());
+        std::thread::spawn(move || {
+            let mut flip = false;
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                flip = !flip;
+                let next = root.join("next");
+                let target = root.join(if flip { "b" } else { "a" });
+                std::os::unix::fs::symlink(target, &next).unwrap();
+                fs::rename(&next, &link).unwrap();
+            }
+        })
+    };
+    let (mut checked, mut split) = (0, 0);
+    for _ in 0..300 {
+        if let Ok((extension, folder)) = registry.checked_unpacked(&link) {
+            checked += 1;
+            split += usize::from(extension.directory != folder);
+        }
+    }
+    done.store(true, std::sync::atomic::Ordering::Relaxed);
+    swapping.join().unwrap();
+    assert!(checked > 0);
+    assert_eq!(split, 0);
 }
 
 #[test]
@@ -899,6 +964,9 @@ fn app_control_verbs_need_their_permissions() {
         ("preferences.set", Some("preferences:write")),
         ("clipboard.readText", Some("clipboard:read")),
         ("clipboard.writeText", Some("clipboard:write")),
+        ("secrets.get", Some("secrets:read")),
+        ("secrets.set", Some("secrets:write")),
+        ("secrets.delete", Some("secrets:write")),
         ("ui.state", None),
         ("app.info", None),
         ("settings.get", None),
@@ -1157,4 +1225,426 @@ fn a_command_that_opens_a_modal_counts_as_a_page() {
         json!({"kind": "openModal", "entry": "index.html"})
     ));
     assert!(!has_pages(json!({"kind": "event"})));
+}
+
+type VaultEntries = std::sync::Arc<std::sync::Mutex<BTreeMap<(String, String), Vec<u8>>>>;
+
+#[derive(Clone, Copy, Default)]
+enum Saving {
+    #[default]
+    Works,
+    LosesReply,
+    Declined,
+}
+
+#[derive(Clone, Default)]
+struct FakeVault {
+    entries: VaultEntries,
+    unavailable: bool,
+    failing_deletes: bool,
+    saving: Saving,
+}
+
+impl Vault for FakeVault {
+    fn get(&self, service: &str, account: &str) -> Result<Option<Vec<u8>>, VaultError> {
+        if self.unavailable {
+            return Err(VaultError::Unavailable("no Secret Service".into()));
+        }
+        Ok(self
+            .entries
+            .lock()
+            .unwrap()
+            .get(&(service.into(), account.into()))
+            .cloned())
+    }
+
+    fn set(&self, service: &str, account: &str, secret: &[u8]) -> Result<(), VaultError> {
+        if self.unavailable {
+            return Err(VaultError::Unavailable("no Secret Service".into()));
+        }
+        if matches!(self.saving, Saving::Declined) {
+            return Err(VaultError::Declined("unlock dismissed".into()));
+        }
+        self.entries
+            .lock()
+            .unwrap()
+            .insert((service.into(), account.into()), secret.to_vec());
+        if matches!(self.saving, Saving::LosesReply) {
+            return Err(VaultError::Failed("reply lost".into()));
+        }
+        Ok(())
+    }
+
+    fn delete(&self, service: &str, account: &str) -> Result<(), VaultError> {
+        if self.unavailable {
+            return Err(VaultError::Unavailable("no Secret Service".into()));
+        }
+        if self.failing_deletes {
+            return Err(VaultError::Failed("locked".into()));
+        }
+        self.entries
+            .lock()
+            .unwrap()
+            .remove(&(service.into(), account.into()));
+        Ok(())
+    }
+}
+
+fn files_containing(root: &Path, needle: &str) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(directory).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else if fs::read(&path)
+                .unwrap()
+                .windows(needle.len())
+                .any(|window| window == needle.as_bytes())
+            {
+                found.push(path);
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn an_extension_sees_only_its_own_secrets_and_uninstall_removes_them() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = FakeVault::default();
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
+    let call = |extension, verb, args| secrets.call(extension, verb, &args).unwrap();
+
+    call(
+        "first",
+        "secrets.set",
+        json!({"key":"token","value":"first-token"}),
+    );
+    call(
+        "second",
+        "secrets.set",
+        json!({"key":"token","value":"second-token"}),
+    );
+    assert_eq!(
+        call("first", "secrets.get", json!({"key":"token"})),
+        json!("first-token")
+    );
+    assert_eq!(
+        call("second", "secrets.get", json!({"key":"token"})),
+        json!("second-token")
+    );
+    assert_eq!(
+        call("second", "secrets.get", json!({"key":"other"})),
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        files_containing(root.path(), "first-token"),
+        Vec::<PathBuf>::new()
+    );
+
+    secrets.forget(Scope::Extension("first")).unwrap();
+    assert_eq!(
+        call("first", "secrets.get", json!({"key":"token"})),
+        serde_json::Value::Null
+    );
+    assert_eq!(
+        call("second", "secrets.get", json!({"key":"token"})),
+        json!("second-token")
+    );
+    assert_eq!(vault.entries.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn deleting_a_secret_removes_it_from_the_keyring_and_from_uninstall_cleanup() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = FakeVault::default();
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
+    secrets
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
+        .unwrap();
+    secrets
+        .call("first", "secrets.delete", &json!({"key":"token"}))
+        .unwrap();
+    assert!(vault.entries.lock().unwrap().is_empty());
+    assert_eq!(
+        files_containing(root.path(), "token"),
+        Vec::<PathBuf>::new()
+    );
+}
+
+#[test]
+fn a_secret_that_could_not_be_removed_on_uninstall_is_tried_again() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    let vault = FakeVault::default();
+    Secrets::new(&profile, Box::new(vault.clone()))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
+        .unwrap();
+
+    let locked = FakeVault {
+        failing_deletes: true,
+        ..vault.clone()
+    };
+    assert!(
+        Secrets::new(&profile, Box::new(locked))
+            .forget(Scope::Extension("first"))
+            .is_err()
+    );
+    assert_eq!(vault.entries.lock().unwrap().len(), 1);
+
+    Secrets::new(&profile, Box::new(vault.clone()))
+        .forget(Scope::Extension("first"))
+        .unwrap();
+    assert!(vault.entries.lock().unwrap().is_empty());
+}
+
+#[test]
+fn without_a_keyring_secrets_fail_instead_of_landing_in_a_file() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = FakeVault {
+        unavailable: true,
+        ..FakeVault::default()
+    };
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault));
+    let error = secrets
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"do-not-write-me"}),
+        )
+        .unwrap_err();
+    assert!(error.contains("keyring"), "{error}");
+    assert_eq!(
+        files_containing(root.path(), "do-not-write-me"),
+        Vec::<PathBuf>::new()
+    );
+    assert_eq!(
+        files_containing(root.path(), "token"),
+        Vec::<PathBuf>::new()
+    );
+    assert!(
+        secrets
+            .call("first", "secrets.get", &json!({"key":"token"}))
+            .is_err()
+    );
+    secrets.forget(Scope::Extension("first")).unwrap();
+}
+
+#[test]
+fn a_secret_saved_by_a_write_that_reported_failure_is_still_removed_on_uninstall() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    let vault = FakeVault::default();
+    let lost_reply = FakeVault {
+        saving: Saving::LosesReply,
+        ..vault.clone()
+    };
+    assert!(
+        Secrets::new(&profile, Box::new(lost_reply))
+            .call(
+                "first",
+                "secrets.set",
+                &json!({"key":"token","value":"abc"})
+            )
+            .is_err()
+    );
+    assert_eq!(vault.entries.lock().unwrap().len(), 1);
+    Secrets::new(&profile, Box::new(vault.clone()))
+        .forget(Scope::Extension("first"))
+        .unwrap();
+    assert!(vault.entries.lock().unwrap().is_empty());
+}
+
+#[test]
+fn a_save_the_keyring_declined_does_not_hold_up_uninstall() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    let declining = FakeVault {
+        saving: Saving::Declined,
+        ..FakeVault::default()
+    };
+    assert!(
+        Secrets::new(&profile, Box::new(declining))
+            .call(
+                "first",
+                "secrets.set",
+                &json!({"key":"token","value":"abc"})
+            )
+            .is_err()
+    );
+    let locked = FakeVault {
+        failing_deletes: true,
+        ..FakeVault::default()
+    };
+    Secrets::new(&profile, Box::new(locked))
+        .forget(Scope::Extension("first"))
+        .unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_profile_reached_through_a_symlink_keeps_its_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("a").join("Muxy")).unwrap();
+    std::os::unix::fs::symlink(root.path().join("a"), root.path().join("b")).unwrap();
+    let vault = FakeVault::default();
+    Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
+        .unwrap();
+    assert_eq!(
+        Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault))
+            .call("first", "secrets.get", &json!({"key":"token"}))
+            .unwrap(),
+        json!("abc")
+    );
+}
+
+#[test]
+fn secrets_must_be_text_that_fits_the_windows_credential_limit() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = FakeVault::default();
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(vault.clone()));
+    let set = |value| {
+        secrets.call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":value}),
+        )
+    };
+    assert!(set(json!(42)).is_err());
+    assert!(set(json!({"token":"abc"})).is_err());
+    assert!(set(json!("x".repeat(MAX_SECRET_BYTES + 1))).is_err());
+    assert!(vault.entries.lock().unwrap().is_empty());
+    set(json!("x".repeat(MAX_SECRET_BYTES))).unwrap();
+    for key in ["", "token\0.other", "line\nbreak"] {
+        assert!(
+            secrets
+                .call("first", "secrets.set", &json!({"key":key,"value":"abc"}))
+                .is_err(),
+            "{key:?}"
+        );
+    }
+}
+
+#[test]
+fn profiles_in_folders_with_the_same_name_keep_separate_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let vault = FakeVault::default();
+    let one = Secrets::new(&root.path().join("a").join("Muxy"), Box::new(vault.clone()));
+    let two = Secrets::new(&root.path().join("b").join("Muxy"), Box::new(vault.clone()));
+    one.call(
+        "first",
+        "secrets.set",
+        &json!({"key":"token","value":"one"}),
+    )
+    .unwrap();
+    two.call(
+        "first",
+        "secrets.set",
+        &json!({"key":"token","value":"two"}),
+    )
+    .unwrap();
+    two.forget(Scope::Extension("first")).unwrap();
+    assert_eq!(
+        one.call("first", "secrets.get", &json!({"key":"token"}))
+            .unwrap(),
+        json!("one")
+    );
+}
+
+#[test]
+fn a_damaged_secret_index_names_its_file_and_uninstall_works_once_it_is_removed() {
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    let vault = FakeVault::default();
+    let secrets = Secrets::new(&profile, Box::new(vault.clone()));
+    secrets
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"abc"}),
+        )
+        .unwrap();
+    let index = profile.join("secrets").join("extension").join("first.json");
+    for garbage in ["{not json", r#"{"a":1}"#] {
+        fs::write(&index, garbage).unwrap();
+        let error = secrets.forget(Scope::Extension("first")).unwrap_err();
+        assert!(error.contains("damaged"), "{error}");
+        assert!(error.contains(&index.display().to_string()), "{error}");
+        assert!(
+            secrets
+                .call("first", "secrets.delete", &json!({"key":"token"}))
+                .is_err()
+        );
+        assert_eq!(vault.entries.lock().unwrap().len(), 1);
+    }
+    assert_eq!(
+        secrets
+            .call("first", "secrets.get", &json!({"key":"token"}))
+            .unwrap(),
+        json!("abc")
+    );
+    fs::remove_file(&index).unwrap();
+    secrets.forget(Scope::Extension("first")).unwrap();
+}
+
+#[test]
+fn an_extension_can_keep_at_most_a_hundred_secrets() {
+    let root = tempfile::tempdir().unwrap();
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(FakeVault::default()));
+    let set = |key: String| secrets.call("first", "secrets.set", &json!({"key":key,"value":"abc"}));
+    for number in 1..=100 {
+        set(format!("key{number}")).unwrap();
+    }
+    let error = set("key101".into()).unwrap_err();
+    assert!(error.contains("at most 100"), "{error}");
+    set("key1".into()).unwrap();
+}
+
+#[test]
+fn secret_keys_may_be_up_to_256_characters() {
+    let root = tempfile::tempdir().unwrap();
+    let secrets = Secrets::new(&root.path().join("Muxy"), Box::new(FakeVault::default()));
+    let set = |key: String| secrets.call("first", "secrets.set", &json!({"key":key,"value":"abc"}));
+    set("é".repeat(256)).unwrap();
+    assert!(set("é".repeat(257)).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_secret_index_is_private_and_holds_only_names() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().unwrap();
+    let profile = root.path().join("Muxy");
+    Secrets::new(&profile, Box::new(FakeVault::default()))
+        .call(
+            "first",
+            "secrets.set",
+            &json!({"key":"token","value":"hunter2"}),
+        )
+        .unwrap();
+    let index = profile.join("secrets").join("extension").join("first.json");
+    assert_eq!(
+        fs::metadata(&index).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    assert_eq!(fs::read_to_string(&index).unwrap(), r#"["token"]"#);
+    assert_eq!(
+        files_containing(root.path(), "hunter2"),
+        Vec::<PathBuf>::new()
+    );
 }
