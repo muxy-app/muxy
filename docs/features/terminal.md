@@ -200,7 +200,11 @@ global shortcut in **Settings → Quick Terminal** first; none is set by default
 
 It keeps one terminal in your home folder, hides when it loses focus, and has its own size
 and transparency settings. Click the pin button to keep it open and above other
-windows on every desktop; Muxy remembers the choice. `Cmd+W` closes it and ends
+windows on every desktop; Muxy remembers the choice. On macOS, click the detach
+button to turn it into a window you can drag by its header and resize from its
+edges. A detached Quick Terminal stays open when it loses focus, and Muxy
+remembers its position and size. Click the button again to dock it back to the
+top of the screen. `Cmd+W` closes it and ends
 its terminal, whatever the close setting, unless another pane still shows it.
 
 ## Appearance and configuration

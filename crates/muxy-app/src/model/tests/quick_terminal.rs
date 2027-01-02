@@ -692,3 +692,34 @@ fn quick_terminal_spawns_in_home(cx: &mut TestAppContext) {
         )));
     });
 }
+
+#[muxy_ui::test]
+fn quitting_right_after_moving_the_detached_panel_keeps_its_position(cx: &mut TestAppContext) {
+    use muxy_app_core::settings::Settings;
+    use muxy_ui::drop_down_panel::PanelPlacement;
+
+    let (boot, _requests) = stub_boot(state_with_home());
+    let (view, cx) = launch(boot, cx);
+    let moved = PanelPlacement {
+        x: 321,
+        y: 123,
+        width: 900,
+        height: 600,
+    };
+    let saved = view.update(cx, |model, cx| {
+        model.settings.quick_terminal.detached = true;
+        model.quick.visible = true;
+        model.quick_terminal_placed(moved, cx);
+        model.save_before_exit(cx)
+    });
+    cx.spawn(|_| saved).detach();
+    let stored = view.update(cx, |model, _| {
+        Settings::load(&model.path.with_file_name("settings.toml"))
+            .expect("saved settings")
+            .quick_terminal
+    });
+    assert_eq!(
+        (stored.x, stored.y, stored.width, stored.height),
+        (321, 123, 900, 600)
+    );
+}

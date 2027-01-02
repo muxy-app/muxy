@@ -2021,6 +2021,7 @@ impl AppModel {
         cx: &mut Context<Self>,
     ) -> impl Future<Output = ()> + use<> {
         self.flush_preferences(cx);
+        self.flush_quick_terminal_placement(cx);
         self.save_now(cx);
         let composer = self.flush_composer(cx);
         let extensions = self.extension_writes_done();

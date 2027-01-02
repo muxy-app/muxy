@@ -17,6 +17,16 @@ pub struct DropDownPanelConfiguration {
     pub height: u16,
     pub transparency: u8,
     pub blur: u8,
+    pub origin: Option<(i32, i32)>,
+    pub min_size: (u16, u16),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PanelPlacement {
+    pub x: i32,
+    pub y: i32,
+    pub width: u16,
+    pub height: u16,
 }
 
 #[cfg(target_os = "macos")]

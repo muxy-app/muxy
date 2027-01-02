@@ -1,11 +1,11 @@
 use muxy_app_core::{PaneId, ServerId};
 use muxy_core::capability::Feature;
-use muxy_core::quick_terminal::{QuickTerminalShortcut, keys::KeyCombo as StoredKeyCombo};
+use muxy_core::quick_terminal::{QuickTerminalShortcut, keys::KeyCombo as StoredKeyCombo, limits};
 use muxy_core::shortcuts::ShortcutSettings;
 use muxy_protocol::{SessionId, TerminalColors};
 use muxy_ui::drop_down_panel::{
     AccessibilityPreferences, ConflictCandidate, DropDownPanelConfiguration, DropDownPanelShortcut,
-    DropDownPanelShortcutService, PresentationState, effective_appearance,
+    DropDownPanelShortcutService, PanelPlacement, PresentationState, effective_appearance,
     keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT},
     platform::{self, SystemMutation},
     transition_duration,
@@ -28,6 +28,8 @@ use crate::views::terminal::colors::Palette;
 use crate::views::workspace::commands::shortcut_title;
 use muxy_ui::theme::Theme;
 
+const PLACEMENT_SAVE_DELAY: std::time::Duration = std::time::Duration::from_millis(400);
+
 pub(crate) struct QuickTerminalRuntime {
     pub(crate) panel: Option<WindowHandle<QuickTerminalView>>,
     pub(crate) visible: bool,
@@ -38,6 +40,7 @@ pub(crate) struct QuickTerminalRuntime {
     accessibility: AccessibilityPreferences,
     presentation: PresentationState,
     transition: Option<Task<()>>,
+    placement_save: Option<Task<()>>,
     colors: Option<(SessionId, TerminalColors)>,
     _triggers: Task<()>,
     _system: Task<()>,
@@ -122,6 +125,7 @@ impl QuickTerminalRuntime {
             accessibility: Self::accessibility(),
             presentation: PresentationState::default(),
             transition: None,
+            placement_save: None,
             colors: None,
             _triggers: trigger_task,
             _system: system_task,
@@ -164,12 +168,31 @@ impl AppModel {
 
     fn quick_configuration(&self) -> DropDownPanelConfiguration {
         let settings = &self.settings.quick_terminal;
+        let detached = self.quick_terminal_detached();
+        let (width, height) = if detached {
+            (settings.width, settings.height)
+        } else {
+            (
+                settings
+                    .width
+                    .clamp(*limits::WIDTH.start(), *limits::WIDTH.end()),
+                settings
+                    .height
+                    .clamp(*limits::HEIGHT.start(), *limits::HEIGHT.end()),
+            )
+        };
         DropDownPanelConfiguration {
-            width: settings.width,
-            height: settings.height,
+            width,
+            height,
             transparency: settings.transparency,
             blur: settings.blur,
+            origin: settings.origin().filter(|_| detached),
+            min_size: (*limits::WIDTH.start(), *limits::HEIGHT.start()),
         }
+    }
+
+    fn quick_terminal_detached(&self) -> bool {
+        self.settings.quick_terminal.detached && muxy_ui::drop_down_panel::DropDownPanel::DETACHABLE
     }
 
     pub(crate) fn quick_theme(&self) -> Option<(Rc<Theme>, Palette)> {
@@ -202,6 +225,7 @@ impl AppModel {
             server: self.server_label(ServerId::local()),
             shortcut: self.quick_shortcut_label(),
             pinned: self.settings.quick_terminal.pinned,
+            detached: self.quick_terminal_detached(),
         }
     }
 
@@ -380,9 +404,7 @@ impl AppModel {
         let Some(panel) = self.quick.panel else {
             return Err(tr!("Quick Terminal panel unavailable").to_string());
         };
-        panel
-            .update(cx, |view, window, _| view.prepare(window))
-            .map_err(|error| error.to_string())??;
+        self.prepare_quick_panel(panel, cx)?;
         let quick = self.prepare_quick_terminal_session(cx)?;
         self.quick.visible = true;
         self.set_pane_completed(quick, false);
@@ -445,11 +467,118 @@ impl AppModel {
         }
     }
 
+    pub(crate) fn toggle_quick_terminal_detach(&mut self, cx: &mut Context<Self>) {
+        let mut settings = self.settings.quick_terminal.clone();
+        if settings.detached {
+            Self::dock(&mut settings);
+        } else {
+            let Some(placement) = self
+                .quick
+                .panel
+                .and_then(|panel| panel.update(cx, |view, _, _| view.placement()).ok())
+                .flatten()
+            else {
+                return;
+            };
+            settings.detached = true;
+            Self::adopt_placement(&mut settings, placement);
+        }
+        self.quick.placement_save = None;
+        if let Err(error) = self.apply_quick_settings(settings, cx) {
+            self.fail(error, cx);
+        }
+    }
+
+    fn dock(settings: &mut muxy_app_core::settings::QuickTerminalSettings) {
+        settings.detached = false;
+        settings.width = settings
+            .width
+            .clamp(*limits::WIDTH.start(), *limits::WIDTH.end());
+        settings.height = settings
+            .height
+            .clamp(*limits::HEIGHT.start(), *limits::HEIGHT.end());
+    }
+
+    pub(crate) fn quick_terminal_docked(&mut self, cx: &mut Context<Self>) {
+        if !self.settings.quick_terminal.detached {
+            return;
+        }
+        let mut settings = self.settings.quick_terminal.clone();
+        Self::dock(&mut settings);
+        self.quick.placement_save = None;
+        if let Err(error) = self.apply_quick_settings(settings, cx) {
+            self.fail(error, cx);
+        }
+    }
+
+    fn adopt_placement(
+        settings: &mut muxy_app_core::settings::QuickTerminalSettings,
+        placement: PanelPlacement,
+    ) {
+        settings.x = placement.x;
+        settings.y = placement.y;
+        settings.width = placement.width.max(*limits::WIDTH.start());
+        settings.height = placement.height.max(*limits::HEIGHT.start());
+    }
+
+    pub(crate) fn quick_terminal_placed(
+        &mut self,
+        placement: PanelPlacement,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.settings.quick_terminal.detached || !self.quick.visible {
+            return;
+        }
+        let mut settings = self.settings.quick_terminal.clone();
+        Self::adopt_placement(&mut settings, placement);
+        if settings == self.settings.quick_terminal {
+            return;
+        }
+        self.settings.quick_terminal = settings;
+        self.quick.placement_save = Some(after(cx, PLACEMENT_SAVE_DELAY, |model, cx| {
+            model.quick.placement_save = None;
+            if model.save_quick_terminal_placement(cx) {
+                model.refresh_quick_terminal(cx);
+                model.sync_preferences(cx);
+            }
+        }));
+    }
+
+    fn save_quick_terminal_placement(&mut self, cx: &mut Context<Self>) -> bool {
+        let settings = self.settings.quick_terminal.clone();
+        match settings.save(&self.path.with_file_name("settings.toml")) {
+            Ok(()) => true,
+            Err(error) => {
+                self.fail(error.to_string(), cx);
+                false
+            }
+        }
+    }
+
+    pub(crate) fn flush_quick_terminal_placement(&mut self, cx: &mut Context<Self>) {
+        if self.quick.placement_save.take().is_some() {
+            self.save_quick_terminal_placement(cx);
+        }
+    }
+
+    fn prepare_quick_panel(
+        &self,
+        panel: WindowHandle<QuickTerminalView>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        let configuration = self.quick_configuration();
+        panel
+            .update(cx, move |view, window, cx| {
+                view.prepare(configuration, window, cx)
+            })
+            .map_err(|error| error.to_string())?
+    }
+
     pub(super) fn prepare_quick_terminal(&mut self, cx: &mut Context<Self>) {
         if self.quick.visible
             && let Some(panel) = self.quick.panel
         {
-            let _ = panel.update(cx, |view, window, _| view.prepare(window));
+            let _ = self.prepare_quick_panel(panel, cx);
         }
     }
 

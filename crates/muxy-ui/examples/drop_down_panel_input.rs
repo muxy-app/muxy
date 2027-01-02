@@ -70,6 +70,8 @@ mod probe {
                         height: 360,
                         transparency: 0,
                         blur: 0,
+                        origin: None,
+                        min_size: (0, 0),
                     };
                     panel.prepare(configuration, window).expect("prepare");
                     let color = gpui::rgb(0x00ff_ffff).into();

@@ -1,5 +1,5 @@
 use crate::drop_down_panel::geometry::{
-    Point, Rect, collapsed_rect, cutout_rect, panel_frame, preferred_screen_index,
+    Point, Rect, collapsed_rect, cutout_rect, detached_frame, panel_frame, preferred_screen_index,
 };
 use crate::drop_down_panel::keys::{COMMAND, CONTROL, KeyCombo, OPTION, SHIFT, canonical_key};
 use crate::drop_down_panel::platform::{PanelFailure, SystemMutation};
@@ -9,7 +9,7 @@ use crate::drop_down_panel::shortcut_service::{
     ShortcutBackend, ShortcutBackendFactory, ShortcutState,
 };
 use crate::drop_down_panel::{
-    AccessibilityPreferences, DropDownPanelConfiguration, DropDownPanelShortcut,
+    AccessibilityPreferences, DropDownPanelConfiguration, DropDownPanelShortcut, PanelPlacement,
     ShortcutRecordingEvent, panel_name,
 };
 use crate::{ServiceError, Support, tr};
@@ -20,7 +20,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions,
     NSApplicationDidChangeScreenParametersNotification, NSColor, NSEvent, NSEventMask,
-    NSEventModifierFlags, NSRunningApplication, NSScreen, NSStatusWindowLevel,
+    NSEventModifierFlags, NSEventType, NSRunningApplication, NSScreen, NSStatusWindowLevel,
     NSTextInputContextKeyboardSelectionDidChangeNotification, NSView, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
     NSWorkspaceAccessibilityDisplayOptionsDidChangeNotification,
@@ -31,6 +31,7 @@ use objc2_foundation::{
     NSOperationQueue, NSPoint, NSRect, NSSize,
 };
 use objc2_quartz_core::{CACornerMask, CALayer, CATransaction, kCACornerCurveContinuous};
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::rc::Rc;
@@ -250,6 +251,8 @@ pub(super) struct PanelAdapter {
     mask_host: Retained<NSView>,
     reveal_mask: Retained<CALayer>,
     target_frame: Option<NSRect>,
+    detached: bool,
+    applied_size: Cell<Option<(u16, u16)>>,
     collapsed_mask_frame: Option<NSRect>,
     collapsed_mask_radius: f64,
     focus_snapshot: Option<FocusSnapshot>,
@@ -306,6 +309,8 @@ impl PanelAdapter {
             mask_host,
             reveal_mask,
             target_frame: None,
+            detached: false,
+            applied_size: Cell::new(None),
             collapsed_mask_frame: None,
             collapsed_mask_radius: 14.0,
             focus_snapshot: None,
@@ -356,14 +361,20 @@ impl PanelAdapter {
         }
         let selected = screens.objectAtIndex(selected_index);
         let screen = frames[selected_index];
-        let frame = panel_frame(
+        let anchored = panel_frame(
             screen,
             rect_from_ns(selected.visibleFrame()),
             configuration.preferred_size(),
         );
+        let placed = self.detached_target(configuration, &screens);
+        self.applied_size
+            .set(Some((configuration.width, configuration.height)));
+        self.set_detached(placed.is_some(), configuration, &screens);
+        let frame = placed.unwrap_or(anchored);
         let panel_top = frame.origin.y + frame.size.height;
         let screen_top = screen.origin.y + screen.size.height;
-        let collapsed_cutout = if (panel_top - screen_top).abs() < f64::EPSILON {
+        let collapsed_cutout = if placed.is_none() && (panel_top - screen_top).abs() < f64::EPSILON
+        {
             cutout_rect(
                 screen,
                 selected.safeAreaInsets().top,
@@ -400,7 +411,7 @@ impl PanelAdapter {
         if window.viewport_size() != target_size {
             window.resize(target_size);
         }
-        self.apply_target_origin();
+        self.place_origin(placed.is_some(), frame);
         if !self.window.isVisible() {
             set_mask_frame(
                 &self.reveal_mask,
@@ -413,10 +424,127 @@ impl PanelAdapter {
         Ok(())
     }
 
+    fn detached_target(
+        &self,
+        configuration: DropDownPanelConfiguration,
+        screens: &NSArray<NSScreen>,
+    ) -> Option<Rect> {
+        let (x, y) = configuration.origin?;
+        let visible_frames = screens
+            .iter()
+            .map(|screen| rect_from_ns(screen.visibleFrame()))
+            .collect::<Vec<_>>();
+        let current = rect_from_ns(self.window.frame());
+        let configured = configuration.preferred_size();
+        let resized = self.applied_size.get() != Some((configuration.width, configuration.height));
+        let (origin, size) = if !(self.detached && self.window.isVisible()) {
+            (
+                Point {
+                    x: f64::from(x),
+                    y: f64::from(y),
+                },
+                configured,
+            )
+        } else if resized {
+            (
+                Point {
+                    x: current.origin.x,
+                    y: current.origin.y + current.size.height - configured.height,
+                },
+                configured,
+            )
+        } else {
+            (current.origin, current.size)
+        };
+        detached_frame(&visible_frames, origin, size)
+    }
+
+    fn set_detached(
+        &mut self,
+        detached: bool,
+        configuration: DropDownPanelConfiguration,
+        screens: &NSArray<NSScreen>,
+    ) {
+        self.detached = detached;
+        let mut style = NSWindowStyleMask::NonactivatingPanel;
+        if detached {
+            style |= NSWindowStyleMask::Resizable;
+        }
+        if self.window.styleMask() != style {
+            self.window.setStyleMask(style);
+        }
+        let (minimum, maximum) = if detached {
+            (
+                NSSize::new(
+                    f64::from(configuration.min_size.0),
+                    f64::from(configuration.min_size.1),
+                ),
+                largest_visible_size(screens),
+            )
+        } else {
+            (NSSize::new(0.0, 0.0), NSSize::new(f64::MAX, f64::MAX))
+        };
+        self.window.setMinSize(minimum);
+        self.window.setMaxSize(maximum);
+    }
+
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "Panel geometry is clamped to screen and limit ranges before conversion"
+    )]
+    pub(super) fn placement(&self) -> PanelPlacement {
+        let frame = rect_from_ns(self.window.frame());
+        PanelPlacement {
+            x: frame.origin.x.round() as i32,
+            y: frame.origin.y.round() as i32,
+            width: frame.size.width.round().max(0.0) as u16,
+            height: frame.size.height.round().max(0.0) as u16,
+        }
+    }
+
+    pub(super) fn is_detached(&self) -> bool {
+        self.detached
+    }
+
+    pub(super) fn begin_drag(&self) {
+        if !self.detached {
+            return;
+        }
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        if let Some(event) = NSApplication::sharedApplication(mtm).currentEvent()
+            && event.r#type() == NSEventType::LeftMouseDown
+        {
+            self.window.performWindowDragWithEvent(&event);
+        }
+    }
+
     pub(super) fn sync_bounds(&self, revealed: bool) {
-        self.apply_target_origin();
+        if self.detached {
+            if self.window.isVisible() {
+                let placement = self.placement();
+                self.applied_size
+                    .set(Some((placement.width, placement.height)));
+            }
+        } else {
+            self.apply_target_origin();
+        }
         if sync_reveal_mask(&self.reveal_mask, self.mask_host.bounds(), revealed) {
             self.window.invalidateShadow();
+        }
+    }
+
+    fn place_origin(&self, detached: bool, frame: Rect) {
+        if detached {
+            let held_top = frame.origin.y + frame.size.height;
+            self.window.setFrameOrigin(NSPoint::new(
+                frame.origin.x,
+                held_top - self.window.frame().size.height,
+            ));
+        } else {
+            self.apply_target_origin();
         }
     }
 
@@ -537,6 +665,18 @@ pub(super) fn accessibility_preferences() -> AccessibilityPreferences {
         reduce_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
         increase_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
     }
+}
+
+fn largest_visible_size(screens: &NSArray<NSScreen>) -> NSSize {
+    screens
+        .iter()
+        .map(|screen| screen.visibleFrame().size)
+        .fold(NSSize::new(0.0, 0.0), |largest, size| {
+            NSSize::new(
+                largest.width.max(size.width),
+                largest.height.max(size.height),
+            )
+        })
 }
 
 fn collection_behavior(pinned: bool) -> NSWindowCollectionBehavior {
